@@ -107,13 +107,6 @@ put it is the mistake this line exists to stop.
   Bundle: Steuerung & Performance.
   Source: user request of 19.11.2026 19:00 UTC via the findings carrier (session unknown).
 
-- [ ] 1591. Villager heel strike stops the swinging foot dead
-  Source: split from point 1423 on 25.11.2026: the clip still swings the heel forward ~2 m/s at contact (on the ground until phase ~0.555), and the plant stops it within one frame. A ground brake breaks the no-slide case (4 mm/frame); an airborne landing brake lands up to 5 cm short and breaks three stop/resume knee cases of gltfClipLayers.test.ts narrowly (0.415 vs 0.4, 0.2546 vs 0.25). Likely needs a predicted heel rest point for the landing. The OPEN in gltfClipLayers.test.ts charging the +2.8 rad/s knee bound to point 1423 moves here. Split 25.11.2026 after four unsuccessful review rounds: the first landing of each foot after a start or resume moved to point 1594; this point keeps every later strike. Split again 25.11.2026 after the fifth round: the 30 Hz pace crossing into the walk-jog band during the brake moved to point 1595. Split a third time 26.11.2026 after the sixth round: a heel strike across a frame hitch (one long frame stepping past the brake's start or touchdown) moved to point 1596; this point keeps every strike at a steady frame rate. Split a fourth time 26.11.2026 after the seventh round: a pace step within the brake overshooting the clip moved to point 1597. Split a fifth time 26.11.2026 after the tenth round: the five open gaps of the checks' own reach moved to point 1598.
-  Final state: heel strike decelerates the foot without a dead stop, with no foot slide and the stop/resume knee bounds unchanged.
-  Verifiable: villagerClipPose.test.ts heel-contact deceleration case; gltfClipLayers.test.ts stop/resume knee cases green at their current bounds; a moving capture on both backends.
-  Criticality: medium - visible foot jerk in village walks.
-  Bundle: Dorfleben.
-
 - [ ] 1592. Villager rear foot flung up while ball and toe still count as held in sharp curves
   Source: finding 25.11.2026 11:17 UTC from the point-1423 author (feat/1423-heel-strike-deceleration 106c5770e): at 1.4 per leg in the sharp-curve case of villagerClipPose.test.ts the rear foot is flung up to 0.6 m while ball and toe are still flagged held; on release it turns up to 34.7 rad/s (same on main). The sharp-curve bound was raised to 40 rad/s because of it (otherwise max 23.5). Also: the swinging foot turns back in the air at hand-over up to 17.5 rad/s (main 16.3), bounded at -20.
   Final state: a foot whose ball or toe counts as held stays on the ground in sharp curves, its release turns no faster than the other curve cases, and the sharp-curve bound returns to the ordinary curve bound.
