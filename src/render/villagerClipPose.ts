@@ -1101,7 +1101,9 @@ export function clipGaitPose(
     // catch's window after a hitch)
     _brk.set(0, 0, 0)
     _brakeEarly = false
-    g.brake[i] = body && gait.walk > 0 && !(held.heel || held.ball || held.tip) && (catching(i) || !!g.brake[i]) ? heelBrake(asset, frame, body, gait, walkClip, g.phase, walkedPhase, walkedLast, g.brake[i], heelBraking[i], g.brakeArmed[i], g.turn.rate, i, c.heel, _brk) : null
+    const brake = g.brake[i]
+    const share = brake?.share ?? heelBraking[i]
+    g.brake[i] = body && gait.walk > 0 && share > 0 && !(held.heel || held.ball || held.tip) && (catching(i) || brake) ? heelBrake(asset, frame, body, gait, walkClip, g.phase, walkedPhase, walkedLast, brake, share, g.brakeArmed[i], g.turn.rate, i, c.heel, _brk) : null
     g.brakeArmed[i] = _brakeEarly
     if (g.brake[i]) {
       _brk.multiplyScalar(g.brake[i]!.share)

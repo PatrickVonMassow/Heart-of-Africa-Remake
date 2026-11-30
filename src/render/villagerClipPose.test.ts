@@ -744,6 +744,43 @@ describe('the clip gait on the ground', () => {
     expect(bounded30, '30 Hz strikes bounded').toBeGreaterThan(crossings)
   }, 240_000)
 
+  it('zero brake share leaves the height-based catch unchanged across a hitch', () => {
+    const f = adult.frame
+    const speed = VILLAGER_GLTF.jogThreshold * f.legScale * f.scale
+    const n = asset.bones.length
+    const config = VILLAGER_GLTF as { heelBrakeCycle: number }
+    const cycle = config.heelBrakeCycle
+    const off = newClipGait()
+    const zero = newClipGait()
+    const offPose = newPose(n)
+    const zeroPose = newPose(n)
+    let z = 0
+    let caught = 0
+    for (let k = 0; k < 150; k++) {
+      const walked = speed * (k === 107 ? 0.1 : 1 / 60)
+      const hadHeel = off.held[0].heel !== null
+      z += walked
+      const body = { x: 0, z, yaw: 0, unit: 1 }
+      stepClipGait(off, asset, f, walked, speed)
+      stepClipGait(zero, asset, f, walked, speed)
+      config.heelBrakeCycle = 0
+      try {
+        clipGaitPose(off, asset, f, speed, body, offPose)
+      } finally {
+        config.heelBrakeCycle = cycle
+      }
+      clipGaitPose(zero, asset, f, speed, body, zeroPose, asset.clips.walk, [0, 0])
+      expect(zero.brake).toEqual([null, null])
+      expect(zero.brakeArmed).toEqual([false, false])
+      expect(zero.held).toEqual(off.held)
+      expect(zero.lift.map((lift) => lift.on)).toEqual(off.lift.map((lift) => lift.on))
+      expect(zeroPose.rot).toEqual(offPose.rot)
+      expect(zeroPose.hips).toEqual(offPose.hips)
+      if (k === 107 && !hadHeel && off.held[0].heel) caught++
+    }
+    expect(caught).toBe(1)
+  })
+
   it('a frame hitch stepping past the brake\'s start still brakes the heel strike it walks into', () => {
     // cross-vendor review of point 1591: a frame crossing from before the
     // brake's start past its late cutoff began no brake, and the hold took
