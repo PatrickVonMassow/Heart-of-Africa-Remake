@@ -1083,6 +1083,9 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
    *  far (m) the heel moves on the ground from its touchdown spot while its
    *  hold lasts. Unbraked, the heel came in at 0.95 of its peak and lost
    *  0.94 of it in one frame (2.7-3.2 m/s, measured 30.11.2026). */
+  /** Frames a first landing's heel must stay held on the ground for its
+   *  slide to be read (the shortest measured 30.11.2026: 16). */
+  const FIRST_HOLD_FRAMES = 8
   const firstStrikes = () => {
     const all = { n: [0, 0], held: 0, into: 0, intoAt: '', drop: 0, dropAt: '', slide: 0, slideAt: '' }
     const add = (frames: Sole[], where: string, eachFoot = false, hz = 60) => {
@@ -1103,24 +1106,30 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
           for (let j = from + 2; j <= k + 1; j++) drop = Math.max(drop, pace(j - 1, i) - pace(j, i))
           const at = frames[k].feet[i][1]
           let slide = 0
+          // (frames the heel is held on the ground: a hold of fewer than
+          // FIRST_HOLD_FRAMES is no planted stance, read as a slide)
+          let planted = 0
           for (let j = k; j < frames.length && frames[j].heel[i]; j++) {
             const f = frames[j].feet[i][1]
-            if (f.y - at.y <= 0.005) slide = Math.max(slide, Math.hypot(f.x - at.x, f.z - at.z))
+            if (f.y - at.y > 0.005) continue
+            planted++
+            slide = Math.max(slide, Math.hypot(f.x - at.x, f.z - at.z))
           }
+          if (planted < FIRST_HOLD_FRAMES) slide = Infinity
           const into = peak > 0 ? pace(k, i) / peak : Infinity
           const lost = peak > 0 ? drop / peak : Infinity
           const t = `${where}, frame ${k}, foot ${i}`
           read[i]++
           all.n[i]++
           if (lost > all.drop) [all.drop, all.dropAt] = [lost, t]
-          // OPEN: a resumed start's first foot lands while the stop's hold
-          // is still released (`hold` 0.06-0.17): the gait holds its heel
-          // where the clip lands it, the drawn heel is still drawn toward the
-          // stop's spots by the hold and skids 9-31 cm on the ground at up to
-          // 4.3 m/s as the hold runs out over the next 6-8 frames (no dead
-          // stop: the most it loses in a frame is 0.2 of its pace). Measured
-          // alike with that landing unbraked (30.11.2026); the hold's
-          // release, not the brake, so only its loss of pace is bounded here
+          // OPEN: tracked as its own work-order point: a resumed start's
+          // first foot lands while the stop's hold is still released (`hold`
+          // 0.06-0.17 at its touchdown) and its drawn heel skids 9-31 cm on
+          // the ground at up to 4.3 m/s as the hold runs out (alike
+          // unbraked, measured 30.11.2026). Only a landing whose stop hold is
+          // still above 0 at its touchdown frame is exempt, and from its
+          // pace into the touchdown and its slide alone: its loss of pace in
+          // a frame is bounded above, its read counted per foot
           if (frames[k].hold > 0) {
             all.held++
             continue
@@ -1241,7 +1250,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         const resumed: Run = { cut: 1.2, resumeAt: 1.2 + pause, turn: (t) => (t > 0.9 ? turn : 0), tail: 2.5 }
         const again = settle(resumed)
         heel.add(resumed, `turning ${turn} rad/s, resumed after ${pause} s`, true, again)
-        firsts.add(again, `turning ${turn} rad/s, resumed after ${pause} s`)
+        firsts.add(again, `turning ${turn} rad/s, resumed after ${pause} s`, true)
       }
     }
     expect(landed, 'brakes begun on a landed foot while the start still runs').toBeGreaterThan(0)
@@ -1422,7 +1431,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         // the resumed walk's own heel strikes, from the resume on, each foot's
         // first landing after it at its own share
         heel.add(run, `turning ${turn} rad/s, resumed after ${pause.toFixed(2)} s`, false, frames)
-        firsts.add(frames, `turning ${turn} rad/s, resumed after ${pause.toFixed(2)} s`)
+        firsts.add(frames, `turning ${turn} rad/s, resumed after ${pause.toFixed(2)} s`, true)
         // the first resumed frame of the whole run: none before the resume acts
         const began = frames.findIndex((f) => f.resumed)
         expect(began, `resumed after ${pause.toFixed(2)} s: a resumed start begins, not before the resume`).toBeGreaterThanOrEqual(r0)
