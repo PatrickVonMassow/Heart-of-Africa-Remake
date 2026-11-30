@@ -1,12 +1,12 @@
 {
   "runs": {
     "1601": {
-      "commit": "8f79ab7b4d2875564bf6cf5f910710173518c653",
+      "commit": "6aff88d6667826bdd4715c97a0458b8c76d3aeef",
       "commands": [
         "the next cross-routed point at the front of the queue (e.g. 1577, 1588 or 1589) is actually commissioned to the cross lane, with its local/<N>-cross-author.log showing a started authoring run."
       ],
-      "evidence": "1596 (next cross-routed at queue front) commissioned via author-delegate --lane cross; local/1596-cross-author.log: 'GPT-6.2 Sol is authoring point 1596', commits 85d3fcc/9c90bd2/ca76177 pushed",
-      "atIso": "2026-11-30T22:15:15.144Z"
+      "evidence": "re-measured at 6aff88d66: 1596 (next cross-routed at queue front) commissioned via author-delegate --lane cross; local/1596-cross-author.log 'GPT-6.2 Sol (effort medium) is authoring point 1596'; GPT-6.2 Sol commits 9c90bd2..36c775c on origin/feat/1596-heel-strike-frame-hitch",
+      "atIso": "2026-11-30T22:43:34.089Z"
     }
   }
 }
