@@ -116,7 +116,7 @@ export interface ClipLayers {
   startRoll: number
   /** Per foot, its first landing since a start (or resumed start) began is
    *  still to come, and whether the gait held its heel last frame: its first
-   *  heel strike lands unbraked (OPEN: point 1594), every later one braked,
+   *  heel strike takes G.startHeelBrake of the brake, every later one all of it,
    *  told by the gait taking hold of its heel off the stand, not by the
    *  start's handoff (a resumed foot lifted in the clip's stance is handed to
    *  the clip at its lift, before its first landing). Owed again at every
@@ -426,15 +426,13 @@ export function applyClipLayers(
   // of a foot on the ground where it stands, which is no landing)
   if (!(legs > 1e-3 && under)) c.heelDown = [true, true]
   if (legs > 1e-3 && under) {
-    // (a foot's first landing since a start or resume began lands unbraked;
-    // once landed it walks on the clip, its later heel strikes braked. Per
-    // foot, latched as its brake begins, so a foot landing mid-brake keeps
-    // the share it began)
-    // OPEN: point 1594: a start's own steps off the stand still land
-    // unbraked, their heel stopped from 1.5-3.0 m/s in a frame (braked, they
-    // slide 3.6 cm and pass the start and resume knee bounds narrowly:
-    // measured 25.11.2026)
-    for (const i of [0, 1]) _braking[i] = c.firstLand[i] ? 0 : 1
+    // (a foot's first landing since a start or resume began takes
+    // G.startHeelBrake of the brake: its swing off the stand comes in faster
+    // than the clip's, and braked whole the knee passed the walk's own
+    // range; once landed it walks on the clip, its later heel strikes
+    // braked whole. Per foot, latched as its brake begins, so a foot
+    // landing mid-brake keeps the share it began)
+    for (const i of [0, 1]) _braking[i] = c.firstLand[i] ? G.startHeelBrake : 1
     clipGaitPose(c.gait, asset, f, m.speed, c.ground, c.pose, asset.clips.walk, _braking)
     for (const i of [0, 1]) {
       const down = !!c.gait.held[i].heel

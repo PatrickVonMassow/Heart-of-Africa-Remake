@@ -4449,6 +4449,18 @@ export const VILLAGER_GLTF = {
    *  passed the resume knee bounds (0.26 against 0.25, measured 25.11.2026).
    *  Calibratable. */
   heelBrakeFreeze: 0.8,
+  /** The share of the heel strike's brake each foot's first landing after a
+   *  start or a resume takes (gltfClipLayers.ts `applyClipLayers`; every
+   *  later strike takes it whole). Unbraked, that heel stopped from 2.7-3.2
+   *  m/s in one frame. The start's swing off the stand comes in faster
+   *  than the clip's, and the brake's re-timed path straightens the gait's
+   *  own knee by 0.277 rad a frame into that landing turning +2.8 rad/s
+   *  (the walk's own range there 0.276) and the drawn knee by 0.202
+   *  straight (0.197): at 0.9 it is 0.194 straight and 0.271 at +2.8, the
+   *  heel comes in at 0.12 of its swing's peak pace (unbraked 0.95), loses
+   *  at most 0.34 of it in a frame (0.94) and moves under 2 mm on the
+   *  ground once down (measured 30.11.2026). Calibratable. */
+  startHeelBrake: 0.9,
   /** Steps across the walk-jog band the heel strike reads its touch at
    *  (villagerClipPose.ts `heelTouch`): the touch moves by up to 0.019 of
    *  the cycle between two of the ground's 8 levels. Calibratable. */
