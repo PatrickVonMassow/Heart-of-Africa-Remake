@@ -923,18 +923,23 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         if (owed && !stand) {
           let swings = frames[base].swing[i] ? 1 : 0
           for (let j = base + 1; j <= k; j++) if (frames[j].swing[i] && !frames[j - 1].swing[i]) swings++
-          if (swings > 1) lost++
+          // (a catch more than the later strikes' three frames into the
+          // clip's stance of the foot stands in for a touchdown missed)
+          let stance = -1
+          for (let j = k; j > base && stance < 0; j--) if (!frames[j].swing[i] && frames[j - 1].swing[i]) stance = j
+          if (swings > 1 || (stance > 0 && k - stance > 3)) lost++
         }
         out.push({ k, off, first: owed && !stand, stand })
         if (stand) base = k
         else owed = false
       }
       // a landing still owed as the run ends, though the clip ended a swing
-      // of the foot since it became owed and walked on a quarter second: it
+      // of the foot since it became owed and the legs walked on (weight
+      // above half) a quarter second: it
       // never touched down on its heel (cross review of point 1594)
       if (owed) {
         const ended = frames.findIndex((f, k) => k > base && !f.swing[i] && frames[k - 1].swing[i])
-        if (ended > 0 && frames.length - ended > hz / 4) lost++
+        if (ended > 0 && frames.slice(ended).filter((f) => f.legs > 0.5).length > hz / 4) lost++
       }
       return Object.assign(out, { wrong, lost })
     })
@@ -1233,7 +1238,13 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       // ...or on its ball a frame before its heel
       const early = frames.map((f) => ({ ...f, held: [...f.held], ball: [...f.ball] }))
       ;[early[lands[0].k - 1].held[i], early[lands[0].k - 1].ball[i]] = [true, true]
-      expect(heelStrikes(early).wrong, `foot ${i}: the swing under way touched down on its ball first`).toBeGreaterThan(0)
+      expect(touchdowns(frames)[i].wrong, `foot ${i}: as walked, no landing on the ball first`).toBe(0)
+      expect(touchdowns(early)[i].wrong, `foot ${i}: the swing under way touched down on its ball first`).toBeGreaterThan(0)
+      // ...or its heel caught only late in the stance, its touchdown missed
+      const late = frames.map((f) => ({ ...f, held: [...f.held], heel: [...f.heel], ball: [...f.ball], tip: [...f.tip] }))
+      for (let j = lands[0].k; j < lands[0].k + 6; j++) late[j].held[i] = late[j].heel[i] = late[j].ball[i] = late[j].tip[i] = false
+      expect(frames[lands[0].k + 6].held[i], `foot ${i}: still in its stance six frames on`).toBe(true)
+      expect(touchdowns(late)[i].lost, `foot ${i}: the swing under way caught its heel late`).toBeGreaterThan(0)
       // ...or the run ending past that swing's end without its catch
       const cut = frames.slice(0, lands[0].k).map((f) => ({ ...f }))
       for (let j = 0; j < 30; j++) cut.push({ ...cut[cut.length - 1], swing: [false, false], held: [false, false], heel: [false, false], ball: [false, false], tip: [false, false] })
