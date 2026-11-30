@@ -721,6 +721,14 @@ export function stepAdultWork(
         if (!allowed) t.withheld = true
         if (allowed) {
           const word = t.pendingWord
+          // No word falls from a hand holding the empty jar: its gesture would
+          // whip the jar at the common blend (work-order 1593 found nothing
+          // in play that reaches it, so this guards the assumption).
+          devAssert(
+            carryOf(state, word.speaker) !== 'emptyJar',
+            'adult-word-with-empty-jar',
+            () => `${word.id}: villager ${word.speaker} speaks with the empty jar in hand`,
+          )
           state.emitted.push(word)
           spoken ??= word
           wordSpoken(state, view, t, i, word)
