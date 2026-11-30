@@ -27,9 +27,9 @@ import { SpeechFloor } from '../../communication/speechFloor'
 import { balance, VILLAGER_GLTF } from '../../config/balance'
 import { instructionDelay } from '../../communication/speaking'
 import type { ConceptId } from '../../communication/lexicon'
-import { DIG_CYCLE_SECONDS } from '../../render/gesture'
+import { DIG_CYCLE_SECONDS, gestureArm, heldJarBlend, INDICATE_LEAN, type ArmSide, type GestureAim, type GestureKind } from '../../render/gesture'
 import { devAssert } from '../../systems/devAssert'
-import { newestJarWater, TAKE_GRAB, tableSpot } from './waterStand'
+import { aimFromShoulder, newestJarWater, TAKE_GRAB, tableSpot } from './waterStand'
 
 export type AdultSituationId = 'water-out' | 'water-back' | 'dig-first' | 'dig-second'
 
@@ -278,6 +278,31 @@ export function drawnDigClock(prev: number, task: { phase: string; dug: number }
 
 export function carryOf(state: AdultWorkState, index: number): AdultCarry {
   return state.tasks[index]?.carry ?? 'none'
+}
+
+/**
+ * The gesture a spoken work word goes with (PlaceLife's speakWork): the DIG
+ * invitation beckons, every other word indicates, aimed from the shoulder of
+ * the arm on the target's side (work-order 1405). The arm that holds the empty
+ * water jar rises into it over `heldJarBlend`, so the jar is carried up with
+ * the hand instead of whipped. `target` is in the speaker's own frame.
+ */
+export function workWordGesture(
+  state: AdultWorkState,
+  said: Pick<SpokenWord, 'speaker' | 'purpose'>,
+  target: readonly [number, number, number],
+  shoulderOf: (side: ArmSide) => readonly [number, number, number],
+): { kind: GestureKind; aim: GestureAim } {
+  const side = gestureArm(Math.atan2(target[0], target[2]))
+  return {
+    kind: said.purpose === 'invitation' ? 'beckon' : 'indicate',
+    aim: {
+      ...aimFromShoulder(shoulderOf(side), target, INDICATE_LEAN),
+      side,
+      phase: said.speaker * 1.1, // no two villagers beat in lockstep
+      blend: heldJarBlend(side, carryOf(state, said.speaker) === 'emptyJar'),
+    },
+  }
 }
 
 /** A copy suitable for React state and diagnostics; callers cannot mutate work. */

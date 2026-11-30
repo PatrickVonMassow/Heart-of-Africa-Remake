@@ -38,12 +38,9 @@ import {
   fillSquat,
   copyPoseExtras,
   FILL_CARRY_SIDE,
-  gestureArm,
-  INDICATE_LEAN,
   WORK_LEAN_MAX,
   gestureEnvelope,
   gesturePose,
-  heldJarBlend,
   isGesturing,
   REST_POSE,
   restGesture,
@@ -161,8 +158,10 @@ import {
   goalOf,
   stepAdultWork,
   taskOf,
+  workWordGesture,
   waterErrandSpots,
   type AdultSituationId,
+  type AdultWorkState,
   type AdultWorkGeography,
   type AdultWorkView,
   type DigSite,
@@ -3945,8 +3944,7 @@ function ErrandVillagers({
         const lift = groundHeight(speaker.x, speaker.z)
         const figure = refs.current[said.speaker]
         const arms = limbs.current[said.speaker]?.current
-        const jarInHand = carryOf(work, said.speaker) === 'emptyJar'
-        speakWork(camera, said, speaker, aim, figure, gestures.current[said.speaker], (side) => drawnShoulder(figure, arms, side), lift, jarInHand)
+        speakWork(camera, work, said, speaker, aim, figure, gestures.current[said.speaker], (side) => drawnShoulder(figure, arms, side), lift)
       }
     }
   }
@@ -4481,6 +4479,7 @@ function WaterStand({
  */
 function speakWork(
   camera: THREE.Camera,
+  work: AdultWorkState,
   said: SpokenWord,
   speaker: { x: number; z: number },
   yaw: number,
@@ -4489,8 +4488,6 @@ function speakWork(
   shoulderOf: (side: ArmSide) => [number, number, number],
   /** The ground under the speaker, so the aim is taken from his own shoulder. */
   lift: number,
-  /** The empty water jar hangs in his left hand: that arm gestures slower. */
-  jarInHand = false,
 ): void {
   const distance = placePlayerPosition.active
     ? Math.hypot(speaker.x - placePlayerPosition.x, speaker.z - placePlayerPosition.z)
@@ -4512,13 +4509,8 @@ function speakWork(
   // FROM THE ARM'S OWN SHOULDER (work-order 1405): measured from the body's
   // centre, a point at a jar a metre off ran parallel past it.
   const target = toFigureFrame({ x: speaker.x, z: speaker.z, yaw }, { ...said.aim, y: said.aim.y - lift })
-  const side = gestureArm(Math.atan2(target[0], target[2]))
-  gesture.current = gestureIfHeard(distance, said.purpose === 'invitation' ? 'beckon' : 'indicate', {
-    ...aimFromShoulder(shoulderOf(side), target, INDICATE_LEAN),
-    side,
-    phase: said.speaker * 1.1, // no two villagers beat in lockstep
-    blend: heldJarBlend(side, jarInHand),
-  })
+  const { kind, aim } = workWordGesture(work, said, target, shoulderOf)
+  gesture.current = gestureIfHeard(distance, kind, aim)
 }
 
 /** Standing traders on the plaza that slowly look around. */
