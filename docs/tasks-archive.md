@@ -47961,3 +47961,17 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Verifiable: gltfClipLayers.test.ts start and resume cases measure each foot's first landing (touchdown speed and planted displacement) and stay green at their current knee bounds; a moving capture on both backends.
   Criticality: medium - visible foot jerk when villagers set off.
   Bundle: Dorfleben.
+
+- [x] 1601. Diagnose why no point has been authored on the cross lane since lane-routing was set to prefer-cross on 25.11.2026.
+
+  Measured 30.11.2026 19:16: `node scripts/lane-routing.mjs --status` reads prefer-cross (author -> GPT-6.2 Sol); `node scripts/author-delegate.mjs --routing --all` routes 67 open points to cross; yet the last 7 days carry 275 Opus Co-Authored-By trailers and zero GPT authoring trailers, the newest local/*-cross-author.log is from 22.11.2026 (1573, refused with "the share switch is at `default`"), and the points landed since 25.11. (1591, 1592, 1593) have no cross-author log.
+
+  Final state:
+  - For each of 1591, 1592, 1593 it is stated whether the routing cut kept it on the main chain at the time it was started, or whether it was routed cross and the batch authored it in the main chain anyway.
+  - If the batch skipped a routed commission (owner flow, runbook step, share switch, author-delegate refusal or any other cause), the cause is named with file:line and fixed by the smallest change to the existing flow, so the next cross-routed point is commissioned through `node scripts/author-delegate.mjs`. No new guard, router, ledger field or workflow abstraction (CLAUDE.md §2 freeze).
+  - If the cut was correct for all three, that is recorded with evidence and the point closes without a code change.
+  - Proof: the next cross-routed point at the front of the queue (e.g. 1577, 1588 or 1589) is actually commissioned to the cross lane, with its local/<N>-cross-author.log showing a started authoring run.
+  Source: user request of 30.11.2026 18:19 UTC via the findings carrier (session 1483da95).
+  Bounds the user named (verbatim): Place at the very front of the work order, ahead of 1594 and every other open point; this diagnosis comes before the request "Let the cross lane author verification-bound points". Infrastructure fixes are allowed here because the freeze exception "real blockade" applies only if a skipped commission is found; otherwise no code change.
+  User approval: approved: "Ja, reih beides ganz vorne ein, Diagnose zuerst"
+  Bundle: Modell & Wächter.
