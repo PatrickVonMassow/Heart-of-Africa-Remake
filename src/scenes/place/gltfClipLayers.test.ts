@@ -907,6 +907,14 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         heeled = true
         caught = true
         const stand = frames[k].starting && frames[k].start[i] <= 0
+        // (a first landing that never touched down at all: the clip began a
+        // second swing of the foot since its lift-off, so this catch closes
+        // a later swing than the one owed)
+        if (owed && !stand && off >= 0) {
+          let swings = 0
+          for (let j = Math.max(1, off - 2); j <= k; j++) if (frames[j].swing[i] && !frames[j - 1].swing[i]) swings++
+          if (swings > 1) lost++
+        }
         out.push({ k, off, first: owed && !stand, stand })
         if (!stand) owed = false
       }
@@ -1037,7 +1045,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         else missed++
       }
     }
-    return Object.assign(out, { missed, owed, wrong: lands[0].wrong + lands[1].wrong })
+    return Object.assign(out, { missed, owed, wrong: lands[0].wrong + lands[1].wrong, lost: lands[0].lost + lands[1].lost })
   }
   /** The worst of `heelStrikes` over many runs, with where it was: in every
    *  run each foot strikes its heel at least once, and every strike is
@@ -1056,6 +1064,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       if (eachFoot) for (const i of [0, 1]) expect(s.filter((t) => t.i === i && t.k > begin).length, `${where}: foot ${i} strikes its heel past its first landing`).toBeGreaterThan(0)
       for (const t of s) all.n[t.i]++
       expect(s.wrong, `${where}: landings on the ball or a tip away from its lift-off first`).toBe(0)
+      expect(s.lost, `${where}: first landings lost, their label handed on to a later catch`).toBe(0)
       expect(s.missed, `${where}: owed strikes (of ${s.owed}) never read`).toBe(0)
       for (const t of s) {
         const at = `${where}, frame ${t.k}, foot ${t.i}`
@@ -1197,7 +1206,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     }
   })
 
-  it('a first landing after a resume that lifts off without its heel catch is flagged, never handed on to a later one', () => {
+  it('a first landing after a resume that lifts off without its heel catch, or never touches down, is flagged, never handed on to a later one', () => {
     // cross review of point 1594: `first` stayed owed past a landing whose
     // heel was never read, so the next catch took its place unflagged
     const frames = settle({ cut: 1.2, resumeAt: 1.8, turn: () => 0, tail: 2.5 })
@@ -1212,6 +1221,11 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       for (let j = first!.k; j < ball.length && frames[j].held[i]; j++) [ball[j].heel[i], ball[j].ball[i]] = [false, true]
       const lost = touchdowns(ball)[i]
       expect(lost.lost, `foot ${i}: its first landing lost`).toBeGreaterThan(0)
+      // that landing never touching down at all: the foot held nowhere from
+      // its lift-off to the next one, so the next catch closes a later swing
+      const gone = frames.map((f) => ({ ...f, held: [...f.held], heel: [...f.heel], ball: [...f.ball], tip: [...f.tip] }))
+      for (let j = first!.k; j < gone.length && frames[j].held[i]; j++) gone[j].held[i] = gone[j].heel[i] = gone[j].ball[i] = gone[j].tip[i] = false
+      expect(touchdowns(gone)[i].lost, `foot ${i}: its first landing never touched down`).toBeGreaterThan(0)
     }
   })
 
@@ -1336,6 +1350,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         // the brakes' onsets alone (cross review of point 1594)
         const lands = touchdowns(frames)
         for (const i of [0, 1]) {
+          expect(lands[i].lost, `${where}, foot ${i}: a first landing lost`).toBe(0)
           const after = lands[i].filter((t) => t.k > last)
           expect(after.length, `${where}, foot ${i}: touchdowns after the rise`).toBeGreaterThan(1)
           const governing = (k: number) => {
