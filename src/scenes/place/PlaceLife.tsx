@@ -38,6 +38,8 @@ import {
   fillSquat,
   copyPoseExtras,
   FILL_CARRY_SIDE,
+  gestureArm,
+  INDICATE_LEAN,
   WORK_LEAN_MAX,
   gestureEnvelope,
   gesturePose,
@@ -158,10 +160,8 @@ import {
   goalOf,
   stepAdultWork,
   taskOf,
-  workWordGesture,
   waterErrandSpots,
   type AdultSituationId,
-  type AdultWorkState,
   type AdultWorkGeography,
   type AdultWorkView,
   type DigSite,
@@ -3944,7 +3944,7 @@ function ErrandVillagers({
         const lift = groundHeight(speaker.x, speaker.z)
         const figure = refs.current[said.speaker]
         const arms = limbs.current[said.speaker]?.current
-        speakWork(camera, work, said, speaker, aim, figure, gestures.current[said.speaker], (side) => drawnShoulder(figure, arms, side), lift)
+        speakWork(camera, said, speaker, aim, figure, gestures.current[said.speaker], (side) => drawnShoulder(figure, arms, side), lift)
       }
     }
   }
@@ -4479,7 +4479,6 @@ function WaterStand({
  */
 function speakWork(
   camera: THREE.Camera,
-  work: AdultWorkState,
   said: SpokenWord,
   speaker: { x: number; z: number },
   yaw: number,
@@ -4509,8 +4508,12 @@ function speakWork(
   // FROM THE ARM'S OWN SHOULDER (work-order 1405): measured from the body's
   // centre, a point at a jar a metre off ran parallel past it.
   const target = toFigureFrame({ x: speaker.x, z: speaker.z, yaw }, { ...said.aim, y: said.aim.y - lift })
-  const { kind, aim } = workWordGesture(work, said, target, shoulderOf)
-  gesture.current = gestureIfHeard(distance, kind, aim)
+  const side = gestureArm(Math.atan2(target[0], target[2]))
+  gesture.current = gestureIfHeard(distance, said.purpose === 'invitation' ? 'beckon' : 'indicate', {
+    ...aimFromShoulder(shoulderOf(side), target, INDICATE_LEAN),
+    side,
+    phase: said.speaker * 1.1, // no two villagers beat in lockstep
+  })
 }
 
 /** Standing traders on the plaza that slowly look around. */

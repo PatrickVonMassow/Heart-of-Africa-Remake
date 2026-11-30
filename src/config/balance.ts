@@ -103,10 +103,6 @@ interface BalanceConfig {
   /** Seconds the carrier takes to reach for the empty jar on the stand, lift
    *  it into his hand and straighten up again. */
   waterJarTakeSeconds: number
-  /** Seconds a gesture takes to rise out of rest and settle back into it when
-   *  its arm holds the empty water jar (instead of the kind's own blend), so
-   *  the jar in that hand never whips ahead of a walking arm's swing. */
-  waterJarGestureBlend: number
   /** Arrival tolerance at the fill spot in the river (work-order 1117), so the
    *  carrier dips ankle-deep rather than from the dry edge. */
   bankFillArrivalRadius: number
@@ -1944,10 +1940,6 @@ export const balance: BalanceConfig = {
   waterStandTableArrivalRadius: 0.1,
   // Calibratable: long enough to read as reaching, lifting and straightening.
   waterJarTakeSeconds: 1.6,
-  // Calibratable: at the common 0.3 s blend an indication with the jar arm
-  // swung the jar ~0.08 m in one frame (~4.8 m/s); 0.6 s halves that to under
-  // the 0.05 m (3 m/s) a walking arm's swing reaches.
-  waterJarGestureBlend: 0.6,
   // Calibratable (work-order 1117): the fill spot lies only ~0.5 m past the
   // waterline, so the generic 1.1 m let the carrier dip from dry ground.
   bankFillArrivalRadius: 0.2,
@@ -4596,13 +4588,6 @@ export const VILLAGER_GLTF = {
   standHoldSettle: 0.15,
   /** Seconds a change of activity (walk ↔ dig ↔ carry ↔ kneel) blends over. */
   transitionSeconds: 0.35,
-  /** The share of an arm's hand-over (clips ↔ code, over `transitionSeconds`)
-   *  eased from and to rest at either end, constant speed between.
-   *  Calibratable: a linear hand-over set the hand off at full speed (a
-   *  gesture's start kicked a held jar ~0.02 m a frame); a smoothstep's 1.5×
-   *  middle speed turned a walking arm 0.22 rad in a frame, past its 0.2 bar;
-   *  0.15 keeps it at 0.17. */
-  armHandOverEase: 0.15,
   /** Where the hair is painted on the glTF head, as shares of chin → crown
    *  (brow, and the nape behind the ears) and of the head's depth back → front
    *  (what counts as behind). The body carries no hair mesh. Calibratable. */
