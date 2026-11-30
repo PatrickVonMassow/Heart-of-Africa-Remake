@@ -582,6 +582,15 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
   if (st) st.lag += walked - advance
   // phase past the brake's end, in [-0.5, 0.5)
   let x = wrapPhase(phase - (st?.lag ?? 0) - end)
+  if (st === null) {
+    const previous = wrapPhase(phase - walked - end)
+    if (advance < walked && previous < -most && previous + walked >= -most) {
+      // Start from the last drawn swing even if the clip walked through the
+      // entire brake and its fade. Only the capped step advances the brake.
+      st = { share, from: phase - walked, rest: null, last: 0, lag: walked - advance }
+      x = previous + advance
+    }
+  }
   if (x >= 2 * hold) return null
   if (st === null) {
     _brakeEarly = x < -most
@@ -1103,7 +1112,7 @@ export function clipGaitPose(
     _brakeEarly = false
     const brake = g.brake[i]
     const share = brake?.share ?? heelBraking[i]
-    g.brake[i] = body && gait.walk > 0 && share > 0 && !(held.heel || held.ball || held.tip) && (catching(i) || brake) ? heelBrake(asset, frame, body, gait, walkClip, g.phase, walkedPhase, walkedLast, brake, share, g.brakeArmed[i], g.turn.rate, i, c.heel, _brk) : null
+    g.brake[i] = body && gait.walk > 0 && share > 0 && !(held.heel || held.ball || held.tip) && (catching(i) || brake || g.brakeArmed[i]) ? heelBrake(asset, frame, body, gait, walkClip, g.phase, walkedPhase, walkedLast, brake, share, g.brakeArmed[i], g.turn.rate, i, c.heel, _brk) : null
     g.brakeArmed[i] = _brakeEarly
     if (g.brake[i]) {
       _brk.multiplyScalar(g.brake[i]!.share)

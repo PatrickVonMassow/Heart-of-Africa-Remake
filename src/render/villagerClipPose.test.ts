@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import * as THREE from 'three/webgpu'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { balance, VILLAGER_ASSET, VILLAGER_GLTF, VILLAGER_MOTION, VILLAGER_POSE } from '../config/balance'
+import { balance, GIZA_ACTIVITY, VILLAGER_ASSET, VILLAGER_GLTF, VILLAGER_MOTION, VILLAGER_POSE } from '../config/balance'
 import { CHILD_FIGURE_SCALE } from './figures'
 import { AGE_GROUPS, SEXES } from '../systems/appearance'
 import { isColumnBone, parseVillager, type VillagerAsset, type VillagerClip } from './villagerAsset'
@@ -779,6 +779,36 @@ describe('the clip gait on the ground', () => {
       if (k === 107 && !hadHeel && off.held[0].heel) caught++
     }
     expect(caught).toBe(1)
+  })
+
+  it('enters the brake when a hitch skips its entire unretimed window', () => {
+    const config = VILLAGER_GLTF as { heelBrakeCycle: number; heelBrakeHold: number }
+    const { heelBrakeCycle, heelBrakeHold } = config
+    config.heelBrakeCycle = 0.055
+    config.heelBrakeHold = 0.005
+    try {
+      const f = adult.frame
+      const speed = VILLAGER_GLTF.jogThreshold * f.legScale * f.scale
+      const pose = newPose(asset.bones.length)
+      const stride = newClipGait()
+      stepClipGait(stride, asset, f, speed / 60, speed)
+      const end = heelBrakeEnd(asset, f, speed, 0)!
+      const g = newClipGait()
+      g.phase = g.slipPhase = (1 + end - 0.08 - stride.phase) % 1
+      stepClipGait(g, asset, f, speed / 60, speed)
+      clipGaitPose(g, asset, f, speed, { x: 0, z: 0, yaw: 0, unit: 1 }, pose)
+      expect(g.brake[0]).toBeNull()
+      expect(g.brakeArmed[0]).toBe(true)
+      const hitch = GIZA_ACTIVITY.maxFrame * speed
+      stepClipGait(g, asset, f, hitch, speed)
+      expect((1 + g.phase - end) % 1).toBeGreaterThan(2 * config.heelBrakeHold)
+      clipGaitPose(g, asset, f, speed, { x: 0, z: hitch, yaw: 0, unit: 1 }, pose)
+      expect(g.brake[0]?.lag).toBeGreaterThan(0)
+      expect(g.brake[0]?.last).toBeLessThan(1)
+      expect(g.held[0]).toEqual({ heel: null, ball: null, tip: null })
+    } finally {
+      Object.assign(config, { heelBrakeCycle, heelBrakeHold })
+    }
   })
 
   it('a frame hitch stepping past the brake\'s start still brakes the heel strike it walks into', () => {
