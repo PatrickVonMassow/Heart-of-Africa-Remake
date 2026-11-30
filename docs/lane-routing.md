@@ -301,6 +301,27 @@ the cross lane end to end and the lane is then measured to run dry while game po
 in the main chain. Not before — until the command is used, the cut is not the
 constraint.
 
+### Re-measured 30.11.2026 (point 1601): no commission was skipped
+
+No cross-lane authoring receipt since 22.11. (1573, refused at share `default`),
+although `prefer-cross` stands since 25.11. 16:34 UTC. Each point landed since then,
+judged by the routing verdict its starting session printed (session transcripts):
+
+| point | started | verdict at start | authored |
+| --- | --- | --- | --- |
+| 1591 | 25.11. 15:15, before the switch (share `default`) | main; later rounds `scarce` | main, then `local/1591-scarce-author.log` |
+| 1592 | 30.11. | `main (Opus 5.5)` — "its VERIFICATION is the work (both backends)" | main |
+| 1593 | 30.11. | `main (Opus 5.5)` — same reason | main |
+
+The cut was correct for all three, so nothing in the flow is repaired. A
+re-run of `--routing --point 1592|1593` now says `cross` only because a closed
+point is routed from its archived text, which no longer carries the
+verification markers; that verdict does not describe the start. The queue at
+the time was mostly verification-bound (today 128 main against 68 cross), so the
+picture-owing points kept authoring here. Proof that the command works: point 1596,
+the next cross-routed point at the front, was commissioned through
+`author-delegate.mjs --lane cross` (`local/1596-cross-author.log`).
+
 ## What no setting routes
 
 - A point whose verification is the work, unless its spec marks it hard — since
