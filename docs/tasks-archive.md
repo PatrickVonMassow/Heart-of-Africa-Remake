@@ -47947,3 +47947,10 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Verifiable: villagerClipPose.test.ts sharp-curve case at its ordinary turn-rate bound with a held-contact height check; a moving capture on both backends.
   Criticality: medium - visibly flung foot in village walks.
   Bundle: Dorfleben.
+
+- [x] 1593. Empty water jar jumps when a villager starts a gesture
+  Source: finding 25.11.2026 16:37 UTC from the point-1425 author (feat/1425-jar-lift-transition 4011ab913): when a villager starts a gesture with the empty jar in hand, the jar moves ~0.074 m in one frame. Outside 1425's lift.
+  Final state: the empty jar stays with the hand through a gesture start, without a one-frame jump.
+  Verifiable: a Vitest bounds the jar's per-frame displacement across a gesture start; a moving capture on both backends.
+  Criticality: medium - visible jar pop on gesturing water carriers.
+  Bundle: Dorfleben.
