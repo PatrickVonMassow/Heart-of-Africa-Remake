@@ -310,8 +310,8 @@ judged by the routing verdict its starting session printed (session transcripts)
 | point | started | verdict at start | authored |
 | --- | --- | --- | --- |
 | 1591 | 25.11. 15:15, before the switch (share `default`) | main; later rounds `scarce` | main, then `local/1591-scarce-author.log` |
-| 1592 | 30.11. | `main (Opus 5.5)` — "its VERIFICATION is the work (both backends)" | main |
-| 1593 | 30.11. | `main (Opus 5.5)` — same reason | main |
+| 1592 | 30.11. | `main` — "its VERIFICATION is the work (both backends)" | main |
+| 1593 | 30.11. | `main` — same reason | main |
 
 The cut was correct for all three, so nothing in the flow is repaired. A
 re-run of `--routing --point 1592|1593` now says `cross` only because a closed
