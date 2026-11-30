@@ -47,8 +47,8 @@ export interface ClipLayers {
   carry: number
   /** Per arm (left, right), how far the clips own it: eased toward `free`
    *  as the last applyClipLayers found it, so a hand taken for a gesture or a
-   *  contact (or given back) blends between the clip and the code. A
-   *  smoothstep of `armsLinear`, so the hand-over sets off and arrives at rest:
+   *  contact (or given back) blends between the clip and the code. Eased from
+   *  `armsLinear` (G.armHandOverEase), so the hand-over sets off and arrives at rest:
    *  a linear weight started the arm at full speed in its first frame (a
    *  gesture's start swung the jar in that hand ~15 mm at once). */
   arms: [number, number]
@@ -250,7 +250,16 @@ export function clipLayers(asset: VillagerAsset): ClipLayers {
   }
 }
 
-const smoothShare = (x: number) => x * x * (3 - 2 * x)
+/** The hand-over's weight from its linear clock: eased from and to rest over
+ *  `G.armHandOverEase` of the clock at either end, constant speed between. */
+const smoothShare = (x: number) => {
+  const a = G.armHandOverEase
+  const u = Math.min(1, Math.max(0, x))
+  const v = 1 / (1 - a)
+  if (u < a) return (0.5 * v * u * u) / a
+  if (u > 1 - a) return 1 - (0.5 * v * (1 - u) * (1 - u)) / a
+  return 0.5 * v * a + v * (u - a)
+}
 const ease = (v: number, to: number, dt: number) => {
   const step = dt / Math.max(1e-6, G.transitionSeconds)
   return to > v ? Math.min(to, v + step) : Math.max(to, v - step)

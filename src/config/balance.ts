@@ -4596,6 +4596,13 @@ export const VILLAGER_GLTF = {
   standHoldSettle: 0.15,
   /** Seconds a change of activity (walk ↔ dig ↔ carry ↔ kneel) blends over. */
   transitionSeconds: 0.35,
+  /** The share of an arm's hand-over (clips ↔ code, over `transitionSeconds`)
+   *  eased from and to rest at either end, constant speed between.
+   *  Calibratable: a linear hand-over set the hand off at full speed (a
+   *  gesture's start kicked a held jar ~0.02 m a frame); a smoothstep's 1.5×
+   *  middle speed turned a walking arm 0.22 rad in a frame, past its 0.2 bar;
+   *  0.15 keeps it at 0.17. */
+  armHandOverEase: 0.15,
   /** Where the hair is painted on the glTF head, as shares of chin → crown
    *  (brow, and the nape behind the ears) and of the head's depth back → front
    *  (what counts as behind). The body carries no hair mesh. Calibratable. */
