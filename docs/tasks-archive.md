@@ -47954,3 +47954,10 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Verifiable: a Vitest bounds the jar's per-frame displacement across a gesture start; a moving capture on both backends.
   Criticality: medium - visible jar pop on gesturing water carriers.
   Bundle: Dorfleben.
+
+- [x] 1594. First villager heel strike after a start or resume still stops dead
+  Source: split from point 1591 on 25.11.2026 after four unsuccessful review rounds (second cross review at 87bf636, GPT-6.2 Sol): `applyClipLayers` requests no braking for a foot until its start state reaches 2, so the first landing of each foot after a start or resume still loses 1.5-3.0 m/s in one frame; braking it on that path gave 3.6 cm of slide and broke the stop/resume knee bounds.
+  Final state: the first heel strike of each foot after a start or resume decelerates without a dead stop, with no foot slide and the stop/resume knee bounds unchanged.
+  Verifiable: gltfClipLayers.test.ts start and resume cases measure each foot's first landing (touchdown speed and planted displacement) and stay green at their current knee bounds; a moving capture on both backends.
+  Criticality: medium - visible foot jerk when villagers set off.
+  Bundle: Dorfleben.

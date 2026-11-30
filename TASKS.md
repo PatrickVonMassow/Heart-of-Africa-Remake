@@ -107,13 +107,6 @@ put it is the mistake this line exists to stop.
   Bundle: Steuerung & Performance.
   Source: user request of 19.11.2026 19:00 UTC via the findings carrier (session unknown).
 
-- [ ] 1594. First villager heel strike after a start or resume still stops dead
-  Source: split from point 1591 on 25.11.2026 after four unsuccessful review rounds (second cross review at 87bf636, GPT-6.2 Sol): `applyClipLayers` requests no braking for a foot until its start state reaches 2, so the first landing of each foot after a start or resume still loses 1.5-3.0 m/s in one frame; braking it on that path gave 3.6 cm of slide and broke the stop/resume knee bounds.
-  Final state: the first heel strike of each foot after a start or resume decelerates without a dead stop, with no foot slide and the stop/resume knee bounds unchanged.
-  Verifiable: gltfClipLayers.test.ts start and resume cases measure each foot's first landing (touchdown speed and planted displacement) and stay green at their current knee bounds; a moving capture on both backends.
-  Criticality: medium - visible foot jerk when villagers set off.
-  Bundle: Dorfleben.
-
 - [ ] 1595. Villager heel strike at 30 Hz still stops dead when the pace crosses into the walk-jog band
   Source: split from point 1591 on 25.11.2026 after five review rounds (round-5 author at 7f5fd0a): at 30 Hz a pace crossing into the walk-jog band within the four-frame heel brake still loses up to 0.74 of the swing's pace in the touchdown frame, as a dead stop does; re-planning each frame, extrapolating the pace change, a quartic ease and a five-frame brake all left it or broke the brake's start. The OPEN in villagerClipPose.test.ts leaving the 30 Hz `stop` bound unchecked in the pace-change case moves here.
   Final state: at 30 Hz a heel strike during a pace crossing into the walk-jog band loses no more of its swing's pace in the touchdown frame than the 30 Hz stop bound allows, with no foot slide.
