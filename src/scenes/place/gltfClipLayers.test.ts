@@ -875,11 +875,19 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       // frame's from none included)
       let owed = frames[0].legs > 0
       let rising = owed
+      // owed first landings that lifted off again without a heel catch,
+      // which would hand the `first` label on to a later one (cross review
+      // of point 1594); `caught` whether this landing's heel was read
+      let lost = 0
+      let caught = false
+      let landStand = false
       for (let k = 1; k < frames.length; k++) {
         if (frames[k].legs > frames[k - 1].legs && !rising) owed = true
         if (frames[k].legs !== frames[k - 1].legs) rising = frames[k].legs > frames[k - 1].legs
         const any = frames[k].held[i]
         if (frames[k - 1].held[i] && !any) {
+          if (owed && landed && !caught && !landStand) lost++
+          caught = false
           off = k
           heeled = false
           landed = false
@@ -891,16 +899,18 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
           // contact, cross-vendor review of point 1591)
           const moved = Math.hypot(frames[k].feet[i][1].x - frames[off].feet[i][1].x, frames[k].feet[i][1].z - frames[off].feet[i][1].z) / (person.frame.legScale * person.frame.scale)
           const h = { heel: frames[k].heel[i], ball: frames[k].ball[i], tip: frames[k].tip[i] }
-          if (toeRecatch(h, k - off, (k - off) / hz, moved)) heeled = true
+          landStand = frames[k].starting && frames[k].start[i] <= 0
+          if (toeRecatch(h, k - off, (k - off) / hz, moved)) [heeled, caught] = [true, true]
           else if (!h.heel) wrong++
         }
         if (heeled || frames[k - 1].heel[i] || !frames[k].heel[i]) continue
         heeled = true
+        caught = true
         const stand = frames[k].starting && frames[k].start[i] <= 0
         out.push({ k, off, first: owed && !stand, stand })
         if (!stand) owed = false
       }
-      return Object.assign(out, { wrong })
+      return Object.assign(out, { wrong, lost })
     })
   /** The walk's heel strikes over a run, in the world: every landing
    *  (`touchdowns`) whose lift-off the run saw, with the body walking the
@@ -1093,6 +1103,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       const begin = frames.findIndex((f, k) => k > 0 && f.starting && !frames[k - 1].starting)
       const read = [0, 0]
       touchdowns(frames, hz).forEach((list, i) => {
+        expect(list.lost, `${where}, foot ${i}: a first landing lifted off without its heel catch`).toBe(0)
         for (const { k, off, first, stand } of list) {
           if (!first || stand || begin < 0 || k <= begin || k + 1 >= frames.length || frames[k].stance[i]) continue
           let from = off
@@ -1108,11 +1119,16 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
           let slide = 0
           // (frames the heel is held on the ground: a hold of fewer than
           // FIRST_HOLD_FRAMES is no planted stance, read as a slide)
+          // (the longest unbroken stretch on the ground counts, never
+          // stretches added up across a lift)
           let planted = 0
-          for (let j = k; j < frames.length && frames[j].heel[i]; j++) {
+          for (let j = k, run = 0; j < frames.length && frames[j].heel[i]; j++) {
             const f = frames[j].feet[i][1]
-            if (f.y - at.y > 0.005) continue
-            planted++
+            if (f.y - at.y > 0.005) {
+              run = 0
+              continue
+            }
+            planted = Math.max(planted, ++run)
             slide = Math.max(slide, Math.hypot(f.x - at.x, f.z - at.z))
           }
           if (planted < FIRST_HOLD_FRAMES) slide = Infinity
@@ -1178,6 +1194,24 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       const lost = frames.map((f) => ({ ...f, held: [...f.held], heel: [...f.heel], ball: [...f.ball], tip: [...f.tip] }))
       for (let j = lands[1].k; j < lost.length && frames[j].held[i]; j++) lost[j].held[i] = lost[j].heel[i] = lost[j].ball[i] = lost[j].tip[i] = false
       expect(heelStrikes(lost).missed, `foot ${i}: the next whole swing's catch lost`).toBeGreaterThan(0)
+    }
+  })
+
+  it('a first landing after a resume that lifts off without its heel catch is flagged, never handed on to a later one', () => {
+    // cross review of point 1594: `first` stayed owed past a landing whose
+    // heel was never read, so the next catch took its place unflagged
+    const frames = settle({ cut: 1.2, resumeAt: 1.8, turn: () => 0, tail: 2.5 })
+    const begin = frames.findIndex((f, k) => k > 0 && f.starting && !frames[k - 1].starting)
+    const lands = touchdowns(frames)
+    for (const i of [0, 1]) {
+      expect(lands[i].lost, `foot ${i}: as walked`).toBe(0)
+      const first = lands[i].find((t) => t.first && t.k > begin)
+      expect(first, `foot ${i}: its first landing since the resume`).toBeDefined()
+      // that landing's heel never taken: the foot held on its ball instead
+      const ball = frames.map((f) => ({ ...f, heel: [...f.heel], ball: [...f.ball] }))
+      for (let j = first!.k; j < ball.length && frames[j].held[i]; j++) [ball[j].heel[i], ball[j].ball[i]] = [false, true]
+      const lost = touchdowns(ball)[i]
+      expect(lost.lost, `foot ${i}: its first landing lost`).toBeGreaterThan(0)
     }
   })
 
@@ -1305,9 +1339,9 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
           const after = lands[i].filter((t) => t.k > last)
           expect(after.length, `${where}, foot ${i}: touchdowns after the rise`).toBeGreaterThan(1)
           const governing = (k: number) => {
-            // the brake runs up to the frame its hold takes the heel (or the
-            // one before): read the last frame it ran on
-            for (let j = k; j >= Math.max(1, k - 2); j--) if (frames[j].brake[i] !== null) return frames[j].brake[i]
+            // the brake runs up to the frame its hold takes the heel or the
+            // one before; one gone before that governed nothing
+            for (let j = k; j >= Math.max(1, k - 1); j--) if (frames[j].brake[i] !== null) return frames[j].brake[i]
             return null
           }
           expect(governing(after[0].k), `${where}, foot ${i}: its first landing after the rise (frame ${after[0].k})`).toBe(VILLAGER_GLTF.startHeelBrake)
