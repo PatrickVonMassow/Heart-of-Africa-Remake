@@ -84,6 +84,10 @@ export interface ClipGait {
   /** The share of the cycle the last frame drawn walked (the heel strike's
    *  brake tells a hitch by it: `heelBrake`). */
   walkedLast: number
+  /** Per foot, whether its hold was let go lifted past its reach
+   *  (VILLAGER_GLTF.plantDragLetGo): no contact takes hold again until the
+   *  clip lifts them all. */
+  dragged: [boolean, boolean]
 }
 
 /** thigh, shin, foot, toe: a quaternion (x, y, z, w) each, plain data */
@@ -124,7 +128,7 @@ export interface HeelBraking {
 
 const freeLift = (): LiftOff => ({ on: null, to: null, left: 0, toes: 0, last: legTurns(), from: legTurns() })
 
-export const newClipGait = (): ClipGait => ({ phase: 0, held: [freeFoot(), freeFoot()], slip: [{ x: 0, z: 0 }, { x: 0, z: 0 }], slipPhase: 0, flatYaw: [null, null], planted: [false, false], headingKeep: [0, 0], lift: [freeLift(), freeLift()], brake: [null, null], brakeArmed: [false, false], turn: { yaw: null, rate: 0 }, walkedLast: 0 })
+export const newClipGait = (): ClipGait => ({ phase: 0, held: [freeFoot(), freeFoot()], slip: [{ x: 0, z: 0 }, { x: 0, z: 0 }], slipPhase: 0, flatYaw: [null, null], planted: [false, false], headingKeep: [0, 0], lift: [freeLift(), freeLift()], brake: [null, null], brakeArmed: [false, false], turn: { yaw: null, rate: 0 }, walkedLast: 0, dragged: [false, false] })
 
 /** Let both feet go (standing: nothing is held for the next walk). */
 export function releaseClipGait(g: ClipGait): void {
@@ -137,6 +141,7 @@ export function releaseClipGait(g: ClipGait): void {
   g.brake = [null, null]
   g.brakeArmed = [false, false]
   g.turn = { yaw: null, rate: 0 }
+  g.dragged = [false, false]
 }
 
 /** How far above the ground a contact takes hold (person units); a held
@@ -1116,9 +1121,11 @@ export function clipGaitPose(
       const lag = !!g.brake[i] && g.brake[i]!.lag > 0
       const lagging = lag && g.brake[i]!.last < 1
       if (lag && !lagging && !held.heel) held.heel = toWorld(frame, body, _h.copy(c.heel).add(_miss))
+      // (a foot let go past its reach takes no hold until the clip lifts it)
+      if (g.dragged[i] && CONTACTS.every((k) => _yHold[k] >= letGo)) g.dragged[i] = false
       for (const k of CONTACTS) {
         const p = c[k]
-        if (_yHold[k] < touch && !held[k] && !lagging) held[k] = toWorld(frame, body, _h.copy(p).add(_miss))
+        if (_yHold[k] < touch && !held[k] && !lagging && !g.dragged[i]) held[k] = toWorld(frame, body, _h.copy(p).add(_miss))
       }
       // the walk's catch keeps the heading the foot is drawn with on the
       // frame it takes hold (read a frame later, the body had turned on)
@@ -1374,6 +1381,22 @@ export function clipGaitPose(
   // (its roll and hand-over can turn it after the catch read it)
   if (body) SIDES.forEach((s, i) => {
     if (_caught[i]) g.flatYaw[i] = headingOf(world.q[asset.bones.indexOf(`foot.${s}`)]) + body.yaw
+  })
+  // A HELD FOOT LIFTED PAST ITS REACH LETS GO: in a sharp curve the outer
+  // trailing foot's hold falls behind the hip before the walk's support
+  // ends, and its roll (`heelOff`) lifted the pivot toward hip height while
+  // ball and tip still counted held. Lifted past G.plantDragLetGo, the hold
+  // is let go where the foot is drawn (its slip the one drawn) and the leg
+  // is handed to the clip's swing (`LiftOff`).
+  if (body) SIDES.forEach((s, i) => {
+    const held = g.held[i]
+    if (!_pivoted[i] || !(held.heel || held.ball || held.tip)) return
+    const c = contactPoints(asset, world, frame.legScale)[s]
+    const low = Math.min(...CONTACTS.filter((k) => held[k]).map((k) => c[k].y + _lift[i]))
+    if (low <= G.plantDragLetGo * frame.legScale) return
+    g.held[i] = freeFoot()
+    g.planted[i] = false
+    g.dragged[i] = true
   })
   // THE WALK STANDS ON A SOLE: where no planted foot stands after the solve
   // (a run's long stride coming back to the walk leaves its trailing foot

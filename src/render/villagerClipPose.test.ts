@@ -1261,6 +1261,7 @@ describe('the clip gait on the ground', () => {
     let spotChecked = 0
     let catchChecked = 0
     let rollChecked = 0
+    let heldChecked = 0
     for (const yawRate of [3.5, -3.5]) {
       for (const sex of SEXES) {
         for (const age of AGE_GROUPS) {
@@ -1322,6 +1323,13 @@ describe('the clip gait on the ground', () => {
                     }
                   }
                   const where = `${sex} ${age} at ${perLeg} per leg, ${hz} Hz, ${yawRate} rad/s, foot ${s} at phase ${g.phase.toFixed(3)}`
+                  // a held foot stays down: its roll lifts its lowest held
+                  // contact at most VILLAGER_GLTF.plantDragLetGo before it lets
+                  // go (measured 0.300 per leg; before: flung up to 0.70)
+                  if (holding) {
+                    heldChecked++
+                    expect(Math.min(...contacts.filter((kk) => !!held[kk]).map((kk) => c[s][kk].y)) / f.legScale, `${where}, held`).toBeLessThan(VILLAGER_GLTF.plantDragLetGo + 0.02)
+                  }
                   for (const kk of contacts) {
                     const p = c[s][kk]
                     const key = s + kk
@@ -1347,10 +1355,10 @@ describe('the clip gait on the ground', () => {
                   // on the ground, or still letting go of its heading, it never
                   // turns back against the curve
                   if (Math.min(c[s].heel.y, c[s].ball.y, c[s].tip.y) <= 0.01 || g.headingKeep[i] > 0) expect(rate, where).toBeGreaterThan(-0.1)
-                  // OPEN: past its release, the swinging foot's hand-over into
-                  // the clip's swing turns it back by up to 17.5 rad/s at 30 Hz
-                  // (main before: 16.3)
-                  else expect(rate, where).toBeGreaterThan(-20)
+                  // past its release, the swinging foot's hand-over into the
+                  // clip's swing turns it back by up to 5.9 rad/s
+                  // (before the held foot let go past its reach: 17.5)
+                  else expect(rate, where).toBeGreaterThan(-10)
                   // lying on heel and ball it keeps the heading it took hold with
                   // (measured to 1e-4 rad)
                   if (c[s].heel.y <= 0.003 && c[s].ball.y <= 0.003 && caught[i] !== null) {
@@ -1365,12 +1373,10 @@ describe('the clip gait on the ground', () => {
                     const e = heading - caught[i]!
                     expect(Math.abs(Math.atan2(Math.sin(e), Math.cos(e))), `${where}, rolling`).toBeLessThan(0.03)
                   }
-                  // and it lets go of it without a snap (main before: 61 rad/s).
-                  // OPEN: at 1.4 per leg the trailing foot is thrown up to
-                  // 0.6 m while its ball and tip still count as held (main
-                  // before alike); letting go up there it turns at up to
-                  // 34.7 rad/s at 30 Hz, elsewhere at most 23.5
-                  expect(rate, where).toBeLessThan(40)
+                  // and it lets go of it without a snap (main before: 61 rad/s;
+                  // at 1.4 per leg, the trailing foot flung up to 0.6 m while
+                  // still held, 34.7). Measured: at most 29.1 rad/s (25.2 at 1.0 per leg)
+                  expect(rate, where).toBeLessThan(30)
                 })
               }
             }
@@ -1383,6 +1389,7 @@ describe('the clip gait on the ground', () => {
     // (8465 frames on exactly one held contact, measured 25.11.2026)
     expect(rollChecked).toBeGreaterThan(1000)
     expect(catchChecked).toBeGreaterThan(500)
+    expect(heldChecked).toBeGreaterThan(1000)
   })
 
   it('stopping and walking on in a sharp curve, a foot handed between its pivots bends its knee no faster than the clip, and keeps the heading drawn at its catch', () => {
