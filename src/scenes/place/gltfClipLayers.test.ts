@@ -1295,14 +1295,23 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
           if (!(frames[last - 1].anchor > 0) || frames.slice(last).some((f) => f.resumed)) continue
           cutShort++
         }
-        // per foot, the first brake begun after the last rise's onset runs at
-        // the first landing's share, the next one at full share
+        // per foot, its first touchdown after the last rise's onset is
+        // governed by a brake at the first landing's share, its next one by a
+        // brake at full share: each read off the brake running into that
+        // touchdown (begun before, on or after the rise's frame), never off
+        // the brakes' onsets alone (cross review of point 1594)
+        const lands = touchdowns(frames)
         for (const i of [0, 1]) {
-          const begun: (number | null)[] = []
-          for (let k = last + 1; k < frames.length; k++) if (frames[k - 1].brake[i] === null && frames[k].brake[i] !== null) begun.push(frames[k].brake[i])
-          expect(begun.length, `${where}, foot ${i}: brakes begun after the rise`).toBeGreaterThan(1)
-          expect(begun[0], `${where}, foot ${i}: its first landing after the rise`).toBe(VILLAGER_GLTF.startHeelBrake)
-          expect(begun[1], `${where}, foot ${i}: its next landing`).toBe(1)
+          const after = lands[i].filter((t) => t.k > last)
+          expect(after.length, `${where}, foot ${i}: touchdowns after the rise`).toBeGreaterThan(1)
+          const governing = (k: number) => {
+            // the brake runs up to the frame its hold takes the heel (or the
+            // one before): read the last frame it ran on
+            for (let j = k; j >= Math.max(1, k - 2); j--) if (frames[j].brake[i] !== null) return frames[j].brake[i]
+            return null
+          }
+          expect(governing(after[0].k), `${where}, foot ${i}: its first landing after the rise (frame ${after[0].k})`).toBe(VILLAGER_GLTF.startHeelBrake)
+          expect(governing(after[1].k), `${where}, foot ${i}: its next landing (frame ${after[1].k})`).toBe(1)
         }
       }
     }
