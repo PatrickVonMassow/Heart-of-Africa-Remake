@@ -1753,7 +1753,7 @@ stand danach als Tatsache im Auftrag, ohne dass die eine Zeile dabeistand, die s
 
 ## Anhang A — Maschinell gepflegte Quellen-Übersicht
 
-Zuletzt aktualisiert: Montag, 30.11.2026, 14:50 · Quellen-Fingerprint: `07e5f9371e9e…`
+Zuletzt aktualisiert: Montag, 30.11.2026, 17:47 · Quellen-Fingerprint: `a8959c9b11c9…`
 
 Spalten heuristisch aus den Quellen abgeleitet (Anläufe = distinkte Datumsnennungen im Memory;
 Maßnahme = Guard-Skripte mit Namens-Treffer). Die inhaltliche Bewertung gehört der Prosa oben.
@@ -1873,8 +1873,8 @@ Maßnahme = Guard-Skripte mit Namens-Treffer). Die inhaltliche Bewertung gehört
 
 Erfasste Quellen: 110 Feedback-/Projekt-/User-Memories · 59 Guard-/Hook-Skripte · 11 Revert-/Reapply-Commits · 187 Prozess-/Meta-TASKS-Punkte (davon 13 offen).
 
-<!-- RETRO-FINGERPRINT: 07e5f9371e9e27f2ba6376341ec573c190df4908db1c7032bc041260eb0001fe -->
-<!-- RETRO-LAST-REFRESHED: 2026-11-30T13:50:47.745Z -->
+<!-- RETRO-FINGERPRINT: a8959c9b11c9d449c61bcf19054bf31a95231686168f555249259decaf51e2c9 -->
+<!-- RETRO-LAST-REFRESHED: 2026-11-30T16:47:56.618Z -->
 <!-- AUTO-GENERATED:END -->
 
 ### 3.111 Ein Erfolg ist kein Beweis für den Weg, auf dem er zustande kam
