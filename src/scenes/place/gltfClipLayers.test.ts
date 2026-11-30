@@ -878,6 +878,9 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       // the frame the owed landing's swing count starts from: where the
       // landing became owed, or the last stand catch since
       let base = 0
+      // a run opening on the foot's clip swing in the air reads its first
+      // catch's contact order from the run's first frame (cross review of point 1594)
+      let opening = frames[0].legs > 0 && frames[0].swing[i] && !frames[0].held[i]
       // owed first landings that lifted off again without a heel catch,
       // which would hand the `first` label on to a later one (cross review
       // of point 1594); `caught` whether this landing's heel was read
@@ -895,15 +898,17 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
           heeled = false
           landed = false
         }
-        if (any && !landed && off >= 0) {
+        if (any && !landed && (off >= 0 || opening)) {
           landed = true
+          opening = false
+          const from = Math.max(0, off)
           // (a toe caught again where it rose is no landing, `toeRecatch`;
           // any other catch without the heel is a landing on the wrong
           // contact, cross-vendor review of point 1591)
-          const moved = Math.hypot(frames[k].feet[i][1].x - frames[off].feet[i][1].x, frames[k].feet[i][1].z - frames[off].feet[i][1].z) / (person.frame.legScale * person.frame.scale)
+          const moved = Math.hypot(frames[k].feet[i][1].x - frames[from].feet[i][1].x, frames[k].feet[i][1].z - frames[from].feet[i][1].z) / (person.frame.legScale * person.frame.scale)
           const h = { heel: frames[k].heel[i], ball: frames[k].ball[i], tip: frames[k].tip[i] }
           landStand = frames[k].starting && frames[k].start[i] <= 0
-          if (toeRecatch(h, k - off, (k - off) / hz, moved)) [heeled, caught] = [true, true]
+          if (toeRecatch(h, k - from, (k - from) / hz, moved)) [heeled, caught] = [true, true]
           else if (!h.heel) wrong++
         }
         if (heeled || frames[k - 1].heel[i] || !frames[k].heel[i]) continue
@@ -923,6 +928,13 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         out.push({ k, off, first: owed && !stand, stand })
         if (stand) base = k
         else owed = false
+      }
+      // a landing still owed as the run ends, though the clip ended a swing
+      // of the foot since it became owed and walked on a quarter second: it
+      // never touched down on its heel (cross review of point 1594)
+      if (owed) {
+        const ended = frames.findIndex((f, k) => k > base && !f.swing[i] && frames[k - 1].swing[i])
+        if (ended > 0 && frames.length - ended > hz / 4) lost++
       }
       return Object.assign(out, { wrong, lost })
     })
@@ -1218,6 +1230,14 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       const ball = frames.map((f) => ({ ...f, heel: [...f.heel], ball: [...f.ball], tip: [...f.tip] }))
       for (let j = lands[0].k; j < ball.length && frames[j].held[i]; j++) [ball[j].heel[i], ball[j].ball[i], ball[j].tip[i]] = [false, true, false]
       expect(heelStrikes(ball).lost, `foot ${i}: the swing under way touched down on its ball alone`).toBeGreaterThan(0)
+      // ...or on its ball a frame before its heel
+      const early = frames.map((f) => ({ ...f, held: [...f.held], ball: [...f.ball] }))
+      ;[early[lands[0].k - 1].held[i], early[lands[0].k - 1].ball[i]] = [true, true]
+      expect(heelStrikes(early).wrong, `foot ${i}: the swing under way touched down on its ball first`).toBeGreaterThan(0)
+      // ...or the run ending past that swing's end without its catch
+      const cut = frames.slice(0, lands[0].k).map((f) => ({ ...f }))
+      for (let j = 0; j < 30; j++) cut.push({ ...cut[cut.length - 1], swing: [false, false], held: [false, false], heel: [false, false], ball: [false, false], tip: [false, false] })
+      expect(touchdowns(cut)[i].lost, `foot ${i}: the swing under way ended without a catch as the run ends`).toBeGreaterThan(0)
     }
   })
 
