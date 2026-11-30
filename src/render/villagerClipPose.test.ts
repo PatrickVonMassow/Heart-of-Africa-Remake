@@ -1325,7 +1325,7 @@ describe('the clip gait on the ground', () => {
                   const where = `${sex} ${age} at ${perLeg} per leg, ${hz} Hz, ${yawRate} rad/s, foot ${s} at phase ${g.phase.toFixed(3)}`
                   // a held foot stays down: its roll lifts its lowest held
                   // contact at most VILLAGER_GLTF.plantDragLetGo before it lets
-                  // go (measured 0.200 per leg; before: flung up to 0.70)
+                  // go (measured 0.300 per leg; before: flung up to 0.70)
                   if (holding) {
                     heldChecked++
                     expect(Math.min(...contacts.filter((kk) => !!held[kk]).map((kk) => c[s][kk].y)) / f.legScale, `${where}, held`).toBeLessThan(VILLAGER_GLTF.plantDragLetGo + 0.02)
@@ -1356,7 +1356,7 @@ describe('the clip gait on the ground', () => {
                   // turns back against the curve
                   if (Math.min(c[s].heel.y, c[s].ball.y, c[s].tip.y) <= 0.01 || g.headingKeep[i] > 0) expect(rate, where).toBeGreaterThan(-0.1)
                   // past its release, the swinging foot's hand-over into the
-                  // clip's swing turns it back by up to 3.1 rad/s
+                  // clip's swing turns it back by up to 5.9 rad/s
                   // (before the held foot let go past its reach: 17.5)
                   else expect(rate, where).toBeGreaterThan(-10)
                   // lying on heel and ball it keeps the heading it took hold with
@@ -1375,7 +1375,7 @@ describe('the clip gait on the ground', () => {
                   }
                   // and it lets go of it without a snap (main before: 61 rad/s;
                   // at 1.4 per leg, the trailing foot flung up to 0.6 m while
-                  // still held, 34.7). Measured: at most 25.4 rad/s (25.2 at 1.0 per leg)
+                  // still held, 34.7). Measured: at most 29.1 rad/s (25.2 at 1.0 per leg)
                   expect(rate, where).toBeLessThan(30)
                 })
               }

@@ -4383,10 +4383,12 @@ export const VILLAGER_GLTF = {
    *  foot's lowest held contact off the ground before the hold lets go: in
    *  a sharp curve the outer trailing foot's hold falls behind the hip
    *  before the walk's support ends, and lifted on toward hip height it was
-   *  flung up to 0.6 m while still held (0.70 per leg). At 0.2 its let-go
-   *  turns at most 25.4 rad/s, as at the slower pace; a straight walk's
-   *  toe-off lifts it up to 0.16 at 1.0 per leg. Calibratable. */
-  plantDragLetGo: 0.2,
+   *  flung up to 0.6 m while still held (0.70 per leg). At 0.3 its let-go
+   *  turns at most 29.1 rad/s (25.2 at the slower pace); a straight walk's
+   *  toe-off lifts it up to 0.30. Lower, a walk started or resumed in a
+   *  2.8 rad/s curve bent its knee faster than the clip (0.2: 1.15x).
+   *  Calibratable. */
+  plantDragLetGo: 0.3,
   /** Up to which height (multiples of the touch height) a held sole contact
    *  is held firm. At 0.6 a heel caught at the touch height was held at four
    *  fifths while its clip still swung it forward, and snapped onto its hold
