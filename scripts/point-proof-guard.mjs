@@ -49,9 +49,18 @@ const RUNS_PATH = repoPath('.claude/point-proof-runs.json')
 /** The tools whose calls can carry a tick — the same set closing-guard guards. */
 const GUARDED_TOOLS = new Set(['Bash', 'PowerShell', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 
-function headSha() {
+/**
+ * The commit a proof run is judged against: the newest first-parent commit that
+ * changes anything BESIDES the ledger. Recording dirties the tracked ledger, and
+ * its own commit must not make the record stale (that looped point 1601's tick).
+ */
+export function headSha(cwd = REPO_ROOT) {
   try {
-    return execSync('git rev-parse HEAD', { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' }).trim()
+    return execSync('git log -1 --first-parent --format=%H -- . ":(exclude).claude/point-proof-runs.json"', {
+      windowsHide: true,
+      cwd,
+      encoding: 'utf8',
+    }).trim()
   } catch {
     return ''
   }
