@@ -5239,3 +5239,10 @@ put it is the mistake this line exists to stop.
   Verifiable: a Vitest bounds the torso and held-item per-frame displacement through a beckon; a moving capture of the dig invitation on both backends.
   Criticality: medium - visible torso pop on the dig invitation.
   Bundle: Dorfleben.
+
+- [ ] 1600. Resumed villager's first foot landing slides under the fading stop hold
+  Source: split from point 1594 on 30.11.2026 (cross review of 582f474ba, GPT-6.2 Sol, do-not-merge; measured by the 1594 author, present on main and at brake share 0): on a resume the first foot lands while the stop's hold still fades (hold 0.06-0.17), and the drawn heel slides 9-31 cm at up to 4.3 m/s over 6-8 frames. Cause is the fading hold, not the heel brake; point 1589 covers only the knee.
+  Final state: a foot that lands while the stop's hold still fades stays planted (no slide beyond the 4 mm bound of the other first landings), with the stop/resume knee bounds unchanged.
+  Verifiable: gltfClipLayers.test.ts resume cases measure the planted displacement of every first landing, including those under the fading hold, without the current OPEN exclusion; a moving capture on both backends.
+  Criticality: medium - visible foot skate when a villager sets off again.
+  Bundle: Dorfleben.
