@@ -312,6 +312,7 @@ describe('the clip gait on the ground', () => {
     const phases: number[] = []
     const cum: number[] = []
     const ends: (number | null)[][] = [[], []]
+    const endsBySpeed = new Map<number, (number | null)[]>()
     const held: Record<(typeof KEYS)[number], boolean>[][] = [[], []]
     const braked: boolean[][] = [[], []]
     const lagged: boolean[][] = [[], []]
@@ -325,6 +326,11 @@ describe('the clip gait on the ground', () => {
     let yaw = 0
     for (let k = 0; k < frames; k++) {
       const s = step(k, runs[0].g)
+      let touchEnds = endsBySpeed.get(s.speed)
+      if (!touchEnds) {
+        touchEnds = [0, 1].map((i) => heelBrakeEnd(asset, f, s.speed, i))
+        endsBySpeed.set(s.speed, touchEnds)
+      }
       yaw += s.dyaw
       x += Math.sin(yaw) * s.walked
       z += Math.cos(yaw) * s.walked
@@ -357,7 +363,7 @@ describe('the clip gait on the ground', () => {
           spots[i].push(toWorld(c[side].heel))
           balls[i].push(toWorld(c[side].ball))
           tips[i].push(toWorld(c[side].tip))
-          ends[i].push(heelBrakeEnd(asset, f, s.speed, i))
+          ends[i].push(touchEnds[i])
           held[i].push({ heel: !!r.g.held[i].heel, ball: !!r.g.held[i].ball, tip: !!r.g.held[i].tip })
           braked[i].push(r.g.brake[i] !== null)
           lagged[i].push((r.g.brake[i]?.lag ?? 0) > 0)
@@ -825,46 +831,46 @@ describe('the clip gait on the ground', () => {
     }
   })
 
-  it('a hitch on every brake frame keeps the touchdown heel-first, slow and fixed on the ground', () => {
+  it.each([30, 60, 144])('a hitch on every brake frame keeps the touchdown heel-first, slow and fixed at %i Hz', async (hz) => {
     const G = VILLAGER_GLTF
     for (const person of [adult, child]) {
       const per = person.frame.legScale * person.frame.scale
-      for (const hz of [30, 60, 144]) {
-        for (const v of [0.6, 1, G.jogThreshold - G.jogBand, G.jogThreshold, G.jogThreshold + 0.5 * G.jogBand]) {
-          const speed = v * per
-          const frames = 3 * hz
-          const baseline = heelStrikeRun(person, hz, frames, steady(hz, speed))
-          for (const i of [0, 1]) {
-            const ref = baseline.find((s) => s.i === i && s.brakeStart >= hz / 2 && s.k <= frames - hz / 2)
-            if (!ref) throw new Error(`No steady strike for foot ${i}, pace ${v}, ${hz} Hz, leg ${person.frame.legScale}`)
-            const { brakeStart, k: touchdown, touchLoss, afterLoss } = ref
-            // A hitch can enter the brake from several frames before it
-            // would first be drawn at the steady rate.
-            const first = brakeStart - Math.floor(GIZA_ACTIVITY.maxFrame * hz) + 2
-            for (let at = first; at <= touchdown; at++) {
-              const strikes = heelStrikeRun(person, hz, frames, (k) => ({
-                walked: speed * (k === at ? GIZA_ACTIVITY.maxFrame : 1 / hz), speed, dyaw: 0,
-              }))
-              const where = `foot ${i}, pace ${v}, ${hz} Hz, leg ${person.frame.legScale}, hitch ${at - brakeStart} frames from brake start`
-              expect(strikes.unheeled, where).toBe(0)
-              expect(strikes.wrongFirst, where).toBe(0)
-              expect(strikes.missed, where).toBe(0)
-              const hit = strikes.find((s) => s.i === i && s.k >= at)
-              if (!hit) throw new Error(`No hitch strike for ${where}`)
-              expect(hit.k, where).toBeLessThanOrEqual(touchdown + 3)
-              expect(hit.braked, where).toBe(true)
-              expect(hit.lagged, where).toBe(true)
-              expect(hit.heelOnly && hit.heelPivot, where).toBe(true)
-              expect(hit.heelHeight, where).toBeCloseTo(0, 3)
-              expect(hit.forefootClearance, where).toBeGreaterThan(0)
-              expect(hit.slide, where).toBeLessThanOrEqual(heelBounds(hz).slide)
-              expect(hit.stance, where).toBeLessThanOrEqual(ref.stance + STANCE_OVER)
-              // World distance per actual frame second, with no clip loss
-              // subtracted or peak used to normalize the loss. Include the
-              // next frame so the hold cannot hide a stop one frame later.
-              expect(hit.touchLoss, where).toBeLessThanOrEqual(Math.max(0, touchLoss) + 0.001)
-              expect(hit.afterLoss, where).toBeLessThanOrEqual(Math.max(0, afterLoss) + 0.001)
-            }
+      for (const v of [0.6, 1, G.jogThreshold - G.jogBand, G.jogThreshold, G.jogThreshold + 0.5 * G.jogBand]) {
+        // Let the worker service its RPC between the longer sweeps.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0))
+        const speed = v * per
+        const frames = 3 * hz
+        const baseline = heelStrikeRun(person, hz, frames, steady(hz, speed))
+        for (const i of [0, 1]) {
+          const ref = baseline.find((s) => s.i === i && s.brakeStart >= hz / 2 && s.k <= frames - hz / 2)
+          if (!ref) throw new Error(`No steady strike for foot ${i}, pace ${v}, ${hz} Hz, leg ${person.frame.legScale}`)
+          const { brakeStart, k: touchdown, touchLoss, afterLoss } = ref
+          // A hitch can enter the brake from several frames before it
+          // would first be drawn at the steady rate.
+          const first = brakeStart - Math.floor(GIZA_ACTIVITY.maxFrame * hz) + 2
+          for (let at = first; at <= touchdown; at++) {
+            const strikes = heelStrikeRun(person, hz, frames, (k) => ({
+              walked: speed * (k === at ? GIZA_ACTIVITY.maxFrame : 1 / hz), speed, dyaw: 0,
+            }))
+            const where = `foot ${i}, pace ${v}, ${hz} Hz, leg ${person.frame.legScale}, hitch ${at - brakeStart} frames from brake start`
+            expect(strikes.unheeled, where).toBe(0)
+            expect(strikes.wrongFirst, where).toBe(0)
+            expect(strikes.missed, where).toBe(0)
+            const hit = strikes.find((s) => s.i === i && s.k >= at)
+            if (!hit) throw new Error(`No hitch strike for ${where}`)
+            expect(hit.k, where).toBeLessThanOrEqual(touchdown + 3)
+            expect(hit.braked, where).toBe(true)
+            expect(hit.lagged, where).toBe(true)
+            expect(hit.heelOnly && hit.heelPivot, where).toBe(true)
+            expect(hit.heelHeight, where).toBeCloseTo(0, 3)
+            expect(hit.forefootClearance, where).toBeGreaterThan(0)
+            expect(hit.slide, where).toBeLessThanOrEqual(heelBounds(hz).slide)
+            expect(hit.stance, where).toBeLessThanOrEqual(ref.stance + STANCE_OVER)
+            // World distance per actual frame second, with no clip loss
+            // subtracted or peak used to normalize the loss. Include the
+            // next frame so the hold cannot hide a stop one frame later.
+            expect(hit.touchLoss, where).toBeLessThanOrEqual(Math.max(0, touchLoss) + 0.001)
+            expect(hit.afterLoss, where).toBeLessThanOrEqual(Math.max(0, afterLoss) + 0.001)
           }
         }
       }

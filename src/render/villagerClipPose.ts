@@ -126,6 +126,9 @@ export interface HeelBraking {
   lag: number
   /** The lagged heel has already spent a whole drawn step at rest. */
   settled: boolean
+  /** The heel's world spot through the handover. A late hitch reuses the
+   *  heel already drawn at the end of the steady brake. */
+  landing: HeldFoot['heel']
 }
 
 const freeLift = (): LiftOff => ({ on: null, to: null, left: 0, toes: 0, last: legTurns(), from: legTurns() })
@@ -605,7 +608,7 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
     if (advance < walked && previous < -most && previous + walked >= -most) {
       // Start from the last drawn swing even if the clip walked through the
       // entire brake and its fade. Only the capped step advances the brake.
-      st = { share, from: phase - walked, rest: null, last: 0, lag: walked - advance, settled: false }
+      st = { share, from: phase - walked, rest: null, last: 0, lag: walked - advance, settled: false, landing: null }
       x = previous + advance
     }
   }
@@ -629,7 +632,7 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
     const crossed = armed || x - walked < -most
     if (x >= -most && !crossed) return null
     const late = x >= -G.heelBrakeLate * most
-    st = { share, from: late ? phase - walked : phase, rest: null, last: 0, lag: late ? walked - advance : 0, settled: false }
+    st = { share, from: late ? phase - walked : phase, rest: null, last: 0, lag: late ? walked - advance : 0, settled: false, landing: null }
     x = wrapPhase(phase - st.lag - end)
   }
   const from = st.from
@@ -640,7 +643,11 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
   // the re-timed phase: a cubic from the clip's own pace at the brake's
   // start to no pace at its end, held there after it
   const s = L > 1e-6 ? Math.min(1, w / L) : 1
-  st.settled = wasLagging && st.last === 1 && s === 1 && (st.settled || advance > 0)
+  // A hitch can arrive during the ordinary hold window, after the brake has
+  // finished. In that case continue from the heel already drawn at rest.
+  const keptRest = !wasLagging && st.lag > 0 && s === 1 && st.landing !== null
+  if (s < 1) st.landing = null
+  st.settled = keptRest || (wasLagging && st.last === 1 && s === 1 && (st.settled || advance > 0))
   st.last = s
   const rise = L + G.heelBrakeLead + G.heelLandAt
   const h = (s * s * s - 2 * s * s + s) * L + (3 * s * s - 2 * s * s * s) * rise
@@ -1144,11 +1151,15 @@ export function clipGaitPose(
     const active = g.brake[i]
     const lag = active !== null && active.lag > 0
     const atRest = lag && active.last === 1
-    if (active) {
+    if (active && body) {
       _brk.multiplyScalar(active.share)
-      // The old stance's fading slip must not move the lagged endpoint.
-      if (atRest) _miss.copy(_brk)
-      else _miss.add(_brk)
+      if (atRest) {
+        // Freeze the weighted endpoint in the world. The fading slip and a
+        // fractional brake share must not pull it along with the clip.
+        active.landing ??= toWorld(frame, body, _h.copy(c.heel).add(_brk))
+        toPerson(frame, body, active.landing, _h)
+        _miss.set(_h.x - c.heel.x, 0, _h.z - c.heel.z)
+      } else _miss.add(_brk)
     }
     _strike[i] = atRest
     if (body) {
@@ -1470,6 +1481,13 @@ export function clipGaitPose(
       out.hips.y -= rest
       for (let k = 0; k < n; k++) world.p[k].y -= rest
     }
+  }
+  if (body && g.brake.some((brake) => brake && brake.last === 1 && brake.lag === 0)) {
+    const c = contactPoints(asset, world, frame.legScale)
+    SIDES.forEach((s, i) => {
+      const brake = g.brake[i]
+      if (brake && brake.last === 1 && brake.lag === 0 && !g.held[i].heel) brake.landing = toWorld(frame, body, c[s].heel)
+    })
   }
   return out
 }
