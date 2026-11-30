@@ -10,7 +10,7 @@ import { balance, GIZA_ACTIVITY, VILLAGER_ASSET, VILLAGER_GLTF, VILLAGER_MOTION,
 import { CHILD_FIGURE_SCALE } from './figures'
 import { AGE_GROUPS, SEXES } from '../systems/appearance'
 import { isColumnBone, parseVillager, type VillagerAsset, type VillagerClip } from './villagerAsset'
-import { clipGaitPose, clipPoseAt, gaitFootGround, heelBrakeEnd, heelOff, kneeTurn, nearPitch, newClipGait, PLANT_TOUCH, samplePhase, type ClipGait, shovelOnHungHand, stanceOf, stepClipGait, toHung } from './villagerClipPose'
+import { clipGaitPose, clipPoseAt, gaitFootGround, gaitStance, heelBrakeEnd, heelOff, kneeTurn, nearPitch, newClipGait, PLANT_TOUCH, samplePhase, type ClipGait, shovelOnHungHand, stanceOf, stepClipGait, toHung } from './villagerClipPose'
 import { gltfPerson, type GltfPerson } from './villagerFigureBody'
 import { contactPoints, forwardKinematics, gaitAt, gaitWeights, newPose, newWorld, sprintWeight, toolInHand, type GaitClips } from './villagerRig'
 
@@ -269,7 +269,9 @@ describe('the clip gait on the ground', () => {
    *  pace the gait is drawn at, and the body's turn that frame (rad). */
   type HeelStep = { walked: number; speed: number; dyaw: number }
   /** One heel strike of `heelStrikeRun`. */
-  type HeelStrike = { i: number; k: number; into: number; drop: number; stop: number; land: number; slide: number; walk: number; braked: boolean; leap: number; crossed: boolean; fell: number; stance: number }
+  type HeelStrike = { i: number; k: number; into: number; drop: number; stop: number; land: number; slide: number; walk: number; braked: boolean; crossed: boolean; fell: number; stance: number
+    brakeStart: number; lagged: boolean; heelOnly: boolean; heelPivot: boolean
+    heelHeight: number; forefootClearance: number; stanceProgress: number; touchLoss: number; afterLoss: number }
   /**
    * The walk's heel strikes over a run of `frames` frames at `hz`, the
    * planted walk beside the clip's own (nothing held). Every landing of a
@@ -312,6 +314,9 @@ describe('the clip gait on the ground', () => {
     const ends: (number | null)[][] = [[], []]
     const held: Record<(typeof KEYS)[number], boolean>[][] = [[], []]
     const braked: boolean[][] = [[], []]
+    const lagged: boolean[][] = [[], []]
+    const heelPivot: boolean[][] = [[], []]
+    const stanceProgress: number[][] = [[], []]
     const walkAt: number[] = []
     const frameDt: number[] = []
     const speeds: number[] = []
@@ -355,6 +360,10 @@ describe('the clip gait on the ground', () => {
           ends[i].push(heelBrakeEnd(asset, f, s.speed, i))
           held[i].push({ heel: !!r.g.held[i].heel, ball: !!r.g.held[i].ball, tip: !!r.g.held[i].tip })
           braked[i].push(r.g.brake[i] !== null)
+          lagged[i].push((r.g.brake[i]?.lag ?? 0) > 0)
+          heelPivot[i].push(r.g.lift[i].on === 'heel')
+          const [land, lift] = gaitStance(i)
+          stanceProgress[i].push(((r.g.phase - land + 1) % 1) / (lift - land))
         })
       }
     }
@@ -465,10 +474,6 @@ describe('the clip gait on the ground', () => {
         // (against the clip's step that frame, or of a 60 Hz one where frames
         // are shorter)
         const land = (drawn[i][k].distanceTo(clip[i][k]) - pace(k, clip) / Math.min(hz, 60)) / per
-        // (the share of its way to its touchdown spot the heel covers on its
-        // brake's first frame: 1, the brake drawn on no frame before)
-        const b0 = braked[i].findIndex((b, j) => j > off && j <= k && b)
-        const leap = b0 > 0 ? 1 - drawn[i][b0].distanceTo(drawn[i][k]) / Math.max(1e-9, drawn[i][b0 - 1].distanceTo(drawn[i][k])) : 1
         // (whether the pace went into the walk-jog band within its brake:
         // the walk's share fell by 0.15 and more from its start to the
         // touchdown, into the band; measured, of 85 30 Hz strikes falling
@@ -477,7 +482,16 @@ describe('the clip gait on the ground', () => {
         const during = walkAt.slice(began > 0 ? began : k, k + 1)
         const fell = during[0] - during[during.length - 1]
         const crossed = during[during.length - 1] < 1 && fell >= 0.15
-        out.push({ i, k, into: peak > 0 ? pace(k) / peak : Infinity, drop: peak > 0 ? drop : Infinity, stop, land, slide, walk: walkAt[k], braked: braked[i].slice(off, k).some(Boolean), leap, crossed, fell, stance })
+        const heelHeight = spots[i][k].y
+        out.push({
+          i, k, into: peak > 0 ? pace(k) / peak : Infinity, drop: peak > 0 ? drop : Infinity,
+          stop, land, slide, walk: walkAt[k], braked: braked[i].slice(off, k).some(Boolean), crossed, fell, stance,
+          brakeStart: began, lagged: lagged[i][k], heelOnly: !held[i][k].ball && !held[i][k].tip,
+          heelPivot: heelPivot[i][k], heelHeight,
+          forefootClearance: Math.min(balls[i][k].y, tips[i][k].y) - heelHeight,
+          stanceProgress: stanceProgress[i][k],
+          touchLoss: pace(k - 1) - pace(k), afterLoss: last > k ? pace(k) - pace(last) : NaN,
+        })
       }
     }
     // the strikes owed, read off the gait's phase alone: each time it passes
@@ -757,7 +771,7 @@ describe('the clip gait on the ground', () => {
     let z = 0
     let caught = 0
     for (let k = 0; k < 150; k++) {
-      const walked = speed * (k === 107 ? 0.1 : 1 / 60)
+      const walked = speed * (k === 107 ? GIZA_ACTIVITY.maxFrame : 1 / 60)
       const hadHeel = off.held[0].heel !== null
       z += walked
       const body = { x: 0, z, yaw: 0, unit: 1 }
@@ -811,54 +825,75 @@ describe('the clip gait on the ground', () => {
     }
   })
 
-  it('a frame hitch stepping past the brake\'s start still brakes the heel strike it walks into', () => {
-    // cross-vendor review of point 1591: a frame crossing from before the
-    // brake's start past its late cutoff began no brake, and the hold took
-    // the heel unbraked on the next frame. One hitch of the figure's frame
-    // clamp (0.1 s, GIZA_ACTIVITY.maxFrame) at every offset through a cycle
-    let hitches = 0
-    let onHitch = 0
+  it('a hitch on every brake frame keeps the touchdown heel-first, slow and fixed on the ground', () => {
+    const G = VILLAGER_GLTF
     for (const person of [adult, child]) {
       const per = person.frame.legScale * person.frame.scale
-      // (walking, and at the band's middle and upper half, where a hitch
-      // walks furthest through the brake)
-      for (const v of [0.6, 1.0, 1.45, VILLAGER_GLTF.jogThreshold, VILLAGER_GLTF.jogThreshold + 0.5 * VILLAGER_GLTF.jogBand]) {
-        const speed = v * per
-        const hz = 60
-        for (let at = hz; at < 2.2 * hz; at += 1) {
-          const strikes = heelStrikeRun(person, hz, 3 * hz, (k) => ({ walked: (speed * (k === at ? 0.1 : 1 / hz)), speed, dyaw: 0 }))
-          const run = `${v} per leg, hitch at frame ${at}, leg ${person.frame.legScale.toFixed(2)}`
-          expect(strikes.unheeled, `${run}: landings whose heel never took hold`).toBe(0)
-          expect(strikes.wrongFirst, `${run}: landings on the ball or a tip away from its lift-off first`).toBe(0)
-          expect(strikes.missed, `${run}: owed strikes (of ${strikes.owed}) never read`).toBe(0)
-          for (const s of strikes) {
-            // (the hitch frame's own catch included: a brake begun on it is
-            // no brake drawn into the catch)
-            if (s.k < at) continue
-            if (s.k <= at + 0.2 * hz) hitches++
-            if (s.k === at) onHitch++
-            const where = `${v} per leg, hitch at frame ${at}, leg ${person.frame.legScale.toFixed(2)}: frame ${s.k}, foot ${s.i}`
-            expect(s.braked, `${where}: its brake ran`).toBe(true)
-            // never set from its swing onto its touchdown spot in one frame:
-            // a frame walking past the brake's end took the heel from its
-            // swing to 0.99 of its way there and the hold took it (cross-
-            // vendor review of point 1591); measured at most 0.75 with the
-            // brake lagging the clip after the hitch, and into its catch at
-            // most 0.18 of its swing's pace over the frame's own length
-            // (25.11.2026)
-            // OPEN: point 1596: the hitch path's own bounds (`leap`, `into`
-            // here, found weak in review round 6) are that point's to
-            // tighten; kept as they stand
-            expect(s.leap, `${where}: its way to its touchdown spot covered in its brake's first frame`).toBeLessThan(0.9)
-            expect(s.into, `${where}: into its catch, of its swing's pace`).toBeLessThan(0.25)
+      for (const hz of [30, 60, 144]) {
+        for (const v of [0.6, 1, G.jogThreshold - G.jogBand, G.jogThreshold, G.jogThreshold + 0.5 * G.jogBand]) {
+          const speed = v * per
+          const frames = 3 * hz
+          const baseline = heelStrikeRun(person, hz, frames, steady(hz, speed))
+          for (const i of [0, 1]) {
+            const ref = baseline.find((s) => s.i === i && s.brakeStart >= hz / 2 && s.k <= frames - hz / 2)
+            if (!ref) throw new Error(`No steady strike for foot ${i}, pace ${v}, ${hz} Hz, leg ${person.frame.legScale}`)
+            const { brakeStart, k: touchdown, touchLoss, afterLoss } = ref
+            // A hitch can enter the brake from several frames before it
+            // would first be drawn at the steady rate.
+            const first = brakeStart - Math.floor(GIZA_ACTIVITY.maxFrame * hz) + 2
+            for (let at = first; at <= touchdown; at++) {
+              const strikes = heelStrikeRun(person, hz, frames, (k) => ({
+                walked: speed * (k === at ? GIZA_ACTIVITY.maxFrame : 1 / hz), speed, dyaw: 0,
+              }))
+              const where = `foot ${i}, pace ${v}, ${hz} Hz, leg ${person.frame.legScale}, hitch ${at - brakeStart} frames from brake start`
+              expect(strikes.unheeled, where).toBe(0)
+              expect(strikes.wrongFirst, where).toBe(0)
+              expect(strikes.missed, where).toBe(0)
+              const hit = strikes.find((s) => s.i === i && s.k >= at)
+              if (!hit) throw new Error(`No hitch strike for ${where}`)
+              expect(hit.k, where).toBeLessThanOrEqual(touchdown + 3)
+              expect(hit.braked, where).toBe(true)
+              expect(hit.lagged, where).toBe(true)
+              expect(hit.heelOnly && hit.heelPivot, where).toBe(true)
+              expect(hit.heelHeight, where).toBeCloseTo(0, 3)
+              expect(hit.forefootClearance, where).toBeGreaterThan(0)
+              expect(hit.slide, where).toBeLessThanOrEqual(heelBounds(hz).slide)
+              expect(hit.stance, where).toBeLessThanOrEqual(ref.stance + STANCE_OVER)
+              // World distance per actual frame second, with no clip loss
+              // subtracted or peak used to normalize the loss. Include the
+              // next frame so the hold cannot hide a stop one frame later.
+              expect(hit.touchLoss, where).toBeLessThanOrEqual(Math.max(0, touchLoss) + 0.001)
+              expect(hit.afterLoss, where).toBeLessThanOrEqual(Math.max(0, afterLoss) + 0.001)
+            }
           }
         }
       }
     }
-    // (strikes landed within 0.2 s after the hitch, and on the hitch frame)
-    expect(hitches).toBeGreaterThan(50)
-    expect(onHitch, 'catches on the hitch frame itself').toBeGreaterThan(0)
   }, 120_000)
+
+  it('uses the heel pivot even when the clip has already switched to the ball', () => {
+    const config = VILLAGER_GLTF as { footPivotSwitch: number }
+    const switchAt = config.footPivotSwitch
+    // Move the switch earlier to exercise the overlap with a clamped hitch.
+    config.footPivotSwitch = 0.2
+    try {
+      const { frame } = adult
+      const speed = (VILLAGER_GLTF.jogThreshold + 0.5 * VILLAGER_GLTF.jogBand) * frame.legScale * frame.scale
+      const hitchAt = 112
+      const strikes = heelStrikeRun(adult, 60, 180, (k) => ({
+        walked: speed * (k === hitchAt ? GIZA_ACTIVITY.maxFrame : 1 / 60), speed, dyaw: 0,
+      }))
+      const hit = strikes.find((s) => s.i === 0 && s.k >= hitchAt)
+      expect(hit?.lagged).toBe(true)
+      expect(hit!.stanceProgress).toBeGreaterThan(config.footPivotSwitch)
+      expect(hit!.stanceProgress).toBeLessThan(1)
+      expect(hit!.heelOnly && hit!.heelPivot).toBe(true)
+      expect(hit!.forefootClearance).toBeGreaterThan(0)
+      expect(hit!.slide).toBeLessThanOrEqual(heelBounds(60).slide)
+    } finally {
+      config.footPivotSwitch = switchAt
+    }
+  })
 
   it('a short step while turning swings no braking heel round: the turn the brake predicts is the walk\'s, not one frame\'s', () => {
     // review 25.11.2026: a frame walking 0.0001 of a cycle while the body

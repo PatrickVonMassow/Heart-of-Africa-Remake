@@ -4423,9 +4423,9 @@ export const VILLAGER_GLTF = {
   /** A frame walking more than `heelBrakeHitch` times the last frame's share
    *  of the cycle (and more than `heelBrakeHitchFloor` of the heel strike's
    *  brake) is a hitch (villagerClipPose.ts `heelBrake`): the brake takes
-   *  only that much of it, and runs on on its own clock over the frames
-   *  after (walked whole, a frame walking past the brake's end set the heel
-   *  from its swing onto its rest, and the hold took it there).
+   *  only that much of it, even when the frame crosses the whole brake
+   *  window, and runs on its own clock in the following frames. The heel
+   *  spends a drawn step at rest before it takes the new hold.
    *  Calibratable. */
   heelBrakeHitch: 2,
   heelBrakeHitchFloor: 0.25,
