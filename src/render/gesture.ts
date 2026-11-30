@@ -15,6 +15,7 @@
 // no labels, no text and no concept vocabulary — only bodies. What a beckon
 // means is decided by what happens next in the world, not here.
 
+import { balance } from '../config/balance'
 import { FIGURE_LIMBS } from './figures'
 
 /**
@@ -91,6 +92,16 @@ const GESTURE_BLENDS: Partial<Record<GestureKind, number>> = { touch: 0.12 }
  * afterwards.
  */
 export const GESTURE_NO_FADE_IN: readonly GestureKind[] = ['touch']
+
+/**
+ * The blend a gesture asks for when its arm holds the empty water jar (the
+ * `FILL_CARRY_SIDE` hand, where the jar hangs): slower than the kind's own, so the
+ * jar is carried up with the hand instead of whipped (calibratable,
+ * `balance.waterJarGestureBlend`). Undefined for a free arm.
+ */
+export function heldJarBlend(side: ArmSide, jarInHand: boolean): number | undefined {
+  return jarInHand && side === FILL_CARRY_SIDE ? balance.waterJarGestureBlend : undefined
+}
 
 /** How long this kind takes to grow out of rest and settle back into it. */
 export function gestureBlendOf(kind: GestureKind): number {
@@ -230,6 +241,9 @@ export interface GestureState {
   /** The arm that gestures, when the caller solved the aim from that arm's own
    *  shoulder (absent: the arm on the bearing's side, `gestureArm`). */
   side?: ArmSide
+  /** Seconds the pose takes to rise out of rest and settle back, where the
+   *  caller asked for its own (absent: the kind's, `gestureBlendOf`). */
+  blend?: number
 }
 
 /** The rest state — no gesture running. */
@@ -255,6 +269,9 @@ export interface GestureAim {
   phase?: number
   /** The arm the aim was solved for (see `GestureState.side`). */
   side?: ArmSide
+  /** A blend of the caller's own (see `GestureState.blend`); a non-finite or
+   *  non-positive one falls back to the kind's. */
+  blend?: number
 }
 
 /**
@@ -272,7 +289,8 @@ export function startGesture(kind: GestureKind, aim: GestureAim = {}): GestureSt
   // exactly as long as its hold, so the arm began swinging back out 0.12 s
   // before the hold ended and the check read 50.8 cm off the stone with the
   // word still falling — the same defect as the fade-IN, at the other end.
-  const duration = GESTURE_NO_FADE_IN.includes(kind) ? held + gestureBlendOf(kind) : held
+  const blend = Number.isFinite(aim.blend) && (aim.blend as number) > 0 ? (aim.blend as number) : undefined
+  const duration = GESTURE_NO_FADE_IN.includes(kind) ? held + (blend ?? gestureBlendOf(kind)) : held
   return {
     kind,
     t: 0,
@@ -281,6 +299,7 @@ export function startGesture(kind: GestureKind, aim: GestureAim = {}): GestureSt
     elevation: aim.elevation ?? 0,
     phase: aim.phase ?? 0,
     ...(aim.side ? { side: aim.side } : {}),
+    ...(blend !== undefined ? { blend } : {}),
   }
 }
 
@@ -311,7 +330,7 @@ function smoothstep(x: number): number {
  */
 export function gestureEnvelope(s: GestureState): number {
   if (s.kind === null || s.duration <= 0) return 0
-  const blend = Math.min(gestureBlendOf(s.kind), s.duration / 2)
+  const blend = Math.min(s.blend ?? gestureBlendOf(s.kind), s.duration / 2)
   const out = smoothstep((s.duration - s.t) / blend)
   // A kind that begins AT its pose skips the in-ramp only; it still returns to
   // rest, so nothing about point 479's "the pose returns to rest" changes.

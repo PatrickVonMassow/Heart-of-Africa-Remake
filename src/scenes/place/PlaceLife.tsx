@@ -43,6 +43,7 @@ import {
   WORK_LEAN_MAX,
   gestureEnvelope,
   gesturePose,
+  heldJarBlend,
   isGesturing,
   REST_POSE,
   restGesture,
@@ -3944,7 +3945,8 @@ function ErrandVillagers({
         const lift = groundHeight(speaker.x, speaker.z)
         const figure = refs.current[said.speaker]
         const arms = limbs.current[said.speaker]?.current
-        speakWork(camera, said, speaker, aim, figure, gestures.current[said.speaker], (side) => drawnShoulder(figure, arms, side), lift)
+        const jarInHand = carryOf(work, said.speaker) === 'emptyJar'
+        speakWork(camera, said, speaker, aim, figure, gestures.current[said.speaker], (side) => drawnShoulder(figure, arms, side), lift, jarInHand)
       }
     }
   }
@@ -4487,6 +4489,8 @@ function speakWork(
   shoulderOf: (side: ArmSide) => [number, number, number],
   /** The ground under the speaker, so the aim is taken from his own shoulder. */
   lift: number,
+  /** The empty water jar hangs in his left hand: that arm gestures slower. */
+  jarInHand = false,
 ): void {
   const distance = placePlayerPosition.active
     ? Math.hypot(speaker.x - placePlayerPosition.x, speaker.z - placePlayerPosition.z)
@@ -4513,6 +4517,7 @@ function speakWork(
     ...aimFromShoulder(shoulderOf(side), target, INDICATE_LEAN),
     side,
     phase: said.speaker * 1.1, // no two villagers beat in lockstep
+    blend: heldJarBlend(side, jarInHand),
   })
 }
 

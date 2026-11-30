@@ -103,6 +103,10 @@ interface BalanceConfig {
   /** Seconds the carrier takes to reach for the empty jar on the stand, lift
    *  it into his hand and straighten up again. */
   waterJarTakeSeconds: number
+  /** Seconds a gesture takes to rise out of rest and settle back into it when
+   *  its arm holds the empty water jar (instead of the kind's own blend), so
+   *  the jar in that hand never whips ahead of a walking arm's swing. */
+  waterJarGestureBlend: number
   /** Arrival tolerance at the fill spot in the river (work-order 1117), so the
    *  carrier dips ankle-deep rather than from the dry edge. */
   bankFillArrivalRadius: number
@@ -1940,6 +1944,10 @@ export const balance: BalanceConfig = {
   waterStandTableArrivalRadius: 0.1,
   // Calibratable: long enough to read as reaching, lifting and straightening.
   waterJarTakeSeconds: 1.6,
+  // Calibratable: at the common 0.3 s blend an indication with the jar arm
+  // swung the jar ~0.08 m in one frame (~4.8 m/s); 0.6 s halves that to under
+  // the 0.05 m (3 m/s) a walking arm's swing reaches.
+  waterJarGestureBlend: 0.6,
   // Calibratable (work-order 1117): the fill spot lies only ~0.5 m past the
   // waterline, so the generic 1.1 m let the carrier dip from dry ground.
   bankFillArrivalRadius: 0.2,
