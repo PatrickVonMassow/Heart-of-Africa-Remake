@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { headSha } from './point-proof-guard.mjs'
 
-const git = (cwd, cmd) => execSync(`git ${cmd}`, { cwd, encoding: 'utf8' }).trim()
+const git = (cwd, cmd) => execSync(`git ${cmd}`, { cwd, encoding: 'utf8', windowsHide: true }).trim()
 
 describe('point-proof-guard headSha', () => {
   it('skips a commit that only records the ledger, but not one that changes code', () => {
