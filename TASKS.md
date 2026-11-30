@@ -108,7 +108,7 @@ put it is the mistake this line exists to stop.
   Source: user request of 19.11.2026 19:00 UTC via the findings carrier (session unknown).
 
 - [ ] 1591. Villager heel strike stops the swinging foot dead
-  Source: split from point 1423 on 25.11.2026: the clip still swings the heel forward ~2 m/s at contact (on the ground until phase ~0.555), and the plant stops it within one frame. A ground brake breaks the no-slide case (4 mm/frame); an airborne landing brake lands up to 5 cm short and breaks three stop/resume knee cases of gltfClipLayers.test.ts narrowly (0.415 vs 0.4, 0.2546 vs 0.25). Likely needs a predicted heel rest point for the landing. The OPEN in gltfClipLayers.test.ts charging the +2.8 rad/s knee bound to point 1423 moves here.
+  Source: split from point 1423 on 25.11.2026: the clip still swings the heel forward ~2 m/s at contact (on the ground until phase ~0.555), and the plant stops it within one frame. A ground brake breaks the no-slide case (4 mm/frame); an airborne landing brake lands up to 5 cm short and breaks three stop/resume knee cases of gltfClipLayers.test.ts narrowly (0.415 vs 0.4, 0.2546 vs 0.25). Likely needs a predicted heel rest point for the landing. The OPEN in gltfClipLayers.test.ts charging the +2.8 rad/s knee bound to point 1423 moves here. Split 25.11.2026 after four unsuccessful review rounds: the first landing of each foot after a start or resume moved to point 1594; this point keeps every later strike. Split again 25.11.2026 after the fifth round: the 30 Hz pace crossing into the walk-jog band during the brake moved to point 1595. Split a third time 26.11.2026 after the sixth round: a heel strike across a frame hitch (one long frame stepping past the brake's start or touchdown) moved to point 1596; this point keeps every strike at a steady frame rate. Split a fourth time 26.11.2026 after the seventh round: a pace step within the brake overshooting the clip moved to point 1597. Split a fifth time 26.11.2026 after the tenth round: the five open gaps of the checks' own reach moved to point 1598.
   Final state: heel strike decelerates the foot without a dead stop, with no foot slide and the stop/resume knee bounds unchanged.
   Verifiable: villagerClipPose.test.ts heel-contact deceleration case; gltfClipLayers.test.ts stop/resume knee cases green at their current bounds; a moving capture on both backends.
   Criticality: medium - visible foot jerk in village walks.
@@ -119,6 +119,49 @@ put it is the mistake this line exists to stop.
   Final state: a foot whose ball or toe counts as held stays on the ground in sharp curves, its release turns no faster than the other curve cases, and the sharp-curve bound returns to the ordinary curve bound.
   Verifiable: villagerClipPose.test.ts sharp-curve case at its ordinary turn-rate bound with a held-contact height check; a moving capture on both backends.
   Criticality: medium - visibly flung foot in village walks.
+  Bundle: Dorfleben.
+
+- [ ] 1593. Empty water jar jumps when a villager starts a gesture
+  Source: finding 25.11.2026 16:37 UTC from the point-1425 author (feat/1425-jar-lift-transition 4011ab913): when a villager starts a gesture with the empty jar in hand, the jar moves ~0.074 m in one frame. Outside 1425's lift.
+  Final state: the empty jar stays with the hand through a gesture start, without a one-frame jump.
+  Verifiable: a Vitest bounds the jar's per-frame displacement across a gesture start; a moving capture on both backends.
+  Criticality: medium - visible jar pop on gesturing water carriers.
+  Bundle: Dorfleben.
+
+- [ ] 1594. First villager heel strike after a start or resume still stops dead
+  Source: split from point 1591 on 25.11.2026 after four unsuccessful review rounds (second cross review at 87bf636, GPT-6.2 Sol): `applyClipLayers` requests no braking for a foot until its start state reaches 2, so the first landing of each foot after a start or resume still loses 1.5-3.0 m/s in one frame; braking it on that path gave 3.6 cm of slide and broke the stop/resume knee bounds.
+  Final state: the first heel strike of each foot after a start or resume decelerates without a dead stop, with no foot slide and the stop/resume knee bounds unchanged.
+  Verifiable: gltfClipLayers.test.ts start and resume cases measure each foot's first landing (touchdown speed and planted displacement) and stay green at their current knee bounds; a moving capture on both backends.
+  Criticality: medium - visible foot jerk when villagers set off.
+  Bundle: Dorfleben.
+
+- [ ] 1595. Villager heel strike at 30 Hz still stops dead when the pace crosses into the walk-jog band
+  Source: split from point 1591 on 25.11.2026 after five review rounds (round-5 author at 7f5fd0a): at 30 Hz a pace crossing into the walk-jog band within the four-frame heel brake still loses up to 0.74 of the swing's pace in the touchdown frame, as a dead stop does; re-planning each frame, extrapolating the pace change, a quartic ease and a five-frame brake all left it or broke the brake's start. The OPEN in villagerClipPose.test.ts leaving the 30 Hz `stop` bound unchecked in the pace-change case moves here.
+  Final state: at 30 Hz a heel strike during a pace crossing into the walk-jog band loses no more of its swing's pace in the touchdown frame than the 30 Hz stop bound allows, with no foot slide.
+  Verifiable: villagerClipPose.test.ts pace-change case checks `stop` at 30 Hz too; a moving capture on both backends.
+  Criticality: low - one-frame foot jerk only at low frame rates during pace changes.
+  Bundle: Dorfleben.
+
+- [ ] 1596. Villager heel strike across a frame hitch skips the brake or plants on the ball
+  Source: split from point 1591 on 26.11.2026 after six review rounds (round-6 author at 60ca565, findings in the 1591 review ledger): a single long frame that lands past the fade end returns before the hitch lag is applied, so the height catch takes the unbraked foot; a zero-share brake still accumulates lag, suppresses ordinary catches and forces a heel hold, so it is no unbraked control; a hitch catch can acquire the ball hold in the same frame and pivot on the ball once the clip is past the pivot switch; the hitch test measures only the first brake frame and never asserts the raw touchdown speed loss. The hitch tunables heelBrakeHitch and heelBrakeHitchFloor in balance.ts belong here.
+  Final state: a heel strike whose brake start or touchdown falls inside one long frame is braked, lands heel first and loses no more pace in its touchdown frame than at a steady frame rate, with no foot slide.
+  Verifiable: villagerClipPose.test.ts hitch sweep asserts the touchdown speed loss on every brake frame and a heel-first landing; a zero-share control leaves the catch unchanged.
+  Criticality: low - one-frame foot jerk only after a frame hitch.
+  Bundle: Dorfleben.
+
+- [ ] 1597. Villager heel strike overshoots the clip and snaps to rest after a pace step in the brake
+  Source: split from point 1591 on 26.11.2026 after the seventh review round (branch 42273c1d9): from 60 Hz, a pace step within the heel-strike brake swings the drawn heel past the clip's (1.00 against 0.72 of its swing's pace) and stops it within two frames, losing up to 0.50 of its swing's pace in one frame where the steady runs lose at most 0.31. The pace-step case of villagerClipPose.test.ts keeps the per-frame loss bound at 0.5 under an OPEN note; at 30 Hz the brake's own easing loses up to 0.52 in a frame, so a snap to rest before the touchdown cannot be told from it.
+  Final state: a pace step within the brake decelerates the heel without overshooting the clip, losing no more pace per frame than the steady runs.
+  Verifiable: villagerClipPose.test.ts pace-step case green at the steady runs' 0.4 per-frame loss bound from 60 Hz; a 30 Hz snap-to-rest case rejected.
+  Criticality: low - two-frame heel jerk only when the pace changes during the brake.
+  Bundle: Dorfleben.
+
+
+- [ ] 1598. Heel-strike deceleration checks leave five swing and stance gaps unread
+  Source: split from point 1591 on 26.11.2026 after ten review rounds (cross review round 10 at 865ba7a, GPT-6.2 Sol; product code unchanged since round 6, the open findings are the checks' own reach): (1) villagerClipPose.test.ts varying-pace runs keep the 0.1 drop slack of point 1597 on every strike, not only on one a pace step touched; (2) its pace-step skip measures the 2 % against the speed after the change, and a snap within the skipped frames before touchdown falls outside `stop`; (3) its stance read stops measuring the heel after its hold first releases, so a heel held again and sliding while the ball stays held is unread; (4) gltfClipLayers.test.ts skips the drop from the lift-off frame to the next; (5) its stance cut short by the run's end on the penultimate frame keeps a finite slide score instead of NaN.
+  Final state: each of the five reads covers its gap: a dead stop outside a pace step, inside the skipped frames, after lift-off, a heel slide after a re-hold and a run-end-cut stance each fail their case.
+  Verifiable: villagerClipPose.test.ts and gltfClipLayers.test.ts reject a mutation per gap; both files green at their current bounds.
+  Criticality: low - test reach only, no player-visible change.
   Bundle: Dorfleben.
 
 - [ ] 1425. Carried water jar jumps from hip to shoulder within a few frames
