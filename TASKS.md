@@ -5202,6 +5202,7 @@ put it is the mistake this line exists to stop.
 
 - [ ] 1580. Head-carrier basket check went red once in a village walk
   Source: finding 24.11.2026 09:06 UTC during point 1396 sampling (polish-villagers --section=village-walk, WebGPU, branch feat/1396-villager-separation): the check 'head carrier: each walker carries a basket exactly when it is flagged a carrier' went red once and stayed green in the next six runs. Cause not investigated; a retry covers nothing.
+  Recurrence: 30.11.2026 12:29 UTC on WebGL 2 (village-walk section, feat/1591 at cd6be6897): walker k=1 flagged carrier without load, crown-base check red on the same walker as its consequence; WebGPU green at the same HEAD; the 1591 diff touches no carrier/basket attach path. Log local/verify-logs/2026-11-30T12-28-50-161-polish-villagers.log.
   Final state: the cause is named — a real basket/flag mismatch at some frame (product defect, fixed) or a shutter-timing race in the check (check reads flag and mesh from one consistent frame).
   Verifiable: a Vitest on the carrier flag/basket attach path (or the check's sampling) reproduces the mismatch window and stays green after the fix; the village-walk section green on WebGPU.
   Criticality: low - one red in seven runs; player impact unmeasured (a carrier briefly without its basket).
