@@ -47,8 +47,13 @@ export interface ClipLayers {
   carry: number
   /** Per arm (left, right), how far the clips own it: eased toward `free`
    *  as the last applyClipLayers found it, so a hand taken for a gesture or a
-   *  contact (or given back) blends between the clip and the code. */
+   *  contact (or given back) blends between the clip and the code. A
+   *  smoothstep of `armsLinear`, so the hand-over sets off and arrives at rest:
+   *  a linear weight started the arm at full speed in its first frame (a
+   *  gesture's start swung the jar in that hand ~15 mm at once). */
   arms: [number, number]
+  /** The linear hand-over clock under `arms`, 0…1 over the transition. */
+  armsLinear: [number, number]
   free: [boolean, boolean]
   /** Seconds into the dig clip (a loop), and the clock of the idle standing
    *  base and the carry-idle clip. */
@@ -189,6 +194,7 @@ export function clipLayers(asset: VillagerAsset): ClipLayers {
     dig: 0,
     carry: 0,
     arms: [1, 1],
+    armsLinear: [1, 1],
     free: [true, true],
     digT: 0,
     idleT: 0,
@@ -244,6 +250,7 @@ export function clipLayers(asset: VillagerAsset): ClipLayers {
   }
 }
 
+const smoothShare = (x: number) => x * x * (3 - 2 * x)
 const ease = (v: number, to: number, dt: number) => {
   const step = dt / Math.max(1e-6, G.transitionSeconds)
   return to > v ? Math.min(to, v + step) : Math.max(to, v - step)
@@ -273,7 +280,8 @@ export function stepClipLayers(
   // when the dig begins and runs on while it fades
   if (work?.digT !== undefined) c.digT = work.digT
   else c.digT = c.dig > 0 ? c.digT + dt : 0
-  c.arms = [ease(c.arms[0], c.free[0] ? 1 : 0, dt), ease(c.arms[1], c.free[1] ? 1 : 0, dt)]
+  c.armsLinear = [ease(c.armsLinear[0], c.free[0] ? 1 : 0, dt), ease(c.armsLinear[1], c.free[1] ? 1 : 0, dt)]
+  c.arms = [smoothShare(c.armsLinear[0]), smoothShare(c.armsLinear[1])]
   c.idleT += dt
   c.dt += dt
 }
