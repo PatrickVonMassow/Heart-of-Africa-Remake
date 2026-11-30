@@ -910,8 +910,9 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         // (a first landing that never touched down at all: the clip began a
         // second swing of the foot since its lift-off, so this catch closes
         // a later swing than the one owed)
-        if (owed && !stand && off >= 0) {
-          let swings = 0
+        // (a run opening with the foot in the air counts that swing as begun)
+        if (owed && !stand) {
+          let swings = off < 0 && frames[0].swing[i] ? 1 : 0
           for (let j = Math.max(1, off - 2); j <= k; j++) if (frames[j].swing[i] && !frames[j - 1].swing[i]) swings++
           if (swings > 1) lost++
         }
@@ -1203,6 +1204,11 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       const lost = frames.map((f) => ({ ...f, held: [...f.held], heel: [...f.heel], ball: [...f.ball], tip: [...f.tip] }))
       for (let j = lands[1].k; j < lost.length && frames[j].held[i]; j++) lost[j].held[i] = lost[j].heel[i] = lost[j].ball[i] = lost[j].tip[i] = false
       expect(heelStrikes(lost).missed, `foot ${i}: the next whole swing's catch lost`).toBeGreaterThan(0)
+      // the swing under way never touching down: the next swing's catch
+      // may not take its place as the first landing (cross review of point 1594)
+      const gone = frames.map((f) => ({ ...f, held: [...f.held], heel: [...f.heel], ball: [...f.ball], tip: [...f.tip] }))
+      for (let j = lands[0].k; j < gone.length && frames[j].held[i]; j++) gone[j].held[i] = gone[j].heel[i] = gone[j].ball[i] = gone[j].tip[i] = false
+      expect(heelStrikes(gone).lost, `foot ${i}: the swing under way never touched down`).toBeGreaterThan(0)
     }
   })
 
