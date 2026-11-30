@@ -5239,3 +5239,10 @@ put it is the mistake this line exists to stop.
   Verifiable: Vitest that no errand stop of the village layout lies on a water cell; the set-off captures of polish-villagers --section=adult-errands on both backends show the feet on the bank.
   Criticality: medium - a villager visibly walking on the river in a filmed village view.
   Bundle: Dorfleben.
+
+- [ ] 1599. glTF villager torso lurches forward in one frame during a beckon
+  Source: finding 30.11.2026 16:07 UTC from the point-1593 author (feat/1593-empty-jar-gesture-start 0801151f8): about 14 frames into a beckon on the glTF body the upper body bends forward in a single step, so a held item moves 0.2-0.3 m in one frame whichever arm beckons; the raised beckon arm is read as a reach.
+  Final state: a beckon on the glTF body bends the torso continuously; nothing held moves more than the per-frame bound of the empty-jar gesture test.
+  Verifiable: a Vitest bounds the torso and held-item per-frame displacement through a beckon; a moving capture of the dig invitation on both backends.
+  Criticality: medium - visible torso pop on the dig invitation.
+  Bundle: Dorfleben.
