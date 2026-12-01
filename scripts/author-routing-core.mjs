@@ -285,11 +285,10 @@ export function formatAuthorRoundHistory(history = {}) {
  * error-prone subjects, which a spec names when it is one.
  *
  * Deliberately SHORT, and it stayed short when the lane it feeds REVERSED (user
- * 18.08.2026). A hit no longer holds work back for the main lane; it now OVERRIDES the
- * verification lane below, which is the one thing that still costs something to
- * get wrong. So a term that merely sounds weighty ("careful", "important") is
- * still not on the list: it would pull picture points out of the main session
- * one plausible adjective at a time. What IS here is either the policy's own
+ * 18.08.2026). A hit no longer holds work back for the main lane; since point 1602
+ * it only matters where it outranks the cloud venue, which would otherwise keep the
+ * point on the main lane. A term that merely sounds weighty ("careful",
+ * "important") is still not on the list. What IS here is either the policy's own
  * wording or a subject where a wrong answer is silent — a race, a lock, a
  * migration of state that exists.
  */
@@ -528,9 +527,9 @@ export function authorLaneFor({
   if (tag) return decide(tag, `the point itself carries a ${tag}-lane \`Author lane:\` tag`)
   // A HARD OR CRITICAL POINT GOES STRAIGHT TO THE CROSS LANE (user 18.08.2026). It used
   // to be held back for the main lane — and before that routed to the scarce lane — and
-  // it now takes the direct route, ABOVE the verification lane: the user was asked which
-  // of the two wins and answered that these go to the cross lane as well. The picture is still
-  // judged here whoever authored it, so only the AUTHORING moves.
+  // it now takes the direct route — ABOVE the cloud venue below. Verification markers
+  // route nothing since point 1602; they only feed `signals.verification`. The picture is
+  // still judged here whoever authored it, so only the AUTHORING moves.
   if (criticality === 'high') {
     return decide('cross', 'the point is tagged HIGH criticality — hard and critical work goes straight to the cross lane')
   }

@@ -89,6 +89,15 @@ describe('authorLaneFor — which lane authors a point', () => {
     }
     // The cloud switch still keeps unmarked work, picture work included, on the main lane.
     expect(lane('The screenshot must show the chief’s hut.', { venue: 'cloud' })).toBe('main')
+    // …but the explicit doors keep their precedence over the cloud venue.
+    const shot = 'The screenshot must show the chief’s hut.'
+    expect(lane(`${shot}\nAuthor lane: cross`, { venue: 'cloud' })).toBe('cross')
+    expect(
+      authorLaneFor({ body: `${shot}\nAuthor lane: cross`, venue: 'cloud', scarceState: ON, reworkRounds: SCARCE_ESCALATION_ROUNDS }).lane,
+    ).toBe('scarce')
+    expect(
+      authorLaneFor({ body: `${shot}\nAuthor lane: cross`, venue: 'cloud', scarceState: ON, reworkRounds: SCARCE_ESCALATION_ROUNDS, override: 'cross' }).lane,
+    ).toBe('cross')
   })
 
   it('does NOT read the workflow’s own phrase as picture work (measured 13.08.2026)', () => {
@@ -100,6 +109,7 @@ describe('authorLaneFor — which lane authors a point', () => {
       'Where the cross lane authors, the main chain reviews, runs the suites, judges the picture and lands. ' +
       'The commit trailer names the cross lane and the guard learns the reversed direction.'
     expect(lane(body)).toBe('cross')
+    expect(decision({ body }).signals.verification).toEqual([])
     expect(lane('The picture judgment stays with the main session.')).toBe('cross')
     // A point whose SUBJECT really is the picture still says so in its own words.
     expect(decision({ body: 'Claude judges the picture. The picture shows a black horizon on WebGL.' }).signals.verification).toEqual(['picture', 'WebGL'])

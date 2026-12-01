@@ -328,8 +328,9 @@ Measured 30.11.2026 19:16: `author-delegate.mjs --routing --all` kept 127 of 194
 open points on the main chain, every one for the reason "its VERIFICATION is the
 work". Under `prefer-cross` that branch is removed from `authorLaneFor`: such a
 point now routes to the cross lane like any mechanical or mid-difficulty point.
-`VERIFICATION_MARKERS` still match and are reported in `signals.verification`,
-so the dispatcher sees that the main chain owes the suites and the picture.
+`VERIFICATION_MARKERS` still match and are returned in `signals.verification`
+to every caller of `authorLaneFor` (the one-line queue report shows only the
+deciding reason), so the main chain's owed suites and picture stay visible.
 Precedence is unchanged: an override, an `Author lane:` tag, and a reached
 scarce-lane threshold come first; while the cloud switch is on, unmarked work
 (picture work included) still authors on the main lane. At `default` and
