@@ -1030,25 +1030,27 @@ export function SkinnedFigure({
         }
         // while the clips still own part of the arm (taken or given back), the
         // solve blends with what they left, never a snap
-        // (a load on its way up is the lift's alone: the arm runs from where it
-        // hung to the rim at the lift's own pace, not the clips' hand-over)
-        const share = gltf && clips && lift >= 1 ? Math.max(clips.dig, clips.arms[i]) : 0
+        // The lift and its hand-over already ease in the new pose. Fading
+        // from the clips a second time makes the hand-over's destination swing
+        // through a different pose as the clip weight falls.
+        const over = liftHandOver.current[i]
+        const handOverShareNow = over ? handOverShare(over.startedAt) : 1
+        const share = gltf && clips && lift >= 1 ? Math.max(clips.dig, handOverShareNow < 1 ? 0 : clips.arms[i]) : 0
         if (done) clipShown[i] = share
         if (done && share > 0) {
           up.quaternion.slerp(armBase[i][0], share)
           fore.quaternion.slerp(armBase[i][1], share)
           b[`hand.${s}`].quaternion.slerp(armBase[i][2], share)
         }
-        const over = liftHandOver.current[i]
         const hand = b[`hand.${s}`]
+        let handOverWeight = 1
         if (over) {
-          const t = handOverShare(over.startedAt)
-          if (t >= 1) liftHandOver.current[i] = null
+          if (handOverShareNow >= 1) liftHandOver.current[i] = null
           else {
             // Blend full turns in body space. Re-solving interpolated wrist
             // and elbow positions can pick another bend plane or drop axial
             // roll. Keep the interpolation on the branch drawn last frame.
-            const handOverWeight = easeLiftMotion(t)
+            handOverWeight = easeLiftMotion(handOverShareNow)
             const upperTo = qIn(up, new THREE.Quaternion())
             const foreTo = qIn(fore, new THREE.Quaternion())
             const handTo = qIn(hand, new THREE.Quaternion())
@@ -1068,7 +1070,7 @@ export function SkinnedFigure({
         qIn(up, d.upper)
         qIn(fore, d.fore)
         qIn(hand, d.hand)
-        if (i === steadyArm) steadyShown = done ? (1 - share) * lift : 0
+        if (i === steadyArm) steadyShown = done ? (1 - share) * lift * handOverWeight : 0
       })
       // Dev: the steadying hand as drawn (which arm, how much of its solve
       // shows past the clips), for the verification's head-load frames.

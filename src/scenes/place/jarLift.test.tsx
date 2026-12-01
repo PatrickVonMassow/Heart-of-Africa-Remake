@@ -84,8 +84,8 @@ interface Trace {
 /** `body`: the glTF body, the code-built skinned body, or the primitive.
  *  `extraRetargets`: retargets beyond the two each frame already has (the
  *  figure's own and the owner's), the jar placed again after each. */
-async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boolean; busyFrom?: number; busyReach?: number; lift?: boolean; extraRetargets?: number }): Promise<Trace> {
-  const { body, leftBusy = false, busyFrom = FULL_AT - 20, busyReach, lift = true, extraRetargets = 0 } = opts
+async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boolean; busyFrom?: number; busyUntil?: number; busyReach?: number; lift?: boolean; extraRetargets?: number }): Promise<Trace> {
+  const { body, leftBusy = false, busyFrom = FULL_AT - 20, busyUntil = FRAMES, busyReach, lift = true, extraRetargets = 0 } = opts
   const look: FigureLook | null =
     body === 'primitive' ? null : { peopleId: 'bambara', drivers: { coldness: 0, harmattan: 0, karif: 0 }, year: 1890, palette: PALETTE, radial: 16, villager: body === 'gltf' ? asset : null }
   const repeatTurn: number[] = []
@@ -109,7 +109,7 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
       if (jars.head) jars.head.visible = carry === 'fullJar'
       if (jars.hand) jars.hand.visible = carry === 'emptyJar'
       const p = pose.current!
-      const busy = leftBusy && frame >= busyFrom
+      const busy = leftBusy && frame >= busyFrom && frame < busyUntil
       p.left = busy ? { ...BUSY_LEFT } : { ...REST_POSE.left }
       // a pose's own reach holds the hand where the contact solve puts it
       // (a bent arm), not where the arm's direction alone would
@@ -405,6 +405,8 @@ describe('the carried jar through the change of carry, owned as PlaceLife owns i
       const t = await trace({ body, leftBusy: true })
       const end = FULL_AT + Math.ceil(balance.waterJarLiftSeconds * FPS)
       expect(t.steady[end + 2]?.arm).toBe('right')
+      expect(t.steady[end + 2]?.weight).toBeLessThan(0.1)
+      expect(t.steady.at(-1)?.weight).toBe(1)
       const from = FULL_AT - 5
       expect(Math.max(...steps(t.wristR, from))).toBeLessThan(STEP_BAR)
       expect(Math.max(...steps(t.elbowR, from))).toBeLessThan(STEP_BAR)
@@ -415,6 +417,17 @@ describe('the carried jar through the change of carry, owned as PlaceLife owns i
       expect(t.wristR[FRAMES - 1].distanceTo(t.wristR[end - 5])).toBeGreaterThan(0.2)
     }, 120_000)
   }
+
+  it('starts a new hand-over from the drawn pose when the left arm frees up mid-transfer', async () => {
+    const liftEnd = FULL_AT + Math.ceil(balance.waterJarLiftSeconds * FPS)
+    const switchBack = liftEnd + 12
+    const t = await trace({ body: 'gltf', leftBusy: true, busyUntil: switchBack })
+    expect(t.steady[switchBack - 1]?.arm).toBe('right')
+    expect(t.steady[switchBack]?.arm).toBe('left')
+    expect(t.steady.at(-1)?.weight).toBe(1)
+    for (const wrist of [t.wrist, t.wristR]) expect(Math.max(...steps(wrist, switchBack))).toBeLessThan(STEP_BAR)
+    for (const fore of [t.foreTurn, t.foreTurnR]) expect(Math.max(...turns(fore, switchBack))).toBeLessThan(TURN_BAR)
+  }, 120_000)
 
   it('glTF body without the lift input: the steadying hand comes in over the clips\' hand-over as before', async () => {
     const t = await trace({ body: 'gltf', lift: false })
