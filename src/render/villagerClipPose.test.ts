@@ -882,6 +882,35 @@ describe('the clip gait on the ground', () => {
     expect(gait.lift[foot].on).toBe('heel')
   })
 
+  it('eases out the drawn offset when a pace-limited brake expires before touchdown', () => {
+    const config = VILLAGER_GLTF as { heelBrakeHold: number }
+    const hold = config.heelBrakeHold
+    const { frame, gait, pose, speed, body, foot, brake } = heelBrakeFixture(144)
+    const end = heelBrakeEnd(asset, frame, speed, foot)!
+    gait.phase = gait.slipPhase = (1 + end + 0.001) % 1
+    const clip = gait.heelFrame!.clip[foot]
+    const offset = -0.02
+    gait.heelFrame!.drawn[foot] = { x: clip.x, z: clip.z + offset * frame.scale }
+    brake.paceLimited = true
+    expect(brake.paceLanding).toBeNull()
+    config.heelBrakeHold = 0.0001
+    try {
+      clipGaitPose(gait, asset, frame, speed, body, pose)
+      expect(gait.brake[foot]).toBeNull()
+      expect(gait.held[foot].heel).toBeNull()
+      expect(gait.slip[foot].z).toBeCloseTo(offset, 6)
+      const current = gait.heelFrame!
+      expect((current.drawn[foot].z - current.clip[foot].z) / frame.scale).toBeCloseTo(offset, 3)
+      stepClipGait(gait, asset, frame, speed / 144, speed)
+      body.z += speed / 144
+      clipGaitPose(gait, asset, frame, speed, body, pose)
+      expect(gait.slip[foot].z).toBeGreaterThan(offset)
+      expect(gait.slip[foot].z).toBeLessThan(0)
+    } finally {
+      config.heelBrakeHold = hold
+    }
+  })
+
   it('keeps the ordinary brake when the gait is drawn at rest', () => {
     const { frame } = adult
     const gait = newClipGait()

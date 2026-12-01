@@ -1161,26 +1161,6 @@ export function clipGaitPose(
     // mean alone divided its own weight back out, and the foot jumped the
     // whole miss when it lifted)
     if (down) _miss.multiplyScalar(firm / down)
-    // Held firm, the foot sits exactly on its hold (no slide). Otherwise the
-    // correction eases toward what the lifting contacts still carry (none, once
-    // the foot is in the air) by the cycle walked: the contacts lift within a
-    // frame or two, so their height alone could not fade it.
-    // planting disabled (body null) holds nothing, not even a fading correction
-    const slip = g.slip[i]
-    if (body && firm < 1) {
-      _miss.x = slip.x + (_miss.x - slip.x) * fade
-      _miss.z = slip.z + (_miss.z - slip.z) * fade
-    }
-    const far = Math.hypot(_miss.x, _miss.z)
-    const limit = G.plantRelease * frame.legScale
-    if (body && far > limit && fw <= 0 && !g.planted[i]) {
-      // Held too far from the clip's own foot (a gait blend that strides
-      // otherwise than its phase, a shove): the hold gives way just enough to
-      // stay within reach — a slip, never a jump. A planted foot is placed by
-      // its pivot instead and rolls up on it out of reach (`heelOff`).
-      _miss.multiplyScalar(limit / far)
-      for (const k of CONTACTS) if (held[k]) held[k] = toWorld(frame, body, _h.copy(c[k]).add(_miss))
-    }
     // the walk's heel strike lands its heel at rest (`heelBrake`; the slip
     // carried on is the hold's own)
     // (by the share asked for as its brake began: a share changed within
@@ -1196,6 +1176,34 @@ export function clipGaitPose(
     g.brake[i] = body && gait.walk > 0 && share > 0 && !g.dragged[i] && !(held.heel || held.ball || held.tip) && (catching(i) || brake || g.brakeArmed[i]) ? heelBrake(asset, frame, body, gait, walkClip, g.phase, walkedPhase, walkedLast, brake, share, g.brakeArmed[i], g.turn.rate, i, c.heel, steppedPace, _brk) : null
     g.brakeArmed[i] = _brakeEarly
     const active = g.brake[i]
+    const slip = g.slip[i]
+    if (brake?.paceLimited && !active && body && previousHeels && !(held.heel || held.ball || held.tip)) {
+      // The ordinary catch uses its own slip while braking. On an abort,
+      // resume the release from the heel the previous pose actually drew.
+      toPerson(frame, body, previousHeels.drawn[i], _h)
+      toPerson(frame, body, previousHeels.clip[i], _pv)
+      slip.x = _h.x - _pv.x
+      slip.z = _h.z - _pv.z
+    }
+    // Held firm, the foot sits exactly on its hold (no slide). Otherwise the
+    // correction eases toward what the lifting contacts still carry (none, once
+    // the foot is in the air) by the cycle walked: the contacts lift within a
+    // frame or two, so their height alone could not fade it.
+    // planting disabled (body null) holds nothing, not even a fading correction
+    if (body && firm < 1) {
+      _miss.x = slip.x + (_miss.x - slip.x) * fade
+      _miss.z = slip.z + (_miss.z - slip.z) * fade
+    }
+    const far = Math.hypot(_miss.x, _miss.z)
+    const limit = G.plantRelease * frame.legScale
+    if (body && far > limit && fw <= 0 && !g.planted[i]) {
+      // Held too far from the clip's own foot (a gait blend that strides
+      // otherwise than its phase, a shove): the hold gives way just enough to
+      // stay within reach — a slip, never a jump. A planted foot is placed by
+      // its pivot instead and rolls up on it out of reach (`heelOff`).
+      _miss.multiplyScalar(limit / far)
+      for (const k of CONTACTS) if (held[k]) held[k] = toWorld(frame, body, _h.copy(c[k]).add(_miss))
+    }
     const lag = active !== null && active.lag > 0
     const atRest = lag && active.last === 1
     let strikePivot = atRest
