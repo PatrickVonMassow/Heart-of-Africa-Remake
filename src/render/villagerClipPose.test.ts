@@ -613,7 +613,7 @@ describe('the clip gait on the ground', () => {
             expect(strikes.unheeled, `${where}: landings whose heel never took hold`).toBe(0)
             expect(strikes.wrongFirst, `${where}: landings on the ball or a tip away from its lift-off first`).toBe(0)
             expect(strikes.missed, `${where}: owed strikes (of ${strikes.owed}) never read`).toBe(0)
-            expect(strikes.owed, `${where}: strikes owed`).toBeGreaterThan(1)
+              expect(strikes.owed, `${where}: strikes owed`).toBeGreaterThan(1)
             for (const s of strikes) {
               expect(s.braked, `${where}, frame ${s.k}, foot ${s.i}: its brake ran`).toBe(true)
               if (!Number.isNaN(s.stance)) expect(s.stance, `${where}, frame ${s.k}, foot ${s.i}: its stance's drift (unbraked ${ref.toFixed(4)})`).toBeLessThanOrEqual(ref + STANCE_OVER)
@@ -741,17 +741,11 @@ describe('the clip gait on the ground', () => {
                 // of its swing's pace, a dead stop 0.62 and more; set down up
                 // to 0.0234 per unit of leg past the clip's own step at 144 Hz;
                 // measured 25.11.2026)
-                // OPEN (point 1595): at 30 Hz a pace crossing into the band
-                // within the four-frame brake still loses up to 0.74 of its
-                // swing's pace in the touchdown frame, as a dead stop does
-                // (re-planned each frame, the pace's change extrapolated, a
-                // quartic ease and a brake of five frames' length all left it
-                // or broke the brake's start, measured 25.11.2026): unbounded there
-                // alone, every other 30 Hz strike bounded (cross-vendor review
-                // of point 1591)
-                if (hz < 60 && !s.crossed) bounded30++
-                if (hz >= 60 || !s.crossed) expect(o.stop, `${at}: stop ${s.stop.toFixed(3)}, walk ${s.walk.toFixed(2)}${s.crossed ? ', crossing into the band' : ''}`).toBeLessThan(0.15)
-                else crossings++
+                if (hz === 30) {
+                  if (s.crossed) crossings++
+                  else bounded30++
+                }
+                expect(o.stop, `${at}: stop ${s.stop.toFixed(3)}, walk ${s.walk.toFixed(2)}${s.crossed ? ', crossing into the band' : ''}`).toBeLessThan(0.15)
                 expect(o.land, `${at}: land ${s.land.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(0.005)
                 expect(o.slide, `${at}: slide ${s.slide.toFixed(4)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(0)
               }
