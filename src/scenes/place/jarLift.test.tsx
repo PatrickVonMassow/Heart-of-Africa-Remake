@@ -13,7 +13,7 @@ import { act, useRef, type ReactNode } from 'react'
 import * as THREE from 'three/webgpu'
 import { advance, createRoot, extend, useFrame } from '@react-three/fiber'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { balance, VILLAGER_GLTF } from '../../config/balance'
+import { balance, VILLAGER_GLTF, VILLAGER_POSE } from '../../config/balance'
 import { liftReachable, solveTwoBone } from '../../render/figureRig'
 import { applyFigurePose, type FigureLimbs } from '../../render/figurePose'
 import { REST_POSE, type FigurePose } from '../../render/gesture'
@@ -64,15 +64,30 @@ interface Trace {
   elbow: THREE.Vector3[]
   /** The jar hand's wrist bone's turn, in the body's frame (glTF). */
   wristTurn: THREE.Quaternion[]
+  /** Each forearm's full turn (its axial roll included), in the body's frame. */
+  foreTurn: THREE.Quaternion[]
+  foreTurnR: THREE.Quaternion[]
+  /** The right arm's wrist and elbow, in the body's frame. */
+  wristR: THREE.Vector3[]
+  elbowR: THREE.Vector3[]
+  /** Each arm's lift hand-over as drawn (dev userData): its share, null when none runs. */
+  handOver: Array<[number | null, number | null]>
+  /** Per frame, the largest turn of the jar hand's mount and of the lifted jar
+   *  between the owner's retarget and the extra ones in that same frame. */
+  repeatTurn: number[]
   /** The steadying hand as the skinned body reports it (dev userData). */
   steady: Array<{ arm: string | null; weight: number } | null>
   crown: THREE.Vector3
 }
 
-async function trace(opts: { body: 'gltf' | 'primitive'; leftBusy?: boolean; busyFrom?: number; busyReach?: number; lift?: boolean }): Promise<Trace> {
-  const { body, leftBusy = false, busyFrom = FULL_AT - 20, busyReach, lift = true } = opts
+/** `body`: the glTF body, the code-built skinned body, or the primitive.
+ *  `extraRetargets`: retargets beyond the two each frame already has (the
+ *  figure's own and the owner's), the jar placed again after each. */
+async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boolean; busyFrom?: number; busyReach?: number; lift?: boolean; extraRetargets?: number }): Promise<Trace> {
+  const { body, leftBusy = false, busyFrom = FULL_AT - 20, busyReach, lift = true, extraRetargets = 0 } = opts
   const look: FigureLook | null =
-    body === 'gltf' ? { peopleId: 'bambara', drivers: { coldness: 0, harmattan: 0, karif: 0 }, year: 1890, palette: PALETTE, radial: 16, villager: asset } : null
+    body === 'primitive' ? null : { peopleId: 'bambara', drivers: { coldness: 0, harmattan: 0, karif: 0 }, year: 1890, palette: PALETTE, radial: 16, villager: body === 'gltf' ? asset : null }
+  const repeatTurn: number[] = []
   const group = new THREE.Group()
   let frame = 0
   const jars: { head: THREE.Object3D | null; hand: THREE.Object3D | null } = { head: null, hand: null }
@@ -98,7 +113,21 @@ async function trace(opts: { body: 'gltf' | 'primitive'; leftBusy?: boolean; bus
       // (a bent arm), not where the arm's direction alone would
       p.reach = busy && busyReach !== undefined ? { left: busyReach } : undefined
       applyFigurePose(limbs.current, p)
-      if (jars.head && jars.hand) placeLiftedJar(jars.head, jars.hand, share.current, REST, body === 'gltf' ? LIFT_SETTLE : 0)
+      const settle = body === 'gltf' ? LIFT_SETTLE : 0
+      if (jars.head && jars.hand) placeLiftedJar(jars.head, jars.hand, share.current, REST, settle)
+      // the same frame retargeted again: nothing moves (review r3-1 and r3-4)
+      if (jars.head && jars.hand && extraRetargets > 0) {
+        const mount = jars.hand.parent!
+        const turnOf = () => [mount.getWorldQuaternion(new THREE.Quaternion()), jars.head!.getWorldQuaternion(new THREE.Quaternion())]
+        const was = turnOf()
+        let most = 0
+        for (let k = 0; k < extraRetargets; k++) {
+          limbs.current?.retarget?.()
+          placeLiftedJar(jars.head, jars.hand, share.current, REST, settle)
+          turnOf().forEach((q, n) => (most = Math.max(most, q.angleTo(was[n]))))
+        }
+        repeatTurn.push(most)
+      }
     })
     const figure: ReactNode = (
       <Figure cloth={PALETTE[0]} sex="male" age="adult" pose={pose} limbs={limbs} legs
@@ -117,7 +146,9 @@ async function trace(opts: { body: 'gltf' | 'primitive'; leftBusy?: boolean; bus
   const gl = { render() {}, setSize() {}, setPixelRatio() {}, domElement: {} }
   await root.configure({ gl: gl as never, frameloop: 'never', size: { width: 1, height: 1, top: 0, left: 0 } })
   await act(async () => root.render(<Stage />))
-  const out: Trace = { jar: [], jarTurn: [], mount: [], wrist: [], elbow: [], wristTurn: [], steady: [], crown: new THREE.Vector3() }
+  const out: Trace = {
+    jar: [], jarTurn: [], mount: [], wrist: [], elbow: [], wristTurn: [], foreTurn: [], foreTurnR: [], wristR: [], elbowR: [], handOver: [], repeatTurn, steady: [], crown: new THREE.Vector3(),
+  }
   const bodyTurn = new THREE.Quaternion()
   const local = (o: THREE.Object3D) => group.worldToLocal(o.getWorldPosition(new THREE.Vector3()))
   for (frame = 0; frame < FRAMES; frame++) {
@@ -128,21 +159,31 @@ async function trace(opts: { body: 'gltf' | 'primitive'; leftBusy?: boolean; bus
     group.getWorldQuaternion(bodyTurn).invert()
     out.jarTurn.push(shown.getWorldQuaternion(new THREE.Quaternion()).premultiply(bodyTurn))
     out.mount.push(local(jars.hand!.parent!))
-    const mesh = group.getObjectByName('figure-body') as THREE.SkinnedMesh | undefined
-    if (mesh?.skeleton) {
-      const bone = mesh.skeleton.bones[asset.bones.indexOf('hand.L')]
-      out.wrist.push(local(bone))
-      out.elbow.push(local(mesh.skeleton.bones[asset.bones.indexOf('forearm.L')]))
-      out.wristTurn.push(bone.getWorldQuaternion(new THREE.Quaternion()).premultiply(bodyTurn))
+    const bone = (name: string) => group.getObjectByName(`bone-${name}`)
+    const turnOf = (o: THREE.Object3D) => o.getWorldQuaternion(new THREE.Quaternion()).premultiply(bodyTurn)
+    if (bone('hand.L')) {
+      out.wrist.push(local(bone('hand.L')!))
+      out.elbow.push(local(bone('forearm.L')!))
+      out.wristTurn.push(turnOf(bone('hand.L')!))
+      out.foreTurn.push(turnOf(bone('forearm.L')!))
+      out.foreTurnR.push(turnOf(bone('forearm.R')!))
+      out.wristR.push(local(bone('hand.R')!))
+      out.elbowR.push(local(bone('forearm.R')!))
     }
-    const st = group.getObjectByName('inhabitant')?.userData.steady as { arm: string | null; weight: number } | undefined
+    const st = group.getObjectByName('inhabitant')?.userData.steady as { arm: string | null; weight: number; handOver?: [number | null, number | null] } | undefined
     out.steady.push(st ? { arm: st.arm, weight: st.weight } : null)
+    out.handOver.push(st?.handOver ?? [null, null])
   }
+  for (const n of ['forearm.L', 'hand.L']) console.log('AXIS', body, n, group.getObjectByName(`bone-${n}`)?.position.clone().normalize().toArray().map((x) => x.toFixed(4)).join(' '))
   out.crown = local(jars.head!.parent!)
   await act(async () => root.unmount())
   return out
 }
 
+const dbg = (name: string, xs: number[], from: number, h?: Array<[number | null, number | null]>, st?: Trace['steady']) => {
+  const k = xs.indexOf(Math.max(...xs))
+  console.log(name, 'max', xs[k].toFixed(4), 'at frame', from + k, xs.slice(Math.max(0, k - 3), k + 4).map((x) => x.toFixed(3)).join(' '), h ? JSON.stringify(h.slice(from + k - 3, from + k + 3)) : '', st ? JSON.stringify(st.slice(from + k - 2, from + k + 2)) : '')
+}
 const steps = (path: THREE.Vector3[], from = 30) => path.slice(from).map((p, k) => p.distanceTo(path[from + k - 1]))
 const turns = (path: THREE.Quaternion[], from = 30) => path.slice(from).map((q, k) => q.angleTo(path[from + k - 1]))
 /** Frames the jar takes for the middle 80 % of its rise from hip to head. */
@@ -264,6 +305,7 @@ describe('the lifting wrist is always within the arm\'s reach (review findings 2
 describe('the carried jar through the change of carry, owned as PlaceLife owns it', () => {
   it('glTF body: rises from the hand to the head as a lift, the hand and the jar never jumping or flipping', async () => {
     const t = await trace({ body: 'gltf' })
+    dbg('plain jar', steps(t.jar), 30, t.handOver, t.steady); dbg('plain wrist', steps(t.wrist), 30, t.handOver); dbg('plain mount', steps(t.mount), 30, t.handOver)
     expect(Math.max(...steps(t.jar))).toBeLessThan(STEP_BAR)
     expect(Math.max(...steps(t.wrist))).toBeLessThan(STEP_BAR)
     expect(Math.max(...steps(t.mount))).toBeLessThan(STEP_BAR)
@@ -311,6 +353,50 @@ describe('the carried jar through the change of carry, owned as PlaceLife owns i
     // and the hand does go back to its contact: the arm ends where the pose has it
     expect(t.wrist[FRAMES - 1].distanceTo(t.wrist[end])).toBeGreaterThan(0.2)
   }, 120_000)
+
+  it('glTF body retargeted four times a frame: each hand-over takes its configured while, and a repeated retarget moves neither hand nor jar (review r3-1, r3-4)', async () => {
+    // the arm busy in a gesture before the lift, so its hand holds the jar in
+    // the contact's turn when the lift takes it (the turn the lift gives back)
+    const t = await trace({ body: 'gltf', leftBusy: true, extraRetargets: 2 })
+    const start = t.handOver.findIndex((h, k) => k >= FULL_AT && h[0] !== null)
+    expect(start).toBeGreaterThanOrEqual(FULL_AT)
+    expect(start).toBeLessThanOrEqual(FULL_AT + 1)
+    let end = start
+    while (end < FRAMES && t.handOver[end][0] !== null) end++
+    // (one frame either way: where the last step lands on the frame grid)
+    expect(Math.abs((end - start) / FPS - VILLAGER_POSE.headLiftHandOver)).toBeLessThanOrEqual(1.5 / FPS)
+    // its share rises evenly, never twice in one frame
+    for (let k = start + 1; k < end; k++) expect((t.handOver[k][0] ?? 1) - (t.handOver[k - 1][0] ?? 0)).toBeLessThan(2.5 / (FPS * VILLAGER_POSE.headLiftHandOver))
+    // the same share drawn again leaves the mount and the jar where they were
+    dbg('repeat', t.repeatTurn.slice(FULL_AT - 5), FULL_AT - 5, t.handOver)
+    expect(Math.max(...t.repeatTurn.slice(FULL_AT - 5))).toBeLessThan(1e-6)
+    expect(Math.max(...turns(t.jarTurn, FULL_AT))).toBeLessThan(TURN_BAR)
+  }, 120_000)
+
+  it('glTF body, the jar arm bent in a reach around the lift: neither forearm twists in a frame, the hand-over\'s end included (review r3-2)', async () => {
+    const t = await trace({ body: 'gltf', leftBusy: true, busyFrom: 20, busyReach: 0.6 })
+    const from = FULL_AT - 5
+    dbg('r32 foreL', turns(t.foreTurn, from), from, t.handOver, t.steady); dbg('r32 foreR', turns(t.foreTurnR, from), from, t.handOver, t.steady)
+    expect(Math.max(...turns(t.foreTurn, from))).toBeLessThan(TURN_BAR)
+    expect(Math.max(...turns(t.foreTurnR, from))).toBeLessThan(TURN_BAR)
+  }, 120_000)
+
+  for (const body of ['gltf', 'code'] as const) {
+    it(`${body === 'gltf' ? 'glTF' : 'code-built'} body, the jar arm busy once the jar is up: the right hand eases in to steady it, never a snap (review r3-3)`, async () => {
+      const t = await trace({ body, leftBusy: true })
+      const end = FULL_AT + Math.ceil(balance.waterJarLiftSeconds * FPS)
+      expect(t.steady[end + 2]?.arm).toBe('right')
+      const from = FULL_AT - 5
+      for (const [n, xs] of [['wristR', steps(t.wristR, from)], ['elbowR', steps(t.elbowR, from)], ['foreR', turns(t.foreTurnR, from)], ['wristL', steps(t.wrist, from)], ['foreL', turns(t.foreTurn, from)]] as const) dbg(body + ' ' + n, xs, from, t.handOver, t.steady)
+      expect(Math.max(...steps(t.wristR, from))).toBeLessThan(STEP_BAR)
+      expect(Math.max(...steps(t.elbowR, from))).toBeLessThan(STEP_BAR)
+      expect(Math.max(...turns(t.foreTurnR, from))).toBeLessThan(TURN_BAR)
+      expect(Math.max(...steps(t.wrist, from))).toBeLessThan(STEP_BAR)
+      expect(Math.max(...turns(t.foreTurn, from))).toBeLessThan(TURN_BAR)
+      // and the right hand does arrive at the rim, ending where it steadies
+      expect(t.wristR[FRAMES - 1].distanceTo(t.wristR[end - 5])).toBeGreaterThan(0.2)
+    }, 120_000)
+  }
 
   it('glTF body without the lift input: the steadying hand comes in over the clips\' hand-over as before', async () => {
     const t = await trace({ body: 'gltf', lift: false })
