@@ -5159,6 +5159,7 @@ put it is the mistake this line exists to stop.
 - [ ] 1580. Head-carrier basket check went red once in a village walk
   Source: finding 24.11.2026 09:06 UTC during point 1396 sampling (polish-villagers --section=village-walk, WebGPU, branch feat/1396-villager-separation): the check 'head carrier: each walker carries a basket exactly when it is flagged a carrier' went red once and stayed green in the next six runs. Cause not investigated; a retry covers nothing.
   Recurrence: 30.11.2026 12:29 UTC on WebGL 2 (village-walk section, feat/1591 at cd6be6897): walker k=1 flagged carrier without load, crown-base check red on the same walker as its consequence; WebGPU green at the same HEAD; the 1591 diff touches no carrier/basket attach path. Log local/verify-logs/2026-11-30T12-28-50-161-polish-villagers.log.
+  Recurrence: 01.12.2026 in the full WebGPU polish-villager-figures run on feat/1605 2975b9c77 (log 2026-12-01T14-17-37-554): walker 1 carrier without load, walker 4 load without carrier, crown base null; the village-walk section alone at the same HEAD green (log 2026-12-01T15-06-54-215).
   Final state: the cause is named — a real basket/flag mismatch at some frame (product defect, fixed) or a shutter-timing race in the check (check reads flag and mesh from one consistent frame).
   Verifiable: a Vitest on the carrier flag/basket attach path (or the check's sampling) reproduces the mismatch window and stays green after the fix; the village-walk section green on WebGPU.
   Criticality: low - one red in seven runs; player impact unmeasured (a carrier briefly without its basket).
@@ -5233,4 +5234,16 @@ put it is the mistake this line exists to stop.
   Final state: decided whether the low-preset kneeling workers vanished (player-visible regression, then restored) or the check's staging lost them (then re-staged); both checks measure at least one kneeling primitive and pass.
   Verifiable: polish-villagers --section=village-walk green on both backends with kneeling > 0.
   Criticality: medium - possibly missing kneeling villagers on the low preset.
+  Bundle: Dorfleben.
+- [ ] 1607. Village-loom station too small and river check red from the plaza
+  Source: finding 01.12.2026 from a full WebGPU polish-villagers diagnostic run on feat/1605 (13:14-14:06 CET): village-loom FAIL "the river is in the captured frame, read at the projected water points" (all 9 points inFrame) and FAIL "from the plaza the station stands at least 70 px tall on the screen" (64.8 px at 27.3 m).
+  Final state: both village-loom checks green on both backends, or each red decided as a staging fault (re-staged) versus a player-visible change (fixed).
+  Verifiable: polish-villagers --section=village-loom green on WebGPU and WebGL 2.
+  Criticality: medium - a section red hides loom regressions.
+  Bundle: Dorfleben.
+- [ ] 1608. Water beyond the shore plate rim differs from the bank water
+  Source: finding 01.12.2026 from the same run: FAIL "the water beyond the plate's rim is the SAME water as the water at the bank (<= 12/255 per channel)" - middle capture: 14 clear steps.
+  Final state: the water beyond the plate rim matches the bank water within 12/255 per channel on both backends, or the check's capture is shown to be mis-staged and corrected.
+  Verifiable: the owning polish-villagers section green on WebGPU and WebGL 2.
+  Criticality: medium - a visible seam in river water would show in every village by a river.
   Bundle: Dorfleben.
