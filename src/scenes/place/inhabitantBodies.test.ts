@@ -424,6 +424,22 @@ describe('inhabitant bodies', () => {
     expect(runner.wedged).toBe(0)
   })
 
+  it('takes the other contact point when the nearer sidestep is occupied', () => {
+    const set = createInhabitantSet()
+    const [runner] = claimBodies(set, 1, { x: 0.02, scale: KID_SCALE })
+    const [other] = claimBodies(set, 1, { z: 0.2, fixed: true, scale: KID_SCALE })
+    const contact = 2 * CHILD_R - SEP.slop
+    // Neither the runner's origin nor the left exit touches this neighbour.
+    claimBodies(set, 1, { x: 0.36, fixed: true, scale: KID_SCALE })
+    const limits = new Map([[runner, { x: 0, z: 1, minimum: 0 }]])
+
+    separateGroup(set, [runner], 0.075, SEP, {}, limits)
+
+    expect(runner.x).toBeLessThan(0)
+    expect(runner.z).toBeCloseTo(0, 9)
+    expect(Math.hypot(runner.x - other.x, runner.z - other.z)).toBeCloseTo(contact, 9)
+  })
+
   it('clears a deep head-on overlap within four frames while respecting the forward limit', () => {
     const set = createInhabitantSet()
     const [runner] = claimBodies(set, 1, { scale: KID_SCALE })
