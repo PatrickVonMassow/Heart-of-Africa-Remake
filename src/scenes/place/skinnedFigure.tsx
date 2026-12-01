@@ -817,7 +817,7 @@ export function SkinnedFigure({
         // FigurePose.arrive) is the code's at once: eased over the transition
         // its hand swung in from the clips' arm while the word was falling.
         for (const i of [0, 1] as const) if (arrives[i]) clips.arms[i] = 0
-        applyClipLayers(gltf.asset, gltf.person, gb, clips, m, free, headLift ? columnFrame.current.n : undefined)
+        applyClipLayers(gltf.asset, gltf.person, gb, clips, m, free)
         takeTrunkBase(gb, trunkBase)
         digShare = clips.dig
         poseShoulders(gb, extras?.shoulders)

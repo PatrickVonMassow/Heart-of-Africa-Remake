@@ -39,7 +39,6 @@ export interface LayerMotion {
 
 export interface ClipLayers {
   gait: ClipGait
-  gaitSample?: { frame: number; pose: VillagerPose }
   ground: GroundBody | null
   /** The body's place the frame before (`ground` of the last step). */
   lastGround: GroundBody | null
@@ -338,7 +337,6 @@ export function applyClipLayers(
   c: ClipLayers,
   m: LayerMotion,
   free: readonly [boolean, boolean],
-  frame?: number,
 ): void {
   for (const n of UNWRITTEN) bones[n]?.quaternion.identity()
   // the code writes the hips' height only: their sway returns to rest first
@@ -435,17 +433,7 @@ export function applyClipLayers(
     // braked whole. Per foot, latched as its brake begins, so a foot
     // landing mid-brake keeps the share it began)
     for (const i of [0, 1]) _braking[i] = c.firstLand[i] ? G.startHeelBrake : 1
-    // A jar retarget can solve the arms again in the same frame. The gait
-    // sample advances the planted feet and heel brake, so reuse its result.
-    let gaitPose = c.pose
-    if (frame !== undefined) {
-      const sample = (c.gaitSample ??= { frame: -1, pose: newPose(asset.bones.length) })
-      gaitPose = sample.pose
-      if (sample.frame !== frame) {
-        clipGaitPose(c.gait, asset, f, m.speed, c.ground, gaitPose, asset.clips.walk, _braking)
-        sample.frame = frame
-      }
-    } else clipGaitPose(c.gait, asset, f, m.speed, c.ground, gaitPose, asset.clips.walk, _braking)
+    clipGaitPose(c.gait, asset, f, m.speed, c.ground, c.pose, asset.clips.walk, _braking)
     for (const i of [0, 1]) {
       const down = !!c.gait.held[i].heel
       // landed: the gait takes hold of its heel off the stand
@@ -453,7 +441,7 @@ export function applyClipLayers(
       c.heelDown[i] = down
     }
     // the gait grounds its contacts at 0 (the rest A-pose's sole), not at the hung rest's
-    toHung(asset, f, gaitPose, c.local, c.hips, 0)
+    toHung(asset, f, c.pose, c.local, c.hips, 0)
     const w = legs
     // starting or stopping, the feet step between the stand and the gait
     // (a bone blend alone slid a foot on the ground from one to the other);

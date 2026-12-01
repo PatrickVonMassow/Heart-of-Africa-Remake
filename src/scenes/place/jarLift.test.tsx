@@ -72,8 +72,8 @@ interface Trace {
   elbowR: THREE.Vector3[]
   /** Each arm's lift hand-over as drawn (dev userData): its share, null when none runs. */
   handOver: Array<[number | null, number | null]>
-  /** Per frame, the largest turn of the jar hand's mount and of the lifted jar
-   *  between the owner's retarget and the extra ones in that same frame. */
+  /** Largest turn and displacement of the wrist, mount or jar between the
+   * owner's retarget and the extra ones in the same frame. */
   repeatTurn: number[]
   repeatStep: number[]
   /** The steadying hand as the skinned body reports it (dev userData). */
@@ -120,7 +120,8 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
       // the same frame retargeted again: nothing moves (review r3-1 and r3-4)
       if (jars.head && jars.hand && extraRetargets > 0) {
         const mount = jars.hand.parent!
-        const objects = [mount, jars.head]
+        const wrist = group.getObjectByName('bone-hand.L')
+        const objects = wrist ? [wrist, mount, jars.head] : [mount, jars.head]
         const turnOf = (o: THREE.Object3D) => o.getWorldQuaternion(new THREE.Quaternion()).normalize()
         const positionOf = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3())
         const turns = objects.map(turnOf)
