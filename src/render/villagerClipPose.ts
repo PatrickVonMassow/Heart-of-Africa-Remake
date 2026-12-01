@@ -1055,7 +1055,7 @@ export function clipGaitPose(
   const paceStepThreshold = 0.02 * speed
   // A step changes the pace's slope as well as the pace. The smoothing
   // tail of a step and the ramp off a stand keep their ordinary brake.
-  const steppedPace = previousHeels !== null && Math.abs(speedDelta) >= paceStepThreshold
+  const steppedPace = previousHeels !== null && speed > 0 && Math.abs(speedDelta) >= paceStepThreshold
     && Math.abs(speedDelta - previousHeels.speedDelta) >= paceStepThreshold
   const clipHeels = body ? SIDES.map((s) => {
     const p = _h.copy(cs[s].heel)

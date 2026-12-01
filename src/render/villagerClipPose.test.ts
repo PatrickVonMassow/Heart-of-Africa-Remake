@@ -812,6 +812,26 @@ describe('the clip gait on the ground', () => {
     expect(deferredBrakes60, '60 Hz brakes whose touchdown was deferred').toBeGreaterThan(0)
   }, 240_000)
 
+  it('keeps the ordinary brake when the gait is drawn at rest', () => {
+    const { frame } = adult
+    const gait = newClipGait()
+    const pose = newPose(asset.bones.length)
+    const speed = frame.legScale * frame.scale
+    const body = { x: 0, z: 0, yaw: 0, unit: 1 }
+    for (let k = 0; k < 120 && !gait.brake.some(Boolean); k++) {
+      body.z += speed / 60
+      stepClipGait(gait, asset, frame, speed / 60, speed)
+      clipGaitPose(gait, asset, frame, speed, body, pose)
+    }
+    const foot = gait.brake.findIndex(Boolean)
+    expect(foot).toBeGreaterThanOrEqual(0)
+    for (let k = 0; k < 3; k++) {
+      stepClipGait(gait, asset, frame, 0, 0)
+      clipGaitPose(gait, asset, frame, 0, body, pose)
+      expect(gait.brake[foot]?.paceLimited).toBe(false)
+    }
+  })
+
   it('zero brake share leaves the height-based catch unchanged across a hitch', () => {
     const f = adult.frame
     const speed = VILLAGER_GLTF.jogThreshold * f.legScale * f.scale
