@@ -10,6 +10,14 @@ import { execSync } from 'node:child_process'
 // KNOWN + ACCEPTED advisories (no upstream fix, or a deferred fix). Re-check periodically.
 const ALLOW = new Map([
   [
+    'GHSA-25mm-r35j-6hgm',
+    'tar UnpackSync hang after a failing entry: a TRANSITIVE dep of kokoro-js ' +
+      '(@huggingface/transformers -> onnxruntime-node, which pins tar ^7). Its ' +
+      'only use is the onnxruntime-node install script calling tar.t (list) on ' +
+      'its own download; UnpackSync is never reached and tar is not in the ' +
+      'browser bundle. The fix is tar 8 (major, outside ^7). Accepted 01.12.2026.',
+  ],
+  [
     'GHSA-f88m-g3jw-g9cj',
     'sharp/libvips (CVE-2026-33327/33328/35590/35591): a TRANSITIVE Node dep of ' +
       'kokoro-js (@huggingface/transformers). sharp is NOT in the browser bundle ' +
