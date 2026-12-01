@@ -14,7 +14,7 @@ import { USAGE } from '../cli-usage.mjs'
  * a red costs only its own theme's pass; their boot and shared helpers live in
  * scripts/verify/_polish.mjs. Every section kept its name and its checks.
  */
-export const POLISH_THEME_SUITES = ['polish-panorama', 'polish-speech', 'polish-settlement', 'polish-children', 'polish-villagers']
+export const POLISH_THEME_SUITES = ['polish-panorama', 'polish-speech', 'polish-settlement', 'polish-children', 'polish-villagers', 'polish-villager-figures']
 
 /**
  * Every browser/data suite of the LARGE tier, in run order. `docs` is a pure

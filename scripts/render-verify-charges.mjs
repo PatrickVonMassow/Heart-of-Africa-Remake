@@ -74,7 +74,7 @@ export const RED_CHARGES = [
   },
   {
     point: 1572,
-    suite: 'polish-villagers',
+    suite: 'polish-villager-figures',
     backend: 'webgpu',
     featureLevel: 'compatibility',
     match: /low preset: (every kneeling primitive figure keeps a uniform scale|no kneeling primitive.s drawn hand sinks into the ground)/i,
@@ -82,7 +82,7 @@ export const RED_CHARGES = [
   },
   {
     point: 1572,
-    suite: 'polish-villagers',
+    suite: 'polish-villager-figures',
     backend: 'webgl',
     match: /low preset: (every kneeling primitive figure keeps a uniform scale|no kneeling primitive.s drawn hand sinks into the ground)/i,
     why: 'Red on WebGL 2, 24.11.2026 (feat/1396, 16ad520ad, log 2026-11-24T09-06-40-717): the same census signature, kneeling 0 of 20 figures. The charge dies with 1572.',
@@ -107,7 +107,7 @@ export const RED_CHARGES = [
     point: 1292,
     backend: 'webgpu',
     featureLevel: 'compatibility',
-    suite: 'polish-villagers',
+    suite: 'polish-villager-figures',
     kind: 'check',
     match: /both women strike the mortar and every strike is heard/i,
     why:
@@ -116,7 +116,7 @@ export const RED_CHARGES = [
   },
   {
     point: 1435,
-    suite: 'polish-villagers',
+    suite: 'polish-villager-figures',
     kind: 'check',
     backend: 'webgpu',
     featureLevel: 'compatibility',
@@ -126,7 +126,7 @@ export const RED_CHARGES = [
   },
   {
     point: 1435,
-    suite: 'polish-villagers',
+    suite: 'polish-villager-figures',
     kind: 'check',
     backend: 'webgl',
     match: /water stand table: one whole water errand was recorded/i,
@@ -135,7 +135,7 @@ export const RED_CHARGES = [
   },
   {
     point: 1435,
-    suite: 'polish-villagers',
+    suite: 'polish-villager-figures',
     kind: 'check',
     backend: 'webgl',
     match: /water stand table: he sets the full jar down standing at the table/i,
@@ -144,7 +144,7 @@ export const RED_CHARGES = [
   },
   {
     point: 1435,
-    suite: 'polish-villagers',
+    suite: 'polish-villager-figures',
     kind: 'check',
     backend: 'webgl',
     match: /water stand table: his report points at the water he set down/i,
@@ -153,7 +153,7 @@ export const RED_CHARGES = [
   },
   {
     point: 1435,
-    suite: 'polish-villagers',
+    suite: 'polish-villager-figures',
     kind: 'check',
     backend: 'webgl',
     match: /water stand table: the empty jar is taken up from the plank/i,
@@ -162,7 +162,7 @@ export const RED_CHARGES = [
   },
   {
     point: 1435,
-    suite: 'polish-villagers',
+    suite: 'polish-villager-figures',
     kind: 'check',
     backend: 'webgpu',
     featureLevel: 'compatibility',
@@ -172,7 +172,7 @@ export const RED_CHARGES = [
   },
   {
     point: 1435,
-    suite: 'polish-villagers',
+    suite: 'polish-villager-figures',
     kind: 'check',
     match: /water stand table: the empty jar is taken up from the plank/i,
     detailMatch: /^order at frame \d+, off the stand at \d+, walking checked to \d+; \d+ take frames; jar lifted 0\.\d+ m off the plank before it is in his hand/i,
@@ -182,7 +182,7 @@ export const RED_CHARGES = [
   },
   {
     point: 1435,
-    suite: 'polish-villagers',
+    suite: 'polish-villager-figures',
     kind: 'check',
     match: /water stand table: his report points at the water he set down/i,
     detailMatch: /^\d+ held frames; the arm's line passes the jar's water at most 0\.1\d\d m off/i,
@@ -191,7 +191,7 @@ export const RED_CHARGES = [
   },
   {
     point: 1381,
-    suite: 'polish-villagers',
+    suite: 'polish-villager-figures',
     kind: 'check',
     backend: 'webgpu',
     featureLevel: 'compatibility',
@@ -200,7 +200,7 @@ export const RED_CHARGES = [
   },
   {
     point: 1381,
-    suite: 'polish-villagers',
+    suite: 'polish-villager-figures',
     kind: 'check',
     backend: 'webgl',
     match: /^village walk: (planted stances were observed|a planted foot does not slide)/i,
@@ -211,7 +211,15 @@ export const RED_CHARGES = [
     suite: 'polish-villagers',
     kind: 'check',
     backend: 'webgl',
-    match: /^(from behind the upstream rock the children.s game is in frame|village walk: each arm swings against its own side.s leg)/i,
+    match: /^from behind the upstream rock the children.s game is in frame/i,
+    why: 'Full WebGL 2 polish-villagers run on feat/1333 8d9d3217e, 25.10.2026 (log 2026-10-25T20-16-48-094): 2/5 children seen from behind the upstream rock, and the arm-swing check red on gait gaps; both named in point 1381 since that day, green on WebGPU. The charge dies with it.',
+  },
+  {
+    point: 1381,
+    suite: 'polish-villager-figures',
+    kind: 'check',
+    backend: 'webgl',
+    match: /^village walk: each arm swings against its own side.s leg/i,
     why: 'Full WebGL 2 polish-villagers run on feat/1333 8d9d3217e, 25.10.2026 (log 2026-10-25T20-16-48-094): 2/5 children seen from behind the upstream rock, and the arm-swing check red on gait gaps; both named in point 1381 since that day, green on WebGPU. The charge dies with it.',
   },
   {
@@ -220,7 +228,16 @@ export const RED_CHARGES = [
     kind: 'check',
     backend: 'webgpu',
     featureLevel: 'compatibility',
-    match: /^(figure micro-structure: walk frame B shows the same walker at the opposite stride phase|and he is still under it at the shutter, rather than having set it down)/i,
+    match: /^and he is still under it at the shutter, rather than having set it down/i,
+    why: 'Full WebGPU polish-villagers runs on feat/1415 d3201e61c, 26.10.2026 (logs 05-21 crashed run, 06-39-00-663): red only in the long full run, green on the merge-base and in three --section=figure-micro runs. Charged to the full-run load point until it measures them. The charge dies with it.',
+  },
+  {
+    point: 1382,
+    suite: 'polish-villager-figures',
+    kind: 'check',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    match: /^figure micro-structure: walk frame B shows the same walker at the opposite stride phase/i,
     why: 'Full WebGPU polish-villagers runs on feat/1415 d3201e61c, 26.10.2026 (logs 05-21 crashed run, 06-39-00-663): red only in the long full run, green on the merge-base and in three --section=figure-micro runs. Charged to the full-run load point until it measures them. The charge dies with it.',
   },
   {
@@ -376,7 +393,7 @@ export const RED_CHARGES = [
   {
     point: 1292,
     backend: 'webgl',
-    suite: 'polish-villagers',
+    suite: 'polish-villager-figures',
     kind: 'check',
     match: /both women strike the mortar and every strike is heard/i,
     why:
@@ -450,7 +467,7 @@ export const RED_CHARGES = [
       + 'touches the HUD, the keyboard map and the settlement pointer lock and cannot produce a '
       + 'dev-server 504. The charge dies with point 939.',
   },
-  ...['polish-panorama', 'polish-speech', 'polish-settlement', 'polish-children', 'polish-villagers'].map((suite) => ({
+  ...['polish-panorama', 'polish-speech', 'polish-settlement', 'polish-children', 'polish-villagers', 'polish-villager-figures'].map((suite) => ({
     point: 939,
     suite,
     backend: 'webgl',
@@ -468,7 +485,7 @@ export const RED_CHARGES = [
       + 'webgpu/report. Nothing about the code under test reaches this reading: no check failed on '
       + 'either attempt. The charge dies with point 939.',
   })),
-  ...['polish-panorama', 'polish-speech', 'polish-settlement', 'polish-children', 'polish-villagers'].map((suite) => ({
+  ...['polish-panorama', 'polish-speech', 'polish-settlement', 'polish-children', 'polish-villagers', 'polish-villager-figures'].map((suite) => ({
     point: 939,
     suite,
     backend: 'webgpu',

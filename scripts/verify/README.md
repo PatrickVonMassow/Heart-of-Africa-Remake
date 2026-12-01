@@ -447,7 +447,7 @@ its measurement and its falsification criterion. The tiers:
 | Tier | Command | Backend | Browser suites | Preview | What it really costs |
 |------|---------|---------|----------------|---------|----------------------|
 | **SMALL** (everyday gate) | `npm run test:small` | WebGPU (`voice` routed to WebGL 2) | `docs, board-layout, i18n, flow, health, events, collision, voice` — fast, low-flake, core coverage (doc/board/i18n consistency, the one E2E core loop, health/events/collision, TTS) | no | planned 7m 49s; not separately re-measured in September |
-| **LARGE** (default) | `npm test` / `npm run test:large` | WebGL 2, then WebGPU | **all 24** — SMALL plus the heavier scene/geometry/screenshot suites (`world, handwriting`, the five `polish-*` theme suites, `communication, gamepad, touch, settings, invariants`), `startup` (the point-337 loading-picture freeze budget), `benchmark` (the in-game F8 measurement run), `report` (the F6 bug-report archive, whose PNG member is decoded and checked for real scene content) and `enrichments` (the wildlife/atmosphere staging, which carries the rotating family flakes) | yes | planned 80m 48s, **measured 115–121 min** (n=5, 09.09.2026) |
+| **LARGE** (default) | `npm test` / `npm run test:large` | WebGL 2, then WebGPU | **all 26** — SMALL plus the heavier scene/geometry/screenshot suites (`world, handwriting`, the six `polish-*` theme suites, `communication, gamepad, touch, settings, invariants`), `startup` (the point-337 loading-picture freeze budget), `benchmark` (the in-game F8 measurement run), `report` (the F6 bug-report archive, whose PNG member is decoded and checked for real scene content) and `enrichments` (the wildlife/atmosphere staging, which carries the rotating family flakes) | yes | planned 80m 48s, **measured 115–121 min** (n=5, 09.09.2026) |
 
 **Read the price before you start one.** `node scripts/verify/run-wait.mjs --plan
 large` prints the planned expectation AND the observed band under it. The plan
@@ -797,20 +797,23 @@ CI free.
   section; where they do not, the section repeats the jump itself. Prove it by
   running every section alone once and diffing its checks against the whole
   run's — that sweep is how `calf-jitter` and `elephant-trampling` were caught.
-- **`polish` is split by THEME (point 1129).** Its sections live in five suites —
+- **`polish` is split by THEME (point 1129).** Its sections live in six suites —
   `polish-panorama` (Giza skyline, panorama wildlife and footing, port skylines,
   travel capture, Sphinx, Giza site), `polish-speech` (speech notes, guessing,
   Ctrl labels, chief and drummer, the given artefact), `polish-settlement` (town
   plan, orientation, season, fabric, dress, fire shadows, edge, stone step,
-  eaves), `polish-children` (tag, catch, motion, bank round, boulder) and
-  `polish-villagers` (gestures, canoe, mute shore, wedged adults, well,
-  stations, loom, errands) — so a red costs only its own theme's pass. Every
-  section kept its name, its checks and its frames. The boot, the frame shutter,
+  eaves), `polish-children` (tag, catch, motion, bank round, boulder),
+  `polish-villagers` (gestures, canoe, mute shore, wedged adults, encounters,
+  former well, doorway, stations, loom, errands), and `polish-villager-figures`
+  (carried water jar, water stand, steadying palm, pounding, dress, walk,
+  figure micro-structure, and opt-in garment inventory and acceptance). Both
+  village themes run on WebGPU and WebGL 2. Each has its own wall timeout.
+  Every section kept its name, its checks and its frames. The boot, the frame shutter,
   the console-error gate and the shared helpers (`check`,
   `nextFrames`, `stepUntil`, `goToPlace`) and `probeSilhouetteFooting` live in
   `_polish.mjs`, whose top-level await boots the page; each theme calls
-  `finishPolishSuite()` last. An edit to `_polish.mjs` is prologue for all five
-  themes. All five together are the whole former `polish`, and need
+  `finishPolishSuite()` last. An edit to `_polish.mjs` is prologue for all six
+  themes. All six together are the whole former `polish`, and need
   `--no-ladder "<why>"` as any multi-suite run does.
 
 ### A red repeats its OWN rung, never the whole proof (point 1126)
@@ -1661,7 +1664,7 @@ Every browser suite launches through `launchVerifyBrowser()` and calls
 a run launched with `VERIFY_GL=webgpu` that SILENTLY fell back to WebGL 2 (or a
 `webgl` run that came up on WebGPU) fails LOUD instead of giving false
 confidence. Covered: benchmark, collision, enrichments, events, flow, gamepad,
-communication, handwriting, health, i18n, invariants, the five polish-* themes, report, settings,
+communication, handwriting, health, i18n, invariants, the six polish-* themes, report, settings,
 startup, touch, voice, world — every suite in the tier map except `docs` and
 `board-layout`, which the table below exempts together with `preview`. `visualsweep`
 asserts the backend too, but it rides in no tier: it is the on-demand capture

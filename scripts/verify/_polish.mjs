@@ -1,7 +1,7 @@
 // THE SHARED HALF OF THE POLISH THEME SUITES: one browser boot and the helpers
 // every theme uses. `polish.mjs` (CLAUDE.md §7.1.31 and neighbours) was split by
 // THEME into polish-panorama, polish-speech, polish-settlement, polish-children
-// and polish-villagers, so a red costs only its own theme's pass. A theme file
+// with polish-villagers and polish-villager-figures, so a red costs only its own theme's pass. A theme file
 // imports this module (its top-level await boots the page) and calls
 // `finishPolishSuite()` last. A section is a BLOCK SCOPE, so anything two themes
 // use lives HERE, never inside one of them (scripts/verify/README.md).
@@ -11,6 +11,7 @@ import { launchVerifyBrowser, assertBackend } from './_browser.mjs'
 import { frameShutter } from './frameSubject.mjs'
 import { installColliderProbe } from './colliderProbe.mjs'
 import { sectionGate } from './sections.mjs'
+import { sectionTag } from '../section-tag-core.mjs'
 import { timingVerdict, laneFpsProbe, isWallCap } from './load-proof-core.mjs'
 import { fileURLToPath } from 'node:url'
 
@@ -24,7 +25,7 @@ export const OUT = fileURLToPath(new URL('../../verification/', import.meta.url)
 // pass. The names are read out of the RUNNING theme file (process.argv[1]) by
 // scripts/verify/sections.mjs, so an unknown one is refused with the list of the
 // real ones — and the run is stamped PARTIAL, never counted as suite coverage.
-const sections = sectionGate()
+const sections = sectionGate({ onEnter: (name) => console.log(`# Starting section${sectionTag(name)}`) })
 export const { section } = sections
 if (sections.banner()) console.log(sections.banner())
 
