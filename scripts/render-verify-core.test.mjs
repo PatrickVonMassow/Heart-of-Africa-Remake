@@ -244,11 +244,11 @@ describe('evaluate — the dual-backend gate', () => {
     expect(r).toEqual({ decision: 'allow', clear: true })
   })
   it.each([
-    'src/render/villagerClipPose.ts',
-    'src/scenes/place/adultWork.ts',
-    'src/scenes/place/gltfClipLayers.ts',
-  ])('credits full polish-villagers runs on both backends for %s', (path) => {
-    const suite = 'polish-villagers'
+    ['src/render/villagerClipPose.ts', 'village-walk'],
+    ['src/scenes/place/adultWork.ts', 'village-pounding'],
+    ['src/scenes/place/gltfClipLayers.ts', 'villager-dress'],
+  ])('credits full polish-villager-figures runs on both backends for %s', (path, section) => {
+    const suite = 'polish-villager-figures'
     const terminalVerdict = true
     const gpu = run('webgpu', 2000, { suite, terminalVerdict })
     const gl = run('webgl', 2500, { suite, terminalVerdict })
@@ -258,8 +258,12 @@ describe('evaluate — the dual-backend gate', () => {
     expect(evaluate({ ...change, runs: [gpu, gl] })).toEqual({ decision: 'allow', clear: true })
     expect(evaluate({
       ...change,
-      runs: [gpu, { ...gl, partial: true, section: 'village-walk' }],
+      runs: [gpu, { ...gl, partial: true, section }],
     })).toMatchObject({ decision: 'block', reason: expect.stringContaining('NOT VERIFIED ON WEBGL') })
+    expect(evaluate({
+      ...change,
+      runs: [{ ...gpu, partial: true, section }, gl],
+    })).toMatchObject({ decision: 'block', reason: expect.stringContaining('NOT VERIFIED ON WEBGPU') })
   })
   it('blocks the point-210 regression: only WebGL2 verified — names WEBGPU + the exact command', () => {
     const r = evaluate(renderChange({ runs: [run('webgl', 2000)] }))
