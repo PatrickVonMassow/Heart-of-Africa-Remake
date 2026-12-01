@@ -761,8 +761,8 @@ describe('the clip gait on the ground', () => {
     // the other 30 Hz strikes, bounded)
     let crossings = 0
     let bounded30 = 0
-    let pacedBrakes60 = 0
-    let deferredBrakes60 = 0
+    const pacedBrakes = new Map<number, number>()
+    const deferredBrakes = new Map<number, number>()
     for (const person of [adult, child]) {
       const per = person.frame.legScale * person.frame.scale
       for (const hz of [30, 60, 144]) {
@@ -783,7 +783,7 @@ describe('the clip gait on the ground', () => {
                 }
               }
               const strikes = heelStrikeRun(person, hz, 4 * hz, paced())
-              const measurePaceStep = hz === 60 && kind === 'steps'
+              const measurePaceStep = hz >= 60 && kind === 'steps'
               const baseline = measurePaceStep ? heelStrikeRun(person, hz, 4 * hz, paced(), { limitHeelPace: false }) : null
               if (baseline) expect(baseline.paceLimitedFrames, `${where}: the ordinary baseline uses no pace-limited brakes`).toBe(0)
               const ref = unbrakedStance(person, hz, 4 * hz, paced)
@@ -807,12 +807,12 @@ describe('the clip gait on the ground', () => {
                 expect(o.into, `${at}: into ${s.into.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(hz < 60 ? 0.05 : 0.02)
                 if (baseline) {
                   if (s.brakePaces.length > 0) {
-                    pacedBrakes60++
+                    pacedBrakes.set(hz, (pacedBrakes.get(hz) ?? 0) + 1)
                     const ordinary = baseline.find((b) => b.i === s.i && b.k === s.nominalTouch)
                     expect(ordinary, `${at}: ordinary touchdown`).toBeDefined()
                     expect(s.k, `${at}: touchdown frame`).toBeGreaterThanOrEqual(ordinary!.k)
                     expect(s.landingSpot.distanceTo(ordinary!.landingSpot) / per, `${at}: landing spot drift`).toBeLessThan(0.004)
-                    if (s.k > ordinary!.k) deferredBrakes60++
+                    if (s.k > ordinary!.k) deferredBrakes.set(hz, (deferredBrakes.get(hz) ?? 0) + 1)
                   }
                   for (const { frame, drawn, clip } of s.brakePaces) {
                     expect(drawn, `${at}, brake frame ${frame}: drawn ${drawn.toFixed(3)}, clip ${clip.toFixed(3)}`).toBeLessThanOrEqual(clip + BRAKE_PACE_TOLERANCE)
@@ -840,8 +840,10 @@ describe('the clip gait on the ground', () => {
     }
     expect(crossings, '30 Hz strikes crossing into the band within the brake').toBeGreaterThan(0)
     expect(bounded30, '30 Hz strikes bounded').toBeGreaterThan(crossings)
-    expect(pacedBrakes60, '60 Hz brakes with a pace step').toBeGreaterThan(0)
-    expect(deferredBrakes60, '60 Hz brakes whose touchdown was deferred').toBeGreaterThan(0)
+    for (const hz of [60, 144]) {
+      expect(pacedBrakes.get(hz) ?? 0, `${hz} Hz brakes with a pace step`).toBeGreaterThan(0)
+      expect(deferredBrakes.get(hz) ?? 0, `${hz} Hz brakes whose touchdown was deferred`).toBeGreaterThan(0)
+    }
   }, 240_000)
 
   function heelBrakeFixture(hz: number) {
