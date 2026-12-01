@@ -283,7 +283,7 @@ function runSuite(name, baseUrl) {
     const marker = (res.stdout ?? '').split('\n').findLast((line) => line.startsWith('# Starting section [--section='))
     const lastSection = sectionOfLine(marker)
     if (lastSection) console.log(`# Last section started by ${name}${sectionTag(lastSection)}`)
-    console.log(`FAIL  ${name.padEnd(12)} — KILLED after ${Math.round(SUITE_TIMEOUT_MS / 60000)} min wall timeout`)
+    console.log(`FAIL  ${name.padEnd(12)} — KILLED after ${Math.round(SUITE_TIMEOUT_MS / 60000)} min wall timeout (raise VERIFY_SUITE_TIMEOUT_MS for a confirmed slow pass)`)
     return { ok: false, out: '', unresolved: true, allOwned: false, points: [], partial: false, rows: [], stale: [] }
   }
   const out = (res.stdout ?? '') + (res.stderr ?? '')
