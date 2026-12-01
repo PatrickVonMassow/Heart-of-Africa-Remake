@@ -48004,3 +48004,10 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Verifiable: villagerClipPose.test.ts pace-change case checks `stop` at 30 Hz too; a moving capture on both backends.
   Criticality: low - one-frame foot jerk only at low frame rates during pace changes.
   Bundle: Dorfleben.
+
+- [x] 1597. Villager heel strike overshoots the clip and snaps to rest after a pace step in the brake
+  Source: split from point 1591 on 26.11.2026 after the seventh review round (branch 42273c1d9): from 60 Hz, a pace step within the heel-strike brake swings the drawn heel past the clip's (1.00 against 0.72 of its swing's pace) and stops it within two frames, losing up to 0.50 of its swing's pace in one frame where the steady runs lose at most 0.31. The pace-step case of villagerClipPose.test.ts keeps the per-frame loss bound at 0.5 under an OPEN note; at 30 Hz the brake's own easing loses up to 0.52 in a frame, so a snap to rest before the touchdown cannot be told from it.
+  Final state: a pace step within the brake decelerates the heel without overshooting the clip, losing no more pace per frame than the steady runs.
+  Verifiable: villagerClipPose.test.ts pace-step case green at the steady runs' 0.4 per-frame loss bound from 60 Hz; a 30 Hz snap-to-rest case rejected.
+  Criticality: low - two-frame heel jerk only when the pace changes during the brake.
+  Bundle: Dorfleben.

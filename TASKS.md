@@ -107,14 +107,6 @@ put it is the mistake this line exists to stop.
   Bundle: Steuerung & Performance.
   Source: user request of 19.11.2026 19:00 UTC via the findings carrier (session unknown).
 
-- [ ] 1597. Villager heel strike overshoots the clip and snaps to rest after a pace step in the brake
-  Source: split from point 1591 on 26.11.2026 after the seventh review round (branch 42273c1d9): from 60 Hz, a pace step within the heel-strike brake swings the drawn heel past the clip's (1.00 against 0.72 of its swing's pace) and stops it within two frames, losing up to 0.50 of its swing's pace in one frame where the steady runs lose at most 0.31. The pace-step case of villagerClipPose.test.ts keeps the per-frame loss bound at 0.5 under an OPEN note; at 30 Hz the brake's own easing loses up to 0.52 in a frame, so a snap to rest before the touchdown cannot be told from it.
-  Final state: a pace step within the brake decelerates the heel without overshooting the clip, losing no more pace per frame than the steady runs.
-  Verifiable: villagerClipPose.test.ts pace-step case green at the steady runs' 0.4 per-frame loss bound from 60 Hz; a 30 Hz snap-to-rest case rejected.
-  Criticality: low - two-frame heel jerk only when the pace changes during the brake.
-  Bundle: Dorfleben.
-
-
 - [ ] 1598. Heel-strike deceleration checks leave five swing and stance gaps unread
   Source: split from point 1591 on 26.11.2026 after ten review rounds (cross review round 10 at 865ba7a, GPT-6.2 Sol; product code unchanged since round 6, the open findings are the checks' own reach): (1) villagerClipPose.test.ts varying-pace runs keep the 0.1 drop slack of point 1597 on every strike, not only on one a pace step touched; (2) its pace-step skip measures the 2 % against the speed after the change, and a snap within the skipped frames before touchdown falls outside `stop`; (3) its stance read stops measuring the heel after its hold first releases, so a heel held again and sliding while the ball stays held is unread; (4) gltfClipLayers.test.ts skips the drop from the lift-off frame to the next; (5) its stance cut short by the run's end on the penultimate frame keeps a finite slide score instead of NaN.
   Final state: each of the five reads covers its gap: a dead stop outside a pace step, inside the skipped frames, after lift-off, a heel slide after a re-hold and a run-end-cut stance each fail their case.
