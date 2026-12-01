@@ -48018,3 +48018,10 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Verifiable: villagerClipPose.test.ts and gltfClipLayers.test.ts reject a mutation per gap; both files green at their current bounds.
   Criticality: low - test reach only, no player-visible change.
   Bundle: Dorfleben.
+
+- [x] 1605. Full polish-villagers suite hangs past the 45-minute wall timeout
+  Source: point 1598's landing on 01.12.2026; full runs on main 55b0050df were KILLED after 45 min on WebGPU (04:53Z, 05:23Z, 09:35Z) and WebGL 2 (10:20Z) with no section output, so earlier gait points were picture-checked only through --section=village-walk.
+  Final state: the hanging section is named (`--section=list`, then section by section), its hang fixed or the suite split so each part finishes inside the wall timeout; a full polish-villagers run completes on both backends and render-verify-guard counts it as covering for villagerClipPose.ts, adultWork.ts and gltfClipLayers.ts.
+  Verifiable: `VERIFY_GL=webgpu` and `VERIFY_GL=webgl` full polish-villagers runs end with a PASS/FAIL line inside the timeout.
+  Criticality: high - blocks render coverage and every batch point boundary.
+  Bundle: Dorfleben.
