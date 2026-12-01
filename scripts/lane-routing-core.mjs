@@ -155,9 +155,8 @@ export const SETTING_NOTES = Object.freeze({
 
 /** WHAT IS NEVER ROUTED, whatever the setting says. Printed, so nobody has to ask. */
 export const NEVER_ROUTED = Object.freeze([
-  'a point whose VERIFICATION is the work, unless its spec marks it hard or names a lane (scripts/author-routing-core.mjs decides)',
   'REVIEWING what the cross lane itself authored — no model reviews its own work',
-  'driving the browser suites and JUDGING the picture',
+  'driving the browser suites and JUDGING the picture — also for a point the cross lane authored',
   'the landing (scripts/land-point.mjs) and the main session bookkeeping',
 ])
 

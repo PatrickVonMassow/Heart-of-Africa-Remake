@@ -16,9 +16,10 @@
 //          (difficult, complex, error-prone or tagged HIGH criticality). Where it
 //          authors, the main chain reviews, runs the suites, judges the picture and
 //          lands.
-//   main   A point whose VERIFICATION is the work (a picture judged on both
-//          backends is the main session's job, so authoring it elsewhere buys
-//          nothing) — and only while nothing marks that point hard.
+//   main   Only by tag, override, or while the cloud switch routes the unmarked
+//          work there. A point whose VERIFICATION is the work no longer stays here
+//          (point 1602): the main chain still drives its suites and judges its
+//          picture, but the cross lane authors it like any other point.
 //   scarce The §6 escalation for tagged points and a reached review-round threshold,
 //          when the shared switch admits it. A point's tag, a caller override and
 //          the automatic boundary all consult that same decision.
@@ -309,6 +310,13 @@ export const HARD_MARKERS = Object.freeze([
 /**
  * …and the markers of a point whose VERIFICATION IS THE WORK.
  *
+ * SINCE POINT 1602 (measured 30.11.2026: 127 of 194 open points kept on the main
+ * chain for this reason alone) THEY ROUTE NOTHING. They are still matched and
+ * reported in `signals.verification`, so a dispatcher sees that the main chain
+ * owes the suites and the picture for the point; the authoring goes to the cross
+ * lane like any mechanical or mid-difficulty point. The history below explains
+ * why they once decided the lane.
+ *
  * Not a difficulty judgment: these name work whose ANSWER is a rendered picture
  * or a browser run. The main session judges that picture whoever authored the
  * code, so for an ORDINARY such point authoring it elsewhere splits it in two
@@ -528,9 +536,6 @@ export function authorLaneFor({
   }
   if (hard.length) {
     return decide('cross', `the spec names it a hard case (${hard.join(', ')}) — hard cases go straight to the cross lane`)
-  }
-  if (verification.length) {
-    return decide('main', `its VERIFICATION is the work (${verification.join(', ')}) — the main session judges that anyway`)
   }
   // CLOUD AUTHORING IS MAIN-LANE AUTHORING (user 24.10.2026): while the switch routes
   // Claude authoring to the cloud, the unmarked mid-difficulty work goes there instead
