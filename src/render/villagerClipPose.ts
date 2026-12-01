@@ -116,6 +116,8 @@ export interface LiftOff {
 export interface HeelBraking {
   share: number
   from: number
+  /** Previous frame's distance in phase from the brake start to its end. */
+  lastLength: number | null
   /** Minimum duration of a brake begun with only a few steps per window. */
   minDuration: number
   /** Where its heel comes to rest, in the world (x, z): predicted at
@@ -611,7 +613,7 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
     if (advance < walked && previous < -most && previous + walked >= -most) {
       // Start from the last drawn swing even if the clip walked through the
       // entire brake and its fade. Only the capped step advances the brake.
-      st = { share, from: phase - walked, minDuration: 0, rest: null, last: 0, lag: walked - advance, settled: false, landing: null }
+      st = { share, from: phase - walked, lastLength: null, minDuration: 0, rest: null, last: 0, lag: walked - advance, settled: false, landing: null }
       x = previous + advance
     }
   }
@@ -639,14 +641,19 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
     // With four or fewer draws across the brake window, moving the end
     // earlier can compress most of the slowing into the touchdown step.
     const minDuration = walked >= most / 4 ? wrapPhase(end - from) : 0
-    st = { share, from, minDuration, rest: null, last: 0, lag: late ? walked - advance : 0, settled: false, landing: null }
+    st = { share, from, lastLength: null, minDuration, rest: null, last: 0, lag: late ? walked - advance : 0, settled: false, landing: null }
     x = wrapPhase(phase - st.lag - end)
   }
   const from = st.from
   // Sample the landing at the current pace. With a hitch, the lag already
   // gives the brake extra time, so use the current phase span.
   const length = wrapPhase(end - from)
-  const duration = st.lag > 0 ? length : Math.max(length, st.minDuration)
+  // Sample the pace-dependent timing across the frame. With several draws
+  // left in the window, carry a fifth of the latest span change into the
+  // next draw so a moving end does not apply the whole change at once.
+  const span = st.lag === 0 && advance * 5 < length ? length + ((st.lastLength ?? length) - length) / 5 : length
+  st.lastLength = length
+  const duration = st.lag > 0 ? length : Math.max(span, st.minDuration)
   const w = Math.max(0, wrapPhase(phase - st.lag - from))
   // the re-timed phase: a cubic from the clip's own pace at the brake's
   // start to no pace at its end, held there after it
