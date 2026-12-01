@@ -946,6 +946,7 @@ function groundLevel(asset: VillagerAsset, frame: PersonFrame, walkClip: Village
  * person's A-pose skeleton: walk, jog and sprint blended by the gait weights, the
  * stride warped to the blended cycle, and every planted foot held at its spot
  * (`body`; null holds nothing). Writes `out` and returns it.
+ * `limitHeelPace` enables the clip-pace ceiling on brakes with pace steps.
  */
 export function clipGaitPose(
   g: ClipGait,
@@ -956,6 +957,7 @@ export function clipGaitPose(
   out: VillagerPose,
   walkClip: VillagerClip = asset.clips.walk,
   heelBraking: readonly [number, number] = BRAKE_BOTH,
+  limitHeelPace = true,
 ): VillagerPose {
   const n = asset.bones.length
   ensure(out, n)
@@ -1057,7 +1059,7 @@ export function clipGaitPose(
   const paceStepThreshold = 0.02 * speed
   // A step changes the pace's slope as well as the pace. The smoothing
   // tail of a step and the ramp off a stand keep their ordinary brake.
-  const steppedPace = previousHeels !== null && speed > 0 && Math.abs(speedDelta) >= paceStepThreshold
+  const steppedPace = limitHeelPace && previousHeels !== null && speed > 0 && Math.abs(speedDelta) >= paceStepThreshold
     && Math.abs(speedDelta - previousHeels.speedDelta) >= paceStepThreshold
   const clipHeels = body ? SIDES.map((s) => {
     const p = _h.copy(cs[s].heel)
