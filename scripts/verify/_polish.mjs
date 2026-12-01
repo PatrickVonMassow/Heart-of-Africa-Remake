@@ -1,7 +1,7 @@
 // THE SHARED HALF OF THE POLISH THEME SUITES: one browser boot and the helpers
 // every theme uses. `polish.mjs` (CLAUDE.md §7.1.31 and neighbours) was split by
 // THEME into polish-panorama, polish-speech, polish-settlement, polish-children
-// and polish-villagers, so a red costs only its own theme's pass. A theme file
+// with polish-villagers and polish-villager-figures, so a red costs only its own theme's pass. A theme file
 // imports this module (its top-level await boots the page) and calls
 // `finishPolishSuite()` last. A section is a BLOCK SCOPE, so anything two themes
 // use lives HERE, never inside one of them (scripts/verify/README.md).

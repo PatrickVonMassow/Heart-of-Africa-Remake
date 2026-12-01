@@ -26,9 +26,15 @@ describe('tier sets (point 173)', () => {
   })
 
   it('runs every polish theme suite in LARGE, each once (point 1129)', () => {
-    expect(POLISH_THEME_SUITES).toHaveLength(5)
+    expect(POLISH_THEME_SUITES).toHaveLength(6)
     for (const s of POLISH_THEME_SUITES) expect(DEV_SUITES.filter((d) => d === s)).toHaveLength(1)
     expect(DEV_SUITES).not.toContain('polish')
+  })
+
+  it.each(['webgpu', 'webgl'])('runs both villager themes on %s', (backend) => {
+    const filter = ['polish-villagers', 'polish-villager-figures']
+    expect(suitesFor({ tier: 'large', filter, backend, webglOnlyCovered: backend === 'webgpu' })).toEqual(filter)
+    for (const suite of filter) expect(laneFor(suite, backend)).toBe(backend)
   })
 
   it('keeps the WebGL2-only exception to the two documented suites', () => {

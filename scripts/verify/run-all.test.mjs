@@ -87,6 +87,23 @@ describe('the log says which suite is running (point 1137)', () => {
   })
 })
 
+describe('villager theme section lists', () => {
+  it.each([
+    ['polish-villagers', [
+      'villager-gestures', 'villager-canoe', 'mute-shore-scene', 'wedged-adults',
+      'villager-encounters', 'bambara-no-well', 'hut-doorway', 'village-stations', 'village-loom', 'adult-errands',
+    ]],
+    ['polish-villager-figures', [
+      'water-jar-carried', 'water-stand-table', 'steadying-palm', 'village-pounding',
+      'villager-dress', 'village-walk', 'figure-micro', 'garment-inventory', 'garment-acceptance',
+    ]],
+  ])('lists the sections declared by %s before spawning anything', async (suite, names) => {
+    const result = await run({ suite, section: 'list' })
+    expect(result.log).toBe(`unknown section "list" in ${suite} — the sections are:\n  ${names.join('\n  ')}`)
+    expect(result.attempts).toEqual([])
+  })
+})
+
 // POINT 1135: one pass per suite. The automatic flake retry is gone, so the
 // attempt count no longer depends on who owns the red — only the VERDICT does.
 describe('one pass per suite (point 1135)', () => {

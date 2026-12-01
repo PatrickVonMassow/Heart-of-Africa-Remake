@@ -43,8 +43,8 @@ import {
  * and fails when a number here no longer matches it.
  *
  * `polish` stays here as the MEASUREMENT it was although no suite of that name
- * runs any more: point 1129 split it into the five POLISH_THEME_SUITES, which
- * nothing has timed yet and which UNMEASURED_SUITES therefore names. Its row is
+ * runs any more: point 1129 split it into theme suites. UNMEASURED_SUITES names the current themes, whose full
+ * runtimes are still unmeasured. Its row is
  * no planning figure for a single theme — a theme is a fraction of that pass.
  */
 export const SUITE_RUNTIME_S = Object.freeze({
@@ -115,14 +115,15 @@ export const UNMEASURED_SUITES = Object.freeze(['docs', 'board-layout', 'startup
  * expected, and a permanent false alarm is how a reader learns to skip the one
  * line that would have caught a missing picture.
  *
- * The five `polish-*` theme suites were counted from their source at the split
- * (point 1129, 01.10.2026): every distinct frame name a section shoots, a
- * templated name once per value it takes. Together 78 against the 21 the
- * August table measured for the whole `polish` — the suite had grown since.
+ * The polish themes are counted from source. For the village split, count
+ * the default full pass, including the two saved figure-micro composites.
+ * The garment rows are opt-in and the steadying palm shoots two views of
+ * whichever hand is engaged.
  */
 export const COUNTED_SUITE_FRAMES = Object.freeze({
   docs: 0, 'board-layout': 0, startup: 1, report: 0, crossbrowser: 0, communication: 48, wildlife: 1,
-  'polish-panorama': 13, 'polish-speech': 9, 'polish-settlement': 18, 'polish-children': 15, 'polish-villagers': 23,
+  'polish-panorama': 13, 'polish-speech': 9, 'polish-settlement': 18, 'polish-children': 15, 'polish-villagers': 35,
+  'polish-villager-figures': 57,
 })
 
 /** When the runtime/shot table was measured — printed with a frames verdict, so
@@ -165,7 +166,7 @@ export const SEPTEMBER_BANDS = Object.freeze({
     // Measured on the whole `polish` before point 1129 split it by theme: the
     // shape it describes is now ALL FIVE theme suites in one backend's pass.
     polish: Object.freeze({
-      label: 'whole `polish` (now its five theme suites together), one backend',
+      label: 'whole `polish` (now its theme suites together), one backend',
       n: 6,
       lowMin: 9.9,
       highMin: 61.5,

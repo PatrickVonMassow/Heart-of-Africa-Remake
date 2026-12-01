@@ -39,7 +39,7 @@ import {
 } from './run-wait-core.mjs'
 import { DEV_SUITES, POLISH_THEME_SUITES, SMALL_SUITES } from './tiers.mjs'
 
-/** The five polish theme suites' counted frames (point 1129). */
+/** The polish theme suites' counted frames (point 1129). */
 const POLISH_FRAMES = POLISH_THEME_SUITES.reduce((n, s) => n + COUNTED_SUITE_FRAMES[s], 0)
 import { PROGRESS_LEASE_MS } from '../wait-lease-core.mjs'
 
@@ -164,6 +164,14 @@ describe('the measured constants stay in lockstep with docs/picture-check-cost.m
     expect(COUNTED_SUITE_FRAMES.startup).toBe(1)
   })
 
+  it.each([['polish-villagers', 35], ['polish-villager-figures', 57]])(
+    'plans %s with %i frames and an unmeasured runtime',
+    (suite, frames) => {
+      expect(expectedFrames([suite])).toEqual({ frames, unmeasured: [] })
+      expect(expectedRuntimeMs([suite]).unmeasured).toEqual([suite])
+    },
+  )
+
   it('reproduces the document’s own SMALL and LARGE totals', () => {
     // SMALL: 19 shots, 469.3 s (docs/picture-check-cost.md §1, "Tier totals").
     // `docs` rides along in that tier and writes none, which is why the shot
@@ -173,7 +181,7 @@ describe('the measured constants stay in lockstep with docs/picture-check-cost.m
     // LARGE, one backend: the document's 93 shots plus `startup`'s single frame,
     // which the recorder never logged; 2536.0 s over the suites plus the preview.
     // Since point 1129 the measured `polish` row (21 shots, 340.9 s) is replaced
-    // by its five theme suites, whose frames are counted and whose runtime is
+    // by its theme suites, whose frames are counted and whose runtime is
     // named unmeasured.
     const large = [...DEV_SUITES, 'preview']
     expect(expectedFrames(large).frames).toBe(94 - SUITE_FRAMES.polish + POLISH_FRAMES + COUNTED_SUITE_FRAMES.communication + COUNTED_SUITE_FRAMES.wildlife)
@@ -344,7 +352,7 @@ describe('the observed band a plan prints under its expectation (point 1083)', (
     expect(lines.join('\n')).toContain('not a target')
   })
 
-  it('gives the whole former polish (all five themes) its band, and a theme section the cheap one', () => {
+  it('gives the whole former polish (all themes) its band, and a theme section the cheap one', () => {
     expect(planRun({ argv: [...POLISH_THEME_SUITES], verifyGl: 'webgpu' }).observedBand?.key).toBe('polish')
     // One theme is a fraction of that pass, so nothing measured its shape.
     expect(planRun({ argv: ['polish-villagers'], verifyGl: 'webgpu' }).observedBand).toBeNull()

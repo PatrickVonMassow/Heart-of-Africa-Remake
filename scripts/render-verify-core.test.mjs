@@ -1051,18 +1051,17 @@ describe('evaluate — a red is not closed by the runs that FOLLOWED it (point 6
     expect(result).toEqual({ decision: 'allow', clear: true })
   })
 
-  it('lets a red of the retired `polish` go once ALL five theme suites cover after the fix', () => {
+  it('lets a red of the retired `polish` go once ALL theme suites cover after the fix', () => {
     const old = redRun('webgpu', 1500, [red('a NEW check nobody filed')], { suite: 'polish' })
-    const themes = ['polish-panorama', 'polish-speech', 'polish-settlement', 'polish-children', 'polish-villagers']
-    const greens = themes.map((suite, i) => ({ ...run('webgpu', 3500 + i), suite }))
-    const allFive = evaluate(
+    const greens = POLISH_THEME_SUITES.map((suite, i) => ({ ...run('webgpu', 3500 + i), suite }))
+    const allThemes = evaluate(
       renderChange({ latestChangeAt: 3000, runs: [old, ...greens, run('webgl', 3600)], openPoints }),
     )
-    expect(allFive).toEqual({ decision: 'allow', clear: true })
-    const fourOfFive = evaluate(
-      renderChange({ latestChangeAt: 3000, runs: [old, ...greens.slice(1), run('webgl', 3600)], openPoints }),
+    expect(allThemes).toEqual({ decision: 'allow', clear: true })
+    const missingFigures = evaluate(
+      renderChange({ latestChangeAt: 3000, runs: [old, ...greens.filter((r) => r.suite !== 'polish-villager-figures'), run('webgl', 3600)], openPoints }),
     )
-    expect(fourOfFive.decision).toBe('block')
+    expect(missingFigures.decision).toBe('block')
     const inherited = redRun('webgpu', 1500, [red('a NEW check nobody filed')], { suite: 'constructor' })
     expect(evaluate(renderChange({ latestChangeAt: 3000, runs: [inherited, ...greens], openPoints })).decision).toBe('block')
   })
@@ -2918,6 +2917,18 @@ describe('the shipped charge ledger', () => {
     for (const c of RED_CHARGES.filter((x) => String(x.suite ?? '').startsWith('polish'))) expect(DEV_SUITES).toContain(c.suite)
   })
 
+  it.each([
+    ['polish-villagers', 'webgl', 1381, 'from behind the upstream rock the children’s game is in frame, the children not hidden'],
+    ['polish-villager-figures', 'webgl', 1381, 'village walk: each arm swings against its own side’s leg'],
+    ['polish-villagers', 'webgpu', 1382, 'and he is still under it at the shutter, rather than having set it down'],
+    ['polish-villager-figures', 'webgpu', 1382, 'figure micro-structure: walk frame B shows the same walker at the opposite stride phase'],
+  ])('charges the existing %s/%s failure of point %i in its current suite', (suite, backend, point, name) => {
+    const featureLevel = backend === 'webgpu' ? 'compatibility' : null
+    const otherSuite = suite === 'polish-villagers' ? 'polish-villager-figures' : 'polish-villagers'
+    expect(owned(red(name), suite, backend, featureLevel, [point])).toBe(true)
+    expect(owned(red(name), otherSuite, backend, featureLevel, [point])).toBe(false)
+  })
+
   it('carries a well-formed entry for every known red', () => {
     expect(RED_CHARGES.length).toBeGreaterThan(0)
     for (const c of RED_CHARGES) {
@@ -2992,7 +3003,7 @@ describe('the shipped charge ledger', () => {
         'traced. In 0.5s bursts: worst child -1 at 0.00 %, group 0.00 % of 153.8 judged ' +
         'child-seconds, least judgeable child 4 at 98.5 %. Bad = over 1 m walked inside 0.35 m',
       // The real text, from local/verify-logs/2026-10-26T06-39-00-663-polish-villagers.log.
-      '1435/polish-villagers/undefined':
+      '1435/polish-villager-figures/undefined':
         'order at frame 47, off the stand at 84, walking checked to 114; 27 take frames; jar lifted ' +
         '0.28 m off the plank before it is in his hand; plank-to-hand gap 0.009 m; fastest take move ' +
         '2.44 m/s (frame 81, hand, 0.134 m in 55 ms, body turned 0.000 rad and moved 0.000 m, phase take, gesture none)',
