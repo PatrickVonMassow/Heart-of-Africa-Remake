@@ -107,13 +107,6 @@ put it is the mistake this line exists to stop.
   Bundle: Steuerung & Performance.
   Source: user request of 19.11.2026 19:00 UTC via the findings carrier (session unknown).
 
-- [ ] 1425. Carried water jar jumps from hip to shoulder within a few frames
-  Source: finding 22.10.2026 19:24 from the point-1404 moving capture (WebGL 2, seed 42, Bambara village, errand villager 1, frames 255-261 at 60 Hz, branch e962c7841): the carried jar swings from hanging low at the hip to raised beside the shoulder within ~6 frames (~0.1 s) while the carrier walks on.
-  Final state: the jar moves from hip to shoulder as a visible lift over a natural duration, never as a pop between two carry poses.
-  Verifiable: a Vitest on the carry-pose transition bounds the jar's per-frame displacement; a moving capture on both backends shows the lift.
-  Criticality: medium - visible pop on every water carrier.
-  Bundle: Dorfleben.
-
 - [ ] 1427. A running child pushed back by separation walks backwards
   Source: finding 23.10.2026 05:21Z during point 1424 (present on main): a runner pressing against another body at 2.4 m/s is pushed back by the separation step and walks backwards (0.49 m at t 104 s), seen only in chaotic replays of tagShuffle.facing.
   Final state: separation slows or sidesteps a pressing runner but never moves it against its facing faster than a walk.
