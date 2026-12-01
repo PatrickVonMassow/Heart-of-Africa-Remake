@@ -270,12 +270,13 @@ describe('the clip gait on the ground', () => {
   type HeelStep = { walked: number; speed: number; dyaw: number }
   /** One heel strike of `heelStrikeRun`. */
   type HeelStrike = { i: number; k: number; into: number; drop: number; stop: number; beforeStop: number; land: number; slide: number; walk: number; braked: boolean; crossed: boolean; fell: number; stance: number
-    brakeStart: number; lagged: boolean; heelOnly: boolean; heelPivot: boolean
+    brakeStart: number; brakePaces: { frame: number; drawn: number; clip: number }[]; lagged: boolean; heelOnly: boolean; heelPivot: boolean
     heelHeight: number; forefootClearance: number; stanceProgress: number; touchLoss: number; afterLoss: number }
   // At 30 Hz a clip's own loss can mask a snap before touchdown in `drop`.
   // Check the full loss on steps that leave the heel virtually stationary.
   const lossToRest = (previous: number, current: number) => current <= 0.05 ? previous - current : 0
   const BEFORE_STOP_30 = 0.65
+  const BRAKE_PACE_TOLERANCE = 0.02
   /**
    * The walk's heel strikes over a run of `frames` frames at `hz`, the
    * planted walk beside the clip's own (nothing held). Every landing of a
@@ -416,6 +417,12 @@ describe('the clip gait on the ground', () => {
         // a pace changing under it are the clip's, its heel strike is not —
         // the clip swings on through it)
         const began = braked[i].findIndex((b, j) => j > off && j < k && b)
+        // Use the same swing peak for both readings so the fractions
+        // compare world pace on the same frame.
+        const brakePaces: HeelStrike['brakePaces'] = []
+        if (began >= 0) for (let j = began; j <= k; j++) {
+          brakePaces.push({ frame: j, drawn: pace(j) / peak, clip: pace(j, clip) / peak })
+        }
         let drop = 0
         // (over the whole swing from the frame after its lift-off, the clip's
         // own loss taken off: a snap to rest anywhere before the brake began
@@ -504,7 +511,7 @@ describe('the clip gait on the ground', () => {
         out.push({
           i, k, into: peak > 0 ? pace(k) / peak : Infinity, drop: peak > 0 ? drop : Infinity,
           stop, beforeStop, land, slide, walk: walkAt[k], braked: braked[i].slice(off, k).some(Boolean), crossed, fell, stance,
-          brakeStart: began, lagged: lagged[i][k], heelOnly: !held[i][k].ball && !held[i][k].tip,
+          brakeStart: began, brakePaces, lagged: lagged[i][k], heelOnly: !held[i][k].ball && !held[i][k].tip,
           heelPivot: heelPivot[i][k], heelHeight,
           forefootClearance: Math.min(balls[i][k].y, tips[i][k].y) - heelHeight,
           stanceProgress: stanceProgress[i][k],
@@ -747,6 +754,13 @@ describe('the clip gait on the ground', () => {
                 // a 30 Hz brake of three or four frames at 0.297; measured
                 // 25.11.2026)
                 expect(o.into, `${at}: into ${s.into.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(hz < 60 ? 0.05 : 0.02)
+                if (hz === 60 && kind === 'steps') {
+                  expect(s.brakePaces.length, at).toBeGreaterThan(0)
+                  for (const { frame, drawn, clip } of s.brakePaces) {
+                    expect(drawn, `${at}, brake frame ${frame}: drawn ${drawn.toFixed(3)}, clip ${clip.toFixed(3)}`).toBeLessThanOrEqual(clip + BRAKE_PACE_TOLERANCE)
+                  }
+                  expect(s.drop, `${at}: per-frame loss`).toBeLessThanOrEqual(0.4)
+                }
                 expect(o.drop, `${at}: drop ${s.drop.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(0)
                 // (its touchdown frame's own loss likewise: at 60 Hz up to 0.38
                 // of its swing's pace, a dead stop 0.62 and more; set down up
