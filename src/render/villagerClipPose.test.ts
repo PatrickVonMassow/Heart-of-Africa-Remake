@@ -812,6 +812,46 @@ describe('the clip gait on the ground', () => {
     expect(deferredBrakes60, '60 Hz brakes whose touchdown was deferred').toBeGreaterThan(0)
   }, 240_000)
 
+  it('finishes a late catch even when the clip heel stands still in the world', () => {
+    const { frame } = adult
+    const gait = newClipGait()
+    const pose = newPose(asset.bones.length)
+    const speed = frame.legScale * frame.scale
+    const body = { x: 0, z: 0, yaw: 0, unit: 1 }
+    const walked = speed / 144
+    for (let k = 0; k < 144 && !gait.brake.some(Boolean); k++) {
+      body.z += walked
+      stepClipGait(gait, asset, frame, walked, speed)
+      clipGaitPose(gait, asset, frame, speed, body, pose)
+    }
+    const foot = gait.brake.findIndex(Boolean)
+    expect(foot).toBeGreaterThanOrEqual(0)
+    const brake = gait.brake[foot]!
+    const last = gait.heelFrame!.drawn[foot]
+    const destination = { x: last.x, z: last.z + 0.008 }
+    const clip = gait.heelFrame!.clip[foot]
+    Object.assign(brake, {
+      paceLimited: true, paceLanding: { ...destination, left: 2 * VILLAGER_GLTF.heelBrakeHold },
+      paceStep: { drawn: 0.004, clip: 0.008, peak: 0.008 },
+    })
+    for (let k = 0; k < 36 && !gait.held[foot].heel; k++) {
+      stepClipGait(gait, asset, frame, walked, speed)
+      // Move the body by the inverse of the clip heel's phase motion.
+      // This reproduces the stationary world heel of a no-slide stance.
+      const sample = gait.heelFrame!.clip[foot]
+      const probe = structuredClone(gait)
+      clipGaitPose(probe, asset, frame, speed, body, pose)
+      body.x += clip.x - probe.heelFrame!.clip[foot].x
+      body.z += clip.z - probe.heelFrame!.clip[foot].z
+      clipGaitPose(gait, asset, frame, speed, body, pose)
+      const current = gait.heelFrame!.clip[foot]
+      expect(Math.hypot(current.x - sample.x, current.z - sample.z)).toBeLessThan(1e-10)
+      expect(gait.brake[foot]).toBe(brake)
+    }
+    expect(gait.held[foot].heel?.x).toBeCloseTo(last.x, 6)
+    expect(gait.held[foot].heel?.z).toBeCloseTo(last.z, 6)
+  })
+
   it('keeps the ordinary brake when the gait is drawn at rest', () => {
     const { frame } = adult
     const gait = newClipGait()
