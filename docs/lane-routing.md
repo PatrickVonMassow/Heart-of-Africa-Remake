@@ -332,7 +332,7 @@ point now routes to the cross lane like any mechanical or mid-difficulty point.
 to every caller of `authorLaneFor` (the one-line queue report shows only the
 deciding reason), so the main chain's owed suites and picture stay visible.
 Precedence is unchanged: an override, an `Author lane:` tag, and a reached
-scarce-lane threshold come first; while the cloud switch is on, unmarked work
+scarce-lane threshold come first; under the cloud venue, unmarked work
 (picture work included) still authors on the main lane. At `default` and
 `main-only` the author command keeps a cross-cut point here unless `--anyway`.
 
