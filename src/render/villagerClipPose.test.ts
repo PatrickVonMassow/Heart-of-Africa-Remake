@@ -414,11 +414,14 @@ describe('the clip gait on the ground', () => {
         let drop = 0
         // (over the whole swing from the frame after its lift-off, the clip's
         // own loss taken off: a snap to rest anywhere before the brake began
-        // is a dead stop too, cross-vendor reviews of point 1591; only the
-        // frames a pace step of 2 % and more touches, the step's and the two
-        // after, are skipped: it moves the hold's release, not the strike)
+        // is a dead stop too. A pace step can shift the hold's release, so
+        // skip its frame and the next two before the brake. Once braking,
+        // count these frames too so the step itself is covered.)
         const steps = (j: number) => [j, j - 1, j - 2].some((m) => m >= 1 && Math.abs(speeds[m] - speeds[m - 1]) >= 0.02 * speeds[m])
-        for (let j = off + 2; j <= last; j++) if (!steps(j)) drop = Math.max(drop, (pace(j - 1) - pace(j) - Math.max(0, pace(j - 1, clip) - pace(j, clip))) / peak)
+        for (let j = off + 2; j <= last; j++) {
+          if (steps(j) && (began < 0 || j <= began)) continue
+          drop = Math.max(drop, (pace(j - 1) - pace(j) - Math.max(0, pace(j - 1, clip) - pace(j, clip))) / peak)
+        }
         let stop = 0
         for (let j = k; j <= last; j++) stop = Math.max(stop, (pace(j - 1) - pace(j)) / peak)
         // the stance's pivot through the whole stance: the heel (the
@@ -731,12 +734,7 @@ describe('the clip gait on the ground', () => {
                 // a 30 Hz brake of three or four frames at 0.297; measured
                 // 25.11.2026)
                 expect(o.into, `${at}: into ${s.into.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(hz < 60 ? 0.05 : 0.02)
-                // OPEN (point 1597): from 60 Hz a pace step within the brake
-                // swings the drawn heel past the clip's (1.00 against 0.72 of
-                // its swing's pace) and stops it within two frames, losing up
-                // to 0.50 in one (the steady runs' 0.31): the bound before the
-                // steady runs' tightening stands here (measured 26.11.2026)
-                expect(o.drop, `${at}: drop ${s.drop.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(hz < 60 ? 0 : 0.1)
+                expect(o.drop, `${at}: drop ${s.drop.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(0)
                 // (its touchdown frame's own loss likewise: at 60 Hz up to 0.38
                 // of its swing's pace, a dead stop 0.62 and more; set down up
                 // to 0.0234 per unit of leg past the clip's own step at 144 Hz;
