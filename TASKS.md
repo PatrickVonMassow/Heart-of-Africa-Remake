@@ -107,20 +107,6 @@ put it is the mistake this line exists to stop.
   Bundle: Steuerung & Performance.
   Source: user request of 19.11.2026 19:00 UTC via the findings carrier (session unknown).
 
-- [ ] 1591. Villager heel strike stops the swinging foot dead
-  Source: split from point 1423 on 25.11.2026: the clip still swings the heel forward ~2 m/s at contact (on the ground until phase ~0.555), and the plant stops it within one frame. A ground brake breaks the no-slide case (4 mm/frame); an airborne landing brake lands up to 5 cm short and breaks three stop/resume knee cases of gltfClipLayers.test.ts narrowly (0.415 vs 0.4, 0.2546 vs 0.25). Likely needs a predicted heel rest point for the landing. The OPEN in gltfClipLayers.test.ts charging the +2.8 rad/s knee bound to point 1423 moves here.
-  Final state: heel strike decelerates the foot without a dead stop, with no foot slide and the stop/resume knee bounds unchanged.
-  Verifiable: villagerClipPose.test.ts heel-contact deceleration case; gltfClipLayers.test.ts stop/resume knee cases green at their current bounds; a moving capture on both backends.
-  Criticality: medium - visible foot jerk in village walks.
-  Bundle: Dorfleben.
-
-- [ ] 1592. Villager rear foot flung up while ball and toe still count as held in sharp curves
-  Source: finding 25.11.2026 11:17 UTC from the point-1423 author (feat/1423-heel-strike-deceleration 106c5770e): at 1.4 per leg in the sharp-curve case of villagerClipPose.test.ts the rear foot is flung up to 0.6 m while ball and toe are still flagged held; on release it turns up to 34.7 rad/s (same on main). The sharp-curve bound was raised to 40 rad/s because of it (otherwise max 23.5). Also: the swinging foot turns back in the air at hand-over up to 17.5 rad/s (main 16.3), bounded at -20.
-  Final state: a foot whose ball or toe counts as held stays on the ground in sharp curves, its release turns no faster than the other curve cases, and the sharp-curve bound returns to the ordinary curve bound.
-  Verifiable: villagerClipPose.test.ts sharp-curve case at its ordinary turn-rate bound with a held-contact height check; a moving capture on both backends.
-  Criticality: medium - visibly flung foot in village walks.
-  Bundle: Dorfleben.
-
 - [ ] 1425. Carried water jar jumps from hip to shoulder within a few frames
   Source: finding 22.10.2026 19:24 from the point-1404 moving capture (WebGL 2, seed 42, Bambara village, errand villager 1, frames 255-261 at 60 Hz, branch e962c7841): the carried jar swings from hanging low at the hip to raised beside the shoulder within ~6 frames (~0.1 s) while the carrier walks on.
   Final state: the jar moves from hip to shoulder as a visible lift over a natural duration, never as a pop between two carry poses.
@@ -5166,6 +5152,8 @@ put it is the mistake this line exists to stop.
 
 - [ ] 1580. Head-carrier basket check went red once in a village walk
   Source: finding 24.11.2026 09:06 UTC during point 1396 sampling (polish-villagers --section=village-walk, WebGPU, branch feat/1396-villager-separation): the check 'head carrier: each walker carries a basket exactly when it is flagged a carrier' went red once and stayed green in the next six runs. Cause not investigated; a retry covers nothing.
+  Recurrence: 30.11.2026 12:29 UTC on WebGL 2 (village-walk section, feat/1591 at cd6be6897): walker k=1 flagged carrier without load, crown-base check red on the same walker as its consequence; WebGPU green at the same HEAD; the 1591 diff touches no carrier/basket attach path. Log local/verify-logs/2026-11-30T12-28-50-161-polish-villagers.log.
+  Recurrence: 01.12.2026 in the full WebGPU polish-villager-figures run on feat/1605 2975b9c77 (log 2026-12-01T14-17-37-554): walker 1 carrier without load, walker 4 load without carrier, crown base null; the village-walk section alone at the same HEAD green (log 2026-12-01T15-06-54-215).
   Final state: the cause is named — a real basket/flag mismatch at some frame (product defect, fixed) or a shutter-timing race in the check (check reads flag and mesh from one consistent frame).
   Verifiable: a Vitest on the carrier flag/basket attach path (or the check's sampling) reproduces the mismatch window and stays green after the fix; the village-walk section green on WebGPU.
   Criticality: low - one red in seven runs; player impact unmeasured (a carrier briefly without its basket).
@@ -5208,4 +5196,48 @@ put it is the mistake this line exists to stop.
   Final state: the errand stop and the walk from it lie on land (or the villager visibly wades with the water plane covering the feet, if the stop is a designed wading stand); no villager stands on top of the water surface.
   Verifiable: Vitest that no errand stop of the village layout lies on a water cell; the set-off captures of polish-villagers --section=adult-errands on both backends show the feet on the bank.
   Criticality: medium - a villager visibly walking on the river in a filmed village view.
+  Bundle: Dorfleben.
+
+- [ ] 1599. glTF villager torso lurches forward in one frame during a beckon
+  Source: finding 30.11.2026 16:07 UTC from the point-1593 author (feat/1593-empty-jar-gesture-start 0801151f8): about 14 frames into a beckon on the glTF body the upper body bends forward in a single step, so a held item moves 0.2-0.3 m in one frame whichever arm beckons; the raised beckon arm is read as a reach.
+  Final state: a beckon on the glTF body bends the torso continuously; nothing held moves more than the per-frame bound of the empty-jar gesture test.
+  Verifiable: a Vitest bounds the torso and held-item per-frame displacement through a beckon; a moving capture of the dig invitation on both backends.
+  Criticality: medium - visible torso pop on the dig invitation.
+  Bundle: Dorfleben.
+
+- [ ] 1600. Resumed villager's first foot landing slides under the fading stop hold
+  Source: split from point 1594 on 30.11.2026 (cross review of 582f474ba, GPT-6.2 Sol, do-not-merge; measured by the 1594 author, present on main and at brake share 0): on a resume the first foot lands while the stop's hold still fades (hold 0.06-0.17), and the drawn heel slides 9-31 cm at up to 4.3 m/s over 6-8 frames. Cause is the fading hold, not the heel brake; point 1589 covers only the knee.
+  Final state: a foot that lands while the stop's hold still fades stays planted (no slide beyond the 4 mm bound of the other first landings), with the stop/resume knee bounds unchanged.
+  Verifiable: gltfClipLayers.test.ts resume cases measure the planted displacement of every first landing, including those under the fading hold, without the current OPEN exclusion; a moving capture on both backends.
+  Criticality: medium - visible foot skate when a villager sets off again.
+  Bundle: Dorfleben.
+- [ ] 1603. Villager heel nearly stops for one frame mid-swing after a pace step
+  Source: agent finding of 01.12.2026 while answering review pass 1 of point 1598: reading the pace-step skip in villagerClipPose.test.ts at near rest (<= 0.10 of peak, as beforeTouchLoss) instead of exact 0 turns 'the heel strike brakes through a pace changing mid-swing' red: 144 Hz, steps 1.00-1.98 per leg every 1.37 s, foot 0, lift-off 373, touchdown 454, frame 399 heel pace 0.636 -> 0.056 -> 0.131 of its swing peak (stop 0.58 > 0.15).
+  Final state: a pace step mid-swing no longer drops the swinging heel below 0.10 of its swing peak for a frame; the skipped-frame read in heelStrikeRun uses near rest (OPEN comment there removed).
+  Verifiable: villagerClipPose.test.ts near-rest pace-step read green at its bounds, plus a creep-to-0.05 mutation case that fails; a moving capture on both backends.
+  Criticality: low - a one-frame hitch of the swinging foot, barely visible.
+  Bundle: Dorfleben.
+- [ ] 1604. Heel-strike checks still miss five second-order swing and stance cases
+  Source: split from point 1598 on 01.12.2026 (cross review of 935d541, GPT-6.2 Sol, merge-with-fixes on both passes; test reach only, product code unchanged): (1) villagerClipPose.test.ts:554 clip-relative drop lets a 0.45 -> 0 dead stop pass at 60/144 Hz when the reference clip loses 0.06 on the same frame, and the raw pre-touchdown bound runs only at 30 Hz; (2) its skipped-frame read catches only an exact stop, so a 0.75 -> 0.06 snap inside the skipped frames passes at 144 Hz (overlaps point 1603); (3) `stanceDrift` breaks on `!read && !heelHeld`, so one heel-released frame with the held ball above the ground cutoff hides any later slide after re-hold; (4) gltfClipLayers.test.ts:1108 compares a braked run-end `openStance` against an unbraked reference that excludes run-end stances, so equal 6 mm drift in both can falsely fail; (5) gltfClipLayers.test.ts:1246 checks the partial score from `heelStrikes` but never runs the mutation through `strikes().add()` and `check()`.
+  Final state: each of the five cases is read: the two drops and the re-hold slide fail their mutation case, the run-end comparison uses a like-for-like reference, and the partial-read mutation runs through the final gate.
+  Verifiable: villagerClipPose.test.ts and gltfClipLayers.test.ts reject a mutation per case; both files green at their current bounds.
+  Criticality: low - test reach only, no player-visible change.
+  Bundle: Dorfleben.
+- [ ] 1606. Village-walk low preset finds no kneeling primitive figure
+  Source: polish-villagers --section=village-walk red on both backends since point 1597's runs (01.12.2026): "every kneeling primitive figure keeps a uniform scale" and "no kneeling primitive's drawn hand sinks into the ground" report kneeling:0, legs/hands seen:0.
+  Final state: decided whether the low-preset kneeling workers vanished (player-visible regression, then restored) or the check's staging lost them (then re-staged); both checks measure at least one kneeling primitive and pass.
+  Verifiable: polish-villagers --section=village-walk green on both backends with kneeling > 0.
+  Criticality: medium - possibly missing kneeling villagers on the low preset.
+  Bundle: Dorfleben.
+- [ ] 1607. Village-loom station too small and river check red from the plaza
+  Source: finding 01.12.2026 from a full WebGPU polish-villagers diagnostic run on feat/1605 (13:14-14:06 CET): village-loom FAIL "the river is in the captured frame, read at the projected water points" (all 9 points inFrame) and FAIL "from the plaza the station stands at least 70 px tall on the screen" (64.8 px at 27.3 m).
+  Final state: both village-loom checks green on both backends, or each red decided as a staging fault (re-staged) versus a player-visible change (fixed).
+  Verifiable: polish-villagers --section=village-loom green on WebGPU and WebGL 2.
+  Criticality: medium - a section red hides loom regressions.
+  Bundle: Dorfleben.
+- [ ] 1608. Water beyond the shore plate rim differs from the bank water
+  Source: finding 01.12.2026 from the same run: FAIL "the water beyond the plate's rim is the SAME water as the water at the bank (<= 12/255 per channel)" - middle capture: 14 clear steps.
+  Final state: the water beyond the plate rim matches the bank water within 12/255 per channel on both backends, or the check's capture is shown to be mis-staged and corrected.
+  Verifiable: the owning polish-villagers section green on WebGPU and WebGL 2.
+  Criticality: medium - a visible seam in river water would show in every village by a river.
   Bundle: Dorfleben.

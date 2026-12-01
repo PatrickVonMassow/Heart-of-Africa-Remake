@@ -434,14 +434,14 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
   /** Per frame: the legs' share of the gait, each foot's world points, the
    *  shins' turns, and the start's state per foot (`ClipLayers.startState`,
    *  -1 when no start runs) with whether the walk clip swings that foot. */
-  type Sole = { w: number; feet: THREE.Vector3[][]; knee: THREE.Quaternion[]; start: number[]; stance: boolean[]; swing: boolean[]; step: number; hold: number; resumed: boolean }
-  /** The world points of each foot (ankle, heel, ball), rigid on the foot bone. */
+  type Sole = { w: number; feet: THREE.Vector3[][]; knee: THREE.Quaternion[]; start: number[]; stance: boolean[]; swing: boolean[]; step: number; hold: number; resumed: boolean; brake: (number | null)[]; held: boolean[]; heel: boolean[]; ball: boolean[]; tip: boolean[]; starting: boolean; legs: number; anchor: number }
+  /** The world points of each foot (ankle, heel, ball, toe tip), rigid on the foot bone. */
   function soleOf(bones: Record<string, THREE.Bone>) {
     const f = person.frame
     const local = (['L', 'R'] as const).map((s) => {
       const foot = bones[`foot.${s}`]
       const at = foot.getWorldPosition(new THREE.Vector3())
-      return [new THREE.Vector3(), ...(['heel', 'ball'] as const).map((k) => foot.worldToLocal(at.clone().add(asset.contactPoints[s][k].clone().multiplyScalar(f.legScale * f.scale))))]
+      return [new THREE.Vector3(), ...(['heel', 'ball', 'tip'] as const).map((k) => foot.worldToLocal(at.clone().add(asset.contactPoints[s][k].clone().multiplyScalar(f.legScale * f.scale))))]
     })
     return () => (['L', 'R'] as const).map((s, i) => local[i].map((v) => bones[`foot.${s}`].localToWorld(v.clone())))
   }
@@ -454,9 +454,13 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     /** Stopping, the seconds the walk takes up again at (a walk resumed mid-stop). */
     resumeAt?: number
     /** Resumed, the seconds the walk stops once more at (a stop during the resumed start's hold). */
+    /** The walk weight set at once to 1 walking and 0 standing (no fade). */
+    jump?: boolean
     stopAgainAt?: number
     /** Frames a second (60 by default). */
     hz?: number
+    /** Seconds run on past the last of the times above (1.5 by default). */
+    tail?: number
     /** Per frame: the turn the body wants (rad/s; turned as steerHeading
      *  turns the game's walkers), its sideways drift (m/s) and the kneel, by
      *  time and walk weight. */
@@ -491,8 +495,9 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     let pace = speed
     let yaw = 0
     const frames: Sole[] = []
-    for (let t = 0; t < Math.max(r.cut, r.stopAt ?? 0, r.resumeAt ?? 0, r.stopAgainAt ?? 0) + 1.5; t += dt) {
-      pace = setOffSpeed(pace, (r.start ? t >= r.cut && t < (r.stopAt ?? Infinity) : t < r.cut || (t >= (r.resumeAt ?? Infinity) && t < (r.stopAgainAt ?? Infinity))) ? v : 0, dt)
+    for (let t = 0; t < Math.max(r.cut, r.stopAt ?? 0, r.resumeAt ?? 0, r.stopAgainAt ?? 0) + (r.tail ?? 1.5); t += dt) {
+      const resumed = t >= (r.resumeAt ?? Infinity)
+      pace = setOffSpeed(pace, (r.start ? t >= r.cut && (t < (r.stopAt ?? Infinity) || resumed) : t < r.cut || (t >= (r.resumeAt ?? Infinity) && t < (r.stopAgainAt ?? Infinity))) ? v : 0, dt)
       // turned as the game's walkers turn: a corner rounded at its pace no
       // tighter than VILLAGER_MOTION.turnRadius, none standing
       const from = { x, z, yaw }
@@ -506,7 +511,8 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       // the ground the feet step and the speed the walk weight reads, as stepWalk measures them
       const walked = groundStepped(x - from.x, z - from.z, from.yaw, yaw)
       speed += (walked / dt - speed) * (1 - Math.exp(-dt / VILLAGER_MOTION.speedSmoothing))
-      w = Math.abs(speed) > VILLAGER_MOTION.moveSpeed && !(r.stopAt !== undefined && t >= r.stopAt) && !(r.stopAgainAt !== undefined && t >= r.stopAgainAt) ? Math.min(1, w + VILLAGER_MOTION.walkFadeRate * dt) : Math.max(0, w - VILLAGER_MOTION.walkFadeRate * dt)
+      const moving = Math.abs(speed) > VILLAGER_MOTION.moveSpeed && !(r.stopAt !== undefined && t >= r.stopAt && !(r.start && resumed)) && !(r.stopAgainAt !== undefined && t >= r.stopAgainAt)
+      w = r.jump ? (moving ? 1 : 0) : moving ? Math.min(1, w + VILLAGER_MOTION.walkFadeRate * dt) : Math.max(0, w - VILLAGER_MOTION.walkFadeRate * dt)
       const kneel = r.kneel?.(t, w) ?? 0
       group.position.set(x, 0, z)
       group.rotation.y = yaw
@@ -521,7 +527,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         const [land, lift] = gaitStance(i)
         return lift - land > 1e-6 && ((((c.gait.phase - land) % 1) + 1) % 1) >= lift - land
       })
-      frames.push({ w: c.legs * (1 - kneel), feet: sole(), knee: (['L', 'R'] as const).map((s) => bones[`shin.${s}`].quaternion.clone()), start: c.starting ? [...c.startState] : [-1, -1], stance: [...c.startStance], swing, step, hold: c.stop, resumed: c.resumed })
+      frames.push({ w: c.legs * (1 - kneel), feet: sole(), knee: (['L', 'R'] as const).map((s) => bones[`shin.${s}`].quaternion.clone()), start: c.starting ? [...c.startState] : [-1, -1], stance: [...c.startStance], swing, step, hold: c.stop, resumed: c.resumed, brake: c.gait.brake.map((b) => b?.share ?? null), held: c.gait.held.map((h) => !!(h.heel || h.ball || h.tip)), heel: c.gait.held.map((h) => !!h.heel), ball: c.gait.held.map((h) => !!h.ball), tip: c.gait.held.map((h) => !!h.tip), starting: c.starting, legs: c.legs, anchor: c.anchor })
     }
     return frames
   }
@@ -805,32 +811,680 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     }
   })
 
+  /** A reference read off the gait without the heel strike's brake: the
+   *  bounds stay the walk clip's own, never raised by the gait they bound
+   *  (the brake raised the +2.8 rad/s reference 0.245 → 0.293 and let a
+   *  0.266 start pass; cross-vendor review of point 1591). */
+  const unbraked = <T,>(read: () => T): T => {
+    const g = VILLAGER_GLTF as { heelBrakeCycle: number }
+    const was = g.heelBrakeCycle
+    g.heelBrakeCycle = 0
+    try {
+      return read()
+    } finally {
+      g.heelBrakeCycle = was
+    }
+  }
   const kneeStep = (frames: Sole[], k: number) => Math.max(...frames[k].knee.map((q, i) => q.angleTo(frames[k - 1].knee[i])))
   /** The clip's own range: the fastest a knee turns in a frame walking on,
    *  straight and through the same corner without stopping. */
-  const clipKneeStep = (turn: number) => {
-    // sampled at 240 Hz, so the clip's fastest phase is caught whatever phase a 60 Hz frame lands on
-    const hz = 240
-    let clip = 0
-    for (const walk of [settle({ cut: 3, hz }), settle({ cut: 3, hz, turn: () => turn })])
-      for (let k = hz / 2; k < hz * 2.8; k++) clip = Math.max(clip, kneeStep(walk, k))
-    return (clip * hz) / 60
+  const clipKneeStep = (turn: number) =>
+    unbraked(() => {
+      // sampled at 240 Hz, so the clip's fastest phase is caught whatever phase a 60 Hz frame lands on
+      const hz = 240
+      let clip = 0
+      for (const walk of [settle({ cut: 3, hz }), settle({ cut: 3, hz, turn: () => turn })])
+        for (let k = hz / 2; k < hz * 2.8; k++) clip = Math.max(clip, kneeStep(walk, k))
+      return (clip * hz) / 60
+    })
+
+  /** Whether a catch without the heel, `frames` frames and `seconds` after
+   *  the foot's last contact let go, its heel `moved` per unit of leg since,
+   *  is a toe caught again where it rose (no landing): its tip alone within
+   *  0.2 s of the lift-off, or its ball and tip on the frame right after (as
+   *  villagerClipPose.test.ts tells it; these runs measured none, 26.11.2026). */
+  const toeRecatch = (h: { heel: boolean; ball: boolean; tip: boolean }, frames: number, seconds: number, moved: number) =>
+    !h.heel && h.tip && moved < 0.4 && ((!h.ball && seconds <= 0.2) || (h.ball && frames <= 1))
+  it('a toe caught again where it rose is no landing only on its tip alone right after the lift-off, or its ball and tip the frame after', () => {
+    const tip = { heel: false, ball: false, tip: true }
+    const both = { heel: false, ball: true, tip: true }
+    expect(toeRecatch(tip, 3, 3 / 60, 0.1)).toBe(true)
+    expect(toeRecatch(both, 1, 1 / 60, 0.1)).toBe(true)
+    expect(toeRecatch({ heel: false, ball: true, tip: false }, 1, 1 / 60, 0.05)).toBe(false)
+    expect(toeRecatch(both, 2, 2 / 60, 0.1)).toBe(false)
+    expect(toeRecatch(tip, 18, 0.3, 0.3)).toBe(false)
+    expect(toeRecatch(tip, 1, 1 / 60, 0.45)).toBe(false)
+  })
+  /** Per foot, each landing over a run: the frame the gait takes hold of
+   *  its HEEL (`ClipGait.held[i].heel`: a ball or tip caught first is not
+   *  the heel's touchdown, and a toe caught again where it rose is no
+   *  landing), the frame its last contact let go before it (-1: not seen),
+   *  whether it is the foot's first landing since the legs' weight set off
+   *  rising (a start, a resume, a figure set walking: read from the legs'
+   *  weight and the foot leaving the stand, never from the brake), and whether the foot still stood on the stand (`stand`:
+   *  the gait's landing, not drawn). */
+  const touchdowns = (frames: Sole[], hz = 60) =>
+    [0, 1].map((i) => {
+      const out: { k: number; off: number; first: boolean; stand: boolean }[] = []
+      // landings whose ball or tip took hold before the heel
+      let wrong = 0
+      let off = -1
+      let heeled = false
+      let landed = false
+      // (owed at each onset of a rise of the legs' weight, the run's first
+      // frame's from none included)
+      let owed = frames[0].legs > 0
+      let rising = owed
+      // the frame the owed landing's swing count starts from: where the
+      // landing became owed, or the last stand catch since
+      let base = 0
+      // a run opening on the foot's clip swing in the air reads its first
+      // catch's contact order from the run's first frame (cross review of point 1594)
+      let opening = frames[0].legs > 0 && frames[0].swing[i] && !frames[0].held[i]
+      // owed first landings that lifted off again without a heel catch,
+      // which would hand the `first` label on to a later one (cross review
+      // of point 1594); `caught` whether this landing's heel was read
+      let lost = 0
+      let caught = false
+      let landStand = false
+      for (let k = 1; k < frames.length; k++) {
+        if (frames[k].legs > frames[k - 1].legs && !rising && !owed) [owed, base] = [true, k]
+        if (frames[k].legs !== frames[k - 1].legs) rising = frames[k].legs > frames[k - 1].legs
+        const any = frames[k].held[i]
+        if (frames[k - 1].held[i] && !any) {
+          if (owed && landed && !caught && !landStand) lost++
+          caught = false
+          off = k
+          heeled = false
+          landed = false
+        }
+        if (any && !landed && (off >= 0 || opening)) {
+          landed = true
+          opening = false
+          const from = Math.max(0, off)
+          // (a toe caught again where it rose is no landing, `toeRecatch`;
+          // any other catch without the heel is a landing on the wrong
+          // contact, cross-vendor review of point 1591)
+          const moved = Math.hypot(frames[k].feet[i][1].x - frames[from].feet[i][1].x, frames[k].feet[i][1].z - frames[from].feet[i][1].z) / (person.frame.legScale * person.frame.scale)
+          const h = { heel: frames[k].heel[i], ball: frames[k].ball[i], tip: frames[k].tip[i] }
+          landStand = frames[k].starting && frames[k].start[i] <= 0
+          if (toeRecatch(h, k - from, (k - from) / hz, moved)) [heeled, caught] = [true, true]
+          else if (!h.heel) wrong++
+        }
+        if (heeled || frames[k - 1].heel[i] || !frames[k].heel[i]) continue
+        heeled = true
+        caught = true
+        const stand = frames[k].starting && frames[k].start[i] <= 0
+        // (a first landing that never touched down, or touched down without
+        // its heel read before a lift-off this loop missed: the clip began a
+        // second swing of the foot since the landing became owed, so this
+        // catch closes a later swing than the owed one; a swing under way
+        // where it became owed counts as begun)
+        if (owed && !stand) {
+          let swings = frames[base].swing[i] ? 1 : 0
+          for (let j = base + 1; j <= k; j++) if (frames[j].swing[i] && !frames[j - 1].swing[i]) swings++
+          // (a catch more than the later strikes' three frames into the
+          // clip's stance of the foot stands in for a touchdown missed)
+          let stance = -1
+          for (let j = k; j >= Math.max(1, base) && stance < 0; j--) if (!frames[j].swing[i] && frames[j - 1].swing[i]) stance = j
+          if (swings > 1 || (stance > 0 && k - stance > 3)) lost++
+        }
+        out.push({ k, off, first: owed && !stand, stand })
+        if (stand) base = k
+        else owed = false
+      }
+      // a landing still owed as the run ends, though the clip ended a swing
+      // of the foot since it became owed and the legs walked on (weight
+      // above half) a quarter second: it
+      // never touched down on its heel (cross review of point 1594)
+      if (owed) {
+        const ended = frames.findIndex((f, k) => k >= Math.max(1, base) && !f.swing[i] && frames[k - 1].swing[i])
+        if (ended > 0 && frames.slice(ended).filter((f) => f.legs > 0.5).length > hz / 4) lost++
+      }
+      return Object.assign(out, { wrong, lost })
+    })
+  const HEEL_STRIKE_DROP_BOUND = 0.5
+
+  /** The walk's heel strikes over a run, in the world: every landing
+   *  (`touchdowns`) whose lift-off the run saw, with the body walking the
+   *  whole way in, but each foot's first since a start or a resume began
+   *  (`firstStrikes` reads those, at their own share). Per strike, whether its brake ran at full share
+   *  (`ClipGait.brake`) in the swing; the heel's ground pace as shares of its
+   *  swing's peak — `into` the pace into the touchdown frame, `drop` its
+   *  largest loss in one frame from lift-off into the swing through
+   *  the frame after the touchdown, the drawn heel's own; and `slide`, how
+   *  far (m) the drawn heel moves on the ground from its touchdown spot
+   *  every frame its hold lasts with the legs on the gait (full weight, no
+   *  start or stop drawing them), through the stance. A stance still being
+   *  read at the end of the run has no final slide or stance score. The
+   *  shin's turn alone passes a foot stopped dead (cross-vendor reviews of
+   *  point 1591). */
+  const heelStrikes = (frames: Sole[], hz = 60) => {
+    const pace = (k: number, i: number) => Math.hypot(frames[k].feet[i][1].x - frames[k - 1].feet[i][1].x, frames[k].feet[i][1].z - frames[k - 1].feet[i][1].z) * hz
+    const out: { k: number; i: number; braked: boolean; into: number; drop: number; slide: number; stance: number; openSlide: number; openStance: number }[] = []
+    const lands = touchdowns(frames, hz)
+    // the body walking the whole way in (a stop's first frame takes the
+    // body's pace, and the gait's with it: that frame is the stop's)
+    const walking = (from: number, to: number) => frames.slice(from, to + 1).every((f) => f.step > 0)
+    lands.forEach((list, i) => {
+      for (const { k, off, first, stand } of list) {
+        if (off < 1 || first || stand || k + 1 >= frames.length || !walking(off, k + 1)) continue
+        const began = frames.findIndex((f, j) => j > off && j < k && f.brake[i] === 1)
+        const peak = Math.max(...Array.from({ length: k - off }, (_, j) => pace(off + 1 + j, i)))
+        let drop = 0
+        // (over the whole swing from the frame after its lift-off: a snap to
+        // rest anywhere before the brake began is a dead stop too,
+        // cross-vendor reviews of point 1591; only the frames a step change
+        // of 2 % and more touches are skipped: it moves the hold's release)
+        const steps = (j: number) => [j, j - 1, j - 2].some((m) => m >= 1 && Math.abs(frames[m].step - frames[m - 1].step) >= 0.02 * frames[m - 1].step)
+        for (let j = off + 1; j <= k + 1; j++) if (!steps(j)) drop = Math.max(drop, (pace(j - 1, i) - pace(j, i)) / peak)
+        // the stance through to its toe-off, with the legs on the gait (full
+        // weight, no stop drawing them; the other foot's start still running
+        // included): the heel against its touchdown spot while held on the
+        // ground (`slide`; rolling onto its ball, the heel rises while held),
+        // and each of the ball and tip against its own spot every frame it
+        // is held on the ground, the heel down or not, to its toe-off
+        // (`stance`, the heel's slide included). No contact read on two
+        // frames counts as unmeasured (NaN) where the stop takes the legs off
+        // the gait, as a slide everywhere else (cross-vendor reviews of point
+        // 1591: a toe read only once the heel let go hid a pivot's slide)
+        const at = frames[k].feet[i][1]
+        let slide = 0
+        let stance = 0
+        // (frames read per contact: heel, ball, tip; the ball's and tip's
+        // spots, each from its first frame held on the ground)
+        const reads = [0, 0, 0]
+        const toes: (THREE.Vector3 | null)[] = [null, null]
+        let rolled = false
+        let j = k
+        for (; j < frames.length && frames[j].held[i] && frames[j].w >= 1 && frames[j].hold <= 0; j++) {
+          const f = frames[j].feet[i]
+          const heelHeld = frames[j].heel[i] && !rolled
+          if (!heelHeld) rolled = true
+          let read = false
+          if (heelHeld && f[1].y - at.y <= 0.005) {
+            reads[0]++
+            read = true
+            slide = Math.max(slide, Math.hypot(f[1].x - at.x, f[1].z - at.z))
+          }
+          // (as villagerClipPose.test.ts reads it, its OPEN there: the least
+          // moved of every held point let one in the air hide a sliding one
+          // on the ground)
+          const down = [0, 1].filter((m) => (m ? frames[j].tip[i] : frames[j].ball[i]) && f[2 + m].y - at.y <= 0.005)
+          for (const m of down) {
+            toes[m] ??= f[2 + m]
+            reads[1 + m]++
+            read = true
+            stance = Math.max(stance, Math.hypot(f[2 + m].x - toes[m]!.x, f[2 + m].z - toes[m]!.z))
+          }
+          // (OPEN in villagerClipPose.test.ts: a frame with nothing down ends
+          // the read, a held tip lifted off skims on)
+          if (!read && !heelHeld) break
+        }
+        stance = Math.max(stance, slide)
+        // (a stance the run's end cuts short is unmeasured, NaN; what it
+        // read so far stays a lower bound its checks still hold to)
+        let [openSlide, openStance] = [NaN, NaN]
+        if (j === frames.length) {
+          [openSlide, openStance] = [slide, stance]
+          slide = stance = NaN
+        } else if (Math.max(...reads) < 2) {
+          // (cut short only by the legs leaving the gait while the foot is
+          // still held, never by a stance with no contact down: that is no
+          // reading, cross-vendor review of point 1591)
+          const cut = frames[j].held[i] && (frames[j].w < 1 || frames[j].hold > 0)
+          slide = stance = cut ? NaN : Infinity
+        }
+        // (a swing with no pace at all is no reading: cross-vendor review of
+        // point 1591)
+        out.push({ k, i, braked: began > 0, into: peak > 0 ? pace(k, i) / peak : Infinity, drop: peak > 0 ? drop : Infinity, slide, stance, openSlide, openStance })
+      }
+    })
+    // the strikes owed, read off the walk clip's own swing (`Sole.swing`),
+    // never off the holds: each end of a swing seen whole, the body walking
+    // through it, past the foot's first landing since the legs' weight set
+    // off rising (`firstStrikes`) and off the stand, owes a touchdown of
+    // that foot from the swing's middle to three frames past its end (a
+    // strike skipped, its catch lost, fails here: cross-vendor review of
+    // point 1591)
+    let missed = 0
+    let owed = 0
+    const matched = new Set<(typeof lands)[number][number]>()
+    for (const i of [0, 1]) {
+      let rising = frames[0].legs > 0
+      let first = rising
+      let s0 = -1
+      for (let k = 1; k < frames.length; k++) {
+        if (frames[k].legs > frames[k - 1].legs && !rising) first = true
+        if (frames[k].legs !== frames[k - 1].legs) rising = frames[k].legs > frames[k - 1].legs
+        if (frames[k].swing[i] && !frames[k - 1].swing[i]) s0 = k
+        if (!(frames[k - 1].swing[i] && !frames[k].swing[i])) continue
+        const stand = frames[k].starting && frames[k].start[i] <= 0
+        if (stand) continue
+        // (a swing under way as the run opens ends in the foot's first
+        // landing: it spends the exemption, never the next whole swing's,
+        // as `touchdowns` reads its touchdown; cross-vendor review of point
+        // 1591)
+        if (first) {
+          first = false
+          continue
+        }
+        if (s0 < 1) continue
+        if (k + 4 >= frames.length || !walking(s0, k + 1)) continue
+        owed++
+        // (each touchdown matched to one owed at most: villagerClipPose.test.ts)
+        const land = lands[i].find((t) => !matched.has(t) && t.k >= (s0 + k) / 2 && t.k <= k + 3)
+        if (land) matched.add(land)
+        else missed++
+      }
+    }
+    return Object.assign(out, { missed, owed, wrong: lands[0].wrong + lands[1].wrong, lost: lands[0].lost + lands[1].lost })
   }
+  /** The worst of `heelStrikes` over many runs, with where it was: in every
+   *  run each foot strikes its heel at least once, and every strike is
+   *  braked (`add`). */
+  const strikes = () => {
+    const all = { n: [0, 0], into: 0, intoAt: '', drop: 0, dropAt: '', slide: 0, slideAt: '', stance: 0, stanceAt: '' }
+    const add = (run: Run, where: string, eachFoot = false, frames = settle(run)) => {
+      const s = heelStrikes(frames)
+      // (the same run with the brake off: the ball and tip drift up to 1.6
+      // cm through a stance in a 2.8 rad/s corner with the brake off too,
+      // measured 26.11.2026; the brake adds at most the no-slide bound)
+      const ref = unbraked(() => Math.max(0, ...heelStrikes(settle(run)).map((t) => t.stance).filter(Number.isFinite)))
+      // (`eachFoot`: each foot strikes past its first landing since a start
+      // or resume began, read from that begin on)
+      const begin = frames.findIndex((f, k) => k > 0 && f.starting && !frames[k - 1].starting)
+      if (eachFoot) for (const i of [0, 1]) expect(s.filter((t) => t.i === i && t.k > begin).length, `${where}: foot ${i} strikes its heel past its first landing`).toBeGreaterThan(0)
+      for (const t of s) all.n[t.i]++
+      expect(s.wrong, `${where}: landings on the ball or a tip away from its lift-off first`).toBe(0)
+      expect(s.lost, `${where}: first landings lost, their label handed on to a later catch`).toBe(0)
+      expect(s.missed, `${where}: owed strikes (of ${s.owed}) never read`).toBe(0)
+      for (const t of s) {
+        const at = `${where}, frame ${t.k}, foot ${t.i}`
+        expect(t.braked, `${at}: its brake ran at full share`).toBe(true)
+        expect(Number.isNaN(t.slide) || t.slide < Infinity, `${at}: its stance read`).toBe(true)
+        // (a run-end stance is checked on what it read so far)
+        const [slide, stance] = Number.isNaN(t.slide) ? [t.openSlide, t.openStance] : [t.slide, t.stance]
+        expect(Number.isNaN(stance) || stance <= ref + 0.004, `${at}: its stance's drift ${stance.toFixed(4)} (brake off ${ref.toFixed(4)})`).toBe(true)
+        if (stance - ref > all.stance) [all.stance, all.stanceAt] = [stance - ref, at]
+        if (t.into > all.into) [all.into, all.intoAt] = [t.into, at]
+        if (t.drop > all.drop) [all.drop, all.dropAt] = [t.drop, at]
+        if (slide > all.slide) [all.slide, all.slideAt] = [slide, at]
+      }
+    }
+    /** Every run's braked heel strikes slow the heel over frames into its
+     *  touchdown and plant it there: into it at most 0.08 of its swing's pace
+     *  and at most 0.5 of it lost in a frame (as villagerClipPose.test.ts
+     *  bounds a 60 Hz walk; a dead stop loses 0.6-0.76 of it in its catch
+     *  frame), and moved at most 4 mm from its touchdown spot through its
+     *  stance (the no-slide case's 0.004 a frame). */
+    const check = () => {
+      expect(all.n[0] + all.n[1], 'heel strikes read').toBeGreaterThan(0)
+      expect(all.into, `${all.intoAt}: the heel's pace into its touchdown, of its swing's`).toBeLessThan(0.08)
+      expect(all.drop, `${all.dropAt}: the heel's largest loss of pace in a frame, of its swing's`).toBeLessThan(HEEL_STRIKE_DROP_BOUND)
+      expect(all.slide, `${all.slideAt}: the heel's slide from its touchdown spot`).toBeLessThan(0.004)
+      return all
+    }
+    return { add, check }
+  }
+  /** Each foot's first landing since a start or resume began (`touchdowns`'
+   *  `first`, past the frame the start began; not a foot lifted in the
+   *  clip's stance, whose gait hold comes while its start step still draws
+   *  it): the drawn heel's ground pace as shares of its swing's peak, from
+   *  its lift-off (off the stand, where no hold let go, from the frame its
+   *  start step began) — `into` the pace into the touchdown frame, `drop`
+   *  its largest loss in one frame up to the frame after — and `slide`, how
+   *  far (m) the heel moves on the ground from its touchdown spot while its
+   *  hold lasts. Unbraked, the heel came in at 0.95 of its peak and lost
+   *  0.94 of it in one frame (2.7-3.2 m/s, measured 30.11.2026). */
+  /** Frames a first landing's heel must stay held on the ground for its
+   *  slide to be read (the shortest measured 30.11.2026: 16). */
+  const FIRST_HOLD_FRAMES = 8
+  const firstStrikes = () => {
+    const all = { n: [0, 0], held: 0, into: 0, intoAt: '', drop: 0, dropAt: '', slide: 0, slideAt: '' }
+    const add = (frames: Sole[], where: string, eachFoot = false, hz = 60) => {
+      const pace = (k: number, i: number) => Math.hypot(frames[k].feet[i][1].x - frames[k - 1].feet[i][1].x, frames[k].feet[i][1].z - frames[k - 1].feet[i][1].z) * hz
+      const begin = frames.findIndex((f, k) => k > 0 && f.starting && !frames[k - 1].starting)
+      const read = [0, 0]
+      touchdowns(frames, hz).forEach((list, i) => {
+        expect(list.lost, `${where}, foot ${i}: a first landing lifted off without its heel catch`).toBe(0)
+        for (const { k, off, first, stand } of list) {
+          if (!first || stand || begin < 0 || k <= begin || k + 1 >= frames.length || frames[k].stance[i]) continue
+          let from = off
+          if (from < 1) for (from = k; from > begin && frames[from - 1].start[i] === 1; from--);
+          // (read nowhere else, or a lift-off before the start began, from
+          // the start's begin: a resumed foot lifted off for the stop's
+          // settling step, whose own end is no landing)
+          if (from >= k - 1 || from < begin) from = begin
+          const peak = Math.max(...Array.from({ length: k - from }, (_, j) => pace(from + 1 + j, i)))
+          let drop = 0
+          for (let j = from + 1; j <= k + 1; j++) drop = Math.max(drop, pace(j - 1, i) - pace(j, i))
+          const at = frames[k].feet[i][1]
+          let slide = 0
+          // (frames the heel is held on the ground: a hold of fewer than
+          // FIRST_HOLD_FRAMES is no planted stance, read as a slide)
+          // (the longest unbroken stretch on the ground counts, never
+          // stretches added up across a lift)
+          let planted = 0
+          for (let j = k, run = 0; j < frames.length && frames[j].heel[i]; j++) {
+            const f = frames[j].feet[i][1]
+            if (f.y - at.y > 0.005) {
+              run = 0
+              continue
+            }
+            planted = Math.max(planted, ++run)
+            slide = Math.max(slide, Math.hypot(f.x - at.x, f.z - at.z))
+          }
+          if (planted < FIRST_HOLD_FRAMES) slide = Infinity
+          const into = peak > 0 ? pace(k, i) / peak : Infinity
+          const lost = peak > 0 ? drop / peak : Infinity
+          const t = `${where}, frame ${k}, foot ${i}`
+          read[i]++
+          all.n[i]++
+          if (lost > all.drop) [all.drop, all.dropAt] = [lost, t]
+          // OPEN: tracked as its own work-order point: a resumed start's
+          // first foot lands while the stop's hold is still released (`hold`
+          // 0.06-0.17 at its touchdown) and its drawn heel skids 9-31 cm on
+          // the ground at up to 4.3 m/s as the hold runs out (alike
+          // unbraked, measured 30.11.2026). Only a landing whose stop hold is
+          // still above 0 at its touchdown frame is exempt, and from its
+          // pace into the touchdown and its slide alone: its loss of pace in
+          // a frame is bounded above, its read counted per foot
+          if (frames[k].hold > 0) {
+            all.held++
+            continue
+          }
+          if (into > all.into) [all.into, all.intoAt] = [into, t]
+          if (slide > all.slide) [all.slide, all.slideAt] = [slide, t]
+        }
+      })
+      if (eachFoot) for (const i of [0, 1]) expect(read[i], `${where}: foot ${i}'s first landing read`).toBeGreaterThan(0)
+    }
+    /** The first landings decelerate over frames instead of stopping dead
+     *  and plant the heel where it touches down: into the touchdown at most
+     *  0.15 of the swing's pace (G.startHeelBrake: 0.12 measured, the whole
+     *  brake's 0.08 bound kept for every later strike), at most 0.5 of it
+     *  lost in a frame and 4 mm of slide, as `strikes` bounds every later
+     *  one. */
+    const check = () => {
+      expect(all.n[0] + all.n[1], 'first landings read').toBeGreaterThan(0)
+      expect(all.into, `${all.intoAt}: the first landing's pace into its touchdown, of its swing's`).toBeLessThan(0.15)
+      expect(all.drop, `${all.dropAt}: the first landing's largest loss of pace in a frame, of its swing's`).toBeLessThan(0.5)
+      expect(all.slide, `${all.slideAt}: the first landing's slide from its touchdown spot`).toBeLessThan(0.004)
+      return all
+    }
+    return { add, check }
+  }
+
+  it('rejects a dead stop on the frame after lift-off', () => {
+    const frames = settle({ cut: 4 })
+    const strike = heelStrikes(frames)[0]
+    const { i, k } = strike
+    const { off } = touchdowns(frames)[i].find((landing) => landing.k === k)!
+    expect(strike.drop).toBeLessThan(HEEL_STRIKE_DROP_BOUND)
+
+    // Give the heel pace into lift-off and stop it in the next frame.
+    const lifted = frames[off].feet[i][1]
+    frames[off - 1].feet[i][1].copy(lifted).add(new THREE.Vector3(0, 0, -0.10))
+    frames[off + 1].feet[i][1].copy(lifted)
+    const mutated = heelStrikes(frames).find((s) => s.i === i && s.k === k)
+    expect(mutated?.drop).toBeGreaterThan(HEEL_STRIKE_DROP_BOUND)
+  })
+
+  it('marks a stance cut off after a penultimate-frame touchdown as unmeasured', () => {
+    const frames = settle({ cut: 4 })
+    const strike = heelStrikes(frames)[0]
+    const { i, k } = strike
+    expect(strike.slide).toBeLessThan(0.004)
+    expect(Number.isFinite(strike.stance)).toBe(true)
+
+    const truncated = frames.slice(0, k + 2)
+    expect(truncated[k + 1].heel[i], 'the heel is still held on the final frame').toBe(true)
+    const cut = heelStrikes(truncated).find((s) => s.i === i && s.k === k)
+    expect(cut?.slide).toBeNaN()
+    expect(cut?.stance).toBeNaN()
+    expect(cut?.openSlide, 'what it read so far').toBeLessThan(0.004)
+
+    // A heel sliding before the run's end still fails on what was read.
+    truncated[k + 1].feet[i][1].x += 0.01
+    expect(heelStrikes(truncated).find((s) => s.i === i && s.k === k)?.openSlide).toBeGreaterThan(0.004)
+  })
+
+  it('a run read from partway through a swing owes the next whole swing\'s heel strike: the swing under way spends the first landing', () => {
+    // cross-vendor review of point 1591: the inventory spent the first
+    // landing's exemption on the first swing seen whole, so a run opening
+    // mid-swing let that swing's catch go missing unflagged
+    const walk = settle({ cut: 4 })
+    for (const i of [0, 1]) {
+      // from the middle of a swing of foot i, well into the walk
+      const from = walk.findIndex((f, k) => k > 60 && f.swing[i] && walk[k - 3].swing[i])
+      const frames = walk.slice(from)
+      expect(frames[0].legs).toBeGreaterThan(0)
+      expect(frames[0].held[i], 'the foot in the air as the run opens').toBe(false)
+      const s = heelStrikes(frames)
+      expect(s.missed, `foot ${i}: owed strikes (of ${s.owed}) never read`).toBe(0)
+      // the next whole swing is owed and struck, braked
+      const lands = touchdowns(frames)[i]
+      expect(lands[0].off, `foot ${i}: the swing under way lands first`).toBeLessThan(0)
+      const next = s.find((t) => t.i === i && t.k === lands[1].k)
+      expect(next?.braked, `foot ${i}: the next whole swing's strike, braked`).toBe(true)
+      // that swing's catch lost: flagged
+      const lost = frames.map((f) => ({ ...f, held: [...f.held], heel: [...f.heel], ball: [...f.ball], tip: [...f.tip] }))
+      for (let j = lands[1].k; j < lost.length && frames[j].held[i]; j++) lost[j].held[i] = lost[j].heel[i] = lost[j].ball[i] = lost[j].tip[i] = false
+      expect(heelStrikes(lost).missed, `foot ${i}: the next whole swing's catch lost`).toBeGreaterThan(0)
+      // the swing under way never touching down: the next swing's catch
+      // may not take its place as the first landing (cross review of point 1594)
+      const gone = frames.map((f) => ({ ...f, held: [...f.held], heel: [...f.heel], ball: [...f.ball], tip: [...f.tip] }))
+      for (let j = lands[0].k; j < gone.length && frames[j].held[i]; j++) gone[j].held[i] = gone[j].heel[i] = gone[j].ball[i] = gone[j].tip[i] = false
+      expect(heelStrikes(gone).lost, `foot ${i}: the swing under way never touched down`).toBeGreaterThan(0)
+      // ...or touching down on the ball alone
+      const ball = frames.map((f) => ({ ...f, heel: [...f.heel], ball: [...f.ball], tip: [...f.tip] }))
+      for (let j = lands[0].k; j < ball.length && frames[j].held[i]; j++) [ball[j].heel[i], ball[j].ball[i], ball[j].tip[i]] = [false, true, false]
+      expect(heelStrikes(ball).lost, `foot ${i}: the swing under way touched down on its ball alone`).toBeGreaterThan(0)
+      // ...or on its ball a frame before its heel
+      const early = frames.map((f) => ({ ...f, held: [...f.held], ball: [...f.ball] }))
+      ;[early[lands[0].k - 1].held[i], early[lands[0].k - 1].ball[i]] = [true, true]
+      expect(touchdowns(frames)[i].wrong, `foot ${i}: as walked, no landing on the ball first`).toBe(0)
+      expect(touchdowns(early)[i].wrong, `foot ${i}: the swing under way touched down on its ball first`).toBeGreaterThan(0)
+      // ...or its heel caught only late in the stance, its touchdown missed
+      const late = frames.map((f) => ({ ...f, held: [...f.held], heel: [...f.heel], ball: [...f.ball], tip: [...f.tip] }))
+      for (let j = lands[0].k; j < lands[0].k + 6; j++) late[j].held[i] = late[j].heel[i] = late[j].ball[i] = late[j].tip[i] = false
+      expect(frames[lands[0].k + 6].held[i], `foot ${i}: still in its stance six frames on`).toBe(true)
+      expect(touchdowns(late)[i].lost, `foot ${i}: the swing under way caught its heel late`).toBeGreaterThan(0)
+      // ...and so when the landing becomes owed on the very frame the clip
+      // enters that stance: the legs' weight rising from there
+      const enter = frames.findIndex((f, k) => k > 0 && k <= lands[0].k && !f.swing[i] && frames[k - 1].swing[i])
+      expect(enter, `foot ${i}: the clip enters the stance by its catch`).toBeGreaterThan(0)
+      const onset = late.map((f, k) => ({ ...f, legs: k < enter ? 0 : k === enter ? 0.5 : 1 }))
+      expect(touchdowns(onset)[i].lost, `foot ${i}: owed on the frame its stance began, its heel caught late`).toBeGreaterThan(0)
+      // ...or the run ending past that swing's end without its catch
+      const cut = frames.slice(0, lands[0].k).map((f) => ({ ...f }))
+      for (let j = 0; j < 30; j++) cut.push({ ...cut[cut.length - 1], swing: [false, false], held: [false, false], heel: [false, false], ball: [false, false], tip: [false, false] })
+      expect(touchdowns(cut)[i].lost, `foot ${i}: the swing under way ended without a catch as the run ends`).toBeGreaterThan(0)
+    }
+  })
+
+  it('a first landing after a resume that lifts off without its heel catch, or never touches down, is flagged, never handed on to a later one', () => {
+    // cross review of point 1594: `first` stayed owed past a landing whose
+    // heel was never read, so the next catch took its place unflagged
+    const frames = settle({ cut: 1.2, resumeAt: 1.8, turn: () => 0, tail: 2.5 })
+    const begin = frames.findIndex((f, k) => k > 0 && f.starting && !frames[k - 1].starting)
+    const lands = touchdowns(frames)
+    for (const i of [0, 1]) {
+      expect(lands[i].lost, `foot ${i}: as walked`).toBe(0)
+      const first = lands[i].find((t) => t.first && t.k > begin)
+      expect(first, `foot ${i}: its first landing since the resume`).toBeDefined()
+      // that landing's heel never taken: the foot held on its ball instead
+      const ball = frames.map((f) => ({ ...f, heel: [...f.heel], ball: [...f.ball] }))
+      for (let j = first!.k; j < ball.length && frames[j].held[i]; j++) [ball[j].heel[i], ball[j].ball[i]] = [false, true]
+      const lost = touchdowns(ball)[i]
+      expect(lost.lost, `foot ${i}: its first landing lost`).toBeGreaterThan(0)
+      // that landing never touching down at all: the foot held nowhere from
+      // its lift-off to the next one, so the next catch closes a later swing
+      const gone = frames.map((f) => ({ ...f, held: [...f.held], heel: [...f.heel], ball: [...f.ball], tip: [...f.tip] }))
+      for (let j = first!.k; j < gone.length && frames[j].held[i]; j++) gone[j].held[i] = gone[j].heel[i] = gone[j].ball[i] = gone[j].tip[i] = false
+      expect(touchdowns(gone)[i].lost, `foot ${i}: its first landing never touched down`).toBeGreaterThan(0)
+    }
+  })
+
+  it('a start or resumed walk brakes the heel strike per foot: a foot landed is braked while the other still steps off the stand, each brake keeps the share it began with', () => {
+    // the brake was off for both feet until both had landed and a resumed
+    // start's hold had run out, so a foot already back on the clip struck its
+    // heel unbraked (cross-vendor review of point 1591). At the hold's own
+    // length a landed foot is not yet swinging again when the start ends, so
+    // the hold here lasts 1.5 s: the landed feet walk on within the start
+    const g = VILLAGER_GLTF as { resumeHoldSeconds: number }
+    const was = g.resumeHoldSeconds
+    let landed = 0
+    let stepping = 0
+    let handed = 0
+    // and the strikes past each foot's first landing within their bounds,
+    // each first landing within its own
+    const heel = strikes()
+    const firsts = firstStrikes()
+    try {
+      g.resumeHoldSeconds = 1.5
+      for (const turn of [0, 2.8, -2.8]) {
+        // (run on until each foot has landed twice since the start)
+        const runs = [settle({ cut: 1, start: true, turn: (t) => (t > 1 ? turn : 0), tail: 2.5 }), ...[0.4, 0.6].map((pause) => settle({ cut: 1.2, resumeAt: 1.2 + pause, turn: (t) => (t > 0.9 ? turn : 0), tail: 2.5 }))]
+        runs.forEach((frames, r) => {
+          const lands = touchdowns(frames)
+          // per foot, braked landings after the start or resume began
+          const later = [0, 0]
+          const begin = frames.findIndex((f, k) => k > 0 && f.starting && !frames[k - 1].starting)
+          for (let k = 1; k < frames.length; k++) {
+            for (const i of [0, 1]) {
+              const [before, now] = [frames[k - 1].brake[i], frames[k].brake[i]]
+              const where = `turning ${turn} rad/s, run ${r}, frame ${k}, foot ${i}`
+              // latched: a share never changes within its brake
+              if (before !== null && now !== null) expect(now, `${where}: the share its brake began with`).toBe(before)
+              if (before !== null || now === null) continue
+              // a brake begun: at G.startHeelBrake only into the foot's
+              // first landing since the start or resume began (or the gait's
+              // landing of a foot still on the stand), read from the landing
+              // it brakes; at full share into every later one
+              const land = lands[i].find((t) => t.k >= k)
+              if (!land) continue
+              const first = land.first || land.stand
+              expect(now, `${where}: into the landing at frame ${land.k}${land.first ? ', its first since the start' : land.stand ? ', on the stand' : ''} (start state ${frames[k].start[i]})`).toBe(first ? VILLAGER_GLTF.startHeelBrake : 1)
+              if (first) {
+                stepping++
+                // handed to the clip before its first landing (a resumed foot
+                // lifted in the clip's stance): still at the first landing's share
+                if (frames[k].start[i] === 2) handed++
+              } else {
+                if (frames[k].starting) landed++
+                if (k > begin) later[i]++
+              }
+            }
+          }
+          for (const i of [0, 1]) expect(later[i], `turning ${turn} rad/s, run ${r}, foot ${i}: braked landings after its first since the start`).toBeGreaterThan(0)
+        })
+      }
+    } finally {
+      g.resumeHoldSeconds = was
+    }
+    // the same runs at the hold's own length: the strikes past each foot's
+    // first landing since the start within their bounds (at 1.5 s the hold
+    // still draws the legs toward the stop's as they land)
+    for (const turn of [0, 2.8, -2.8]) {
+      const started: Run = { cut: 1, start: true, turn: (t) => (t > 1 ? turn : 0), tail: 2.5 }
+      const frames = settle(started)
+      heel.add(started, `turning ${turn} rad/s, started`, true, frames)
+      firsts.add(frames, `turning ${turn} rad/s, started`, true)
+      for (const pause of [0.4, 0.6]) {
+        const resumed: Run = { cut: 1.2, resumeAt: 1.2 + pause, turn: (t) => (t > 0.9 ? turn : 0), tail: 2.5 }
+        const again = settle(resumed)
+        heel.add(resumed, `turning ${turn} rad/s, resumed after ${pause} s`, true, again)
+        firsts.add(again, `turning ${turn} rad/s, resumed after ${pause} s`, true)
+      }
+    }
+    expect(landed, 'brakes begun on a landed foot while the start still runs').toBeGreaterThan(0)
+    expect(stepping, 'brakes begun into a foot\'s first landing since the start').toBeGreaterThan(0)
+    expect(handed, 'first-landing brakes of a foot handed to the clip before its first landing').toBeGreaterThan(0)
+    heel.check()
+    firsts.check()
+  })
+
+  it('each foot\'s first landing after the legs\' weight sets off rising takes the first landing\'s share of the brake: a walk taken up past a start a stop cut short, and a weight from 0 to 1 at once', () => {
+    // cross-vendor review of point 1591: the first landing was owed again
+    // only by the start's two branches; a walk taken up while the stop that
+    // cut a start short still anchored its feet, or a weight set from 0 to 1
+    // at once, began no start and braked a foot's first landing after it
+    // whole (G.startHeelBrake: braked whole, a first landing's knee passed
+    // the walk's own range)
+    let cutShort = 0
+    let jumped = 0
+    for (const turn of [0, 2.8]) {
+      const runs = [
+        ...[0.35, 0.45, 0.55].map((stop) => ({ kind: 'cut short', frames: settle({ cut: 1, start: true, stopAt: 1 + stop, resumeAt: 1 + stop + 0.15, turn: (t) => (t > 1 ? turn : 0), tail: 2.5 }) })),
+        { kind: 'jump', frames: settle({ cut: 1, start: true, jump: true, turn: (t) => (t > 1 ? turn : 0), tail: 2.5 }) },
+      ]
+      for (const { kind, frames } of runs) {
+        // the onsets of a rise of the legs' weight, read off the frames
+        const onsets: number[] = []
+        let rising = false
+        for (let k = 1; k < frames.length; k++) {
+          if (frames[k].legs > frames[k - 1].legs && !rising) onsets.push(k)
+          if (frames[k].legs !== frames[k - 1].legs) rising = frames[k].legs > frames[k - 1].legs
+        }
+        const last = onsets[onsets.length - 1]
+        const where = `${kind}, turning ${turn} rad/s`
+        if (kind === 'jump') {
+          expect(frames.some((f) => f.starting), `${where}: no start runs`).toBe(false)
+          expect(onsets.length, `${where}: one rise`).toBe(1)
+          jumped++
+        } else {
+          // the path read: the start cut short anchored its feet to the stop
+          // as the walk was taken up, and that began no resumed start
+          expect(onsets.length, `${where}: a start, then a rise again`).toBe(2)
+          if (!(frames[last - 1].anchor > 0) || frames.slice(last).some((f) => f.resumed)) continue
+          cutShort++
+        }
+        // per foot, its first touchdown after the last rise's onset is
+        // governed by a brake at the first landing's share, its next one by a
+        // brake at full share: each read off the brake running into that
+        // touchdown (begun before, on or after the rise's frame), never off
+        // the brakes' onsets alone (cross review of point 1594)
+        const lands = touchdowns(frames)
+        for (const i of [0, 1]) {
+          expect(lands[i].lost, `${where}, foot ${i}: a first landing lost`).toBe(0)
+          const after = lands[i].filter((t) => t.k > last)
+          expect(after.length, `${where}, foot ${i}: touchdowns after the rise`).toBeGreaterThan(1)
+          const governing = (k: number) => {
+            // the brake runs up to the frame its hold takes the heel or the
+            // one before; one gone before that governed nothing
+            for (let j = k; j >= Math.max(1, k - 1); j--) if (frames[j].brake[i] !== null) return frames[j].brake[i]
+            return null
+          }
+          expect(governing(after[0].k), `${where}, foot ${i}: its first landing after the rise (frame ${after[0].k})`).toBe(VILLAGER_GLTF.startHeelBrake)
+          expect(governing(after[1].k), `${where}, foot ${i}: its next landing (frame ${after[1].k})`).toBe(1)
+        }
+      }
+    }
+    expect(cutShort, 'walks taken up past a start a stop cut short, its anchor held').toBeGreaterThan(0)
+    expect(jumped).toBeGreaterThan(0)
+  })
 
   it('stopping in a corner: the knee bends no faster through the blend than the walk clip itself bends it', () => {
     // a walker leaving the gait in a ~2.8 rad/s corner snapped its knee by
     // 0.49-0.66 rad a frame into a deep bend (finding 22.10.2026, seed 42 walker 0)
+    const heel = strikes()
     for (const turn of [2.8, -2.8, 1.5, -1.5, 0]) {
       const clip = clipKneeStep(turn)
       for (let cut = 1; cut < 1.6; cut += 0.05) {
         // turning into the corner from shortly before the stop, on through it
-        const frames = settle({ cut, turn: (t) => (t > cut - 0.3 ? turn : 0) })
+        const run: Run = { cut, turn: (t) => (t > cut - 0.3 ? turn : 0) }
+        const frames = settle(run)
+        heel.add(run, `turning ${turn} rad/s, stop at ${cut.toFixed(2)} s`, false, frames)
         let worst = 0
         // from before the blend to the run's end: the legs settle on past the walk's fade
         for (let k = Math.max(1, blendFrames(frames)[0] - 5); k < frames.length; k++) worst = Math.max(worst, kneeStep(frames, k))
         expect(worst, `turning ${turn} rad/s, stop at ${cut.toFixed(2)} s (clip ${clip.toFixed(3)})`).toBeLessThanOrEqual(clip)
       }
     }
+    // the heel strikes walking into the stop
+    heel.check()
   })
 
   /** The worst knee step over a whole run, from its first frame. */
@@ -843,35 +1497,72 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
   it('starting, straight or into a corner: the knee bends no faster through the blend than the walk clip bends it', () => {
     // setting off straight turned the shin 0.656 rad on the first blend frame,
     // then by 0.24-0.42 rad steps (finding 24.11.2026 from point 1422)
+    const heel = strikes()
+    const firsts = firstStrikes()
     for (const turn of [0, 2.8, -2.8, 1.5, -1.5]) {
       const clip = clipKneeStep(turn)
-      // OPEN: point 1423 (heel strike) owns the clip-range bound at +2.8 rad/s
-      // after the start: there the run past it adds nothing over walking into
-      // that corner without one (the gait alone passes the clip's range at landing)
+      // past the start's handoff the walk alone bends the knee: at +2.8 rad/s
+      // it passes the clip's range at landing walking into that corner without
+      // any start (0.266 against 0.245, read without the heel strike's brake:
+      // measured 25.11.2026); the run past the handoff adds nothing over that
       let after = clip
       if (turn === 2.8) {
-        for (let cut = 1; cut < 1.6; cut += 0.05) {
-          const walk = settle({ cut: 3, turn: (t) => (t > cut ? turn : 0) })
-          for (let k = 1; k < 170; k++) after = Math.max(after, kneeStep(walk, k))
-        }
+        after = unbraked(() => {
+          let worst = clip
+          for (let cut = 1; cut < 1.6; cut += 0.05) {
+            const walk = settle({ cut: 3, turn: (t) => (t > cut ? turn : 0) })
+            for (let k = 1; k < 170; k++) worst = Math.max(worst, kneeStep(walk, k))
+          }
+          return worst
+        })
       }
       for (let cut = 1; cut < 1.6; cut += 0.05) {
-        const frames = settle({ cut, start: true, turn: (t) => (t > cut ? turn : 0) })
-        // the start's blend itself (from the stand to full weight) within the
-        // clip's own range at every corner, the raised bound only past it, where
-        // the gait at full weight draws the knee (measured: +2.8 rad/s peaks at
-        // 0.249 at full weight on the second foot's clip swing, walking into the
-        // corner without a start at 0.271; cross-vendor review 24.11.2026)
+        const run: Run = { cut, start: true, turn: (t) => (t > cut ? turn : 0) }
+        const frames = settle(run)
+        // the start itself (from the stand to its handoff, both feet on the
+        // clip) within the clip's own range at every corner, the raised bound
+        // only past it, where the walk alone draws the knee (cross-vendor
+        // reviews 24.11.2026 and of point 1591: past full weight the start
+        // still runs until its second foot has landed)
         const blend = frames.findIndex((f) => f.w > 0)
         const full = frames.findIndex((f, k) => k > blend && f.w >= 1)
         const where = `turning ${turn} rad/s, start at ${cut.toFixed(2)} s`
+        heel.add(run, where, false, frames)
+        firsts.add(frames, where, true)
         expect(blend > 0 && full > blend, where).toBe(true)
+        // the blend itself (from the stand to full weight) strictly at the
+        // clip's own range (cross-vendor review 24.11.2026)
         let start = 0
         for (let k = 1; k <= full; k++) start = Math.max(start, kneeStep(frames, k))
         expect(start, `${where} (clip ${clip.toFixed(3)})`).toBeLessThanOrEqual(clip)
+        // (the start runs on past full weight until both feet are on the clip:
+        // its whole run, to its handoff, at the clip's own range)
+        const ended = frames.findIndex((f, k) => k > full && f.start[0] < 0)
+        expect(ended, `${where}: the start hands over`).toBeGreaterThan(full)
+        for (let k = full + 1; k <= ended; k++) {
+          frames[k].knee.forEach((q, i) => {
+            const step = q.angleTo(frames[k - 1].knee[i])
+            if (step <= clip) return
+            // a foot's first landing off the stand passes the clip's range at
+            // +2.8 rad/s (unbraked 0.266 against 0.245 at +27 frames past
+            // full weight, three before the handoff, the other foot already
+            // on the clip: measured 25.11.2026; at G.startHeelBrake 0.271,
+            // braked whole 0.281: measured 30.11.2026); allowed only past
+            // full weight, on that foot still stepping off the stand, and
+            // within the walk's own range in that corner
+            const at = `${where}, frame ${k}, shin ${i}: ${step.toFixed(3)} (clip ${clip.toFixed(3)})`
+            expect(frames[k].start[i], `${at}: past the clip only on a foot's first landing off the stand`).toBe(1)
+            expect(step, `${at}: within the walk's own range in this corner`).toBeLessThanOrEqual(after)
+          })
+        }
         expect(worstKnee(frames), `${where} (bound ${after.toFixed(3)})`).toBeLessThanOrEqual(after)
       }
     }
+    // the heel strikes past the start (a later strike within the start is
+    // braked whole and read here), and each foot's first landing off the
+    // stand at its own share (applyClipLayers)
+    heel.check()
+    firsts.check()
   })
 
   const RESUME_LANDING_BOUND = 0.22 // rad a frame; measured 0.215 (point 1587), owned by point 1589
@@ -883,13 +1574,20 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     // first landing at +26-28 then still stepped it 0.24-0.38 rad (point 1587)
     // only a stop begun: a pause shorter than 0.35 s never takes the legs off
     // the walk
+    const heel = strikes()
+    const firsts = firstStrikes()
     for (const turn of [0, 2.8, -2.8]) {
       const clip = clipKneeStep(turn)
       for (let pause = 0.35; pause < 0.8; pause += 0.05) {
         const cut = 1.2
-        const frames = settle({ cut, resumeAt: cut + pause, turn: (t) => (t > cut - 0.3 ? turn : 0) })
+        const run: Run = { cut, resumeAt: cut + pause, turn: (t) => (t > cut - 0.3 ? turn : 0) }
+        const frames = settle(run)
         expect(Math.min(...frames.map((f) => f.w)), `the stop has begun, resumed after ${pause.toFixed(2)} s`).toBeLessThan(1)
         const r0 = frameAt(cut + pause) // the frame the resume acts on, on settle's own clock
+        // the resumed walk's own heel strikes, from the resume on, each foot's
+        // first landing after it at its own share
+        heel.add(run, `turning ${turn} rad/s, resumed after ${pause.toFixed(2)} s`, false, frames)
+        firsts.add(frames, `turning ${turn} rad/s, resumed after ${pause.toFixed(2)} s`, true)
         // the first resumed frame of the whole run: none before the resume acts
         const began = frames.findIndex((f) => f.resumed)
         expect(began, `resumed after ${pause.toFixed(2)} s: a resumed start begins, not before the resume`).toBeGreaterThanOrEqual(r0)
@@ -919,6 +1617,9 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         expect(worstKnee(frames), `turning ${turn} rad/s, resumed after ${pause.toFixed(2)} s`).toBeLessThanOrEqual(RESUME_KNEE_STEP_BOUND)
       }
     }
+    // the heel strikes of the resumed walk, and each foot's first landing
+    heel.check()
+    firsts.check()
   })
 
   it('a walk taken up again mid-stop: the hold outlives the legs\' weight, ends on its own clock, and the start lasts until it is released', () => {

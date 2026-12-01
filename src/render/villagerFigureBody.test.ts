@@ -692,7 +692,8 @@ describe('the pipeline garments on the glTF body', () => {
       }
     }
     expect(fails).toEqual([])
-  })
+    // 5.7 s locally, 23.8 s on the CI runner (run 46552515337): own timeout above the 20 s default
+  }, 90_000)
 
   it('an outer garment hides and pushes the inner one it covers; worn alone the inner one is whole', () => {
     const person = gltfPerson(asset, 'male', 'elder')

@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 
-// The garment-acceptance rows of polish-villagers.mjs, built headless: the
+// The garment-acceptance rows of polish-villager-figures.mjs, built headless: the
 // exposure rule (no view opens onto covered skin) needs every covering form
 // kneeling and bent over, from above and front three-quarter at 3 m.
-const source = readFileSync('scripts/verify/polish-villagers.mjs', 'utf8')
+const source = readFileSync('scripts/verify/polish-villager-figures.mjs', 'utf8')
 const start = source.indexOf('  const MAN = { sex:', source.indexOf("section('garment-acceptance')"))
 const end = source.indexOf('  // GARMENT_ROWS=<prefix,..>', start)
 if (start < 0 || end < 0) throw new Error('garment-acceptance rows missing')

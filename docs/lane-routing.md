@@ -301,18 +301,46 @@ the cross lane end to end and the lane is then measured to run dry while game po
 in the main chain. Not before — until the command is used, the cut is not the
 constraint.
 
+### Re-measured 30.11.2026 (point 1601): no commission was skipped
+
+No cross-lane authoring receipt since 22.11. (1573, refused at share `default`),
+although `prefer-cross` stands since 25.11. 16:34 UTC. Each point landed since then,
+judged by the routing verdict its starting session printed (session transcripts):
+
+| point | started | verdict at start | authored |
+| --- | --- | --- | --- |
+| 1591 | 25.11. 15:15, before the switch (share `default`) | main; later rounds `scarce` | main, then `local/1591-scarce-author.log` |
+| 1592 | 30.11. | `main` — "its VERIFICATION is the work (both backends)" | main |
+| 1593 | 30.11. | `main` — same reason | main |
+
+The cut was correct for all three, so nothing in the flow is repaired. A
+re-run of `--routing --point 1592|1593` now says `cross` only because a closed
+point is routed from its archived text, which no longer carries the
+verification markers; that verdict does not describe the start. The queue at
+the time was mostly verification-bound (today 128 main against 68 cross), so the
+picture-owing points kept authoring here. Proof that the command works: point 1596,
+the next cross-routed point at the front, was commissioned through
+`author-delegate.mjs --lane cross` (`local/1596-cross-author.log`).
+
+### The verification cut is gone (point 1602, 01.12.2026)
+
+Measured 30.11.2026 19:16: `author-delegate.mjs --routing --all` kept 127 of 194
+open points on the main chain, every one for the reason "its VERIFICATION is the
+work". Under `prefer-cross` that branch is removed from `authorLaneFor`: such a
+point now routes to the cross lane like any mechanical or mid-difficulty point.
+`VERIFICATION_MARKERS` still match and are returned in `signals.verification`
+to every caller of `authorLaneFor` (the one-line queue report shows only the
+deciding reason), so the main chain's owed suites and picture stay visible.
+Precedence is unchanged: an override, an `Author lane:` tag, and a reached
+scarce-lane threshold come first; under the cloud venue, unmarked work
+(picture work included) still authors on the main lane. At `default` and
+`main-only` the author command keeps a cross-cut point here unless `--anyway`.
+
 ## What no setting routes
 
-- A point whose verification is the work, unless its spec marks it hard — since
-  18.08.2026 the routing function gives a hard or critical point to the cross lane,
-  short of the one exception above: a reached §6 scarce-lane escalation threshold.
-  The cross lane then authors it only at `prefer-cross` (at `default` and
-  `main-only` the author command keeps it in the main chain unless `--anyway`);
-  the routing function decides the lane, and a point's own `Author lane:` tag
-  or `--anyway` is the deliberate override subject to the model switches.
 - REVIEWING what the cross lane itself authored — no model reviews its own work, so
   `cross-review.mjs` refuses such a range before it spends a call on it.
-- Driving the browser suites and **judging the picture**.
+- Driving the browser suites and **judging the picture** — also for a point the cross lane authored.
 - The landing (`scripts/land-point.mjs`) and the main session's bookkeeping.
 
 The landing and bookkeeping share answers to *reduction* (the point boundary, the

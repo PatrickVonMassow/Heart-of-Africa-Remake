@@ -114,6 +114,19 @@ export interface ClipLayers {
   /** How far a foot on the stand takes up the clip's roll off its heel (0 … 1):
    *  none while the walk weight blends the legs, then over G.startRollSeconds. */
   startRoll: number
+  /** Per foot, its first landing since a start (or resumed start) began is
+   *  still to come, and whether the gait held its heel last frame: its first
+   *  heel strike takes G.startHeelBrake of the brake, every later one all of it,
+   *  told by the gait taking hold of its heel off the stand, not by the
+   *  start's handoff (a resumed foot lifted in the clip's stance is handed to
+   *  the clip at its lift, before its first landing). Owed again at every
+   *  onset of a rise of the legs' weight (`rising`: it rose last time it
+   *  changed), whichever branch draws it: a walk taken up again past a start
+   *  a stop cut short (its anchor blocks the resumed start) or a weight
+   *  from 0 to 1 at once (no start) kept the flag of an earlier landing. */
+  firstLand: [boolean, boolean]
+  heelDown: [boolean, boolean]
+  rising: boolean
   /** Per foot, where and as the last settle drew it (ankle: world x, z and
    *  body y; turn: world), so a start cut short hands its feet on from there. */
   lastAt: [THREE.Vector3, THREE.Vector3]
@@ -205,6 +218,9 @@ export function clipLayers(asset: VillagerAsset): ClipLayers {
     startBall: [0, 0],
     startFirst: -1,
     startRoll: 0,
+    firstLand: [true, true],
+    heelDown: [true, true],
+    rising: false,
     lastAt: [new THREE.Vector3(), new THREE.Vector3()],
     lastTurn: [new THREE.Quaternion(), new THREE.Quaternion()],
     lastMove: [new THREE.Vector3(), new THREE.Vector3()],
@@ -312,6 +328,8 @@ function blendHips(bones: Record<string, THREE.Bone>, hips: THREE.Vector3, w: nu
  * left hanging — those take the gait's swing and the carry, eased in and out
  * over the transition as an arm is taken or given back (`ClipLayers.arms`).
  */
+const _braking: [number, number] = [1, 1]
+
 export function applyClipLayers(
   asset: VillagerAsset,
   person: GltfPerson,
@@ -339,6 +357,9 @@ export function applyClipLayers(
   if ((c.stop > 0 || c.resumed) && c.legs > before) c.legs = Math.min(c.legs, before + dt / (2 * Math.max(1e-6, G.settleStepSeconds)))
   c.resumeEase = dt
   c.dt = 0
+  // each foot's first landing is owed again as the legs' weight sets off rising
+  if (c.legs > before && !c.rising) c.firstLand = [true, true]
+  if (c.legs !== before) c.rising = c.legs > before
   // A START FROM THE STAND: the gait set G.startSwingShare into the swing
   // of the foot that steps first (the other under the body as on the
   // stand); the start's feet step on past the blend until both are on the clip
@@ -401,8 +422,24 @@ export function applyClipLayers(
     blendInto(asset, bones, ARM('R'), c.local, c.arms[1])
   }
   // THE GAIT
+  // (off the gait, a heel counts as down: the gait's first frame takes hold
+  // of a foot on the ground where it stands, which is no landing)
+  if (!(legs > 1e-3 && under)) c.heelDown = [true, true]
   if (legs > 1e-3 && under) {
-    clipGaitPose(c.gait, asset, f, m.speed, c.ground, c.pose)
+    // (a foot's first landing since a start or resume began takes
+    // G.startHeelBrake of the brake: its swing off the stand comes in faster
+    // than the clip's, and braked whole the knee passed the walk's own
+    // range; once landed it walks on the clip, its later heel strikes
+    // braked whole. Per foot, latched as its brake begins, so a foot
+    // landing mid-brake keeps the share it began)
+    for (const i of [0, 1]) _braking[i] = c.firstLand[i] ? G.startHeelBrake : 1
+    clipGaitPose(c.gait, asset, f, m.speed, c.ground, c.pose, asset.clips.walk, _braking)
+    for (const i of [0, 1]) {
+      const down = !!c.gait.held[i].heel
+      // landed: the gait takes hold of its heel off the stand
+      if (down && !c.heelDown[i] && !(c.starting && c.startState[i] <= 0)) c.firstLand[i] = false
+      c.heelDown[i] = down
+    }
     // the gait grounds its contacts at 0 (the rest A-pose's sole), not at the hung rest's
     toHung(asset, f, c.pose, c.local, c.hips, 0)
     const w = legs

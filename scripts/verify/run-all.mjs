@@ -37,7 +37,7 @@ import {
 } from './tiers.mjs'
 import { LADDER_STATUS, formatLadderRefusal } from './ladder-core.mjs'
 import { ladderCheck } from './ladder.mjs'
-import { SECTION_ENV, listSections, planSectionRun, resolveSelection } from './sections.mjs'
+import { SECTION_ENV, listSections, planSectionRun, resolveSelection, sectionOfLine } from './sections.mjs'
 import { isSectionName, sectionTag } from '../section-tag-core.mjs'
 import { readFileSync } from 'node:fs'
 import { EXIT_NOT_HELD, formatOwnershipVerdict, wantsBaseline } from './red-ownership-core.mjs'
@@ -280,7 +280,10 @@ function runSuite(name, baseUrl) {
     killSignal: 'SIGKILL',
   })
   if (res.error && res.error.code === 'ETIMEDOUT') {
-    console.log(`FAIL  ${name.padEnd(12)} — KILLED after ${Math.round(SUITE_TIMEOUT_MS / 60000)} min wall timeout (hung, not slow — raise VERIFY_SUITE_TIMEOUT_MS if this was a genuine slow-green run)`)
+    const marker = (res.stdout ?? '').split('\n').findLast((line) => line.startsWith('# Starting section [--section='))
+    const lastSection = sectionOfLine(marker)
+    if (lastSection) console.log(`# Last section started by ${name}${sectionTag(lastSection)}`)
+    console.log(`FAIL  ${name.padEnd(12)} — KILLED after ${Math.round(SUITE_TIMEOUT_MS / 60000)} min wall timeout (raise VERIFY_SUITE_TIMEOUT_MS for a confirmed slow pass)`)
     return { ok: false, out: '', unresolved: true, allOwned: false, points: [], partial: false, rows: [], stale: [] }
   }
   const out = (res.stdout ?? '') + (res.stderr ?? '')

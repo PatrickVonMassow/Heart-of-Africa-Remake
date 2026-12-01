@@ -59,9 +59,8 @@ describe('authorLaneFor — which lane authors a point', () => {
     // Neither of the two lanes this used to take: not the scarce lane from the start (its
     // weekly pool is the scarcest, 17.08.) and no longer held back for the main lane.
     expect(decision({ body: 'A complex rebuild.' }).why[0]).toMatch(/straight to the cross lane/)
-    // AND IT OUTRANKS THE VERIFICATION LANE (user 18.08.2026, asked explicitly):
-    // a hard picture point is authored by the cross lane too — the main session judges the
-    // picture whoever wrote the code, so only the authoring moves.
+    // A hard picture point is authored by the cross lane too — the main session judges the
+    // picture whoever wrote the code; verification markers only feed the signals (point 1602).
     expect(lane('A complex screenshot problem on both backends.')).toBe('cross')
   })
 
@@ -74,7 +73,7 @@ describe('authorLaneFor — which lane authors a point', () => {
     expect(lane('Anything at all.', { criticality: null })).toBe('cross')
   })
 
-  it('keeps a point whose VERIFICATION is the work with the main session', () => {
+  it('routes a point whose VERIFICATION is the work to the cross lane and still reports it (point 1602)', () => {
     for (const body of [
       'The screenshot must show the chief’s hut.',
       'The picture is wrong: the river shows steps.',
@@ -83,8 +82,21 @@ describe('authorLaneFor — which lane authors a point', () => {
       'Run the browser suite for the place scene.',
       'The aesthetic verdict is the user’s.',
     ]) {
-      expect(lane(body), body).toBe('main')
+      const d = decision({ body })
+      expect(d.lane, body).toBe('cross')
+      expect(d.signals.verification.length, body).toBeGreaterThan(0)
     }
+    // The cloud switch still keeps unmarked work, picture work included, on the main lane.
+    expect(lane('The screenshot must show the chief’s hut.', { venue: 'cloud' })).toBe('main')
+    // …but the explicit doors keep their precedence over the cloud venue.
+    const shot = 'The screenshot must show the chief’s hut.'
+    expect(lane(`${shot}\nAuthor lane: cross`, { venue: 'cloud' })).toBe('cross')
+    expect(
+      authorLaneFor({ body: `${shot}\nAuthor lane: cross`, venue: 'cloud', scarceState: ON, reworkRounds: SCARCE_ESCALATION_ROUNDS }).lane,
+    ).toBe('scarce')
+    expect(
+      authorLaneFor({ body: `${shot}\nAuthor lane: cross`, venue: 'cloud', scarceState: ON, reworkRounds: SCARCE_ESCALATION_ROUNDS, override: 'cross' }).lane,
+    ).toBe('cross')
   })
 
   it('does NOT read the workflow’s own phrase as picture work (measured 13.08.2026)', () => {
@@ -96,9 +108,11 @@ describe('authorLaneFor — which lane authors a point', () => {
       'Where the cross lane authors, the main chain reviews, runs the suites, judges the picture and lands. ' +
       'The commit trailer names the cross lane and the guard learns the reversed direction.'
     expect(lane(body)).toBe('cross')
+    expect(decision({ body }).signals.verification).toEqual([])
     expect(lane('The picture judgment stays with the main session.')).toBe('cross')
     // A point whose SUBJECT really is the picture still says so in its own words.
-    expect(lane('Claude judges the picture. The picture shows a black horizon on WebGL.')).toBe('main')
+    expect(decision({ body: 'Claude judges the picture. The picture shows a black horizon on WebGL.' }).signals.verification).toEqual(['picture', 'WebGL'])
+    expect(decision({ body: 'The picture judgment stays with the main session.' }).signals.verification).toEqual([])
   })
 
   it('keeps every pre-boundary rework in the lane its other signals demand', () => {
@@ -108,7 +122,7 @@ describe('authorLaneFor — which lane authors a point', () => {
         lane('A complex screenshot problem.', { criticality: 'high', reworkRounds }),
         `hard/HIGH round ${reworkRounds}`,
       ).toBe('cross')
-      expect(lane('A screenshot point.', { reworkRounds }), `verification round ${reworkRounds}`).toBe('main')
+      expect(lane('A screenshot point.', { reworkRounds }), `verification round ${reworkRounds}`).toBe('cross')
     }
   })
 
@@ -209,9 +223,10 @@ describe('authorLaneFor — which lane authors a point', () => {
     // still fires, only the lane it feeds changed.
     expect(lane('The batch lock is taken twice.')).toBe('cross')
     expect(lane('Migrating every recorded review row.')).toBe('cross')
-    // …and "visually inspect" is how half the render points are written, which
-    // is the verification lane and stays with the main session.
-    expect(lane('Visually inspect the horizon banding.')).toBe('main')
+    // …and "visually inspect" is how half the render points are written: still
+    // reported as verification, and since point 1602 authored by the cross lane.
+    expect(decision({ body: 'Visually inspect the horizon banding.' }).signals.verification.length).toBeGreaterThan(0)
+    expect(lane('Visually inspect the horizon banding.')).toBe('cross')
   })
 
   it('reports every signal it saw, not only the deciding one', () => {
@@ -219,8 +234,7 @@ describe('authorLaneFor — which lane authors a point', () => {
     expect(d.signals).toMatchObject({ criticality: 'med', reworkRounds: 0 })
     expect(d.signals.hard).toEqual(['complex'])
     expect(d.signals.verification).toEqual(['screenshot'])
-    // The two signals now answer DIFFERENTLY, and the order decides: hard wins,
-    // so this point is the cross lane's while the verification signal is still reported.
+    // Only the hard marker can select a lane; the verification marker is reported, not routed.
     expect(d.lane).toBe('cross')
   })
 

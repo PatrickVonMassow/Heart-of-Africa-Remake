@@ -34,6 +34,21 @@ function runFakeSuite(gate) {
 
 const SECTIONS = ['herds', 'crocodile', 'labels']
 
+describe('section entry reporting', () => {
+  it.each([
+    [null, SECTIONS],
+    ['crocodile', ['crocodile']],
+  ])('reports only entered sections for selection %s', (requested, expected) => {
+    const entered = []
+    const gate = makeSectionGate({ sections: SECTIONS, requested, onEnter: (name) => {
+      expect(gate.currentSection()).toBe(name)
+      entered.push(name)
+    } })
+    runFakeSuite(gate)
+    expect(entered).toEqual(expected)
+  })
+})
+
 describe('listSections — the declarations are read from the source', () => {
   it('lists every declared section once, in run order', () => {
     const source = [

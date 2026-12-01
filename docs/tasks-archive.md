@@ -47933,3 +47933,95 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Verifiable: villagerClipPose.test.ts with a tightened foot-speed margin (240 Hz included) and a sharp-curve heading case; the short-pause resumes of gltfClipLayers.test.ts (0.05-0.30 s, gait never left) stay green; a moving capture on both backends.
   Criticality: medium - visible foot jerk in village walks.
   Bundle: Dorfleben.
+
+- [x] 1591. Villager heel strike stops the swinging foot dead
+  Source: split from point 1423 on 25.11.2026: the clip still swings the heel forward ~2 m/s at contact (on the ground until phase ~0.555), and the plant stops it within one frame. A ground brake breaks the no-slide case (4 mm/frame); an airborne landing brake lands up to 5 cm short and breaks three stop/resume knee cases of gltfClipLayers.test.ts narrowly (0.415 vs 0.4, 0.2546 vs 0.25). Likely needs a predicted heel rest point for the landing. The OPEN in gltfClipLayers.test.ts charging the +2.8 rad/s knee bound to point 1423 moves here. Split 25.11.2026 after four unsuccessful review rounds: the first landing of each foot after a start or resume moved to point 1594; this point keeps every later strike. Split again 25.11.2026 after the fifth round: the 30 Hz pace crossing into the walk-jog band during the brake moved to point 1595. Split a third time 26.11.2026 after the sixth round: a heel strike across a frame hitch (one long frame stepping past the brake's start or touchdown) moved to point 1596; this point keeps every strike at a steady frame rate. Split a fourth time 26.11.2026 after the seventh round: a pace step within the brake overshooting the clip moved to point 1597. Split a fifth time 26.11.2026 after the tenth round: the five open gaps of the checks' own reach moved to point 1598.
+  Final state: heel strike decelerates the foot without a dead stop, with no foot slide and the stop/resume knee bounds unchanged.
+  Verifiable: villagerClipPose.test.ts heel-contact deceleration case; gltfClipLayers.test.ts stop/resume knee cases green at their current bounds; a moving capture on both backends.
+  Criticality: medium - visible foot jerk in village walks.
+  Bundle: Dorfleben.
+
+- [x] 1592. Villager rear foot flung up while ball and toe still count as held in sharp curves
+  Source: finding 25.11.2026 11:17 UTC from the point-1423 author (feat/1423-heel-strike-deceleration 106c5770e): at 1.4 per leg in the sharp-curve case of villagerClipPose.test.ts the rear foot is flung up to 0.6 m while ball and toe are still flagged held; on release it turns up to 34.7 rad/s (same on main). The sharp-curve bound was raised to 40 rad/s because of it (otherwise max 23.5). Also: the swinging foot turns back in the air at hand-over up to 17.5 rad/s (main 16.3), bounded at -20.
+  Final state: a foot whose ball or toe counts as held stays on the ground in sharp curves, its release turns no faster than the other curve cases, and the sharp-curve bound returns to the ordinary curve bound.
+  Verifiable: villagerClipPose.test.ts sharp-curve case at its ordinary turn-rate bound with a held-contact height check; a moving capture on both backends.
+  Criticality: medium - visibly flung foot in village walks.
+  Bundle: Dorfleben.
+
+- [x] 1593. Empty water jar jumps when a villager starts a gesture
+  Source: finding 25.11.2026 16:37 UTC from the point-1425 author (feat/1425-jar-lift-transition 4011ab913): when a villager starts a gesture with the empty jar in hand, the jar moves ~0.074 m in one frame. Outside 1425's lift.
+  Final state: the empty jar stays with the hand through a gesture start, without a one-frame jump.
+  Verifiable: a Vitest bounds the jar's per-frame displacement across a gesture start; a moving capture on both backends.
+  Criticality: medium - visible jar pop on gesturing water carriers.
+  Bundle: Dorfleben.
+
+- [x] 1594. First villager heel strike after a start or resume still stops dead
+  Source: split from point 1591 on 25.11.2026 after four unsuccessful review rounds (second cross review at 87bf636, GPT-6.2 Sol): `applyClipLayers` requests no braking for a foot until its start state reaches 2, so the first landing of each foot after a start or resume still loses 1.5-3.0 m/s in one frame; braking it on that path gave 3.6 cm of slide and broke the stop/resume knee bounds.
+  Final state: the first heel strike of each foot after a start or resume decelerates without a dead stop, with no foot slide and the stop/resume knee bounds unchanged.
+  Verifiable: gltfClipLayers.test.ts start and resume cases measure each foot's first landing (touchdown speed and planted displacement) and stay green at their current knee bounds; a moving capture on both backends.
+  Criticality: medium - visible foot jerk when villagers set off.
+  Bundle: Dorfleben.
+
+- [x] 1601. Diagnose why no point has been authored on the cross lane since lane-routing was set to prefer-cross on 25.11.2026.
+
+  Measured 30.11.2026 19:16: `node scripts/lane-routing.mjs --status` reads prefer-cross (author -> GPT-6.2 Sol); `node scripts/author-delegate.mjs --routing --all` routes 67 open points to cross; yet the last 7 days carry 275 Opus Co-Authored-By trailers and zero GPT authoring trailers, the newest local/*-cross-author.log is from 22.11.2026 (1573, refused with "the share switch is at `default`"), and the points landed since 25.11. (1591, 1592, 1593) have no cross-author log.
+
+  Final state:
+  - For each of 1591, 1592, 1593 it is stated whether the routing cut kept it on the main chain at the time it was started, or whether it was routed cross and the batch authored it in the main chain anyway.
+  - If the batch skipped a routed commission (owner flow, runbook step, share switch, author-delegate refusal or any other cause), the cause is named with file:line and fixed by the smallest change to the existing flow, so the next cross-routed point is commissioned through `node scripts/author-delegate.mjs`. No new guard, router, ledger field or workflow abstraction (CLAUDE.md §2 freeze).
+  - If the cut was correct for all three, that is recorded with evidence and the point closes without a code change.
+  - Proof: the next cross-routed point at the front of the queue (e.g. 1577, 1588 or 1589) is actually commissioned to the cross lane, with its local/<N>-cross-author.log showing a started authoring run.
+  Source: user request of 30.11.2026 18:19 UTC via the findings carrier (session 1483da95).
+  Bounds the user named (verbatim): Place at the very front of the work order, ahead of 1594 and every other open point; this diagnosis comes before the request "Let the cross lane author verification-bound points". Infrastructure fixes are allowed here because the freeze exception "real blockade" applies only if a skipped commission is found; otherwise no code change.
+  User approval: approved: "Ja, reih beides ganz vorne ein, Diagnose zuerst"
+  Bundle: Modell & Wächter.
+
+- [x] 1602. Let the cross lane author points whose verification is the work.
+
+  Measured 30.11.2026 19:16: `node scripts/author-delegate.mjs --routing --all` keeps 127 of 194 open points on the main chain, every one with the reason "its VERIFICATION is the work (...) — the main session judges that anyway".
+
+  Final state:
+  - Under lane-routing prefer-cross, `scripts/author-routing-core.mjs` no longer keeps a point on the main chain merely because its verification is browser/backend/picture work; such points route to the cross lane like any mechanical or mid-difficulty point. Explicit `Author lane:` tags and the scarce-lane escalation threshold keep precedence as today.
+  - Unchanged: the main chain still drives the browser suites (both backends where required), judges the picture, and lands; the cross lane never reviews its own work.
+  - `docs/lane-routing.md` and the `lane-routing --status` text ("NEVER routed ...") describe the new cut.
+  - Vitest covers: a verification-bound point routes cross under prefer-cross, stays main under default, and a tagged point keeps its tag.
+  - This is a rule change inside the existing routing cut; no new guard, router, ledger field or workflow abstraction (CLAUDE.md §2 freeze).
+  Source: user request of 30.11.2026 18:19 UTC via the findings carrier (session 1483da95).
+  Bounds the user named (verbatim): Place at the front of the work order directly after the request "Prüfen, warum seit 25.11. nichts an GPT ging." (the cross-lane diagnosis), ahead of 1594 and every other open point. Start only after that diagnosis has landed.
+  User approval: approved: "Ja, reih beides ganz vorne ein, Diagnose zuerst"
+  Bundle: Modell & Wächter.
+
+- [x] 1596. Villager heel strike across a frame hitch skips the brake or plants on the ball
+  Source: split from point 1591 on 26.11.2026 after six review rounds (round-6 author at 60ca565, findings in the 1591 review ledger): a single long frame that lands past the fade end returns before the hitch lag is applied, so the height catch takes the unbraked foot; a zero-share brake still accumulates lag, suppresses ordinary catches and forces a heel hold, so it is no unbraked control; a hitch catch can acquire the ball hold in the same frame and pivot on the ball once the clip is past the pivot switch; the hitch test measures only the first brake frame and never asserts the raw touchdown speed loss. The hitch tunables heelBrakeHitch and heelBrakeHitchFloor in balance.ts belong here.
+  Final state: a heel strike whose brake start or touchdown falls inside one long frame is braked, lands heel first and loses no more pace in its touchdown frame than at a steady frame rate, with no foot slide.
+  Verifiable: villagerClipPose.test.ts hitch sweep asserts the touchdown speed loss on every brake frame and a heel-first landing; a zero-share control leaves the catch unchanged.
+  Criticality: low - one-frame foot jerk only after a frame hitch.
+  Bundle: Dorfleben.
+
+- [x] 1595. Villager heel strike at 30 Hz still stops dead when the pace crosses into the walk-jog band
+  Source: split from point 1591 on 25.11.2026 after five review rounds (round-5 author at 7f5fd0a): at 30 Hz a pace crossing into the walk-jog band within the four-frame heel brake still loses up to 0.74 of the swing's pace in the touchdown frame, as a dead stop does; re-planning each frame, extrapolating the pace change, a quartic ease and a five-frame brake all left it or broke the brake's start. The OPEN in villagerClipPose.test.ts leaving the 30 Hz `stop` bound unchecked in the pace-change case moves here.
+  Final state: at 30 Hz a heel strike during a pace crossing into the walk-jog band loses no more of its swing's pace in the touchdown frame than the 30 Hz stop bound allows, with no foot slide.
+  Verifiable: villagerClipPose.test.ts pace-change case checks `stop` at 30 Hz too; a moving capture on both backends.
+  Criticality: low - one-frame foot jerk only at low frame rates during pace changes.
+  Bundle: Dorfleben.
+
+- [x] 1597. Villager heel strike overshoots the clip and snaps to rest after a pace step in the brake
+  Source: split from point 1591 on 26.11.2026 after the seventh review round (branch 42273c1d9): from 60 Hz, a pace step within the heel-strike brake swings the drawn heel past the clip's (1.00 against 0.72 of its swing's pace) and stops it within two frames, losing up to 0.50 of its swing's pace in one frame where the steady runs lose at most 0.31. The pace-step case of villagerClipPose.test.ts keeps the per-frame loss bound at 0.5 under an OPEN note; at 30 Hz the brake's own easing loses up to 0.52 in a frame, so a snap to rest before the touchdown cannot be told from it.
+  Final state: a pace step within the brake decelerates the heel without overshooting the clip, losing no more pace per frame than the steady runs.
+  Verifiable: villagerClipPose.test.ts pace-step case green at the steady runs' 0.4 per-frame loss bound from 60 Hz; a 30 Hz snap-to-rest case rejected.
+  Criticality: low - two-frame heel jerk only when the pace changes during the brake.
+  Bundle: Dorfleben.
+
+- [x] 1598. Heel-strike deceleration checks leave five swing and stance gaps unread
+  Source: split from point 1591 on 26.11.2026 after ten review rounds (cross review round 10 at 865ba7a, GPT-6.2 Sol; product code unchanged since round 6, the open findings are the checks' own reach): (1) villagerClipPose.test.ts varying-pace runs keep the 0.1 drop slack of point 1597 on every strike, not only on one a pace step touched; (2) its pace-step skip measures the 2 % against the speed after the change, and a snap within the skipped frames before touchdown falls outside `stop`; (3) its stance read stops measuring the heel after its hold first releases, so a heel held again and sliding while the ball stays held is unread; (4) gltfClipLayers.test.ts skips the drop from the lift-off frame to the next; (5) its stance cut short by the run's end on the penultimate frame keeps a finite slide score instead of NaN.
+  Final state: each of the five reads covers its gap: a dead stop outside a pace step, inside the skipped frames, after lift-off, a heel slide after a re-hold and a run-end-cut stance each fail their case.
+  Verifiable: villagerClipPose.test.ts and gltfClipLayers.test.ts reject a mutation per gap; both files green at their current bounds.
+  Criticality: low - test reach only, no player-visible change.
+  Bundle: Dorfleben.
+
+- [x] 1605. Full polish-villagers suite hangs past the 45-minute wall timeout
+  Source: point 1598's landing on 01.12.2026; full runs on main 55b0050df were KILLED after 45 min on WebGPU (04:53Z, 05:23Z, 09:35Z) and WebGL 2 (10:20Z) with no section output, so earlier gait points were picture-checked only through --section=village-walk.
+  Final state: the hanging section is named (`--section=list`, then section by section), its hang fixed or the suite split so each part finishes inside the wall timeout; a full polish-villagers run completes on both backends and render-verify-guard counts it as covering for villagerClipPose.ts, adultWork.ts and gltfClipLayers.ts.
+  Verifiable: `VERIFY_GL=webgpu` and `VERIFY_GL=webgl` full polish-villagers runs end with a PASS/FAIL line inside the timeout.
+  Criticality: high - blocks render coverage and every batch point boundary.
+  Bundle: Dorfleben.
