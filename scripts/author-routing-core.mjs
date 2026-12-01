@@ -16,9 +16,10 @@
 //          (difficult, complex, error-prone or tagged HIGH criticality). Where it
 //          authors, the main chain reviews, runs the suites, judges the picture and
 //          lands.
-//   main   A point whose VERIFICATION is the work (a picture judged on both
-//          backends is the main session's job, so authoring it elsewhere buys
-//          nothing) — and only while nothing marks that point hard.
+//   main   Only by tag, override, or while the cloud switch routes the unmarked
+//          work there. A point whose VERIFICATION is the work no longer stays here
+//          (point 1602): the main chain still drives its suites and judges its
+//          picture, but the cross lane authors it like any other point.
 //   scarce The §6 escalation for tagged points and a reached review-round threshold,
 //          when the shared switch admits it. A point's tag, a caller override and
 //          the automatic boundary all consult that same decision.
@@ -284,11 +285,10 @@ export function formatAuthorRoundHistory(history = {}) {
  * error-prone subjects, which a spec names when it is one.
  *
  * Deliberately SHORT, and it stayed short when the lane it feeds REVERSED (user
- * 18.08.2026). A hit no longer holds work back for the main lane; it now OVERRIDES the
- * verification lane below, which is the one thing that still costs something to
- * get wrong. So a term that merely sounds weighty ("careful", "important") is
- * still not on the list: it would pull picture points out of the main session
- * one plausible adjective at a time. What IS here is either the policy's own
+ * 18.08.2026). A hit no longer holds work back for the main lane; since point 1602
+ * it only matters where it outranks the cloud venue, which would otherwise keep the
+ * point on the main lane. A term that merely sounds weighty ("careful",
+ * "important") is still not on the list. What IS here is either the policy's own
  * wording or a subject where a wrong answer is silent — a race, a lock, a
  * migration of state that exists.
  */
@@ -308,6 +308,13 @@ export const HARD_MARKERS = Object.freeze([
 
 /**
  * …and the markers of a point whose VERIFICATION IS THE WORK.
+ *
+ * SINCE POINT 1602 (measured 30.11.2026: 127 of 194 open points kept on the main
+ * chain for this reason alone) THEY ROUTE NOTHING. They are still matched and
+ * reported in `signals.verification`, so a dispatcher sees that the main chain
+ * owes the suites and the picture for the point; the authoring goes to the cross
+ * lane like any mechanical or mid-difficulty point. The history below explains
+ * why they once decided the lane.
  *
  * Not a difficulty judgment: these name work whose ANSWER is a rendered picture
  * or a browser run. The main session judges that picture whoever authored the
@@ -520,17 +527,14 @@ export function authorLaneFor({
   if (tag) return decide(tag, `the point itself carries a ${tag}-lane \`Author lane:\` tag`)
   // A HARD OR CRITICAL POINT GOES STRAIGHT TO THE CROSS LANE (user 18.08.2026). It used
   // to be held back for the main lane — and before that routed to the scarce lane — and
-  // it now takes the direct route, ABOVE the verification lane: the user was asked which
-  // of the two wins and answered that these go to the cross lane as well. The picture is still
-  // judged here whoever authored it, so only the AUTHORING moves.
+  // it now takes the direct route — ABOVE the cloud venue below. Verification markers
+  // route nothing since point 1602; they only feed `signals.verification`. The picture is
+  // still judged here whoever authored it, so only the AUTHORING moves.
   if (criticality === 'high') {
     return decide('cross', 'the point is tagged HIGH criticality — hard and critical work goes straight to the cross lane')
   }
   if (hard.length) {
     return decide('cross', `the spec names it a hard case (${hard.join(', ')}) — hard cases go straight to the cross lane`)
-  }
-  if (verification.length) {
-    return decide('main', `its VERIFICATION is the work (${verification.join(', ')}) — the main session judges that anyway`)
   }
   // CLOUD AUTHORING IS MAIN-LANE AUTHORING (user 24.10.2026): while the switch routes
   // Claude authoring to the cloud, the unmarked mid-difficulty work goes there instead
