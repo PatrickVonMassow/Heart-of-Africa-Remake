@@ -116,6 +116,8 @@ export interface LiftOff {
 export interface HeelBraking {
   share: number
   from: number
+  /** Minimum duration of a brake begun with only a few steps per window. */
+  minDuration: number
   /** Where its heel comes to rest, in the world (x, z): predicted at
    *  `heelBrakeFreeze` of the brake, kept to its end; null before. */
   rest: { x: number; z: number } | null
@@ -571,9 +573,10 @@ function blendGait(asset: VillagerAsset, frame: PersonFrame, phase: number, w: G
  * swings its heel forward ~2 m/s as it touches down, and the hold stopped it
  * dead within a frame. Over the brake the swinging foot plays its own path
  * re-timed instead — ahead of the clip at first, its speed easing to none
- * G.heelBrakeLead before its heel touches down (`heelTouch`), at the spot the
- * clip reaches G.heelLandAt past that touch — so the hold takes a heel already at rest
- * where it sets down (on the ground the heel never slides). Into `out`
+ * G.heelBrakeLead before its heel touches down (`heelTouch`) at steady pace.
+ * The landing target is the spot the clip reaches G.heelLandAt past that
+ * touch. At coarse steps the brake keeps its initial duration as a floor
+ * even if a pace change brings the touch forward. Into `out`
  * (person x, z; y 0): the correction the foot `i` takes, by the walk's share,
  * against `heel`, its clip heel now (stride warped). Returns the brake's
  * state (`st`, begun here when null) while it runs, null outside it. Read
@@ -608,7 +611,7 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
     if (advance < walked && previous < -most && previous + walked >= -most) {
       // Start from the last drawn swing even if the clip walked through the
       // entire brake and its fade. Only the capped step advances the brake.
-      st = { share, from: phase - walked, rest: null, last: 0, lag: walked - advance, settled: false, landing: null }
+      st = { share, from: phase - walked, minDuration: 0, rest: null, last: 0, lag: walked - advance, settled: false, landing: null }
       x = previous + advance
     }
   }
@@ -632,25 +635,30 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
     const crossed = armed || x - walked < -most
     if (x >= -most && !crossed) return null
     const late = x >= -G.heelBrakeLate * most
-    st = { share, from: late ? phase - walked : phase, rest: null, last: 0, lag: late ? walked - advance : 0, settled: false, landing: null }
+    const from = late ? phase - walked : phase
+    // With four or fewer draws across the brake window, moving the end
+    // earlier can compress most of the slowing into the touchdown step.
+    const minDuration = walked >= most / 4 ? wrapPhase(end - from) : 0
+    st = { share, from, minDuration, rest: null, last: 0, lag: late ? walked - advance : 0, settled: false, landing: null }
     x = wrapPhase(phase - st.lag - end)
   }
   const from = st.from
-  // the brake as drawn now: from its start, its end read at this pace (a
-  // pace changed within it moves its end, never its start)
-  const L = wrapPhase(end - from)
+  // Sample the landing at the current pace. With a hitch, the lag already
+  // gives the brake extra time, so use the current phase span.
+  const length = wrapPhase(end - from)
+  const duration = st.lag > 0 ? length : Math.max(length, st.minDuration)
   const w = Math.max(0, wrapPhase(phase - st.lag - from))
   // the re-timed phase: a cubic from the clip's own pace at the brake's
   // start to no pace at its end, held there after it
-  const s = L > 1e-6 ? Math.min(1, w / L) : 1
+  const s = duration > 1e-6 ? Math.min(1, w / duration) : 1
   // A hitch can arrive during the ordinary hold window, after the brake has
   // finished. In that case continue from the heel already drawn at rest.
   const keptRest = !wasLagging && st.lag > 0 && s === 1 && st.landing !== null
   if (s < 1) st.landing = null
   st.settled = keptRest || (wasLagging && st.last === 1 && s === 1 && (st.settled || advance > 0))
   st.last = s
-  const rise = L + G.heelBrakeLead + G.heelLandAt
-  const h = (s * s * s - 2 * s * s + s) * L + (3 * s * s - 2 * s * s * s) * rise
+  const rise = length + G.heelBrakeLead + G.heelLandAt
+  const h = (s * s * s - 2 * s * s + s) * duration + (3 * s * s - 2 * s * s * s) * rise
   // (the clip read ahead of its own phase: the brake's lags it by `lag`)
   const ahead = h - w - st.lag
   // The ordinary height catch has a fade window. A lagged brake keeps its
