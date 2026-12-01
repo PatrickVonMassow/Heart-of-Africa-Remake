@@ -389,6 +389,28 @@ describe('inhabitant bodies', () => {
     expect(travel(4)).toBeLessThanOrEqual(travel(1) + 1e-9)
   })
 
+  it.each([1, 4])('bounds backward wall slides across %i separation passes', (passes) => {
+    const set = createInhabitantSet()
+    const [runner] = claimBodies(set, 1)
+    claimBodies(set, 1, { x: 0.1, fixed: true })
+    const dt = 1 / 60
+    const minimum = -0.02
+    // The overlap pushes left into a wall. The first slide along it is
+    // backwards for a body facing +Z and must share the same frame limit.
+    separateGroup(
+      set,
+      [runner],
+      dt,
+      { ...SEP, passes },
+      { blocked: (x) => x < 0 },
+      new Map([[runner, { x: 0, z: 1, minimum }]]),
+    )
+    expect(runner.z).toBeCloseTo(minimum, 9)
+    expect(runner.x).toBeGreaterThanOrEqual(0)
+    expect(Math.hypot(runner.x, runner.z)).toBeLessThanOrEqual(SEP.maxSpeed * dt + 1e-9)
+    expect(runner.wedged).toBe(0)
+  })
+
   describe('the ground another body stands on (point 657)', () => {
     it('reads occupied inside the pair’s contact distance and free beyond it', () => {
       const set = createInhabitantSet()

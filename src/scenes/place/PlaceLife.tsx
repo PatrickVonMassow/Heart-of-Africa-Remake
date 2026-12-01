@@ -101,8 +101,8 @@ import type { PlaceLifeInhabitant, PlaceLifeTagRole } from '../../systems/placeL
 import { PlaceDumpGroup } from './PlaceDumpGroup'
 import type { PlaceFigureSnapshot, PlaceObjectSnapshot } from '../../systems/placeDump'
 import { advancePlaceRoute, buildPlaceNavGrid, findPlaceRoute, navClearBetween, navRestrict, type NavPoint } from './routing'
+import { separateChildren } from './childSeparation'
 import {
-  absorbSeparation,
   chaserGaze,
   createTagGame,
   easeHandover,
@@ -127,7 +127,6 @@ import {
   type TagChild,
 } from './tagGame'
 import {
-  bankChildCanSeparate,
   bankChildTouching,
   bankChildBodyLift,
   createBankGame,
@@ -135,7 +134,6 @@ import {
   otherEnd,
   rockAt,
   stationAt,
-  insideStrangerBerth,
   stepBankGame,
   bankVoiceRegister,
   type BankChild,
@@ -185,7 +183,6 @@ import {
   createInhabitantSet,
   groundOccupied,
   separateBody,
-  separateGroup,
   stepRoundBodies,
   type InhabitantBody,
 } from './inhabitantBodies'
@@ -940,13 +937,6 @@ function Kids({
   const game = round.game
   const children = round.children
 
-  // The world the BODY SEPARATION resolves in: the round's own ground, plus the
-  // traveller's berth, written in place each frame (the stranger moves, the
-  // object must not be rebuilt per frame).
-  const separationWorld = useMemo(
-    () => ({ blocked: world.blocked, nudge: world.nudge }),
-    [world],
-  )
   const gestures = useRef<Array<RefObject<GestureState>>>([])
   if (gestures.current.length !== count) {
     gestures.current = Array.from(
@@ -1039,6 +1029,7 @@ function Kids({
     if (isLifeFrozen()) return
     if (import.meta.env.DEV && (chargeCapture.current.held || catchCapture.current.held)) return
     const dt = Math.min(rawDt, 0.1)
+    const beforeSteering = children.map(({ x, z, nudges }) => ({ x, z, nudges }))
     let spoken: BankUtterance | null = null
     world.floor = speechFloor ?? undefined
     if (round.bank) {
@@ -1064,41 +1055,7 @@ function Kids({
     } else if (game) {
       stepTagGame(game, dt, balance.villageLife.tag, world)
     }
-    // THE BODIES (point 578), resolved where the chase left them and before
-    // anything is drawn: a child's body is its own scale's, and it is far
-    // smaller than the catch distance — the tag always wins over the separation.
-    //
-    // EVERY body is written FIRST and the group resolved as one (point 648).
-    // Writing and separating one child at a time resolved each against where its
-    // neighbours stood a frame ago, and a single sweep cannot take a chain of
-    // three apart at all — together that was the user's "Kinder klemmen kurz
-    // ineinander". `separateGroup` sweeps until nobody moves.
-    const sep = balance.villageLife.separation
-    // ...AND THE SEPARATION KEEPS THE TRAVELLER'S BERTH TOO (work-order 687 item
-    // 7). It resolves the inhabitants' bodies against one another, and the
-    // traveller is not one of them — so without this it pushed a child inside
-    // the berth the round's own steering had just kept clear.
-    separationWorld.blocked = (px: number, pz: number) =>
-      world.blocked(px, pz) ||
-      insideStrangerBerth(world, balance.villageLife.bankGame, px, pz)
-    for (let i = 0; i < children.length; i++) {
-      const b = bodies[i]
-      if (!b) continue
-      b.x = children[i].x
-      b.z = children[i].z
-    }
-    const separable = round.bank
-      ? bodies.filter((_, i) => bankChildCanSeparate(children[i] as BankChild, bankChildTouching(round.bank!, i)))
-      : bodies
-    separateGroup(bodySet, separable, dt, sep, separationWorld)
-    for (let i = 0; i < children.length; i++) {
-      const b = bodies[i]
-      if (!b) continue
-      // The resolved position AND whatever the separation's own wedge escape
-      // did (point 656 follow-up): its teleport is a rescue like any other, and
-      // uncounted it read as the child walking out of its pocket.
-      absorbSeparation(children[i], b)
-    }
+    separateChildren(bodySet, bodies, children, beforeSteering, dt, world, round.bank)
     // BOTH CLOCKS TICK ONCE A FRAME, AND THE GESTURE'S TICK COMES FIRST
     // (work-order 1065). The gestures used to be advanced in the pose loop
     // BELOW, after the word had already started one — so a gesture issued with

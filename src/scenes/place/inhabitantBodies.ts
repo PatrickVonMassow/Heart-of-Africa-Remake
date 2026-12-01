@@ -144,6 +144,13 @@ export interface SeparationWorld {
   nudge?: (x: number, z: number) => { x: number; z: number; found: boolean }
 }
 
+/** A body's minimum position projected onto its unit facing vector this frame. */
+export interface SeparationForwardLimit {
+  x: number
+  z: number
+  minimum: number
+}
+
 /** An empty settlement. */
 export function createInhabitantSet(): InhabitantSet {
   return { bodies: [] }
@@ -372,6 +379,7 @@ function pushBody(
   cfg: SeparationConfig,
   world: SeparationWorld,
   budget: number,
+  forwardLimit?: SeparationForwardLimit,
 ): number {
   if (!(dt > 0) || self.fixed || !self.active) return 0
   const selfIndex = set.bodies.indexOf(self)
@@ -427,7 +435,18 @@ function pushBody(
         [stepZ, -stepX],
       ]
     : [[stepX, stepZ]]
-  for (const [mx, mz] of options) {
+  for (let [mx, mz] of options) {
+    if (forwardLimit) {
+      const { x, z, minimum } = forwardLimit
+      // Spend the same forward allowance across sweeps and wall slides.
+      // Remove only excess backward motion, leaving the lateral push intact.
+      const remaining = Math.max(0, self.x * x + self.z * z - minimum)
+      const excess = -(mx * x + mz * z) - remaining
+      if (excess > 0) {
+        mx += excess * x
+        mz += excess * z
+      }
+    }
     const nx = self.x + mx
     const nz = self.z + mz
     if (blocked?.(nx, nz)) continue
@@ -471,6 +490,7 @@ export function separateGroup(
   dt: number,
   cfg: SeparationConfig,
   world: SeparationWorld = {},
+  forwardLimits?: ReadonlyMap<InhabitantBody, SeparationForwardLimit>,
 ): void {
   const passes = Math.max(1, Math.floor(cfg.passes))
   // ONE MOVEMENT BUDGET PER BODY PER FRAME (GPT-5.6 Sol, 12.08.2026). Every sweep
@@ -490,7 +510,7 @@ export function separateGroup(
     for (const b of bodies) {
       const budget = left.get(b) ?? 0
       if (!(budget > 0)) continue
-      const step = pushBody(set, b, dt, p === 0 ? dt : 0, cfg, world, budget)
+      const step = pushBody(set, b, dt, p === 0 ? dt : 0, cfg, world, budget, forwardLimits?.get(b))
       if (step > 0) {
         left.set(b, Math.max(0, budget - step))
         moved = true
