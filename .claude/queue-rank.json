@@ -874,6 +874,18 @@
       "why": "Medium criticality village-walk check gap; behind the open Dorfleben gait points",
       "origin": "machine",
       "place": "last"
+    },
+    "1607": {
+      "at": "2026-12-01T13:32:31.313Z",
+      "why": "medium section red, after the high-criticality suite and gait points",
+      "origin": "machine",
+      "place": "last"
+    },
+    "1608": {
+      "at": "2026-12-01T13:32:31.424Z",
+      "why": "medium water-check red, same tier as 1607",
+      "origin": "machine",
+      "place": "last"
     }
   },
   "boundary": {
@@ -884,7 +896,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-01T11:07:06.675Z",
+    "at": "2026-12-01T13:32:31.429Z",
     "points": [
       184,
       200,
@@ -1079,7 +1091,9 @@
       1603,
       1604,
       1605,
-      1606
+      1606,
+      1607,
+      1608
     ]
   }
 }

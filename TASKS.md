@@ -5234,3 +5234,15 @@ put it is the mistake this line exists to stop.
   Verifiable: polish-villagers --section=village-walk green on both backends with kneeling > 0.
   Criticality: medium - possibly missing kneeling villagers on the low preset.
   Bundle: Dorfleben.
+- [ ] 1607. Village-loom station too small and river check red from the plaza
+  Source: finding 01.12.2026 from a full WebGPU polish-villagers diagnostic run on feat/1605 (13:14-14:06 CET): village-loom FAIL "the river is in the captured frame, read at the projected water points" (all 9 points inFrame) and FAIL "from the plaza the station stands at least 70 px tall on the screen" (64.8 px at 27.3 m).
+  Final state: both village-loom checks green on both backends, or each red decided as a staging fault (re-staged) versus a player-visible change (fixed).
+  Verifiable: polish-villagers --section=village-loom green on WebGPU and WebGL 2.
+  Criticality: medium - a section red hides loom regressions.
+  Bundle: Dorfleben.
+- [ ] 1608. Water beyond the shore plate rim differs from the bank water
+  Source: finding 01.12.2026 from the same run: FAIL "the water beyond the plate's rim is the SAME water as the water at the bank (<= 12/255 per channel)" - middle capture: 14 clear steps.
+  Final state: the water beyond the plate rim matches the bank water within 12/255 per channel on both backends, or the check's capture is shown to be mis-staged and corrected.
+  Verifiable: the owning polish-villagers section green on WebGPU and WebGL 2.
+  Criticality: medium - a visible seam in river water would show in every village by a river.
+  Bundle: Dorfleben.
