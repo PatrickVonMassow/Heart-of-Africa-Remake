@@ -78,21 +78,6 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1602. Let the cross lane author points whose verification is the work.
-
-  Measured 30.11.2026 19:16: `node scripts/author-delegate.mjs --routing --all` keeps 127 of 194 open points on the main chain, every one with the reason "its VERIFICATION is the work (...) — the main session judges that anyway".
-
-  Final state:
-  - Under lane-routing prefer-cross, `scripts/author-routing-core.mjs` no longer keeps a point on the main chain merely because its verification is browser/backend/picture work; such points route to the cross lane like any mechanical or mid-difficulty point. Explicit `Author lane:` tags and the scarce-lane escalation threshold keep precedence as today.
-  - Unchanged: the main chain still drives the browser suites (both backends where required), judges the picture, and lands; the cross lane never reviews its own work.
-  - `docs/lane-routing.md` and the `lane-routing --status` text ("NEVER routed ...") describe the new cut.
-  - Vitest covers: a verification-bound point routes cross under prefer-cross, stays main under default, and a tagged point keeps its tag.
-  - This is a rule change inside the existing routing cut; no new guard, router, ledger field or workflow abstraction (CLAUDE.md §2 freeze).
-  Source: user request of 30.11.2026 18:19 UTC via the findings carrier (session 1483da95).
-  Bounds the user named (verbatim): Place at the front of the work order directly after the request "Prüfen, warum seit 25.11. nichts an GPT ging." (the cross-lane diagnosis), ahead of 1594 and every other open point. Start only after that diagnosis has landed.
-  User approval: approved: "Ja, reih beides ganz vorne ein, Diagnose zuerst"
-  Bundle: Modell & Wächter.
-
 - [ ] 1543. Smooth the CPU hitches while driving on medium and high AWAITING-CONFIRMATION(2026-11-20; user-input: Notebook-Benchmark laut Perf-Doku fahren plus Intel-Konsolenfehler in Kairo kopieren, hand back: Benchmark-JSON und Konsolentext, where: local/ plus Chat-Notiz, safe prepared state: Zweig gepusht und gate-gruen)
   Observed: The user's notebook benchmark shows CPU p95 of 41 ms (medium) and 52 ms (high) during the drive against medians of 9-12 ms: periodic hitches that the player feels as stutter even when the GPU average would be fine. The user requires medium to be clearly smoother on mid-range notebooks.
 
