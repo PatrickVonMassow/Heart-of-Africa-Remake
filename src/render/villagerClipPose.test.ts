@@ -273,10 +273,24 @@ describe('the clip gait on the ground', () => {
     brakeStart: number; nominalTouch: number; landingSpot: THREE.Vector3; brakePaces: { frame: number; drawn: number; clip: number }[]; lagged: boolean; heelOnly: boolean; heelPivot: boolean
     heelHeight: number; forefootClearance: number; stanceProgress: number; touchLoss: number; afterLoss: number }
   // At 30 Hz a clip's own loss can mask a snap before touchdown in `drop`.
-  // Check the full loss on steps that leave the heel virtually stationary.
-  const lossToRest = (previous: number, current: number) => current <= 0.05 ? previous - current : 0
+  // Check the full loss into near-rest through the swing. The ordinary
+  // 30 Hz swing can lose this much while retaining at least 0.145 of its pace.
+  function beforeTouchLoss(pace: (frame: number) => number, off: number, touch: number, peak: number) {
+    let loss = 0
+    for (let j = off + 2; j < touch; j++) {
+      const current = pace(j) / peak
+      if (current <= 0.10) loss = Math.max(loss, pace(j - 1) / peak - current)
+    }
+    return loss
+  }
+
   const BEFORE_STOP_30 = 0.65
   const BRAKE_PACE_TOLERANCE = 0.02
+
+  it('counts a 30 Hz snap that leaves residual heel motion before touchdown', () => {
+    const paces = [0, 1, 0.75, 0.06, 0.04, 0]
+    expect(beforeTouchLoss((j) => paces[j], 0, 5, 1)).toBeCloseTo(0.69)
+  })
   /**
    * The walk's heel strikes over a run of `frames` frames at `hz`, the
    * planted walk beside the clip's own (nothing held). Every landing of a
@@ -294,7 +308,7 @@ describe('the clip gait on the ground', () => {
    * pace by up to 0.3 of it at 144 Hz), `stop` the most it loses in the
    * touchdown frame or the one after, not offset by the clip (a heel
    * stopped dead from where the clip loses pace too); `beforeStop` is the
-   * loss into near-rest during braking before touchdown; `land` how far past
+   * largest raw loss to near-rest after lift-off and before touchdown; `land` how far past
    * the clip's own step of a 60 Hz frame it sets down (per unit of leg);
    * `slide` how far (per unit of leg) the heel moves on the ground from
    * where it touched down, every frame it stays held through the stance; the
@@ -440,10 +454,7 @@ describe('the clip gait on the ground', () => {
           if (steps(j) && j !== paceChange && (began < 0 || j <= began)) continue
           drop = Math.max(drop, (pace(j - 1) - pace(j) - Math.max(0, pace(j - 1, clip) - pace(j, clip))) / peak)
         }
-        let beforeStop = 0
-        if (began >= 0) for (let j = Math.max(off + 2, began); j < k; j++) {
-          beforeStop = Math.max(beforeStop, lossToRest(pace(j - 1) / peak, pace(j) / peak))
-        }
+        const beforeStop = peak > 0 ? beforeTouchLoss(pace, off, k, peak) : Infinity
         let stop = 0
         for (let j = k; j <= last; j++) stop = Math.max(stop, (pace(j - 1) - pace(j)) / peak)
         // the stance's pivot through the whole stance: the heel (the
@@ -643,7 +654,7 @@ describe('the clip gait on the ground', () => {
               expect(strikes.owed, `${where}: strikes owed`).toBeGreaterThan(1)
             for (const s of strikes) {
               expect(s.braked, `${where}, frame ${s.k}, foot ${s.i}: its brake ran`).toBe(true)
-              if (hz === 30) expect(s.beforeStop, `${where}, frame ${s.k}, foot ${s.i}: loss to rest before touchdown`).toBeLessThan(BEFORE_STOP_30)
+              if (hz === 30) expect(s.beforeStop, `${where}, frame ${s.k}, foot ${s.i}: raw loss before touchdown`).toBeLessThan(BEFORE_STOP_30)
               if (!Number.isNaN(s.stance)) expect(s.stance, `${where}, frame ${s.k}, foot ${s.i}: its stance's drift (unbraked ${ref.toFixed(4)})`).toBeLessThanOrEqual(ref + STANCE_OVER)
               const o = overBound(s, jog, hz)
               for (const key of keys) {
@@ -693,7 +704,7 @@ describe('the clip gait on the ground', () => {
           const excess = overBound(snap, jog, hz).drop
           if (hz === 30) {
             expect(excess).toBeLessThan(0)
-            expect(lossToRest(0.75, 0), 'a dead stop before touchdown at 30 Hz').toBeGreaterThan(BEFORE_STOP_30)
+            expect(beforeTouchLoss((j) => [0, 0.75, 0][j], 0, 3, 1), 'a dead stop before touchdown at 30 Hz').toBeGreaterThan(BEFORE_STOP_30)
           } else expect(excess, `a dead stop before touchdown at ${hz} Hz`).toBeGreaterThan(0)
           for (const v of [1.0]) {
             const strikes = heelStrikeRun(person, hz, 3 * hz, steady(hz, v * per))
@@ -793,7 +804,7 @@ describe('the clip gait on the ground', () => {
                 // to 0.0234 per unit of leg past the clip's own step at 144 Hz;
                 // measured 25.11.2026)
                 if (hz === 30) {
-                  expect(s.beforeStop, `${at}: loss to rest before touchdown`).toBeLessThan(BEFORE_STOP_30)
+                  expect(s.beforeStop, `${at}: raw loss before touchdown`).toBeLessThan(BEFORE_STOP_30)
                   if (s.crossed) crossings++
                   else bounded30++
                 }
