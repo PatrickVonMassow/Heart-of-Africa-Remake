@@ -107,13 +107,6 @@ put it is the mistake this line exists to stop.
   Bundle: Steuerung & Performance.
   Source: user request of 19.11.2026 19:00 UTC via the findings carrier (session unknown).
 
-- [ ] 1595. Villager heel strike at 30 Hz still stops dead when the pace crosses into the walk-jog band
-  Source: split from point 1591 on 25.11.2026 after five review rounds (round-5 author at 7f5fd0a): at 30 Hz a pace crossing into the walk-jog band within the four-frame heel brake still loses up to 0.74 of the swing's pace in the touchdown frame, as a dead stop does; re-planning each frame, extrapolating the pace change, a quartic ease and a five-frame brake all left it or broke the brake's start. The OPEN in villagerClipPose.test.ts leaving the 30 Hz `stop` bound unchecked in the pace-change case moves here.
-  Final state: at 30 Hz a heel strike during a pace crossing into the walk-jog band loses no more of its swing's pace in the touchdown frame than the 30 Hz stop bound allows, with no foot slide.
-  Verifiable: villagerClipPose.test.ts pace-change case checks `stop` at 30 Hz too; a moving capture on both backends.
-  Criticality: low - one-frame foot jerk only at low frame rates during pace changes.
-  Bundle: Dorfleben.
-
 - [ ] 1597. Villager heel strike overshoots the clip and snaps to rest after a pace step in the brake
   Source: split from point 1591 on 26.11.2026 after the seventh review round (branch 42273c1d9): from 60 Hz, a pace step within the heel-strike brake swings the drawn heel past the clip's (1.00 against 0.72 of its swing's pace) and stops it within two frames, losing up to 0.50 of its swing's pace in one frame where the steady runs lose at most 0.31. The pace-step case of villagerClipPose.test.ts keeps the per-frame loss bound at 0.5 under an OPEN note; at 30 Hz the brake's own easing loses up to 0.52 in a frame, so a snap to rest before the touchdown cannot be told from it.
   Final state: a pace step within the brake decelerates the heel without overshooting the clip, losing no more pace per frame than the steady runs.
