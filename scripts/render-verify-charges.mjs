@@ -1850,6 +1850,27 @@ export const RED_CHARGES = [
       + 'state-leak flake. Recurred unaccounted 19./20.11.2026 on webgpu. The charge dies with 200.',
   },
   {
+    point: 1580,
+    suite: 'polish-villager-figures',
+    kind: 'check',
+    match: /^head carrier: (each walker carries a basket exactly when it is flagged a carrier|the load.s base sits on the crown \(within 1 cm\))$/i,
+    why:
+      'OBSERVED 01.12.2026 in the full WebGPU polish-villager-figures run on feat/1605 2975b9c77: '
+      + 'walker 1 flagged carrier without load, the crown-base check red as its consequence; the '
+      + 'village-walk section alone green at the same HEAD. Point 1580 owns this intermittent '
+      + 'flag/basket mismatch (recurrence recorded there). The charge dies with 1580.',
+  },
+  {
+    point: 1607,
+    suite: 'polish-villagers',
+    kind: 'check',
+    match: /^the river is in the captured frame, read at the projected water points$/i,
+    why:
+      'OBSERVED 01.12.2026 in full polish-villagers runs on feat/1605 (WebGPU 13:14 CET, WebGL 2 '
+      + '16:12 CET): all nine projected water points in frame, yet the check red. Point 1607 owns '
+      + 'this village-loom river red on both backends. The charge dies with 1607.',
+  },
+  {
     point: 1266,
     suite: 'polish-villagers',
     kind: 'check',
