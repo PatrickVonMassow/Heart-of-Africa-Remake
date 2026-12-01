@@ -269,7 +269,7 @@ describe('the clip gait on the ground', () => {
    *  pace the gait is drawn at, and the body's turn that frame (rad). */
   type HeelStep = { walked: number; speed: number; dyaw: number }
   /** One heel strike of `heelStrikeRun`. */
-  type HeelStrike = { i: number; k: number; into: number; drop: number; stop: number; beforeStop: number; land: number; slide: number; walk: number; braked: boolean; crossed: boolean; fell: number; stance: number
+  type HeelStrike = { i: number; k: number; off: number; into: number; drop: number; stop: number; beforeStop: number; land: number; slide: number; walk: number; braked: boolean; crossed: boolean; fell: number; stance: number
     brakeStart: number; nominalTouch: number; landingSpot: THREE.Vector3; brakePaces: { frame: number; drawn: number; clip: number }[]; lagged: boolean; heelOnly: boolean; heelPivot: boolean
     heelHeight: number; forefootClearance: number; stanceProgress: number; touchLoss: number; afterLoss: number }
   // At 30 Hz a clip's own loss can mask a snap before touchdown in `drop`.
@@ -314,7 +314,7 @@ describe('the clip gait on the ground', () => {
    * where it touched down, every frame it stays held through the stance; the
    * walk's share at the touchdown, and whether its brake ran in the swing.
    */
-  function heelStrikeRun(person: GltfPerson, hz: number, frames: number, step: (k: number, g: ClipGait) => HeelStep) {
+  function heelStrikeRun(person: GltfPerson, hz: number, frames: number, step: (k: number, g: ClipGait) => HeelStep, editDrawnHeels?: (heels: THREE.Vector3[][]) => void) {
     const n = asset.bones.length
     const f = person.frame
     const per = f.legScale * f.scale
@@ -397,6 +397,7 @@ describe('the clip gait on the ground', () => {
     }
     const paceStepped = speeds.map((speed, k) => k > 0 && Math.abs(speed - speeds[k - 1]) >= 0.02 * speed)
     const [drawn, clip] = [runs[0].heels, runs[1].heels]
+    editDrawnHeels?.(drawn)
     const out: HeelStrike[] = []
     let unheeled = 0
     let wrongFirst = 0
@@ -528,7 +529,7 @@ describe('the clip gait on the ground', () => {
         const crossed = during[during.length - 1] < 1 && fell >= 0.15
         const heelHeight = spots[i][k].y
         out.push({
-          i, k, into: peak > 0 ? pace(k) / peak : Infinity, drop: peak > 0 ? drop : Infinity,
+          i, k, off, into: peak > 0 ? pace(k) / peak : Infinity, drop: peak > 0 ? drop : Infinity,
           stop, beforeStop, land, slide, walk: walkAt[k], braked: braked[i].slice(off, k).some(Boolean), crossed, fell, stance,
           brakeStart: began, nominalTouch, landingSpot: drawn[i][k], brakePaces, lagged: lagged[i][k], heelOnly: !held[i][k].ball && !held[i][k].tip,
           heelPivot: heelPivot[i][k], heelHeight,
@@ -698,14 +699,10 @@ describe('the clip gait on the ground', () => {
           // 0.3 of it the same frame: into 0, drop 0.45 (cross-vendor review
           // of point 1591), rejected by its own loss at the touchdown
           expect(overBound({ into: 0, drop: 0.45, stop: 0.75, land: 0, slide: 0, walk: 1 }, jog, hz).stop, `a one-frame dead stop at ${hz} Hz`).toBeGreaterThan(0)
-          // The same snap two frames before touchdown leaves the heel still
-          // at touchdown. The raw loss detects it even at 30 Hz.
+          // The same snap two frames before touchdown is caught by the
+          // clip-relative loss at the higher frame rates.
           const snap = { into: 0, drop: 0.45, stop: 0, land: 0, slide: 0, walk: 1 }
-          const excess = overBound(snap, jog, hz).drop
-          if (hz === 30) {
-            expect(excess).toBeLessThan(0)
-            expect(beforeTouchLoss((j) => [0, 0.75, 0][j], 0, 3, 1), 'a dead stop before touchdown at 30 Hz').toBeGreaterThan(BEFORE_STOP_30)
-          } else expect(excess, `a dead stop before touchdown at ${hz} Hz`).toBeGreaterThan(0)
+          if (hz >= 60) expect(overBound(snap, jog, hz).drop, `a dead stop before touchdown at ${hz} Hz`).toBeGreaterThan(0)
           for (const v of [1.0]) {
             const strikes = heelStrikeRun(person, hz, 3 * hz, steady(hz, v * per))
             expect(strikes.length).toBeGreaterThan(1)
@@ -723,6 +720,31 @@ describe('the clip gait on the ground', () => {
       g.heelBrakeCycle = was
     }
   }, 120_000)
+
+  it('rejects measured 30 Hz snaps both before and during the brake', () => {
+    const hz = 30
+    const step = steady(hz, adult.frame.legScale * adult.frame.scale)
+    const strikes = heelStrikeRun(adult, hz, 3 * hz, step)
+    const strike = strikes.find((s) => s.brakeStart >= s.off + 4 && s.brakeStart + 1 < s.k)!
+    expect(strike).toBeDefined()
+    expect(strike.beforeStop).toBeLessThan(BEFORE_STOP_30)
+    for (const snap of [strike.brakeStart - 1, strike.brakeStart + 1]) {
+      for (const residual of [0, 0.06]) {
+        const mutated = heelStrikeRun(adult, hz, 3 * hz, step, (drawn) => {
+          const heel = drawn[strike.i]
+          for (let j = strike.off + 1; j < strike.k; j++) {
+            const pace = j === strike.off + 1 ? 1 : j < snap ? 0.75 : residual
+            heel[j].copy(heel[j - 1])
+            heel[j].z += pace / hz
+          }
+          heel[strike.k].copy(heel[strike.k - 1])
+        }).find((s) => s.i === strike.i && s.k === strike.k)
+        const where = `snap on frame ${snap}, brake starts on ${strike.brakeStart}, residual pace ${residual}`
+        expect(mutated?.beforeStop, where).toBeCloseTo(0.75 - residual)
+        expect(mutated?.beforeStop, where).toBeGreaterThan(BEFORE_STOP_30)
+      }
+    }
+  })
 
   it('the heel strike brakes through a pace changing mid-swing: in and out of the walk-jog band, gently and by steps', () => {
     // review 25.11.2026: the brake's start was read against the pace drawn
