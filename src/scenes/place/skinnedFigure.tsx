@@ -350,12 +350,13 @@ const _turnA = new THREE.Quaternion()
 const _turnB = new THREE.Quaternion()
 
 /** The hanging hand a head load is lifted from (headLift). */
-const _liftFrom = new THREE.Vector3()
-const _liftHand = new THREE.Quaternion()
-const _liftTo = new THREE.Vector3()
-const _shoulder = new THREE.Vector3()
+const _liftWrist = new THREE.Vector3()
+const _liftSide = new THREE.Vector3()
+const _liftSwing = new THREE.Quaternion()
 const _armTargetTurn = new THREE.Quaternion()
 const _armFromTurn = new THREE.Quaternion()
+const _armForeTurn = new THREE.Quaternion()
+const _armHandTurn = new THREE.Quaternion()
 const _armParentTurn = new THREE.Quaternion()
 const _identity = new THREE.Quaternion()
 const _pole = new THREE.Vector3()
@@ -494,16 +495,15 @@ export function SkinnedFigure({
   const armFrames = useMemo(() => Array.from({ length: 2 }, () => ({
     frame: -1,
     arms: [0, 1].map(() => ({
-      wrist: new THREE.Vector3(),
       upper: new THREE.Quaternion(),
       fore: new THREE.Quaternion(),
       hand: new THREE.Quaternion(),
       anchor: new THREE.Quaternion(),
     })),
-    liftTurn: null as THREE.Quaternion | null,
   })), [])
+  const armFrame = useRef({ n: 0, seconds: 0 })
   const liftingArm = useRef(-1)
-  const liftFrom = useRef<{ wrist: THREE.Vector3; hand: THREE.Quaternion } | null>(null)
+  const liftFrom = useRef<{ upper: THREE.Quaternion; fore: THREE.Quaternion; hand: THREE.Quaternion } | null>(null)
   const steadyingArm = useRef(-1)
   const liftHandOver = useRef<Array<{ upper: THREE.Quaternion; fore: THREE.Quaternion; hand: THREE.Quaternion; startedAt: number } | null>>([null, null])
   const liftAnchorFrom = useRef(new THREE.Quaternion())
@@ -522,7 +522,7 @@ export function SkinnedFigure({
   // frame by frame toward what the pose wants; tighter under a head load.
   const gaze = useRef(newGaze())
   // the column driver's frame: its dt and a count, so a second retarget in one frame re-solves it
-  const columnFrame = useRef({ n: 0, dt: 0, seconds: 0, at: null as THREE.Vector3 | null })
+  const columnFrame = useRef({ n: 0, dt: 0, at: null as THREE.Vector3 | null })
   const gazeTight = useRef(1)
   // THE LEGS AND HIPS from the walk, the work crouch and the kneel — one
   // function, so the frame callback and an owning caller's retarget both
@@ -900,26 +900,26 @@ export function SkinnedFigure({
       // The steadying hand passed from one arm to the other (the jar arm given
       // back to its gesture once the jar is up) eases the new one in the same way.
       const lifting = headSteady && steadyArm >= 0 && liftNow < 1 ? steadyArm : -1
-      const frame = columnFrame.current.n
+      const frame = armFrame.current.n
       const drawn = armFrames[frame % 2]
       const previous = armFrames[(frame + 1) % 2]
-      const lastArm = previous.frame === frame - 1 ? previous.arms : null
-      const previousLiftTurn = lastArm && previous.liftTurn
-      if (drawn.frame !== frame) {
-        drawn.frame = frame
-        drawn.liftTurn = null
-      }
+      const lastArm = frame > 0 && previous.frame === frame - 1 ? previous.arms : null
+      drawn.frame = frame
       const handOver = (k: number) => {
         if (k < 0 || !lastArm) return
         const { upper, fore, hand } = lastArm[k]
-        liftHandOver.current[k] = { upper: upper.clone(), fore: fore.clone(), hand: hand.clone(), startedAt: columnFrame.current.seconds }
+        const from = { upper: upper.clone(), fore: fore.clone(), hand: hand.clone(), startedAt: armFrame.current.seconds }
+        liftHandOver.current[k] = from
+        return from
       }
       if (lifting !== liftingArm.current) {
         handOver(liftingArm.current)
-        handOver(lifting)
+        liftFrom.current = handOver(lifting) ?? null
         const from = lifting >= 0 ? lastArm?.[lifting] : undefined
-        liftFrom.current = from ? { wrist: from.wrist.clone(), hand: from.hand.clone() } : null
-        if (lifting >= 0) liftAnchorFrom.current.copy(from?.anchor ?? rig.hands[lifting].quaternion)
+        if (lifting >= 0) {
+          const anchor = lifting === 0 ? rig.hands[0] : rig.hands[1]
+          liftAnchorFrom.current.copy(from?.anchor ?? anchor.quaternion)
+        }
         liftingArm.current = lifting
       }
       if (steadyArm !== steadyingArm.current) {
@@ -929,23 +929,19 @@ export function SkinnedFigure({
         }
         steadyingArm.current = steadyArm
       }
-      const handOverShare = (startedAt: number) => Math.min(1, (columnFrame.current.seconds - startedAt) / Math.max(1e-6, VILLAGER_POSE.headLiftHandOver))
+      const handOverShare = (startedAt: number) => Math.min(1, (armFrame.current.seconds - startedAt) / Math.max(1e-6, VILLAGER_POSE.headLiftHandOver))
       // how much of each solved hand the clips drew over (the prop anchor follows it)
       const clipShown = [0, 0]
       ;(['L', 'R'] as const).forEach((s, i) => {
         const up = b[`upperArm.${s}`]
         const fore = b[`forearm.${s}`]
+        const hand = b[`hand.${s}`]
         const vh = virtualHands.current[i]
         const chestQ = () => qIn(b.chest, new THREE.Quaternion())
-        // `wrist`: the target is the wrist's (the hand bone's), not the palm's
-        const solveTo = (target: THREE.Vector3, pole: THREE.Vector3, wrist = false) => {
+        const solveTo = (target: THREE.Vector3, pole: THREE.Vector3, clampToReach = false) => {
           const a = loc(fore, _e).distanceTo(loc(up, _s))
-          const reach = wrist ? a + loc(b[`hand.${s}`], _w).distanceTo(_e) : reachOf(s)
-          loc(up, _s)
-          // a wrist target is brought within the arm's reach, both limits (one
-          // on the shoulder itself set out toward the elbow's side), so it is
-          // always solved
-          if (wrist) liftReachable(target, _s, a, reach - a, pole)
+          const reach = reachOf(s)
+          if (clampToReach) liftReachable(target, _s, a, reach - a, pole)
           const sol = solveTwoBone(_s, target, a, reach - a, pole)
           if (!sol.reached) return false
           // the arm's own parent (the clavicle on the glTF body, else the chest)
@@ -955,6 +951,20 @@ export function SkinnedFigure({
           fore.quaternion.copy(hangToward(sol.fore, qIn(up, new THREE.Quaternion())))
           b[`hand.${s}`].quaternion.identity()
           return true
+        }
+        // Blend full turns in body space. The target's bone lengths and axial
+        // roll survive the blend, and the previous frame picks the turn branch.
+        const blendArm = (from: NonNullable<typeof liftFrom.current>, weight: number) => {
+          const foreTo = qIn(fore, _armForeTurn)
+          const handTo = qIn(hand, _armHandTurn)
+          const last = lastArm?.[i] ?? from
+          const blend = (bone: THREE.Bone, start: THREE.Quaternion, goal: THREE.Quaternion, before: THREE.Quaternion) => {
+            const turn = turnWithoutFlip(_armFromTurn.copy(start), goal, weight, before)
+            bone.quaternion.copy(qIn(bone.parent ?? b.chest, _armParentTurn).invert().multiply(turn))
+          }
+          blend(up, from.upper, qIn(up, _armTargetTurn), last.upper)
+          blend(fore, from.fore, foreTo, last.fore)
+          blend(hand, from.hand, handTo, last.hand)
         }
         let done = false
         // a load still on its way up (headLift): the hand carries it from where
@@ -968,19 +978,11 @@ export function SkinnedFigure({
           const g = headLoadGrip({ x: sh.x, y: sh.y, z: sh.z }, i === 0 ? 1 : -1, headSteady, reachOf(s))
           body.worldToLocal(rig.crown.localToWorld(_grip.set(g.x, g.y, g.z)))
           _pole.set(i === 0 ? 1 : -1, -0.3, 0.2).applyQuaternion(chestQ())
-          // Hold the wrist's starting offset from the shoulder through the
-          // lift. Sampling the idle or gait here would swing the lift's path.
-          if (lift < 1) {
-            const from = liftFrom.current
-            if (from) {
-              loc(up, _liftFrom).add(from.wrist)
-              _liftHand.copy(from.hand)
-            } else {
-              loc(b[`hand.${s}`], _liftFrom)
-              qIn(b[`hand.${s}`], _liftHand)
-            }
+          // Hold the arm that starts the lift, even if it mounted partway up.
+          if (lift < 1 && !liftFrom.current) {
+            liftFrom.current = { upper: qIn(up, new THREE.Quaternion()), fore: qIn(fore, new THREE.Quaternion()), hand: qIn(hand, new THREE.Quaternion()) }
           }
-          done = solveTo(_grip, _pole)
+          done = solveTo(_grip, _pole, lift < 1)
           // the palm on the load, not the back of the hand: the wrist rolled
           // toward the load's axis at the grip's height
           let roll = 0
@@ -993,24 +995,9 @@ export function SkinnedFigure({
             fore.quaternion.multiply(_q.setFromAxisAngle(_up, roll * FOREARM_ROLL_SHARE))
             b[`hand.${s}`].quaternion.setFromAxisAngle(_up, roll * (1 - FOREARM_ROLL_SHARE))
           }
-          if (done && lift < 1) {
-            // LIFTING: the wrist on its way from where it hung to where the grip
-            // has it, out from the flank mid-way so the load clears the body,
-            // and the hand turning from its hang to its grip with it — so what
-            // it carries rises with the lift and never swings round
-            const turned = qIn(b[`hand.${s}`], new THREE.Quaternion())
-            loc(b[`hand.${s}`], _liftTo)
-            _liftTo.lerpVectors(_liftFrom, _liftTo, lift)
-            _liftTo.x += (i === 0 ? 1 : -1) * VILLAGER_POSE.headLiftOut * Math.sin(Math.PI * lift)
-            // (always solved: solveTo brings a wrist target within the arm's reach)
-            done = solveTo(_liftTo, _pole, true)
-            if (done) {
-              fore.quaternion.multiply(_q.setFromAxisAngle(_up, lift * roll * FOREARM_ROLL_SHARE))
-              turnWithoutFlip(_liftHand, turned, lift, previousLiftTurn)
-              ;(drawn.liftTurn ??= new THREE.Quaternion()).copy(_liftHand)
-              b[`hand.${s}`].quaternion.copy(qIn(fore, _q).invert().multiply(_liftHand))
-            }
-          }
+          // Lift toward the solved rim pose. Interpolating a wrist target
+          // through the elbow pole can swing the whole arm around the reach.
+          if (done && lift < 1 && liftFrom.current) blendArm(liftFrom.current, lift)
         } else if (contactArm[i] && vh) {
           // (reachOf uses _t as scratch: measured before the target is)
           const r = reachOf(s) * 0.999
@@ -1042,31 +1029,27 @@ export function SkinnedFigure({
           fore.quaternion.slerp(armBase[i][1], share)
           b[`hand.${s}`].quaternion.slerp(armBase[i][2], share)
         }
-        const hand = b[`hand.${s}`]
         let handOverWeight = 1
         if (over) {
           if (handOverShareNow >= 1) liftHandOver.current[i] = null
           else {
-            // Blend full turns in body space. Re-solving interpolated wrist
-            // and elbow positions can pick another bend plane or drop axial
-            // roll. Keep the interpolation on the branch drawn last frame.
             handOverWeight = easeLiftMotion(handOverShareNow)
-            const upperTo = qIn(up, new THREE.Quaternion())
-            const foreTo = qIn(fore, new THREE.Quaternion())
-            const handTo = qIn(hand, new THREE.Quaternion())
-            const last = lastArm?.[i] ?? over
-            const blend = (bone: THREE.Bone, from: THREE.Quaternion, to: THREE.Quaternion, before: THREE.Quaternion) => {
-              const turn = turnWithoutFlip(_armFromTurn.copy(from), _armTargetTurn.copy(to), handOverWeight, before)
-              bone.quaternion.copy(qIn(bone.parent!, _armParentTurn).invert().multiply(turn))
-            }
-            blend(up, over.upper, upperTo, last.upper)
-            blend(fore, over.fore, foreTo, last.fore)
-            blend(hand, over.hand, handTo, last.hand)
+            blendArm(over, handOverWeight)
           }
         }
+        if (done && lift > 0 && lift < 1) {
+          // Swing the chain out from the flank for clearance, keeping the
+          // arm's bend and the grip's turn as the jar rises.
+          const wrist = loc(hand, _liftWrist).sub(loc(up, _s))
+          const side = _liftSide.copy(wrist)
+          side.x += (i === 0 ? 1 : -1) * VILLAGER_POSE.headLiftOut * Math.sin(Math.PI * lift)
+          const swing = _liftSwing.setFromUnitVectors(wrist.normalize(), side.normalize())
+          const handTurn = qIn(hand, _armHandTurn)
+          const parent = qIn(up.parent ?? b.chest, _armParentTurn)
+          up.quaternion.premultiply(_armFromTurn.copy(parent).invert().multiply(swing).multiply(parent))
+          hand.quaternion.copy(qIn(fore, _armParentTurn).invert().multiply(handTurn))
+        }
         const d = drawn.arms[i]
-        const sh = loc(up, _shoulder)
-        loc(hand, d.wrist).sub(sh)
         qIn(up, d.upper)
         qIn(fore, d.fore)
         qIn(hand, d.hand)
@@ -1133,12 +1116,18 @@ export function SkinnedFigure({
     }
   }, [limbs, retarget])
 
+  // PlaceLife applies the errand pose before the figure's own frame callback.
+  // Both retargets need the same clock and previous drawn arm.
+  useFrame((_, dt) => {
+    armFrame.current.n++
+    armFrame.current.seconds += Math.min(dt, 0.1)
+  }, -1)
+
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
     // the unclamped step: a long gap re-enters the column solve (driver resetDt)
     columnFrame.current.n++
     columnFrame.current.dt = rawDt
-    columnFrame.current.seconds += dt
     const m = motion.current
     // THE FIGURE'S OWN GROUND SPEED, measured where it is drawn: every walker
     // gets its stride from how fast it really goes, whoever moves it.

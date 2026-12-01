@@ -21,6 +21,7 @@ import { parseVillager, type VillagerAsset } from '../../render/villagerAsset'
 import type { AdultCarry } from './adultWork'
 import { steadiedLoad } from './headLoads'
 import { easeLiftMotion, LIFT_SETTLE, jarLiftShare, placeLiftedJar, stepJarLift, type JarRest } from './jarLift'
+import { FrameFirst } from './frameFirst'
 import { Figure } from './placeFigure'
 import { FigureLookContext, type FigureLook } from './placeFigureContext'
 
@@ -84,8 +85,8 @@ interface Trace {
 /** `body`: the glTF body, the code-built skinned body, or the primitive.
  *  `extraRetargets`: retargets beyond the two each frame already has (the
  *  figure's own and the owner's), the jar placed again after each. */
-async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boolean; busyFrom?: number; busyUntil?: number; busyReach?: number; lift?: boolean; extraRetargets?: number }): Promise<Trace> {
-  const { body, leftBusy = false, busyFrom = FULL_AT - 20, busyUntil = FRAMES, busyReach, lift = true, extraRetargets = 0 } = opts
+async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boolean; busyFrom?: number; busyUntil?: number; busyReach?: number; lift?: boolean; extraRetargets?: number; ownerFirst?: boolean }): Promise<Trace> {
+  const { body, leftBusy = false, busyFrom = FULL_AT - 20, busyUntil = FRAMES, busyReach, lift = true, extraRetargets = 0, ownerFirst = false } = opts
   const look: FigureLook | null =
     body === 'primitive' ? null : { peopleId: 'bambara', drivers: { coldness: 0, harmattan: 0, karif: 0 }, year: 1890, palette: PALETTE, radial: 16, villager: body === 'gltf' ? asset : null }
   const repeatTurn: number[] = []
@@ -98,9 +99,8 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
   function Stage() {
     const pose = useRef<FigurePose | null>({ left: { ...REST_POSE.left }, right: { ...REST_POSE.right }, lean: 0.02, turn: 0 })
     const limbs = useRef<FigureLimbs | null>(null)
-    // the owner's frame, after the figure's own: as PlaceLife's errand loop —
-    // the clock, the props shown, the pose applied, then the jar placed
-    useFrame((_, dt) => {
+    // The clock, prop visibility, pose and jar transform are set by the owner.
+    const step = (dt: number) => {
       group.position.z += 1.1 * dt
       const carry: AdultCarry = frame >= FULL_AT ? 'fullJar' : 'emptyJar'
       clock.seconds = stepJarLift(clock.seconds, carry, clock.carry, dt)
@@ -139,6 +139,9 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
         repeatTurn.push(mostTurn)
         repeatStep.push(mostStep)
       }
+    }
+    useFrame((_, dt) => {
+      if (!ownerFirst) step(dt)
     })
     const figure: ReactNode = (
       <Figure cloth={PALETTE[0]} sex="male" age="adult" pose={pose} limbs={limbs} legs
@@ -149,7 +152,10 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
     )
     return (
       <primitive object={group}>
-        <FigureLookContext.Provider value={look}>{figure}</FigureLookContext.Provider>
+        <FigureLookContext.Provider value={look}>
+          {ownerFirst && <FrameFirst frame={step} />}
+          {figure}
+        </FigureLookContext.Provider>
       </primitive>
     )
   }
@@ -428,6 +434,17 @@ describe('the carried jar through the change of carry, owned as PlaceLife owns i
     expect(t.steady.at(-1)?.weight).toBe(1)
     for (const wrist of [t.wrist, t.wristR]) expect(Math.max(...steps(wrist, switchBack))).toBeLessThan(STEP_BAR)
     for (const fore of [t.foreTurn, t.foreTurnR]) expect(Math.max(...turns(fore, switchBack))).toBeLessThan(TURN_BAR)
+  }, 120_000)
+
+  it('keeps the lift continuous when the errand frame runs before the figure, as in PlaceLife', async () => {
+    const t = await trace({ body: 'gltf', ownerFirst: true, extraRetargets: 2 })
+    expect(t.handOver[FULL_AT][0]).toBe(0)
+    expect(t.handOver[FULL_AT + 1][0]).toBeCloseTo(1 / (FPS * VILLAGER_POSE.headLiftHandOver), 8)
+    expect(Math.max(...steps(t.jar))).toBeLessThan(STEP_BAR)
+    expect(Math.max(...steps(t.wrist))).toBeLessThan(STEP_BAR)
+    expect(Math.max(...turns(t.foreTurn))).toBeLessThan(TURN_BAR)
+    expect(Math.max(...t.repeatTurn.slice(FULL_AT - 5))).toBeLessThan(1e-6)
+    expect(Math.max(...t.repeatStep.slice(FULL_AT - 5))).toBeLessThan(1e-6)
   }, 120_000)
 
   it('glTF body without the lift input: the steadying hand comes in over the clips\' hand-over as before', async () => {
