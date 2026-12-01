@@ -84,6 +84,13 @@ export interface ClipGait {
   /** The share of the cycle the last frame drawn walked (the heel strike's
    *  brake tells a hitch by it: `heelBrake`). */
   walkedLast: number
+  /** Last pose's pace and horizontal heel positions, for a pace step during braking. */
+  heelFrame: {
+    speed: number
+    speedDelta: number
+    clip: [HeelSpot, HeelSpot]
+    drawn: [HeelSpot, HeelSpot]
+  } | null
   /** Per foot, whether its hold was let go lifted past its reach
    *  (VILLAGER_GLTF.plantDragLetGo): no contact takes hold again until the
    *  clip lifts them all. */
@@ -112,6 +119,8 @@ export interface LiftOff {
   from: number[]
 }
 
+type HeelSpot = { x: number; z: number }
+
 /** A heel strike's brake under way (`ClipGait.brake`). */
 export interface HeelBraking {
   share: number
@@ -131,11 +140,17 @@ export interface HeelBraking {
   /** The heel's world spot through the handover. A late hitch reuses the
    *  heel already drawn at the end of the steady brake. */
   landing: HeldFoot['heel']
+  /** A change of pace has engaged the clip's pace ceiling for this strike. */
+  paceLimited: boolean
+  /** The ordinary catch's destination and the phase left to reach it. */
+  paceLanding: (HeelSpot & { left: number }) | null
+  /** Last capped step, used to ease the heel off its pace. */
+  paceStep: { drawn: number; clip: number; peak: number } | null
 }
 
 const freeLift = (): LiftOff => ({ on: null, to: null, left: 0, toes: 0, last: legTurns(), from: legTurns() })
 
-export const newClipGait = (): ClipGait => ({ phase: 0, held: [freeFoot(), freeFoot()], slip: [{ x: 0, z: 0 }, { x: 0, z: 0 }], slipPhase: 0, flatYaw: [null, null], planted: [false, false], headingKeep: [0, 0], lift: [freeLift(), freeLift()], brake: [null, null], brakeArmed: [false, false], turn: { yaw: null, rate: 0 }, walkedLast: 0, dragged: [false, false] })
+export const newClipGait = (): ClipGait => ({ phase: 0, held: [freeFoot(), freeFoot()], slip: [{ x: 0, z: 0 }, { x: 0, z: 0 }], slipPhase: 0, flatYaw: [null, null], planted: [false, false], headingKeep: [0, 0], lift: [freeLift(), freeLift()], brake: [null, null], brakeArmed: [false, false], turn: { yaw: null, rate: 0 }, walkedLast: 0, heelFrame: null, dragged: [false, false] })
 
 /** Let both feet go (standing: nothing is held for the next walk). */
 export function releaseClipGait(g: ClipGait): void {
@@ -148,6 +163,7 @@ export function releaseClipGait(g: ClipGait): void {
   g.brake = [null, null]
   g.brakeArmed = [false, false]
   g.turn = { yaw: null, rate: 0 }
+  g.heelFrame = null
   g.dragged = [false, false]
 }
 
@@ -582,9 +598,11 @@ function blendGait(asset: VillagerAsset, frame: PersonFrame, phase: number, w: G
  * state (`st`, begun here when null) while it runs, null outside it. Read
  * from the clip sampled ahead on the walked ground.
  */
-function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, gait: ReturnType<typeof gaitAt>, walkClip: VillagerClip, phase: number, walked: number, walkedLast: number, st: HeelBraking | null, share: number, armed: boolean, turn: number, i: number, heel: THREE.Vector3, out: THREE.Vector3): HeelBraking | null {
+function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, gait: ReturnType<typeof gaitAt>, walkClip: VillagerClip, phase: number, walked: number, walkedLast: number, st: HeelBraking | null, share: number, armed: boolean, turn: number, i: number, heel: THREE.Vector3, steppedPace: boolean, out: THREE.Vector3): HeelBraking | null {
   out.set(0, 0, 0)
   _brakeEarly = false
+  // After the ordinary catch, the remaining brake is in world space.
+  if (st?.paceLanding) return st
   const [land, lift] = _blendStance[i]
   const before = heelTouch(asset, frame, walkClip, gait, i) + G.heelBrakeLead
   const end = land - before
@@ -611,7 +629,7 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
     if (advance < walked && previous < -most && previous + walked >= -most) {
       // Start from the last drawn swing even if the clip walked through the
       // entire brake and its fade. Only the capped step advances the brake.
-      st = { share, from: phase - walked, minDuration: 0, rest: null, last: 0, lag: walked - advance, settled: false, landing: null }
+      st = { share, from: phase - walked, minDuration: 0, rest: null, last: 0, lag: walked - advance, settled: false, landing: null, paceLimited: false, paceLanding: null, paceStep: null }
       x = previous + advance
     }
   }
@@ -639,9 +657,11 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
     // With four or fewer draws across the brake window, moving the end
     // earlier can compress most of the slowing into the touchdown step.
     const minDuration = walked >= most / 4 ? wrapPhase(end - from) : 0
-    st = { share, from, minDuration, rest: null, last: 0, lag: late ? walked - advance : 0, settled: false, landing: null }
+    st = { share, from, minDuration, rest: null, last: 0, lag: late ? walked - advance : 0, settled: false, landing: null, paceLimited: false, paceLanding: null, paceStep: null }
     x = wrapPhase(phase - st.lag - end)
   }
+  // Starts and resumes use a partial brake under their own leg blend.
+  st.paceLimited ||= steppedPace && st.share === 1
   const from = st.from
   // Sample the landing at the current pace. With a hitch, the lag already
   // gives the brake extra time, so use the current phase span.
@@ -673,14 +693,18 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
   // into its catch; kept from the brake's start, a walk taken up again
   // landed its heel short of where its quickening pace carried the clip's)
   const now = clipHeelAhead(asset, frame, gait, walkClip, phase, ahead, turn, i, _cur)
-  if (!st.rest && s < G.heelBrakeFreeze) {
-    out.set((now.x - heel.x) * keep, 0, (now.z - heel.z) * keep)
-    return st
+  const freeze = st.rest !== null || s >= G.heelBrakeFreeze
+  if (freeze || st.paceLimited) {
+    const fin = s >= 1 ? now : clipHeelAhead(asset, frame, gait, walkClip, phase, rise - w - st.lag, turn, i, _fin)
+    _brakeDestination.copy(fin)
+    if (freeze) {
+      st.rest ??= toWorld(frame, body, fin)
+      toPerson(frame, body, st.rest, _brakeDestination)
+      out.set((now.x + _brakeDestination.x - fin.x - heel.x) * keep, 0, (now.z + _brakeDestination.z - fin.z - heel.z) * keep)
+    }
   }
-  const fin = s >= 1 ? now : clipHeelAhead(asset, frame, gait, walkClip, phase, rise - w - st.lag, turn, i, _fin)
-  st.rest ??= toWorld(frame, body, fin)
-  toPerson(frame, body, st.rest, _rest)
-  out.set((now.x + _rest.x - fin.x - heel.x) * keep, 0, (now.z + _rest.z - fin.z - heel.z) * keep)
+  if (st.paceLimited) _brakeDestination.sub(heel).multiplyScalar(keep * st.share)
+  if (!freeze) out.set((now.x - heel.x) * keep, 0, (now.z - heel.z) * keep)
   return st
 }
 /**
@@ -709,9 +733,9 @@ function clipHeelAhead(asset: VillagerAsset, frame: PersonFrame, gait: ReturnTyp
   const az = Math.abs(th) > 1e-6 ? r * sn : d
   return out.set(ax + at.x * c + at.z * sn, 0, az - at.x * sn + at.z * c)
 }
+const _brakeDestination = new THREE.Vector3()
 const _cur = new THREE.Vector3()
 const _fin = new THREE.Vector3()
-const _rest = new THREE.Vector3()
 /** A phase difference wrapped into [-0.5, 0.5). */
 const wrapPhase = (d: number) => (((d % 1) + 1.5) % 1) - 0.5
 /** Whether the last `heelBrake` read its foot before its brake's start. */
@@ -922,6 +946,7 @@ function groundLevel(asset: VillagerAsset, frame: PersonFrame, walkClip: Village
  * person's A-pose skeleton: walk, jog and sprint blended by the gait weights, the
  * stride warped to the blended cycle, and every planted foot held at its spot
  * (`body`; null holds nothing). Writes `out` and returns it.
+ * `limitHeelPace` enables the clip-pace ceiling on brakes with pace steps.
  */
 export function clipGaitPose(
   g: ClipGait,
@@ -932,6 +957,7 @@ export function clipGaitPose(
   out: VillagerPose,
   walkClip: VillagerClip = asset.clips.walk,
   heelBraking: readonly [number, number] = BRAKE_BOTH,
+  limitHeelPace = true,
 ): VillagerPose {
   const n = asset.bones.length
   ensure(out, n)
@@ -1028,6 +1054,19 @@ export function clipGaitPose(
     }
     g.turn.yaw = body.yaw
   }
+  const previousHeels = g.heelFrame
+  const speedDelta = previousHeels ? speed - previousHeels.speed : 0
+  const paceStepThreshold = 0.02 * speed
+  // A step changes the pace's slope as well as the pace. The smoothing
+  // tail of a step and the ramp off a stand keep their ordinary brake.
+  const steppedPace = limitHeelPace && previousHeels !== null && speed > 0 && Math.abs(speedDelta) >= paceStepThreshold
+    && Math.abs(speedDelta - previousHeels.speedDelta) >= paceStepThreshold
+  const clipHeels = body ? SIDES.map((s) => {
+    const p = _h.copy(cs[s].heel)
+    const foot = asset.bones.indexOf(`foot.${s}`)
+    p.z += (world.p[foot].z - world.p[hips].z) * (gait.stride - 1)
+    return toWorld(frame, body, p)
+  }) as [HeelSpot, HeelSpot] : null
   const fade = Math.min(1, walkedPhase / Math.max(1e-6, G.plantFadeCycle))
   // a hand-over walks on toward the leg's new pivot (or swing) alone
   SIDES.forEach((_, i) => (g.lift[i].left = Math.max(0, g.lift[i].left - walkedPhase / Math.max(1e-6, G.liftOffBlendCycle))))
@@ -1069,6 +1108,7 @@ export function clipGaitPose(
     // Keep the new heel hold through the first transfer onto the clip's
     // forefoot, even if the clip has already lifted its own heel.
     const landedHitch = !!held.heel && !!g.brake[i]?.lag
+    const landedLate = !!held.heel && !!g.brake[i]?.paceLanding
     _miss.set(0, 0, 0)
     let down = 0
     let firm = 0
@@ -1096,7 +1136,8 @@ export function clipGaitPose(
         }
       }
       _yHold[k] = y
-      if (!body || (y >= letGo && !(landedHitch && k === 'heel'))) {
+      const keepHeel = k === 'heel' && (landedHitch || landedLate)
+      if (!body || (y >= letGo && !keepHeel)) {
         held[k] = null
         continue
       }
@@ -1106,7 +1147,7 @@ export function clipGaitPose(
       // is held firm from the frame it takes hold, a softer hold lagged behind
       // the clip's swing and snapped onto the hold once firm), and over a band
       // above it, so its share of the hold fades over frames
-      const w = landedHitch && k === 'heel' ? 1 : smoothstep(Math.min(1, (letGo - y) / (letGo - G.plantFirm * touch)))
+      const w = keepHeel ? 1 : smoothstep(Math.min(1, (letGo - y) / (letGo - G.plantFirm * touch)))
       if (k === 'tip') tipHold = w
       // a heel held firm on the ground holds the walk's heading on (its
       // release begins once the heel has lifted, at most a frame late)
@@ -1122,12 +1163,35 @@ export function clipGaitPose(
     // mean alone divided its own weight back out, and the foot jumped the
     // whole miss when it lifted)
     if (down) _miss.multiplyScalar(firm / down)
+    // the walk's heel strike lands its heel at rest (`heelBrake`; the slip
+    // carried on is the hold's own)
+    // (by the share asked for as its brake began: a share changed within
+    // it moved the foot by a jump; once begun, on to its end, past the
+    // catch's window after a hitch)
+    _brk.set(0, 0, 0)
+    _brakeEarly = false
+    // A foot let go past its reach takes no hold until the clip lifts it.
+    if (g.dragged[i] && CONTACTS.every((k) => _yHold[k] >= letGo)) g.dragged[i] = false
+    const brake = g.brake[i]
+    const settled = brake?.settled
+    const share = brake?.share ?? heelBraking[i]
+    g.brake[i] = body && gait.walk > 0 && share > 0 && !g.dragged[i] && !(held.heel || held.ball || held.tip) && (catching(i) || brake || g.brakeArmed[i]) ? heelBrake(asset, frame, body, gait, walkClip, g.phase, walkedPhase, walkedLast, brake, share, g.brakeArmed[i], g.turn.rate, i, c.heel, steppedPace, _brk) : null
+    g.brakeArmed[i] = _brakeEarly
+    const active = g.brake[i]
+    const slip = g.slip[i]
+    if (brake?.paceLimited && !active && body && previousHeels && !(held.heel || held.ball || held.tip)) {
+      // The ordinary catch uses its own slip while braking. On an abort,
+      // resume the release from the heel the previous pose actually drew.
+      toPerson(frame, body, previousHeels.drawn[i], _h)
+      toPerson(frame, body, previousHeels.clip[i], _pv)
+      slip.x = _h.x - _pv.x
+      slip.z = _h.z - _pv.z
+    }
     // Held firm, the foot sits exactly on its hold (no slide). Otherwise the
     // correction eases toward what the lifting contacts still carry (none, once
     // the foot is in the air) by the cycle walked: the contacts lift within a
     // frame or two, so their height alone could not fade it.
     // planting disabled (body null) holds nothing, not even a fading correction
-    const slip = g.slip[i]
     if (body && firm < 1) {
       _miss.x = slip.x + (_miss.x - slip.x) * fade
       _miss.z = slip.z + (_miss.z - slip.z) * fade
@@ -1142,23 +1206,10 @@ export function clipGaitPose(
       _miss.multiplyScalar(limit / far)
       for (const k of CONTACTS) if (held[k]) held[k] = toWorld(frame, body, _h.copy(c[k]).add(_miss))
     }
-    // the walk's heel strike lands its heel at rest (`heelBrake`; the slip
-    // carried on is the hold's own)
-    // (by the share asked for as its brake began: a share changed within
-    // it moved the foot by a jump; once begun, on to its end, past the
-    // catch's window after a hitch)
-    _brk.set(0, 0, 0)
-    _brakeEarly = false
-    // A foot let go past its reach takes no hold until the clip lifts it.
-    if (g.dragged[i] && CONTACTS.every((k) => _yHold[k] >= letGo)) g.dragged[i] = false
-    const brake = g.brake[i]
-    const settled = brake?.settled
-    const share = brake?.share ?? heelBraking[i]
-    g.brake[i] = body && gait.walk > 0 && share > 0 && !g.dragged[i] && !(held.heel || held.ball || held.tip) && (catching(i) || brake || g.brakeArmed[i]) ? heelBrake(asset, frame, body, gait, walkClip, g.phase, walkedPhase, walkedLast, brake, share, g.brakeArmed[i], g.turn.rate, i, c.heel, _brk) : null
-    g.brakeArmed[i] = _brakeEarly
-    const active = g.brake[i]
     const lag = active !== null && active.lag > 0
     const atRest = lag && active.last === 1
+    let strikePivot = atRest
+    let paceTouch = false
     if (active && body) {
       _brk.multiplyScalar(active.share)
       if (atRest) {
@@ -1169,7 +1220,53 @@ export function clipGaitPose(
         _miss.set(_h.x - c.heel.x, 0, _h.z - c.heel.z)
       } else _miss.add(_brk)
     }
-    _strike[i] = atRest
+    // Keep the pace correction out of the fading hold. Otherwise it
+    // feeds back into the ordinary catch and moves the landing spot.
+    const slipX = _miss.x - _brk.x
+    const slipZ = _miss.z - _brk.z
+    if (active?.paceLimited && body && previousHeels && clipHeels) {
+      const lastClip = previousHeels.clip[i]
+      const lastDrawn = previousHeels.drawn[i]
+      const clipStep = Math.hypot(clipHeels[i].x - lastClip.x, clipHeels[i].z - lastClip.z)
+      const nominal = toWorld(frame, body, _h.copy(c.heel).add(_miss))
+      const ordinaryTouch = lag ? atRest && settled : _yHold.heel < touch
+      const lateCatch = active.paceLanding !== null
+      if (active.paceLanding) active.paceLanding.left -= walkedPhase
+      else if (ordinaryTouch) active.paceLanding = { ...nominal, left: 2 * G.heelBrakeHold }
+      const destination = active.paceLanding ?? toWorld(frame, body, _h.copy(c.heel).add(_brakeDestination))
+      const dx = destination.x - lastDrawn.x
+      const dz = destination.z - lastDrawn.z
+      const remaining = Math.hypot(dx, dz)
+      const prev = active.paceStep
+      const peak = Math.max(prev?.peak ?? 0, clipStep)
+      const clipLoss = prev ? Math.max(0, prev.clip - clipStep) : 0
+      const minStep = prev ? Math.max(0, prev.drawn - peak * 0.3 - clipLoss) : 0
+      const planned = active.paceLanding ? remaining : Math.hypot(nominal.x - lastDrawn.x, nominal.z - lastDrawn.z)
+      // Reserve enough distance for the remaining steps to get shorter
+      // by the deceleration amount. Solve the sum of those step lengths
+      // for the largest first step whose tail fits before the landing.
+      const deceleration = peak * 0.25 * Math.min(1, 8 * walkedPhase / G.heelBrakeCycle)
+      const stepsToRest = deceleration > 0
+        ? Math.max(1, Math.ceil((Math.sqrt(1 + 8 * remaining / deceleration) - 1) / 2))
+        : 1
+      const brakingStep = remaining / stepsToRest + deceleration * (stepsToRest - 1) / 2
+      const touchPace = active.minDuration > 0 ? 0.24 : 0.075
+      // A coarse draw can leave a shortfall just as the clip enters stance.
+      // Let that late catch close at no more than its touchdown pace.
+      const ceiling = lateCatch && active.minDuration > 0 ? Math.max(clipStep, peak * touchPace) : clipStep
+      const step = Math.min(ceiling, remaining, brakingStep, Math.max(minStep, planned))
+      const fraction = remaining > 0 ? step / remaining : 1
+      toPerson(frame, body, { x: lastDrawn.x + dx * fraction, z: lastDrawn.z + dz * fraction }, _h)
+      _miss.set(_h.x - c.heel.x, 0, _h.z - c.heel.z)
+      active.paceStep = { drawn: step, clip: clipStep, peak }
+      if (active.paceLanding) {
+        // A stationary clip heel can leave no pace to close the gap.
+        // At the end of the catch window, plant the heel where it stands.
+        strikePivot = true
+        paceTouch = active.paceLanding.left <= 0 || (fraction === 1 && step <= peak * touchPace)
+      }
+    }
+    _strike[i] = strikePivot || landedLate
     if (body) {
       // a contact takes hold where it touches down, by its height: the clips'
       // support intervals (step 5) already pace each leg's stance in a blend
@@ -1181,9 +1278,9 @@ export function clipGaitPose(
       // rests, then its heel first, where it rests: the clip has walked on
       // past its heel's touch, its ball or tip down first)
       if (!g.dragged[i]) {
-        if (atRest && settled) {
+        if (paceTouch || (atRest && settled && !active?.paceLimited)) {
           held.heel = toWorld(frame, body, _h.copy(c.heel).add(_miss))
-        } else if (!lag) {
+        } else if (!lag && !active?.paceLimited) {
           for (const k of CONTACTS) {
             if (_yHold[k] < touch && !held[k]) held[k] = toWorld(frame, body, _h.copy(c[k]).add(_miss))
           }
@@ -1193,15 +1290,15 @@ export function clipGaitPose(
       // frame it takes hold (read a frame later, the body had turned on)
       // (a new plant: never one kept from an earlier plant still letting
       // go; read again once the legs are solved, `_caught`)
-      if (!wasHeld && (held.heel || held.ball || held.tip) && (catching(i) || atRest) && gait.walk > 0) {
+      if (!wasHeld && (held.heel || held.ball || held.tip) && (catching(i) || strikePivot) && gait.walk > 0) {
         g.headingKeep[i] = Math.max(g.headingKeep[i], gait.walk)
         g.flatYaw[i] = headingOf(keepTurn(_fq.copy(world.q[foot]), _keptYaw[i], fw, _turnW[i])) + body.yaw
         _keptYaw[i] = g.flatYaw[i]! - body.yaw
         _caught[i] = true
       }
     }
-    slip.x = _miss.x - _brk.x
-    slip.z = _miss.z - _brk.z
+    slip.x = slipX
+    slip.z = slipZ
     _target[i].set(_t.x + _miss.x, _t.y, _t.z + _miss.z)
     // THE FLAT FOOT on the ground pivots on one held contact — its heel
     // after the landing, its ball from G.footPivotSwitch of the stance on (the
@@ -1218,9 +1315,9 @@ export function clipGaitPose(
     if (body) _toeW[i] = Math.max(_toeW[i], g.lift[i].toes - walkedPhase / Math.max(1e-6, G.toeReleaseCycle))
     g.lift[i].toes = body ? _toeW[i] : 0
     _pivoted[i] = false
-    if ((_toeW[i] > 0 || atRest) && body) {
-      const first: Contact = _stanceU[i] < G.footPivotSwitch ? 'heel' : 'ball'
-      const piv: Contact | null = atRest ? 'heel' : held[first] ? first : held.heel ? 'heel' : held.ball ? 'ball' : held.tip ? 'tip' : null
+    if ((_toeW[i] > 0 || strikePivot || landedLate) && body) {
+      const first: Contact = landedLate || _stanceU[i] < G.footPivotSwitch ? 'heel' : 'ball'
+      const piv: Contact | null = strikePivot ? 'heel' : held[first] ? first : held.heel ? 'heel' : held.ball ? 'ball' : held.tip ? 'tip' : null
       if (piv && !g.planted[i]) {
         // planting takes over from the clip's hold where it draws each
         // contact now (a contact grabbed frames apart misses by its own
@@ -1229,7 +1326,7 @@ export function clipGaitPose(
       }
       if (piv) {
         keepTurn(_fq.copy(world.q[foot]), _keptYaw[i], fw, _turnW[i])
-        const turn = atRest ? strikeTurn(asset, frame, s, headingOf(_fq), _strikeTurn[i]) : _fq
+        const turn = _strike[i] ? strikeTurn(asset, frame, s, headingOf(_fq), _strikeTurn[i]) : _fq
         const l = _h.copy(asset.contactPoints[s][piv]).multiplyScalar(frame.legScale)
         if (piv === 'tip') {
           const toe = asset.bones.indexOf(`toe.${s}`)
@@ -1237,7 +1334,7 @@ export function clipGaitPose(
           l.applyQuaternion(keepTurn(_tq.copy(world.q[toe]), _keptYaw[i], _toeW[i], _turnW[i]))
           l.add(_pv.set(r0[toe * 3] - r0[foot * 3], r0[toe * 3 + 1] - r0[foot * 3 + 1], r0[toe * 3 + 2] - r0[foot * 3 + 2]).applyQuaternion(_fq))
         } else l.applyQuaternion(turn)
-        if (atRest) _pv.copy(c.heel).add(_miss)
+        if (strikePivot) _pv.copy(c.heel).add(_miss)
         else toPerson(frame, body, held[piv]!, _pv.set(0, 0, 0))
         // the pivot where the flat foot puts it lying flat (the ankle at its
         // flat height), at the height its hold reads otherwise (on the
@@ -1248,14 +1345,14 @@ export function clipGaitPose(
         const flatPivot = flatY + (piv === 'tip' ? r0[toe * 3 + 1] - r0[foot * 3 + 1] : 0) + cp[piv].y * frame.legScale
         // Use the same heel pivot before and at touchdown so the corrective
         // leg solve cannot move the sole sideways when the hold takes over.
-        const height = atRest ? (held.heel ? 0 : touch / 2) : (1 - fw) * c[piv].y + fw * flatPivot
+        const height = _strike[i] ? (held.heel ? 0 : touch / 2) : (1 - fw) * c[piv].y + fw * flatPivot
         _target[i].set(_pv.x - l.x, height - l.y, _pv.z - l.z)
         _pivoted[i] = true
         _pivotOn[i] = piv
         _clipAt[i].copy(_t)
       }
     }
-    g.planted[i] = _pivoted[i] && (!atRest || !!held.heel)
+    g.planted[i] = _pivoted[i] && (!strikePivot || !!held.heel)
     // THE HAND-OVER: a foot rolling off one contact onto the next, or off its
     // last into the swing, is drawn otherwise at once — over the ball its
     // toes lift off the ground, on the tip they lie on it; the roll leaves
@@ -1490,8 +1587,10 @@ export function clipGaitPose(
       for (let k = 0; k < n; k++) world.p[k].y -= rest
     }
   }
-  if (body && g.brake.some((brake) => brake && brake.last === 1 && brake.lag === 0)) {
+  g.heelFrame = null
+  if (body && clipHeels) {
     const c = contactPoints(asset, world, frame.legScale)
+    g.heelFrame = { speed, speedDelta, clip: clipHeels, drawn: [toWorld(frame, body, c.L.heel), toWorld(frame, body, c.R.heel)] }
     SIDES.forEach((s, i) => {
       const brake = g.brake[i]
       if (brake && brake.last === 1 && brake.lag === 0 && !g.held[i].heel) brake.landing = toWorld(frame, body, c[s].heel)

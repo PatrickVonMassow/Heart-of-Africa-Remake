@@ -269,9 +269,28 @@ describe('the clip gait on the ground', () => {
    *  pace the gait is drawn at, and the body's turn that frame (rad). */
   type HeelStep = { walked: number; speed: number; dyaw: number }
   /** One heel strike of `heelStrikeRun`. */
-  type HeelStrike = { i: number; k: number; into: number; drop: number; stop: number; land: number; slide: number; walk: number; braked: boolean; crossed: boolean; fell: number; stance: number
-    brakeStart: number; lagged: boolean; heelOnly: boolean; heelPivot: boolean
+  type HeelStrike = { i: number; k: number; off: number; into: number; drop: number; stop: number; beforeStop: number; land: number; slide: number; walk: number; braked: boolean; crossed: boolean; fell: number; stance: number
+    brakeStart: number; nominalTouch: number; landingSpot: THREE.Vector3; brakePaces: { frame: number; drawn: number; clip: number }[]; lagged: boolean; heelOnly: boolean; heelPivot: boolean
     heelHeight: number; forefootClearance: number; stanceProgress: number; touchLoss: number; afterLoss: number }
+  // At 30 Hz a clip's own loss can mask a snap before touchdown in `drop`.
+  // Check the full loss into near-rest through the swing. The ordinary
+  // 30 Hz swing can lose this much while retaining at least 0.145 of its pace.
+  function beforeTouchLoss(pace: (frame: number) => number, off: number, touch: number, peak: number) {
+    let loss = 0
+    for (let j = off + 2; j < touch; j++) {
+      const current = pace(j) / peak
+      if (current <= 0.10) loss = Math.max(loss, pace(j - 1) / peak - current)
+    }
+    return loss
+  }
+
+  const BEFORE_STOP_30 = 0.65
+  const BRAKE_PACE_TOLERANCE = 0.02
+
+  it('counts a 30 Hz snap that leaves residual heel motion before touchdown', () => {
+    const paces = [0, 1, 0.75, 0.06, 0.04, 0]
+    expect(beforeTouchLoss((j) => paces[j], 0, 5, 1)).toBeCloseTo(0.69)
+  })
   /**
    * The walk's heel strikes over a run of `frames` frames at `hz`, the
    * planted walk beside the clip's own (nothing held). Every landing of a
@@ -288,13 +307,17 @@ describe('the clip gait on the ground', () => {
    * whole pace in one frame however short, and the clips' keys step the
    * pace by up to 0.3 of it at 144 Hz), `stop` the most it loses in the
    * touchdown frame or the one after, not offset by the clip (a heel
-   * stopped dead from where the clip loses pace too); `land` how far past
+   * stopped dead from where the clip loses pace too); `beforeStop` is the
+   * largest raw loss to near-rest after lift-off and before touchdown; `land` how far past
    * the clip's own step of a 60 Hz frame it sets down (per unit of leg);
    * `slide` how far (per unit of leg) the heel moves on the ground from
    * where it touched down, every frame it stays held through the stance; the
    * walk's share at the touchdown, and whether its brake ran in the swing.
    */
-  function heelStrikeRun(person: GltfPerson, hz: number, frames: number, step: (k: number, g: ClipGait) => HeelStep) {
+  function heelStrikeRun(
+    person: GltfPerson, hz: number, frames: number, step: (k: number, g: ClipGait) => HeelStep,
+    { editDrawnHeels, limitHeelPace = true }: { editDrawnHeels?: (heels: THREE.Vector3[][]) => void; limitHeelPace?: boolean } = {},
+  ) {
     const n = asset.bones.length
     const f = person.frame
     const per = f.legScale * f.scale
@@ -316,6 +339,7 @@ describe('the clip gait on the ground', () => {
     const held: Record<(typeof KEYS)[number], boolean>[][] = [[], []]
     const braked: boolean[][] = [[], []]
     const lagged: boolean[][] = [[], []]
+    const paceLandings: boolean[][] = [[], []]
     const heelPivot: boolean[][] = [[], []]
     const stanceProgress: number[][] = [[], []]
     const walkAt: number[] = []
@@ -324,6 +348,7 @@ describe('the clip gait on the ground', () => {
     let x = 0
     let z = 0
     let yaw = 0
+    let paceLimitedFrames = 0
     for (let k = 0; k < frames; k++) {
       const s = step(k, runs[0].g)
       let touchEnds = endsBySpeed.get(s.speed)
@@ -351,7 +376,8 @@ describe('the clip gait on the ground', () => {
           cum.push(k > 0 ? cum[k - 1] + ((((r.g.phase - phases[k - 1]) % 1) + 1) % 1) : 0)
           phases.push(r.g.phase)
         }
-        clipGaitPose(r.g, asset, f, s.speed, r.hold ? { x, z, yaw, unit: 1 } : null, r.pose)
+        clipGaitPose(r.g, asset, f, s.speed, r.hold ? { x, z, yaw, unit: 1 } : null, r.pose, undefined, undefined, limitHeelPace)
+        if (r.hold && r.g.brake.some((brake) => brake?.paceLimited)) paceLimitedFrames++
         forwardKinematics(asset, f.rest0, r.pose, r.world)
         const c = contactPoints(asset, r.world, f.legScale)
         ;(['L', 'R'] as const).forEach((side, i) => {
@@ -366,6 +392,7 @@ describe('the clip gait on the ground', () => {
           ends[i].push(touchEnds[i])
           held[i].push({ heel: !!r.g.held[i].heel, ball: !!r.g.held[i].ball, tip: !!r.g.held[i].tip })
           braked[i].push(r.g.brake[i] !== null)
+          paceLandings[i].push(!!r.g.brake[i]?.paceLanding)
           lagged[i].push((r.g.brake[i]?.lag ?? 0) > 0)
           heelPivot[i].push(r.g.lift[i].on === 'heel')
           const [land, lift] = gaitStance(i)
@@ -373,7 +400,9 @@ describe('the clip gait on the ground', () => {
         })
       }
     }
+    const paceStepped = speeds.map((speed, k) => k > 0 && Math.abs(speed - speeds[k - 1]) >= 0.02 * speed)
     const [drawn, clip] = [runs[0].heels, runs[1].heels]
+    editDrawnHeels?.(drawn)
     const out: HeelStrike[] = []
     let unheeled = 0
     let wrongFirst = 0
@@ -411,14 +440,27 @@ describe('the clip gait on the ground', () => {
         // a pace changing under it are the clip's, its heel strike is not —
         // the clip swings on through it)
         const began = braked[i].findIndex((b, j) => j > off && j < k && b)
+        // Use the same swing peak for both readings so the fractions
+        // compare world pace on the same frame.
+        const brakePaces: HeelStrike['brakePaces'] = []
+        const paceChange = began < 0 ? -1 : paceStepped.findIndex((stepped, j) =>
+          stepped && j >= began && j <= k && j >= 2 && Math.abs(speeds[j] - 2 * speeds[j - 1] + speeds[j - 2]) >= 0.02 * speeds[j],
+        )
+        if (paceChange >= 0) for (let j = paceChange; j <= k; j++) {
+          brakePaces.push({ frame: j, drawn: pace(j) / peak, clip: pace(j, clip) / peak })
+        }
         let drop = 0
         // (over the whole swing from the frame after its lift-off, the clip's
         // own loss taken off: a snap to rest anywhere before the brake began
-        // is a dead stop too, cross-vendor reviews of point 1591; only the
-        // frames a pace step of 2 % and more touches, the step's and the two
-        // after, are skipped: it moves the hold's release, not the strike)
-        const steps = (j: number) => [j, j - 1, j - 2].some((m) => m >= 1 && Math.abs(speeds[m] - speeds[m - 1]) >= 0.02 * speeds[m])
-        for (let j = off + 2; j <= last; j++) if (!steps(j)) drop = Math.max(drop, (pace(j - 1) - pace(j) - Math.max(0, pace(j - 1, clip) - pace(j, clip))) / peak)
+        // is a dead stop too. A pace step can shift the hold's release, so
+        // skip its frame and the next two before the brake. Once braking,
+        // count these frames too so the step itself is covered.)
+        const steps = (j: number) => [j, j - 1, j - 2].some((m) => paceStepped[m])
+        for (let j = off + 2; j <= last; j++) {
+          if (steps(j) && j !== paceChange && (began < 0 || j <= began)) continue
+          drop = Math.max(drop, (pace(j - 1) - pace(j) - Math.max(0, pace(j - 1, clip) - pace(j, clip))) / peak)
+        }
+        const beforeStop = peak > 0 ? beforeTouchLoss(pace, off, k, peak) : Infinity
         let stop = 0
         for (let j = k; j <= last; j++) stop = Math.max(stop, (pace(j - 1) - pace(j)) / peak)
         // the stance's pivot through the whole stance: the heel (the
@@ -477,8 +519,10 @@ describe('the clip gait on the ground', () => {
         // (a stance the run's end cuts short before a second read is unread,
         // NaN, and left out of the stance checks; any other is a failure)
         if (Math.max(...reads) < 2) stance = j < frames ? Infinity : NaN
-        // (against the clip's step that frame, or of a 60 Hz one where frames
-        // are shorter)
+        // A late catch can be paired to the ordinary run, but its clip
+        // distance always uses the actual touchdown frame.
+        let nominalTouch = k
+        if (paceLandings[i][k]) while (nominalTouch > off && paceLandings[i][nominalTouch - 1]) nominalTouch--
         const land = (drawn[i][k].distanceTo(clip[i][k]) - pace(k, clip) / Math.min(hz, 60)) / per
         // (whether the pace went into the walk-jog band within its brake:
         // the walk's share fell by 0.15 and more from its start to the
@@ -490,9 +534,9 @@ describe('the clip gait on the ground', () => {
         const crossed = during[during.length - 1] < 1 && fell >= 0.15
         const heelHeight = spots[i][k].y
         out.push({
-          i, k, into: peak > 0 ? pace(k) / peak : Infinity, drop: peak > 0 ? drop : Infinity,
-          stop, land, slide, walk: walkAt[k], braked: braked[i].slice(off, k).some(Boolean), crossed, fell, stance,
-          brakeStart: began, lagged: lagged[i][k], heelOnly: !held[i][k].ball && !held[i][k].tip,
+          i, k, off, into: peak > 0 ? pace(k) / peak : Infinity, drop: peak > 0 ? drop : Infinity,
+          stop, beforeStop, land, slide, walk: walkAt[k], braked: braked[i].slice(off, k).some(Boolean), crossed, fell, stance,
+          brakeStart: began, nominalTouch, landingSpot: drawn[i][k], brakePaces, lagged: lagged[i][k], heelOnly: !held[i][k].ball && !held[i][k].tip,
           heelPivot: heelPivot[i][k], heelHeight,
           forefootClearance: Math.min(balls[i][k].y, tips[i][k].y) - heelHeight,
           stanceProgress: stanceProgress[i][k],
@@ -519,12 +563,12 @@ describe('the clip gait on the ground', () => {
         if (!(x0 < 0 && x0 > -0.25 && x1 >= 0)) continue
         owed++
         // (the nearest strike not yet matched)
-        const near = out.filter((t) => t.i === i && !matched.has(t) && Math.abs(cum[t.k] - cum[c]) <= 0.15).sort((a, b) => Math.abs(cum[a.k] - cum[c]) - Math.abs(cum[b.k] - cum[c]))[0]
+        const near = out.filter((t) => t.i === i && !matched.has(t) && Math.abs(cum[t.nominalTouch] - cum[c]) <= 0.15).sort((a, b) => Math.abs(cum[a.nominalTouch] - cum[c]) - Math.abs(cum[b.nominalTouch] - cum[c]))[0]
         if (near) matched.add(near)
         else missed++
       }
     }
-    return Object.assign(out, { unheeled, wrongFirst, missed, owed })
+    return Object.assign(out, { unheeled, wrongFirst, missed, owed, paceLimitedFrames })
   }
   /** A steady run: `speed` throughout, turning `yawRate` rad/s. */
   const steady = (hz: number, speed: number, yawRate = 0) => () => ({ walked: speed / hz, speed, dyaw: yawRate / hz })
@@ -616,6 +660,7 @@ describe('the clip gait on the ground', () => {
               expect(strikes.owed, `${where}: strikes owed`).toBeGreaterThan(1)
             for (const s of strikes) {
               expect(s.braked, `${where}, frame ${s.k}, foot ${s.i}: its brake ran`).toBe(true)
+              if (hz === 30) expect(s.beforeStop, `${where}, frame ${s.k}, foot ${s.i}: raw loss before touchdown`).toBeLessThan(BEFORE_STOP_30)
               if (!Number.isNaN(s.stance)) expect(s.stance, `${where}, frame ${s.k}, foot ${s.i}: its stance's drift (unbraked ${ref.toFixed(4)})`).toBeLessThanOrEqual(ref + STANCE_OVER)
               const o = overBound(s, jog, hz)
               for (const key of keys) {
@@ -659,11 +704,10 @@ describe('the clip gait on the ground', () => {
           // 0.3 of it the same frame: into 0, drop 0.45 (cross-vendor review
           // of point 1591), rejected by its own loss at the touchdown
           expect(overBound({ into: 0, drop: 0.45, stop: 0.75, land: 0, slide: 0, walk: 1 }, jog, hz).stop, `a one-frame dead stop at ${hz} Hz`).toBeGreaterThan(0)
-          // the same snap two frames before the touchdown, the heel then still
-          // (into, stop and slide 0), from 60 Hz on rejected by its loss alone
-          // (OPEN: point 1597: at 30 Hz the brake's own easing loses up to
-          // 0.52 of its pace in a frame, and the bound cannot tell it)
-          if (hz >= 60) expect(overBound({ into: 0, drop: 0.45, stop: 0, land: 0, slide: 0, walk: 1 }, jog, hz).drop, `a dead stop before the touchdown at ${hz} Hz`).toBeGreaterThan(0)
+          // The same snap two frames before touchdown is caught by the
+          // clip-relative loss at the higher frame rates.
+          const snap = { into: 0, drop: 0.45, stop: 0, land: 0, slide: 0, walk: 1 }
+          if (hz >= 60) expect(overBound(snap, jog, hz).drop, `a dead stop before touchdown at ${hz} Hz`).toBeGreaterThan(0)
           for (const v of [1.0]) {
             const strikes = heelStrikeRun(person, hz, 3 * hz, steady(hz, v * per))
             expect(strikes.length).toBeGreaterThan(1)
@@ -682,6 +726,31 @@ describe('the clip gait on the ground', () => {
     }
   }, 120_000)
 
+  it('rejects measured 30 Hz snaps both before and during the brake', () => {
+    const hz = 30
+    const step = steady(hz, adult.frame.legScale * adult.frame.scale)
+    const strikes = heelStrikeRun(adult, hz, 3 * hz, step)
+    const strike = strikes.find((s) => s.brakeStart >= s.off + 4 && s.brakeStart + 1 < s.k)!
+    expect(strike).toBeDefined()
+    expect(strike.beforeStop).toBeLessThan(BEFORE_STOP_30)
+    for (const snap of [strike.brakeStart - 1, strike.brakeStart + 1]) {
+      for (const residual of [0, 0.06]) {
+        const mutated = heelStrikeRun(adult, hz, 3 * hz, step, { editDrawnHeels: (drawn) => {
+          const heel = drawn[strike.i]
+          for (let j = strike.off + 1; j < strike.k; j++) {
+            const pace = j === strike.off + 1 ? 1 : j < snap ? 0.75 : residual
+            heel[j].copy(heel[j - 1])
+            heel[j].z += pace / hz
+          }
+          heel[strike.k].copy(heel[strike.k - 1])
+        } }).find((s) => s.i === strike.i && s.k === strike.k)
+        const where = `snap on frame ${snap}, brake starts on ${strike.brakeStart}, residual pace ${residual}`
+        expect(mutated?.beforeStop, where).toBeCloseTo(0.75 - residual)
+        expect(mutated?.beforeStop, where).toBeGreaterThan(BEFORE_STOP_30)
+      }
+    }
+  })
+
   it('the heel strike brakes through a pace changing mid-swing: in and out of the walk-jog band, gently and by steps', () => {
     // review 25.11.2026: the brake's start was read against the pace drawn
     // now, so a start moved earlier between two frames was never begun and
@@ -692,6 +761,8 @@ describe('the clip gait on the ground', () => {
     // the other 30 Hz strikes, bounded)
     let crossings = 0
     let bounded30 = 0
+    const pacedBrakes = new Map<number, number>()
+    const deferredBrakes = new Map<number, number>()
     for (const person of [adult, child]) {
       const per = person.frame.legScale * person.frame.scale
       for (const hz of [30, 60, 144]) {
@@ -712,13 +783,17 @@ describe('the clip gait on the ground', () => {
                 }
               }
               const strikes = heelStrikeRun(person, hz, 4 * hz, paced())
+              const measurePaceStep = hz >= 60 && kind === 'steps'
+              const hasLateCatch = strikes.some((s) => s.nominalTouch < s.k)
+              const baseline = measurePaceStep || hasLateCatch ? heelStrikeRun(person, hz, 4 * hz, paced(), { limitHeelPace: false }) : null
+              if (baseline) expect(baseline.paceLimitedFrames, `${where}: the ordinary baseline uses no pace-limited brakes`).toBe(0)
               const ref = unbrakedStance(person, hz, 4 * hz, paced)
               expect(strikes.length, where).toBeGreaterThan(3)
               for (const i of [0, 1]) expect(strikes.filter((s) => s.i === i).length, `${where}: foot ${i} is caught`).toBeGreaterThan(1)
               expect(strikes.unheeled, `${where}: landings whose heel never took hold`).toBe(0)
               expect(strikes.wrongFirst, `${where}: landings on the ball or a tip away from its lift-off first`).toBe(0)
               expect(strikes.missed, `${where}: owed strikes (of ${strikes.owed}) never read`).toBe(0)
-            expect(strikes.owed, `${where}: strikes owed`).toBeGreaterThan(1)
+              expect(strikes.owed, `${where}: strikes owed`).toBeGreaterThan(1)
               for (const s of strikes) {
                 const at = `${where}, frame ${s.k}, foot ${s.i}`
                 expect(s.braked, `${at}: its brake ran`).toBe(true)
@@ -731,22 +806,34 @@ describe('the clip gait on the ground', () => {
                 // a 30 Hz brake of three or four frames at 0.297; measured
                 // 25.11.2026)
                 expect(o.into, `${at}: into ${s.into.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(hz < 60 ? 0.05 : 0.02)
-                // OPEN (point 1597): from 60 Hz a pace step within the brake
-                // swings the drawn heel past the clip's (1.00 against 0.72 of
-                // its swing's pace) and stops it within two frames, losing up
-                // to 0.50 in one (the steady runs' 0.31): the bound before the
-                // steady runs' tightening stands here (measured 26.11.2026)
-                expect(o.drop, `${at}: drop ${s.drop.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(hz < 60 ? 0 : 0.1)
+                const late = s.nominalTouch < s.k
+                if (late || (measurePaceStep && s.brakePaces.length > 0)) {
+                  const ordinary = baseline?.find((b) => b.i === s.i && b.k === s.nominalTouch)
+                  expect(ordinary, `${at}: ordinary touchdown`).toBeDefined()
+                  expect(s.landingSpot.distanceTo(ordinary!.landingSpot) / per, `${at}: landing spot drift`).toBeLessThan(0.004)
+                }
+                if (measurePaceStep) {
+                  if (s.brakePaces.length > 0) {
+                    pacedBrakes.set(hz, (pacedBrakes.get(hz) ?? 0) + 1)
+                    if (late) deferredBrakes.set(hz, (deferredBrakes.get(hz) ?? 0) + 1)
+                  }
+                  for (const { frame, drawn, clip } of s.brakePaces) {
+                    expect(drawn, `${at}, brake frame ${frame}: drawn ${drawn.toFixed(3)}, clip ${clip.toFixed(3)}`).toBeLessThanOrEqual(clip + BRAKE_PACE_TOLERANCE)
+                  }
+                  expect(s.drop, `${at}: per-frame loss`).toBeLessThanOrEqual(0.4)
+                }
+                expect(o.drop, `${at}: drop ${s.drop.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(0)
                 // (its touchdown frame's own loss likewise: at 60 Hz up to 0.38
                 // of its swing's pace, a dead stop 0.62 and more; set down up
                 // to 0.0234 per unit of leg past the clip's own step at 144 Hz;
                 // measured 25.11.2026)
                 if (hz === 30) {
+                  expect(s.beforeStop, `${at}: raw loss before touchdown`).toBeLessThan(BEFORE_STOP_30)
                   if (s.crossed) crossings++
                   else bounded30++
                 }
                 expect(o.stop, `${at}: stop ${s.stop.toFixed(3)}, walk ${s.walk.toFixed(2)}${s.crossed ? ', crossing into the band' : ''}`).toBeLessThan(0.15)
-                expect(o.land, `${at}: land ${s.land.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(0.005)
+                if (!late) expect(o.land, `${at}: land ${s.land.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(0.005)
                 expect(o.slide, `${at}: slide ${s.slide.toFixed(4)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(0)
               }
             }
@@ -756,7 +843,130 @@ describe('the clip gait on the ground', () => {
     }
     expect(crossings, '30 Hz strikes crossing into the band within the brake').toBeGreaterThan(0)
     expect(bounded30, '30 Hz strikes bounded').toBeGreaterThan(crossings)
+    for (const hz of [60, 144]) {
+      expect(pacedBrakes.get(hz) ?? 0, `${hz} Hz brakes with a pace step`).toBeGreaterThan(0)
+      expect(deferredBrakes.get(hz) ?? 0, `${hz} Hz brakes whose touchdown was deferred`).toBeGreaterThan(0)
+    }
   }, 240_000)
+
+  function heelBrakeFixture(hz: number) {
+    const { frame } = adult
+    const gait = newClipGait()
+    const pose = newPose(asset.bones.length)
+    const speed = frame.legScale * frame.scale
+    const body = { x: 0, z: 0, yaw: 0, unit: 1 }
+    const walked = speed / hz
+    for (let k = 0; k < hz && !gait.brake.some(Boolean); k++) {
+      body.z += walked
+      stepClipGait(gait, asset, frame, walked, speed)
+      clipGaitPose(gait, asset, frame, speed, body, pose)
+    }
+    const foot = gait.brake.findIndex(Boolean)
+    expect(foot).toBeGreaterThanOrEqual(0)
+    const brake = gait.brake[foot]!
+    return { frame, gait, pose, speed, body, walked, foot, brake }
+  }
+
+  it('finishes a late catch even when the clip heel stands still in the world', () => {
+    const { frame, gait, pose, speed, body, walked, foot, brake } = heelBrakeFixture(144)
+    const last = gait.heelFrame!.drawn[foot]
+    const destination = { x: last.x, z: last.z + 0.008 }
+    const clip = gait.heelFrame!.clip[foot]
+    Object.assign(brake, {
+      paceLimited: true, paceLanding: { ...destination, left: 2 * VILLAGER_GLTF.heelBrakeHold },
+      paceStep: { drawn: 0.004, clip: 0.008, peak: 0.008 },
+    })
+    for (let k = 0; k < 36 && !gait.held[foot].heel; k++) {
+      stepClipGait(gait, asset, frame, walked, speed)
+      // Move the body by the inverse of the clip heel's phase motion.
+      // This reproduces the stationary world heel of a no-slide stance.
+      const sample = gait.heelFrame!.clip[foot]
+      const probe = structuredClone(gait)
+      clipGaitPose(probe, asset, frame, speed, body, pose)
+      body.x += clip.x - probe.heelFrame!.clip[foot].x
+      body.z += clip.z - probe.heelFrame!.clip[foot].z
+      clipGaitPose(gait, asset, frame, speed, body, pose)
+      const current = gait.heelFrame!.clip[foot]
+      expect(Math.hypot(current.x - sample.x, current.z - sample.z)).toBeLessThan(1e-10)
+      expect(gait.brake[foot]).toBe(brake)
+    }
+    expect(gait.held[foot].heel?.x).toBeCloseTo(last.x, 6)
+    expect(gait.held[foot].heel?.z).toBeCloseTo(last.z, 6)
+  })
+
+  it('holds a late touchdown for the transfer even after the clip lifts its heel', () => {
+    const { frame, gait, pose, speed, body, walked, foot, brake } = heelBrakeFixture(144)
+    const [land, lift] = gaitStance(foot)
+    gait.phase = gait.slipPhase = (1 + land + 0.75 * (lift - land)) % 1
+    const probe = structuredClone(gait)
+    clipGaitPose(probe, asset, frame, speed, body, pose)
+    const destination = probe.heelFrame!.clip[foot]
+    gait.heelFrame!.drawn[foot] = destination
+    Object.assign(brake, {
+      paceLimited: true, paceLanding: { ...destination, left: 0 },
+      paceStep: { drawn: 0, clip: 0, peak: 0.008 },
+    })
+    clipGaitPose(gait, asset, frame, speed, body, pose)
+    const landed = gait.held[foot].heel
+    expect(landed).not.toBeNull()
+    body.z += walked
+    stepClipGait(gait, asset, frame, walked, speed)
+    clipGaitPose(gait, asset, frame, speed, body, pose)
+    expect(gait.brake[foot]).toBeNull()
+    const heel = gait.held[foot].heel
+    expect(heel).not.toBeNull()
+    expect(Math.hypot(heel!.x - landed!.x, heel!.z - landed!.z) / speed).toBeLessThan(0.001)
+    expect(gait.lift[foot].on).toBe('heel')
+  })
+
+  it('eases out the drawn offset when a pace-limited brake expires before touchdown', () => {
+    const config = VILLAGER_GLTF as { heelBrakeHold: number }
+    const hold = config.heelBrakeHold
+    const { frame, gait, pose, speed, body, foot, brake } = heelBrakeFixture(144)
+    const end = heelBrakeEnd(asset, frame, speed, foot)!
+    gait.phase = gait.slipPhase = (1 + end + 0.001) % 1
+    const clip = gait.heelFrame!.clip[foot]
+    const offset = -0.02
+    gait.heelFrame!.drawn[foot] = { x: clip.x, z: clip.z + offset * frame.scale }
+    brake.paceLimited = true
+    expect(brake.paceLanding).toBeNull()
+    config.heelBrakeHold = 0.0001
+    try {
+      clipGaitPose(gait, asset, frame, speed, body, pose)
+      expect(gait.brake[foot]).toBeNull()
+      expect(gait.held[foot].heel).toBeNull()
+      expect(gait.slip[foot].z).toBeCloseTo(offset, 6)
+      const current = gait.heelFrame!
+      expect((current.drawn[foot].z - current.clip[foot].z) / frame.scale).toBeCloseTo(offset, 3)
+      stepClipGait(gait, asset, frame, speed / 144, speed)
+      body.z += speed / 144
+      clipGaitPose(gait, asset, frame, speed, body, pose)
+      expect(gait.slip[foot].z).toBeGreaterThan(offset)
+      expect(gait.slip[foot].z).toBeLessThan(0)
+    } finally {
+      config.heelBrakeHold = hold
+    }
+  })
+
+  it('keeps the ordinary brake when the gait is drawn at rest', () => {
+    const { frame } = adult
+    const gait = newClipGait()
+    const pose = newPose(asset.bones.length)
+    const speed = frame.legScale * frame.scale
+    const body = { x: 0, z: 0, yaw: 0, unit: 1 }
+    for (let k = 0; k < 120 && !gait.brake.some(Boolean); k++) {
+      body.z += speed / 60
+      stepClipGait(gait, asset, frame, speed / 60, speed)
+      clipGaitPose(gait, asset, frame, speed, body, pose)
+    }
+    const foot = gait.brake.findIndex(Boolean)
+    expect(foot).toBeGreaterThanOrEqual(0)
+    for (let k = 0; k < 3; k++) {
+      stepClipGait(gait, asset, frame, 0, 0)
+      clipGaitPose(gait, asset, frame, 0, body, pose)
+      expect(gait.brake[foot]?.paceLimited).toBe(false)
+    }
+  })
 
   it('zero brake share leaves the height-based catch unchanged across a hitch', () => {
     const f = adult.frame
