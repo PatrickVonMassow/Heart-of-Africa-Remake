@@ -75,6 +75,7 @@ describe('the children run facing where they run', () => {
     blocker.active = false
     let contact = -1
     let contactPush = 0
+    let contactLimitError = Infinity
     let worst = 0
     for (let t = 0; t < 160; t += dt) {
       const prev = v.children.map(({ x, z, nudges }) => ({ x, z, nudges }))
@@ -105,13 +106,18 @@ describe('the children run facing where they run', () => {
         const fz = Math.cos(c.facing)
         const steeredBack = ((prev[i].x - steered[i].x) * fx + (prev[i].z - steered[i].z) * fz) / dt
         const resolvedBack = ((prev[i].x - c.x) * fx + (prev[i].z - c.z) * fz) / dt
-        if (blocker.active && i === contact) contactPush = resolvedBack - steeredBack
-        worst = Math.max(worst, resolvedBack - Math.max(walkPace, steeredBack))
+        const limitError = resolvedBack - Math.max(walkPace, steeredBack)
+        if (blocker.active && i === contact) {
+          contactPush = resolvedBack - steeredBack
+          contactLimitError = Math.abs(limitError)
+        }
+        worst = Math.max(worst, limitError)
       })
       blocker.active = false
     }
     expect(contact).toBeGreaterThanOrEqual(0)
     expect(contactPush).toBeGreaterThan(0)
+    expect(contactLimitError).toBeLessThanOrEqual(1e-6)
     expect(worst).toBeLessThanOrEqual(1e-6)
   }, 60_000)
 })
