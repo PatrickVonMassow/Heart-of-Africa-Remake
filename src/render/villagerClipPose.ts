@@ -84,6 +84,12 @@ export interface ClipGait {
   /** The share of the cycle the last frame drawn walked (the heel strike's
    *  brake tells a hitch by it: `heelBrake`). */
   walkedLast: number
+  /** Last pose's pace and horizontal heel positions, for a pace step during braking. */
+  heelFrame: {
+    speed: number
+    clip: [HeelSpot, HeelSpot]
+    drawn: [HeelSpot, HeelSpot]
+  } | null
   /** Per foot, whether its hold was let go lifted past its reach
    *  (VILLAGER_GLTF.plantDragLetGo): no contact takes hold again until the
    *  clip lifts them all. */
@@ -112,6 +118,8 @@ export interface LiftOff {
   from: number[]
 }
 
+type HeelSpot = { x: number; z: number }
+
 /** A heel strike's brake under way (`ClipGait.brake`). */
 export interface HeelBraking {
   share: number
@@ -133,11 +141,13 @@ export interface HeelBraking {
   /** The heel's world spot through the handover. A late hitch reuses the
    *  heel already drawn at the end of the steady brake. */
   landing: HeldFoot['heel']
+  /** A change of pace has engaged the clip's pace ceiling for this strike. */
+  paceLimited: boolean
 }
 
 const freeLift = (): LiftOff => ({ on: null, to: null, left: 0, toes: 0, last: legTurns(), from: legTurns() })
 
-export const newClipGait = (): ClipGait => ({ phase: 0, held: [freeFoot(), freeFoot()], slip: [{ x: 0, z: 0 }, { x: 0, z: 0 }], slipPhase: 0, flatYaw: [null, null], planted: [false, false], headingKeep: [0, 0], lift: [freeLift(), freeLift()], brake: [null, null], brakeArmed: [false, false], turn: { yaw: null, rate: 0 }, walkedLast: 0, dragged: [false, false] })
+export const newClipGait = (): ClipGait => ({ phase: 0, held: [freeFoot(), freeFoot()], slip: [{ x: 0, z: 0 }, { x: 0, z: 0 }], slipPhase: 0, flatYaw: [null, null], planted: [false, false], headingKeep: [0, 0], lift: [freeLift(), freeLift()], brake: [null, null], brakeArmed: [false, false], turn: { yaw: null, rate: 0 }, walkedLast: 0, heelFrame: null, dragged: [false, false] })
 
 /** Let both feet go (standing: nothing is held for the next walk). */
 export function releaseClipGait(g: ClipGait): void {
@@ -150,6 +160,7 @@ export function releaseClipGait(g: ClipGait): void {
   g.brake = [null, null]
   g.brakeArmed = [false, false]
   g.turn = { yaw: null, rate: 0 }
+  g.heelFrame = null
   g.dragged = [false, false]
 }
 
@@ -613,7 +624,7 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
     if (advance < walked && previous < -most && previous + walked >= -most) {
       // Start from the last drawn swing even if the clip walked through the
       // entire brake and its fade. Only the capped step advances the brake.
-      st = { share, from: phase - walked, lastLength: null, minDuration: 0, rest: null, last: 0, lag: walked - advance, settled: false, landing: null }
+      st = { share, from: phase - walked, lastLength: null, minDuration: 0, rest: null, last: 0, lag: walked - advance, settled: false, landing: null, paceLimited: false }
       x = previous + advance
     }
   }
@@ -641,7 +652,7 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
     // With four or fewer draws across the brake window, moving the end
     // earlier can compress most of the slowing into the touchdown step.
     const minDuration = walked >= most / 4 ? wrapPhase(end - from) : 0
-    st = { share, from, lastLength: null, minDuration, rest: null, last: 0, lag: late ? walked - advance : 0, settled: false, landing: null }
+    st = { share, from, lastLength: null, minDuration, rest: null, last: 0, lag: late ? walked - advance : 0, settled: false, landing: null, paceLimited: false }
     x = wrapPhase(phase - st.lag - end)
   }
   const from = st.from
@@ -1035,6 +1046,14 @@ export function clipGaitPose(
     }
     g.turn.yaw = body.yaw
   }
+  const previousHeels = g.heelFrame
+  const steppedPace = previousHeels !== null && Math.abs(speed - previousHeels.speed) >= 0.02 * speed
+  const clipHeels = body ? SIDES.map((s) => {
+    const p = cs[s].heel.clone()
+    const foot = asset.bones.indexOf(`foot.${s}`)
+    p.z += (world.p[foot].z - world.p[hips].z) * (gait.stride - 1)
+    return toWorld(frame, body, p)
+  }) as [HeelSpot, HeelSpot] : null
   const fade = Math.min(1, walkedPhase / Math.max(1e-6, G.plantFadeCycle))
   // a hand-over walks on toward the leg's new pivot (or swing) alone
   SIDES.forEach((_, i) => (g.lift[i].left = Math.max(0, g.lift[i].left - walkedPhase / Math.max(1e-6, G.liftOffBlendCycle))))
@@ -1175,6 +1194,23 @@ export function clipGaitPose(
         toPerson(frame, body, active.landing, _h)
         _miss.set(_h.x - c.heel.x, 0, _h.z - c.heel.z)
       } else _miss.add(_brk)
+    }
+    if (active && body && previousHeels && clipHeels) {
+      active.paceLimited ||= steppedPace
+      if (active.paceLimited) {
+        const lastClip = previousHeels.clip[i]
+        const lastDrawn = previousHeels.drawn[i]
+        const clipStep = Math.hypot(clipHeels[i].x - lastClip.x, clipHeels[i].z - lastClip.z)
+        const target = toWorld(frame, body, _h.copy(c.heel).add(_miss))
+        const dx = target.x - lastDrawn.x
+        const dz = target.z - lastDrawn.z
+        const step = Math.hypot(dx, dz)
+        if (step > clipStep) {
+          const fraction = clipStep / step
+          toPerson(frame, body, { x: lastDrawn.x + dx * fraction, z: lastDrawn.z + dz * fraction }, _h)
+          _miss.set(_h.x - c.heel.x, 0, _h.z - c.heel.z)
+        }
+      }
     }
     _strike[i] = atRest
     if (body) {
@@ -1497,8 +1533,10 @@ export function clipGaitPose(
       for (let k = 0; k < n; k++) world.p[k].y -= rest
     }
   }
-  if (body && g.brake.some((brake) => brake && brake.last === 1 && brake.lag === 0)) {
+  g.heelFrame = null
+  if (body && clipHeels) {
     const c = contactPoints(asset, world, frame.legScale)
+    g.heelFrame = { speed, clip: clipHeels, drawn: [toWorld(frame, body, c.L.heel), toWorld(frame, body, c.R.heel)] }
     SIDES.forEach((s, i) => {
       const brake = g.brake[i]
       if (brake && brake.last === 1 && brake.lag === 0 && !g.held[i].heel) brake.landing = toWorld(frame, body, c[s].heel)
