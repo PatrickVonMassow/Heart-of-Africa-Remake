@@ -20,7 +20,7 @@ import { REST_POSE, type FigurePose } from '../../render/gesture'
 import { parseVillager, type VillagerAsset } from '../../render/villagerAsset'
 import type { AdultCarry } from './adultWork'
 import { steadiedLoad } from './headLoads'
-import { LIFT_SETTLE, jarLiftShare, placeLiftedJar, stepJarLift, type JarRest } from './jarLift'
+import { easeLiftMotion, LIFT_SETTLE, jarLiftShare, placeLiftedJar, stepJarLift, type JarRest } from './jarLift'
 import { Figure } from './placeFigure'
 import { FigureLookContext, type FigureLook } from './placeFigureContext'
 
@@ -170,7 +170,7 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
     out.jarTurn.push(shown.getWorldQuaternion(new THREE.Quaternion()).premultiply(bodyTurn))
     out.mount.push(local(jars.hand!.parent!))
     const bone = (name: string) => group.getObjectByName(`bone-${name}`)
-    const turnOf = (o: THREE.Object3D) => o.getWorldQuaternion(new THREE.Quaternion()).premultiply(bodyTurn)
+    const turnOf = (o: THREE.Object3D) => o.getWorldQuaternion(new THREE.Quaternion()).premultiply(bodyTurn).normalize()
     if (bone('hand.L')) {
       out.wrist.push(local(bone('hand.L')!))
       out.elbow.push(local(bone('forearm.L')!))
@@ -184,16 +184,11 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
     out.steady.push(st ? { arm: st.arm, weight: st.weight } : null)
     out.handOver.push(st?.handOver ?? [null, null])
   }
-  for (const n of ['forearm.L', 'hand.L']) console.log('AXIS', body, n, group.getObjectByName(`bone-${n}`)?.position.clone().normalize().toArray().map((x) => x.toFixed(4)).join(' '))
   out.crown = local(jars.head!.parent!)
   await act(async () => root.unmount())
   return out
 }
 
-const dbg = (name: string, xs: number[], from: number, h?: Array<[number | null, number | null]>, st?: Trace['steady']) => {
-  const k = xs.indexOf(Math.max(...xs))
-  console.log(name, 'max', xs[k].toFixed(4), 'at frame', from + k, xs.slice(Math.max(0, k - 3), k + 4).map((x) => x.toFixed(3)).join(' '), h ? JSON.stringify(h.slice(from + k - 3, from + k + 3)) : '', st ? JSON.stringify(st.slice(from + k - 2, from + k + 2)) : '')
-}
 const steps = (path: THREE.Vector3[], from = 30) => path.slice(from).map((p, k) => p.distanceTo(path[from + k - 1]))
 const turns = (path: THREE.Quaternion[], from = 30) => path.slice(from).map((q, k) => q.angleTo(path[from + k - 1]))
 /** Frames the jar takes for the middle 80 % of its rise from hip to head. */
@@ -205,6 +200,15 @@ function riseFrames(path: THREE.Vector3[]): number {
 }
 
 describe('the lift clock', () => {
+  it('brakes to rest at both ends and keeps an even pace through the middle', () => {
+    const pace = (t: number, dt = 0.01) => (easeLiftMotion(t + dt) - easeLiftMotion(t)) / dt
+    expect(easeLiftMotion(0)).toBe(0)
+    expect(easeLiftMotion(1)).toBe(1)
+    expect(pace(0)).toBeLessThan(pace(0.1))
+    expect(pace(0.99)).toBeLessThan(pace(0.89))
+    expect(pace(0.3)).toBeCloseTo(pace(0.6), 8)
+  })
+
   it('starts in the frame the jar turns full, ends on the head, and starts again for the next jar', () => {
     const dt = 1 / FPS
     expect(stepJarLift(null, 'emptyJar', 'emptyJar', dt)).toBeNull()
@@ -315,7 +319,6 @@ describe('the lifting wrist is always within the arm\'s reach (review findings 2
 describe('the carried jar through the change of carry, owned as PlaceLife owns it', () => {
   it('glTF body: rises from the hand to the head as a lift, the hand and the jar never jumping or flipping', async () => {
     const t = await trace({ body: 'gltf' })
-    dbg('plain jar', steps(t.jar), 30, t.handOver, t.steady); dbg('plain wrist', steps(t.wrist), 30, t.handOver); dbg('plain mount', steps(t.mount), 30, t.handOver)
     expect(Math.max(...steps(t.jar))).toBeLessThan(STEP_BAR)
     expect(Math.max(...steps(t.wrist))).toBeLessThan(STEP_BAR)
     expect(Math.max(...steps(t.mount))).toBeLessThan(STEP_BAR)
@@ -393,7 +396,6 @@ describe('the carried jar through the change of carry, owned as PlaceLife owns i
   it('glTF body, the jar arm bent in a reach around the lift: neither forearm twists in a frame, the hand-over\'s end included (review r3-2)', async () => {
     const t = await trace({ body: 'gltf', leftBusy: true, busyFrom: 20, busyReach: 0.6 })
     const from = FULL_AT - 5
-    dbg('r32 foreL', turns(t.foreTurn, from), from, t.handOver, t.steady); dbg('r32 foreR', turns(t.foreTurnR, from), from, t.handOver, t.steady)
     expect(Math.max(...turns(t.foreTurn, from))).toBeLessThan(TURN_BAR)
     expect(Math.max(...turns(t.foreTurnR, from))).toBeLessThan(TURN_BAR)
   }, 120_000)
@@ -404,7 +406,6 @@ describe('the carried jar through the change of carry, owned as PlaceLife owns i
       const end = FULL_AT + Math.ceil(balance.waterJarLiftSeconds * FPS)
       expect(t.steady[end + 2]?.arm).toBe('right')
       const from = FULL_AT - 5
-      for (const [n, xs] of [['wristR', steps(t.wristR, from)], ['elbowR', steps(t.elbowR, from)], ['foreR', turns(t.foreTurnR, from)], ['wristL', steps(t.wrist, from)], ['foreL', turns(t.foreTurn, from)]] as const) dbg(body + ' ' + n, xs, from, t.handOver, t.steady)
       expect(Math.max(...steps(t.wristR, from))).toBeLessThan(STEP_BAR)
       expect(Math.max(...steps(t.elbowR, from))).toBeLessThan(STEP_BAR)
       expect(Math.max(...turns(t.foreTurnR, from))).toBeLessThan(TURN_BAR)

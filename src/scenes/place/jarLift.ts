@@ -25,11 +25,22 @@ export function stepJarLift(seconds: number | null, carry: AdultCarry, before: A
   return next >= balance.waterJarLiftSeconds ? null : next
 }
 
+/** With zero speed at either end, spend the middle of the motion at a
+ * steady pace so the lift and the arm hand-over spread their travel out. */
+export function easeLiftMotion(t: number): number {
+  const ramp = 0.2
+  const half = Math.min(t, 1 - t)
+  const edge = Math.min(half, ramp)
+  const share = (half - edge + edge * edge / (2 * ramp)) / (1 - ramp)
+  return t <= 0.5 ? share : 1 - share
+}
+
 /** How far the jar has come up (0: in the hand, 1: on the head), eased at
- *  both ends so it leaves the hand and settles on the crown without a jolt. */
+ * both ends so it leaves the hand and settles on the crown without a jolt. */
 export function jarLiftShare(seconds: number | null): number {
   if (seconds === null) return 1
-  return smooth(seconds / Math.max(1e-6, balance.waterJarLiftSeconds))
+  const t = Math.min(1, Math.max(0, seconds / Math.max(1e-6, balance.waterJarLiftSeconds)))
+  return easeLiftMotion(t)
 }
 
 /** The head jar's resting transform on the crown (its parent's frame). */
