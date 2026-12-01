@@ -411,6 +411,38 @@ describe('inhabitant bodies', () => {
     expect(runner.wedged).toBe(0)
   })
 
+  it('sidesteps head-on contact when the backward allowance is spent', () => {
+    const set = createInhabitantSet()
+    const [runner] = claimBodies(set, 1, { scale: KID_SCALE })
+    claimBodies(set, 1, { z: 0.2, fixed: true, scale: KID_SCALE })
+    const limits = new Map([[runner, { x: 0, z: 1, minimum: 0 }]])
+
+    separateGroup(set, [runner], 1 / 60, SEP, {}, limits)
+
+    expect(Math.abs(runner.x)).toBeGreaterThan(0)
+    expect(runner.z).toBeGreaterThanOrEqual(-1e-9)
+    expect(runner.wedged).toBe(0)
+  })
+
+  it('uses the wedge escape when the backward allowance is spent and both slides are blocked', () => {
+    const set = createInhabitantSet()
+    const [runner] = claimBodies(set, 1, { scale: KID_SCALE })
+    claimBodies(set, 1, { z: 0.2, fixed: true, scale: KID_SCALE })
+    const dt = 1 / 60
+    const limits = new Map([[runner, { x: 0, z: 1, minimum: 0 }]])
+    const world = {
+      blocked: (x: number) => x !== 0,
+      nudge: () => ({ x: 0, z: 1, found: true }),
+    }
+    const cfg = { ...SEP, wedgeSeconds: 2 * dt }
+
+    separateGroup(set, [runner], dt, cfg, world, limits)
+    expect(runner.wedged).toBe(dt)
+    separateGroup(set, [runner], dt, cfg, world, limits)
+    expect(runner.nudges).toBe(1)
+    expect(runner.z).toBe(1)
+  })
+
   describe('the ground another body stands on (point 657)', () => {
     it('reads occupied inside the pair’s contact distance and free beyond it', () => {
       const set = createInhabitantSet()

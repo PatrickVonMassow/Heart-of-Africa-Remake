@@ -427,10 +427,10 @@ function pushBody(
   const stepX = px * scale
   const stepZ = pz * scale
   const blocked = world.blocked
-  const options: Array<[number, number]> = blocked
+  const options: Array<[number, number]> = blocked || forwardLimit
     ? [
         [stepX, stepZ],
-        // Sliding out ALONG whatever is behind it rather than into it.
+        // Slide when blocked by the ground or by the backward limit.
         [-stepZ, stepX],
         [stepZ, -stepX],
       ]
@@ -445,6 +445,7 @@ function pushBody(
       if (excess > 0) {
         mx += excess * x
         mz += excess * z
+        if (Math.hypot(mx, mz) <= 1e-9) continue
       }
     }
     const nx = self.x + mx
