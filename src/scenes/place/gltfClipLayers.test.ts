@@ -955,8 +955,10 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
    *  the frame after the touchdown, the drawn heel's own; and `slide`, how
    *  far (m) the drawn heel moves on the ground from its touchdown spot
    *  every frame its hold lasts with the legs on the gait (full weight, no
-   *  start or stop drawing them), through the stance. The shin's turn alone
-   *  passes a foot stopped dead (cross-vendor reviews of point 1591). */
+   *  start or stop drawing them), through the stance. A stance still being
+   *  read at the end of the run has no final slide or stance score. The
+   *  shin's turn alone passes a foot stopped dead (cross-vendor reviews of
+   *  point 1591). */
   const heelStrikes = (frames: Sole[], hz = 60) => {
     const pace = (k: number, i: number) => Math.hypot(frames[k].feet[i][1].x - frames[k - 1].feet[i][1].x, frames[k].feet[i][1].z - frames[k - 1].feet[i][1].z) * hz
     const out: { k: number; i: number; braked: boolean; into: number; drop: number; slide: number; stance: number }[] = []
@@ -1020,11 +1022,13 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
           if (!read && !heelHeld) break
         }
         stance = Math.max(stance, slide)
-        if (Math.max(...reads) < 2) {
+        if (j === frames.length) {
+          slide = stance = NaN
+        } else if (Math.max(...reads) < 2) {
           // (cut short only by the legs leaving the gait while the foot is
           // still held, never by a stance with no contact down: that is no
           // reading, cross-vendor review of point 1591)
-          const cut = j < frames.length && frames[j].held[i] && (frames[j].w < 1 || frames[j].hold > 0)
+          const cut = frames[j].held[i] && (frames[j].w < 1 || frames[j].hold > 0)
           slide = stance = cut ? NaN : Infinity
         }
         // (a swing with no pace at all is no reading: cross-vendor review of
@@ -1219,6 +1223,20 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     frames[off + 1].feet[i][1].copy(lifted)
     const mutated = heelStrikes(frames).find((s) => s.i === i && s.k === k)
     expect(mutated?.drop).toBeGreaterThan(HEEL_STRIKE_DROP_BOUND)
+  })
+
+  it('marks a stance cut off after a penultimate-frame touchdown as unmeasured', () => {
+    const frames = settle({ cut: 4 })
+    const strike = heelStrikes(frames)[0]
+    const { i, k } = strike
+    expect(strike.slide).toBeLessThan(0.004)
+    expect(Number.isFinite(strike.stance)).toBe(true)
+
+    const truncated = frames.slice(0, k + 2)
+    expect(truncated[k + 1].heel[i], 'the heel is still held on the final frame').toBe(true)
+    const cut = heelStrikes(truncated).find((s) => s.i === i && s.k === k)
+    expect(cut?.slide).toBeNaN()
+    expect(cut?.stance).toBeNaN()
   })
 
   it('a run read from partway through a swing owes the next whole swing\'s heel strike: the swing under way spends the first landing', () => {
