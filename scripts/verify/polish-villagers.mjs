@@ -1166,7 +1166,7 @@ if (section('wedged-adults')) {
           ? `${walked.size} adults, the least mobile of them ${Math.min(...walked.values()).toFixed(2)} m`
           : 'no bodies sampled',
     )
-    if (timedOut) return
+    if (timedOut) return false
     // THE REPORTED PICTURE, STAGED WHERE THE REPORT WAS MADE: the village's own
     // tightest slot between two different bodies — a hut wall and a fence run is
     // exactly such a pair — with a household walker set down in it. The search
@@ -1248,15 +1248,19 @@ if (section('wedged-adults')) {
         // collider" reds on correct behaviour (measured 16.09.2026, clearance
         // -1.75 m inside a hut). That the placement itself lands on free ground
         // is asserted where it is decided — collision.test.ts over every rung.
+        return !timedOut
       }
     }
+    return true
   }
-  if (live) await measure()
+  const rendererResponding = !live || await measure()
   await page.evaluate(() => {
     const g = window.__game.getState()
     if (g.placeId) g.leavePlace()
   })
   await page.evaluate((seed) => window.__game.setState({ seed }), bootSeed)
+  // Later sections also need animation frames. Close with the recorded red.
+  if (!rendererResponding) await finishPolishSuite()
 }
 
 // THE INHABITANTS TAKE NOTICE OF EACH OTHER (point 360, design.md §19.10). Over a

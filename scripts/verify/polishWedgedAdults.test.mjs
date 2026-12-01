@@ -16,6 +16,9 @@ async function observe(limits) {
   const pending = new Set()
   const walker = { x: 0, z: 0 }
   const errand = { x: 0, z: 0 }
+  const finishPolishSuite = vi.fn(async () => {
+    expect(game).toMatchObject({ placeId: null, seed: 42 })
+  })
   const game = {
     placeId: 'original-village',
     seed: 42,
@@ -28,6 +31,7 @@ async function observe(limits) {
     section: (name) => name === 'wedged-adults',
     check: (name, pass, detail) => checks.set(name, { pass, detail }),
     frame: async (name) => { shots.push(name) },
+    finishPolishSuite,
     nextFrames: async () => {},
     page: {
       evaluate: async (callback, args) => callback(args),
@@ -68,36 +72,39 @@ async function observe(limits) {
   await finished
   expect(pending.size).toBe(0)
   expect(game).toMatchObject({ placeId: null, seed: 42 })
-  return { checks, shots, drawn }
+  return { checks, shots, drawn, finishPolishSuite }
 }
 
 describe('wedged-adults frame reads', () => {
   afterEach(() => vi.useRealTimers())
 
   it('fails and restores the seed even when the first trace sees no frames', async () => {
-    const { checks, shots } = await observe([0, 0])
+    const { checks, shots, finishPolishSuite } = await observe([0, 0])
     expect(checks.get('wedged adults: the trace collects all 1200 requested frames')).toEqual({
       pass: false, detail: '0/1200 frames at the 120 s wall-clock cap',
     })
     expect(checks.get('the trace outlasts the escape window it has to outlast').pass).toBe(false)
     expect(checks.get('the trace reads both steppers of the village').pass).toBe(false)
     expect(shots).toEqual([])
+    expect(finishPolishSuite).toHaveBeenCalledOnce()
   })
 
   it.each([[20, false], [371, true]])('reports a stall after %i frames in the escape trace', async (frames, escapePass) => {
-    const { checks, shots, drawn } = await observe([1200, frames])
+    const { checks, shots, drawn, finishPolishSuite } = await observe([1200, frames])
     expect(drawn).toEqual([1200, frames])
     expect(checks.get('wedged adults: the trace collects all 600 requested frames')).toEqual({
       pass: false, detail: `${frames}/600 frames at the 120 s wall-clock cap`,
     })
     expect(checks.get('and the adult put into it is out of it again within the escape window').pass).toBe(escapePass)
     expect(shots).toEqual(['1138-wedged-adults-before'])
+    expect(finishPolishSuite).toHaveBeenCalledOnce()
   })
 
   it('keeps both frame windows and both shutters when the renderer keeps drawing', async () => {
-    const { checks, shots, drawn } = await observe([1200, 600])
+    const { checks, shots, drawn, finishPolishSuite } = await observe([1200, 600])
     expect(drawn).toEqual([1200, 600])
     expect([...checks.values()].map(({ pass }) => pass)).toEqual(Array(9).fill(true))
     expect(shots).toEqual(['1138-wedged-adults-before', '1138-wedged-adults-after'])
+    expect(finishPolishSuite).not.toHaveBeenCalled()
   })
 })
