@@ -114,13 +114,6 @@ put it is the mistake this line exists to stop.
   Criticality: low - one-frame foot jerk only at low frame rates during pace changes.
   Bundle: Dorfleben.
 
-- [ ] 1596. Villager heel strike across a frame hitch skips the brake or plants on the ball
-  Source: split from point 1591 on 26.11.2026 after six review rounds (round-6 author at 60ca565, findings in the 1591 review ledger): a single long frame that lands past the fade end returns before the hitch lag is applied, so the height catch takes the unbraked foot; a zero-share brake still accumulates lag, suppresses ordinary catches and forces a heel hold, so it is no unbraked control; a hitch catch can acquire the ball hold in the same frame and pivot on the ball once the clip is past the pivot switch; the hitch test measures only the first brake frame and never asserts the raw touchdown speed loss. The hitch tunables heelBrakeHitch and heelBrakeHitchFloor in balance.ts belong here.
-  Final state: a heel strike whose brake start or touchdown falls inside one long frame is braked, lands heel first and loses no more pace in its touchdown frame than at a steady frame rate, with no foot slide.
-  Verifiable: villagerClipPose.test.ts hitch sweep asserts the touchdown speed loss on every brake frame and a heel-first landing; a zero-share control leaves the catch unchanged.
-  Criticality: low - one-frame foot jerk only after a frame hitch.
-  Bundle: Dorfleben.
-
 - [ ] 1597. Villager heel strike overshoots the clip and snaps to rest after a pace step in the brake
   Source: split from point 1591 on 26.11.2026 after the seventh review round (branch 42273c1d9): from 60 Hz, a pace step within the heel-strike brake swings the drawn heel past the clip's (1.00 against 0.72 of its swing's pace) and stops it within two frames, losing up to 0.50 of its swing's pace in one frame where the steady runs lose at most 0.31. The pace-step case of villagerClipPose.test.ts keeps the per-frame loss bound at 0.5 under an OPEN note; at 30 Hz the brake's own easing loses up to 0.52 in a frame, so a snap to rest before the touchdown cannot be told from it.
   Final state: a pace step within the brake decelerates the heel without overshooting the clip, losing no more pace per frame than the steady runs.

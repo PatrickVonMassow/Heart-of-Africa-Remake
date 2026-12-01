@@ -47990,3 +47990,10 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Bounds the user named (verbatim): Place at the front of the work order directly after the request "Prüfen, warum seit 25.11. nichts an GPT ging." (the cross-lane diagnosis), ahead of 1594 and every other open point. Start only after that diagnosis has landed.
   User approval: approved: "Ja, reih beides ganz vorne ein, Diagnose zuerst"
   Bundle: Modell & Wächter.
+
+- [x] 1596. Villager heel strike across a frame hitch skips the brake or plants on the ball
+  Source: split from point 1591 on 26.11.2026 after six review rounds (round-6 author at 60ca565, findings in the 1591 review ledger): a single long frame that lands past the fade end returns before the hitch lag is applied, so the height catch takes the unbraked foot; a zero-share brake still accumulates lag, suppresses ordinary catches and forces a heel hold, so it is no unbraked control; a hitch catch can acquire the ball hold in the same frame and pivot on the ball once the clip is past the pivot switch; the hitch test measures only the first brake frame and never asserts the raw touchdown speed loss. The hitch tunables heelBrakeHitch and heelBrakeHitchFloor in balance.ts belong here.
+  Final state: a heel strike whose brake start or touchdown falls inside one long frame is braked, lands heel first and loses no more pace in its touchdown frame than at a steady frame rate, with no foot slide.
+  Verifiable: villagerClipPose.test.ts hitch sweep asserts the touchdown speed loss on every brake frame and a heel-first landing; a zero-share control leaves the catch unchanged.
+  Criticality: low - one-frame foot jerk only after a frame hitch.
+  Bundle: Dorfleben.
