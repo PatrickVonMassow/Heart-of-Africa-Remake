@@ -1134,7 +1134,8 @@ export function clipGaitPose(
         }
       }
       _yHold[k] = y
-      if (!body || (y >= letGo && !(landedHitch && k === 'heel'))) {
+      const keepHeel = k === 'heel' && (landedHitch || landedLate)
+      if (!body || (y >= letGo && !keepHeel)) {
         held[k] = null
         continue
       }
@@ -1144,7 +1145,7 @@ export function clipGaitPose(
       // is held firm from the frame it takes hold, a softer hold lagged behind
       // the clip's swing and snapped onto the hold once firm), and over a band
       // above it, so its share of the hold fades over frames
-      const w = landedHitch && k === 'heel' ? 1 : smoothstep(Math.min(1, (letGo - y) / (letGo - G.plantFirm * touch)))
+      const w = keepHeel ? 1 : smoothstep(Math.min(1, (letGo - y) / (letGo - G.plantFirm * touch)))
       if (k === 'tip') tipHold = w
       // a heel held firm on the ground holds the walk's heading on (its
       // release begins once the heel has lifted, at most a frame late)
@@ -1251,7 +1252,7 @@ export function clipGaitPose(
         paceTouch = active.paceLanding.left <= 0 || (fraction === 1 && step <= peak * touchPace)
       }
     }
-    _strike[i] = strikePivot
+    _strike[i] = strikePivot || landedLate
     if (body) {
       // a contact takes hold where it touches down, by its height: the clips'
       // support intervals (step 5) already pace each leg's stance in a blend
@@ -1300,7 +1301,7 @@ export function clipGaitPose(
     if (body) _toeW[i] = Math.max(_toeW[i], g.lift[i].toes - walkedPhase / Math.max(1e-6, G.toeReleaseCycle))
     g.lift[i].toes = body ? _toeW[i] : 0
     _pivoted[i] = false
-    if ((_toeW[i] > 0 || strikePivot) && body) {
+    if ((_toeW[i] > 0 || strikePivot || landedLate) && body) {
       const first: Contact = landedLate || _stanceU[i] < G.footPivotSwitch ? 'heel' : 'ball'
       const piv: Contact | null = strikePivot ? 'heel' : held[first] ? first : held.heel ? 'heel' : held.ball ? 'ball' : held.tip ? 'tip' : null
       if (piv && !g.planted[i]) {
@@ -1311,7 +1312,7 @@ export function clipGaitPose(
       }
       if (piv) {
         keepTurn(_fq.copy(world.q[foot]), _keptYaw[i], fw, _turnW[i])
-        const turn = strikePivot ? strikeTurn(asset, frame, s, headingOf(_fq), _strikeTurn[i]) : _fq
+        const turn = _strike[i] ? strikeTurn(asset, frame, s, headingOf(_fq), _strikeTurn[i]) : _fq
         const l = _h.copy(asset.contactPoints[s][piv]).multiplyScalar(frame.legScale)
         if (piv === 'tip') {
           const toe = asset.bones.indexOf(`toe.${s}`)
@@ -1330,7 +1331,7 @@ export function clipGaitPose(
         const flatPivot = flatY + (piv === 'tip' ? r0[toe * 3 + 1] - r0[foot * 3 + 1] : 0) + cp[piv].y * frame.legScale
         // Use the same heel pivot before and at touchdown so the corrective
         // leg solve cannot move the sole sideways when the hold takes over.
-        const height = strikePivot ? (held.heel ? 0 : touch / 2) : (1 - fw) * c[piv].y + fw * flatPivot
+        const height = _strike[i] ? (held.heel ? 0 : touch / 2) : (1 - fw) * c[piv].y + fw * flatPivot
         _target[i].set(_pv.x - l.x, height - l.y, _pv.z - l.z)
         _pivoted[i] = true
         _pivotOn[i] = piv
