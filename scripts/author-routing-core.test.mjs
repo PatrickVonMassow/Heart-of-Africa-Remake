@@ -59,9 +59,8 @@ describe('authorLaneFor — which lane authors a point', () => {
     // Neither of the two lanes this used to take: not the scarce lane from the start (its
     // weekly pool is the scarcest, 17.08.) and no longer held back for the main lane.
     expect(decision({ body: 'A complex rebuild.' }).why[0]).toMatch(/straight to the cross lane/)
-    // AND IT OUTRANKS THE VERIFICATION LANE (user 18.08.2026, asked explicitly):
-    // a hard picture point is authored by the cross lane too — the main session judges the
-    // picture whoever wrote the code, so only the authoring moves.
+    // A hard picture point is authored by the cross lane too — the main session judges the
+    // picture whoever wrote the code; verification markers only feed the signals (point 1602).
     expect(lane('A complex screenshot problem on both backends.')).toBe('cross')
   })
 
@@ -235,8 +234,7 @@ describe('authorLaneFor — which lane authors a point', () => {
     expect(d.signals).toMatchObject({ criticality: 'med', reworkRounds: 0 })
     expect(d.signals.hard).toEqual(['complex'])
     expect(d.signals.verification).toEqual(['screenshot'])
-    // The two signals now answer DIFFERENTLY, and the order decides: hard wins,
-    // so this point is the cross lane's while the verification signal is still reported.
+    // Only the hard marker can select a lane; the verification marker is reported, not routed.
     expect(d.lane).toBe('cross')
   })
 
