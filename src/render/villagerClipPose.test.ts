@@ -339,7 +339,7 @@ describe('the clip gait on the ground', () => {
     const held: Record<(typeof KEYS)[number], boolean>[][] = [[], []]
     const braked: boolean[][] = [[], []]
     const lagged: boolean[][] = [[], []]
-    const paceLandings: NonNullable<ClipGait['brake'][number]>['paceLanding'][][] = [[], []]
+    const paceLandings: boolean[][] = [[], []]
     const heelPivot: boolean[][] = [[], []]
     const stanceProgress: number[][] = [[], []]
     const walkAt: number[] = []
@@ -392,7 +392,7 @@ describe('the clip gait on the ground', () => {
           ends[i].push(touchEnds[i])
           held[i].push({ heel: !!r.g.held[i].heel, ball: !!r.g.held[i].ball, tip: !!r.g.held[i].tip })
           braked[i].push(r.g.brake[i] !== null)
-          paceLandings[i].push(r.g.brake[i]?.paceLanding ?? null)
+          paceLandings[i].push(!!r.g.brake[i]?.paceLanding)
           lagged[i].push((r.g.brake[i]?.lag ?? 0) > 0)
           heelPivot[i].push(r.g.lift[i].on === 'heel')
           const [land, lift] = gaitStance(i)
@@ -519,11 +519,11 @@ describe('the clip gait on the ground', () => {
         // (a stance the run's end cuts short before a second read is unread,
         // NaN, and left out of the stance checks; any other is a failure)
         if (Math.max(...reads) < 2) stance = j < frames ? Infinity : NaN
-        // (against the clip's step that frame, or of a 60 Hz one where frames
-        // are shorter)
+        // A late catch can be paired to the ordinary run, but its clip
+        // distance always uses the actual touchdown frame.
         let nominalTouch = k
-        while (nominalTouch > off && paceLandings[i][nominalTouch - 1] && paceLandings[i][nominalTouch - 1] === paceLandings[i][k]) nominalTouch--
-        const land = (drawn[i][k].distanceTo(clip[i][nominalTouch]) - pace(nominalTouch, clip) / Math.min(hz, 60)) / per
+        if (paceLandings[i][k]) while (nominalTouch > off && paceLandings[i][nominalTouch - 1]) nominalTouch--
+        const land = (drawn[i][k].distanceTo(clip[i][k]) - pace(k, clip) / Math.min(hz, 60)) / per
         // (whether the pace went into the walk-jog band within its brake:
         // the walk's share fell by 0.15 and more from its start to the
         // touchdown, into the band; measured, of 85 30 Hz strikes falling
@@ -784,7 +784,8 @@ describe('the clip gait on the ground', () => {
               }
               const strikes = heelStrikeRun(person, hz, 4 * hz, paced())
               const measurePaceStep = hz >= 60 && kind === 'steps'
-              const baseline = measurePaceStep ? heelStrikeRun(person, hz, 4 * hz, paced(), { limitHeelPace: false }) : null
+              const hasLateCatch = strikes.some((s) => s.nominalTouch < s.k)
+              const baseline = measurePaceStep || hasLateCatch ? heelStrikeRun(person, hz, 4 * hz, paced(), { limitHeelPace: false }) : null
               if (baseline) expect(baseline.paceLimitedFrames, `${where}: the ordinary baseline uses no pace-limited brakes`).toBe(0)
               const ref = unbrakedStance(person, hz, 4 * hz, paced)
               expect(strikes.length, where).toBeGreaterThan(3)
@@ -792,7 +793,7 @@ describe('the clip gait on the ground', () => {
               expect(strikes.unheeled, `${where}: landings whose heel never took hold`).toBe(0)
               expect(strikes.wrongFirst, `${where}: landings on the ball or a tip away from its lift-off first`).toBe(0)
               expect(strikes.missed, `${where}: owed strikes (of ${strikes.owed}) never read`).toBe(0)
-            expect(strikes.owed, `${where}: strikes owed`).toBeGreaterThan(1)
+              expect(strikes.owed, `${where}: strikes owed`).toBeGreaterThan(1)
               for (const s of strikes) {
                 const at = `${where}, frame ${s.k}, foot ${s.i}`
                 expect(s.braked, `${at}: its brake ran`).toBe(true)
@@ -805,14 +806,16 @@ describe('the clip gait on the ground', () => {
                 // a 30 Hz brake of three or four frames at 0.297; measured
                 // 25.11.2026)
                 expect(o.into, `${at}: into ${s.into.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(hz < 60 ? 0.05 : 0.02)
-                if (baseline) {
+                const late = s.nominalTouch < s.k
+                if (late || (measurePaceStep && s.brakePaces.length > 0)) {
+                  const ordinary = baseline?.find((b) => b.i === s.i && b.k === s.nominalTouch)
+                  expect(ordinary, `${at}: ordinary touchdown`).toBeDefined()
+                  expect(s.landingSpot.distanceTo(ordinary!.landingSpot) / per, `${at}: landing spot drift`).toBeLessThan(0.004)
+                }
+                if (measurePaceStep) {
                   if (s.brakePaces.length > 0) {
                     pacedBrakes.set(hz, (pacedBrakes.get(hz) ?? 0) + 1)
-                    const ordinary = baseline.find((b) => b.i === s.i && b.k === s.nominalTouch)
-                    expect(ordinary, `${at}: ordinary touchdown`).toBeDefined()
-                    expect(s.k, `${at}: touchdown frame`).toBeGreaterThanOrEqual(ordinary!.k)
-                    expect(s.landingSpot.distanceTo(ordinary!.landingSpot) / per, `${at}: landing spot drift`).toBeLessThan(0.004)
-                    if (s.k > ordinary!.k) deferredBrakes.set(hz, (deferredBrakes.get(hz) ?? 0) + 1)
+                    if (late) deferredBrakes.set(hz, (deferredBrakes.get(hz) ?? 0) + 1)
                   }
                   for (const { frame, drawn, clip } of s.brakePaces) {
                     expect(drawn, `${at}, brake frame ${frame}: drawn ${drawn.toFixed(3)}, clip ${clip.toFixed(3)}`).toBeLessThanOrEqual(clip + BRAKE_PACE_TOLERANCE)
@@ -830,7 +833,7 @@ describe('the clip gait on the ground', () => {
                   else bounded30++
                 }
                 expect(o.stop, `${at}: stop ${s.stop.toFixed(3)}, walk ${s.walk.toFixed(2)}${s.crossed ? ', crossing into the band' : ''}`).toBeLessThan(0.15)
-                expect(o.land, `${at}: land ${s.land.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(0.005)
+                if (!late) expect(o.land, `${at}: land ${s.land.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(0.005)
                 expect(o.slide, `${at}: slide ${s.slide.toFixed(4)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(0)
               }
             }

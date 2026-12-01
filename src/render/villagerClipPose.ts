@@ -1230,6 +1230,7 @@ export function clipGaitPose(
       const clipStep = Math.hypot(clipHeels[i].x - lastClip.x, clipHeels[i].z - lastClip.z)
       const nominal = toWorld(frame, body, _h.copy(c.heel).add(_miss))
       const ordinaryTouch = lag ? atRest && settled : _yHold.heel < touch
+      const lateCatch = active.paceLanding !== null
       if (active.paceLanding) active.paceLanding.left -= walkedPhase
       else if (ordinaryTouch) active.paceLanding = { ...nominal, left: 2 * G.heelBrakeHold }
       const destination = active.paceLanding ?? toWorld(frame, body, _h.copy(c.heel).add(_brakeDestination))
@@ -1249,7 +1250,11 @@ export function clipGaitPose(
         ? Math.max(1, Math.ceil((Math.sqrt(1 + 8 * remaining / deceleration) - 1) / 2))
         : 1
       const brakingStep = remaining / stepsToRest + deceleration * (stepsToRest - 1) / 2
-      const step = Math.min(clipStep, remaining, brakingStep, Math.max(minStep, planned))
+      const touchPace = active.minDuration > 0 ? 0.24 : 0.075
+      // A coarse draw can leave a shortfall just as the clip enters stance.
+      // Let that late catch close at no more than its touchdown pace.
+      const ceiling = lateCatch && active.minDuration > 0 ? Math.max(clipStep, peak * touchPace) : clipStep
+      const step = Math.min(ceiling, remaining, brakingStep, Math.max(minStep, planned))
       const fraction = remaining > 0 ? step / remaining : 1
       toPerson(frame, body, { x: lastDrawn.x + dx * fraction, z: lastDrawn.z + dz * fraction }, _h)
       _miss.set(_h.x - c.heel.x, 0, _h.z - c.heel.z)
@@ -1258,7 +1263,6 @@ export function clipGaitPose(
         // A stationary clip heel can leave no pace to close the gap.
         // At the end of the catch window, plant the heel where it stands.
         strikePivot = true
-        const touchPace = active.minDuration > 0 ? 0.24 : 0.075
         paceTouch = active.paceLanding.left <= 0 || (fraction === 1 && step <= peak * touchPace)
       }
     }
