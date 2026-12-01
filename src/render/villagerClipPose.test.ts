@@ -751,6 +751,38 @@ describe('the clip gait on the ground', () => {
     }
   })
 
+  function expectVaryingPaceDrop(drop: number, at: string) {
+    expect(drop, at).toBeLessThan(0)
+  }
+
+  it('rejects a dead stop outside a pace step in a varying-pace run', () => {
+    const hz = 144
+    const per = adult.frame.legScale * adult.frame.scale
+    // The speed varies throughout, with less than 2% change on every frame.
+    const step = (k: number) => {
+      const speed = per * (1 + k / (100 * hz))
+      return { speed, walked: speed / hz, dyaw: 0 }
+    }
+    const strikes = heelStrikeRun(adult, hz, 3 * hz, step)
+    const strike = strikes[0]
+    const jog = jogLanding(adult, hz)
+    expectVaryingPaceDrop(overBound(strike, jog, hz).drop, 'ordinary swing')
+    const snap = strike.off + 8
+    expect(snap).toBeLessThan(strike.k - 1)
+    const mutated = heelStrikeRun(adult, hz, 3 * hz, step, { editDrawnHeels: (drawn) => {
+      const heel = drawn[strike.i]
+      for (let j = strike.off + 1; j <= strike.k + 1; j++) {
+        const pace = j === strike.off + 1 ? 1 : j === strike.off + 2 ? 0.75 : j < snap ? 0.45 : 0
+        heel[j].copy(heel[j - 1])
+        heel[j].z += pace / hz
+      }
+    } }).find((s) => s.i === strike.i && s.k === strike.k)!
+    const { drop, stop } = overBound(mutated, jog, hz)
+    expect(stop).toBeLessThan(0)
+    expect(drop).toBeLessThan(0.1)
+    expect(() => expectVaryingPaceDrop(drop, 'dead stop outside a pace step')).toThrow('dead stop outside a pace step')
+  })
+
   it('the heel strike brakes through a pace changing mid-swing: in and out of the walk-jog band, gently and by steps', () => {
     // review 25.11.2026: the brake's start was read against the pace drawn
     // now, so a start moved earlier between two frames was never begun and
@@ -822,7 +854,7 @@ describe('the clip gait on the ground', () => {
                   }
                   expect(s.drop, `${at}: per-frame loss`).toBeLessThanOrEqual(0.4)
                 }
-                expect(o.drop, `${at}: drop ${s.drop.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(0)
+                expectVaryingPaceDrop(o.drop, `${at}: drop ${s.drop.toFixed(3)}, walk ${s.walk.toFixed(2)}`)
                 // (its touchdown frame's own loss likewise: at 60 Hz up to 0.38
                 // of its swing's pace, a dead stop 0.62 and more; set down up
                 // to 0.0234 per unit of leg past the clip's own step at 144 Hz;
