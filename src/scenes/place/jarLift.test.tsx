@@ -75,6 +75,7 @@ interface Trace {
   /** Per frame, the largest turn of the jar hand's mount and of the lifted jar
    *  between the owner's retarget and the extra ones in that same frame. */
   repeatTurn: number[]
+  repeatStep: number[]
   /** The steadying hand as the skinned body reports it (dev userData). */
   steady: Array<{ arm: string | null; weight: number } | null>
   crown: THREE.Vector3
@@ -88,6 +89,7 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
   const look: FigureLook | null =
     body === 'primitive' ? null : { peopleId: 'bambara', drivers: { coldness: 0, harmattan: 0, karif: 0 }, year: 1890, palette: PALETTE, radial: 16, villager: body === 'gltf' ? asset : null }
   const repeatTurn: number[] = []
+  const repeatStep: number[] = []
   const group = new THREE.Group()
   let frame = 0
   const jars: { head: THREE.Object3D | null; hand: THREE.Object3D | null } = { head: null, hand: null }
@@ -118,15 +120,23 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
       // the same frame retargeted again: nothing moves (review r3-1 and r3-4)
       if (jars.head && jars.hand && extraRetargets > 0) {
         const mount = jars.hand.parent!
-        const turnOf = () => [mount.getWorldQuaternion(new THREE.Quaternion()), jars.head!.getWorldQuaternion(new THREE.Quaternion())]
-        const was = turnOf()
-        let most = 0
+        const objects = [mount, jars.head]
+        const turnOf = (o: THREE.Object3D) => o.getWorldQuaternion(new THREE.Quaternion()).normalize()
+        const positionOf = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3())
+        const turns = objects.map(turnOf)
+        const positions = objects.map(positionOf)
+        let mostTurn = 0
+        let mostStep = 0
         for (let k = 0; k < extraRetargets; k++) {
           limbs.current?.retarget?.()
           placeLiftedJar(jars.head, jars.hand, share.current, REST, settle)
-          turnOf().forEach((q, n) => (most = Math.max(most, q.angleTo(was[n]))))
+          objects.forEach((o, n) => {
+            mostTurn = Math.max(mostTurn, turnOf(o).angleTo(turns[n]))
+            mostStep = Math.max(mostStep, positionOf(o).distanceTo(positions[n]))
+          })
         }
-        repeatTurn.push(most)
+        repeatTurn.push(mostTurn)
+        repeatStep.push(mostStep)
       }
     })
     const figure: ReactNode = (
@@ -147,7 +157,7 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
   await root.configure({ gl: gl as never, frameloop: 'never', size: { width: 1, height: 1, top: 0, left: 0 } })
   await act(async () => root.render(<Stage />))
   const out: Trace = {
-    jar: [], jarTurn: [], mount: [], wrist: [], elbow: [], wristTurn: [], foreTurn: [], foreTurnR: [], wristR: [], elbowR: [], handOver: [], repeatTurn, steady: [], crown: new THREE.Vector3(),
+    jar: [], jarTurn: [], mount: [], wrist: [], elbow: [], wristTurn: [], foreTurn: [], foreTurnR: [], wristR: [], elbowR: [], handOver: [], repeatTurn, repeatStep, steady: [], crown: new THREE.Vector3(),
   }
   const bodyTurn = new THREE.Quaternion()
   const local = (o: THREE.Object3D) => group.worldToLocal(o.getWorldPosition(new THREE.Vector3()))
@@ -375,8 +385,8 @@ describe('the carried jar through the change of carry, owned as PlaceLife owns i
     assertHandOverClock(0, liftEnd)
     assertHandOverClock(1, liftEnd)
     // the same share drawn again leaves the mount and the jar where they were
-    dbg('repeat', t.repeatTurn.slice(FULL_AT - 5), FULL_AT - 5, t.handOver)
     expect(Math.max(...t.repeatTurn.slice(FULL_AT - 5))).toBeLessThan(1e-6)
+    expect(Math.max(...t.repeatStep.slice(FULL_AT - 5))).toBeLessThan(1e-6)
     expect(Math.max(...turns(t.jarTurn, FULL_AT))).toBeLessThan(TURN_BAR)
   }, 120_000)
 
