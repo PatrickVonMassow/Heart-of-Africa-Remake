@@ -243,6 +243,24 @@ describe('evaluate — the dual-backend gate', () => {
     const r = evaluate(renderChange({ runs: [run('webgpu', 2000), run('webgl', 2500)] }))
     expect(r).toEqual({ decision: 'allow', clear: true })
   })
+  it.each([
+    'src/render/villagerClipPose.ts',
+    'src/scenes/place/adultWork.ts',
+    'src/scenes/place/gltfClipLayers.ts',
+  ])('credits full polish-villagers runs on both backends for %s', (path) => {
+    const suite = 'polish-villagers'
+    const terminalVerdict = true
+    const gpu = run('webgpu', 2000, { suite, terminalVerdict })
+    const gl = run('webgl', 2500, { suite, terminalVerdict })
+    const change = renderChange({ changedRenderPaths: [path] })
+
+    expect(isBackendSensitivePath(path)).toBe(true)
+    expect(evaluate({ ...change, runs: [gpu, gl] })).toEqual({ decision: 'allow', clear: true })
+    expect(evaluate({
+      ...change,
+      runs: [gpu, { ...gl, partial: true, section: 'village-walk' }],
+    })).toMatchObject({ decision: 'block', reason: expect.stringContaining('NOT VERIFIED ON WEBGL') })
+  })
   it('blocks the point-210 regression: only WebGL2 verified — names WEBGPU + the exact command', () => {
     const r = evaluate(renderChange({ runs: [run('webgl', 2000)] }))
     expect(r.decision).toBe('block')
