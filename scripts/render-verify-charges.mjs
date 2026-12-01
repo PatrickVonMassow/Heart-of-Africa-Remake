@@ -129,6 +129,7 @@ export const RED_CHARGES = [
     suite: 'polish-villager-figures',
     kind: 'check',
     backend: 'webgpu',
+    featureLevel: 'compatibility',
     match: /water stand table: the empty jar is taken up from the plank/i,
     detailMatch: /fastest in his first steps/i,
     why: 'Red on WebGPU, 01.12.2026 (feat/1427, fb65ee67b, log 2026-12-01T19-14-56-433): fastest in his first steps 18.96 m/s, the first-steps jar speed 1435 names; 1427 touches only the child separation. The charge dies with 1435.',
