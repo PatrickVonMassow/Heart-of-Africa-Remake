@@ -322,7 +322,7 @@ describe('the clip gait on the ground', () => {
     const held: Record<(typeof KEYS)[number], boolean>[][] = [[], []]
     const braked: boolean[][] = [[], []]
     const lagged: boolean[][] = [[], []]
-    const paceLandings: (NonNullable<ClipGait['brake'][number]>['paceLanding'] | null)[][] = [[], []]
+    const paceLandings: NonNullable<ClipGait['brake'][number]>['paceLanding'][][] = [[], []]
     const heelPivot: boolean[][] = [[], []]
     const stanceProgress: number[][] = [[], []]
     const walkAt: number[] = []
@@ -437,7 +437,7 @@ describe('the clip gait on the ground', () => {
         // count these frames too so the step itself is covered.)
         const steps = (j: number) => [j, j - 1, j - 2].some((m) => paceStepped[m])
         for (let j = off + 2; j <= last; j++) {
-          if (steps(j) && (began < 0 || j <= began)) continue
+          if (steps(j) && j !== paceChange && (began < 0 || j <= began)) continue
           drop = Math.max(drop, (pace(j - 1) - pace(j) - Math.max(0, pace(j - 1, clip) - pace(j, clip))) / peak)
         }
         let beforeStop = 0
