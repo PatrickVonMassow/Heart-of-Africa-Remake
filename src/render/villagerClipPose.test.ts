@@ -286,11 +286,92 @@ describe('the clip gait on the ground', () => {
 
   const BEFORE_STOP_30 = 0.65
   const BRAKE_PACE_TOLERANCE = 0.02
+  const VARYING_STOP_OVER = 0.15
 
   it('counts a 30 Hz snap that leaves residual heel motion before touchdown', () => {
     const paces = [0, 1, 0.75, 0.06, 0.04, 0]
     expect(beforeTouchLoss((j) => paces[j], 0, 5, 1)).toBeCloseTo(0.69)
   })
+
+  const KEYS = ['heel', 'ball', 'tip'] as const
+  type HeelContacts = Record<(typeof KEYS)[number], boolean>
+
+  function stanceDrift(held: HeelContacts[], heels: THREE.Vector3[], balls: THREE.Vector3[], tips: THREE.Vector3[], k: number, per: number) {
+    // the stance's pivot through the whole stance: the heel (the
+    // strike's contact) against where its current hold began every frame it
+    // is held on the ground (`slide`), and each of the ball and tip against
+    // its own spot every frame it is held on the ground, the heel down or
+    // not, to its toe-off (`stance`, the heel's slide included). No heel
+    // frame read, or no contact read on two frames, count as unmeasured,
+    // never as no slide (cross-vendor reviews of point 1591: a toe read
+    // only once the heel let go, or one sample per contact, hid a slide)
+    let slide = 0
+    let stance = 0
+    let heelDown: THREE.Vector3 | null = null
+    // (frames read per contact: heel, ball, tip; the ball's and tip's
+    // spots, each from its first frame held on the ground)
+    const reads = [0, 0, 0]
+    const toes: (THREE.Vector3 | null)[] = [null, null]
+    let j = k
+    for (; j < held.length && KEYS.some((p) => held[j][p]); j++) {
+      const heelHeld = held[j].heel
+      if (!heelHeld) {
+        if (reads[0] === 0) break
+        // A heel can move freely between holds while the ball stays planted.
+        heelDown = null
+      }
+      let read = false
+      const h = heels[j]
+      if (heelHeld && h.y <= 0.01) {
+        heelDown ??= h
+        reads[0]++
+        read = true
+        slide = Math.max(slide, Math.hypot(h.x - heelDown.x, h.z - heelDown.z) / per)
+      }
+      // OPEN: point 1591 review: read past a frame with neither down
+      // while the hold lasts, the hold's release (fading its contacts out
+      // up to 0.04 per unit of leg over the ground) and a pace falling
+      // fast (lengthening the blended stance back over a foot lifted off)
+      // keep a lifted tip held, skimming 9 mm over the ground 0.2 per
+      // unit of leg on from its spot (144 Hz pace wave, braked and
+      // unbraked alike, measured 26.11.2026): no stance's slide, and the
+      // holds alone cannot tell it from one
+      const at = [balls[j], tips[j]]
+      const down = [0, 1].filter((m) => held[j][m ? 'tip' : 'ball'] && at[m].y <= 0.01)
+      for (const m of down) {
+        toes[m] ??= at[m]
+        reads[1 + m]++
+        read = true
+        stance = Math.max(stance, Math.hypot(at[m].x - toes[m]!.x, at[m].z - toes[m]!.z) / per)
+      }
+      // (OPEN above: why a frame with nothing down ends the read)
+      if (!read && !heelHeld) break
+    }
+    stance = Math.max(stance, slide)
+    // (a stance the run's end cuts short counts as read so far)
+    if (reads[0] < 1 && j < held.length) slide = Infinity
+    // (a stance the run's end cuts short before a second read is unread,
+    // NaN, and left out of the stance checks; any other is a failure)
+    if (Math.max(...reads) < 2) stance = j < held.length ? Infinity : NaN
+    return { slide, stance }
+  }
+
+  it('rejects heel slide after a re-hold during the same stance', () => {
+    const held = [true, false, true, true, false].map((heel, j) => ({ heel, ball: j < 4, tip: false }))
+    const heels = held.map(() => new THREE.Vector3())
+    const balls = held.map(() => new THREE.Vector3())
+    const tips = held.map(() => new THREE.Vector3())
+    // The ball stays planted while the heel settles into its new hold.
+    heels[2].x = 0.02
+    heels[3].x = 0.02
+    expect(stanceDrift(held, heels, balls, tips, 0, 1)).toEqual({ slide: 0, stance: 0 })
+
+    heels[3].x += 0.01
+    const { slide, stance } = stanceDrift(held, heels, balls, tips, 0, 1)
+    expect(slide).toBeGreaterThan(heelBounds(60).slide)
+    expect(stance).toBeGreaterThan(STANCE_OVER)
+  })
+
   /**
    * The walk's heel strikes over a run of `frames` frames at `hz`, the
    * planted walk beside the clip's own (nothing held). Every landing of a
@@ -302,16 +383,16 @@ describe('the clip gait on the ground', () => {
    * the foot rose again. Per strike, the heel's ground pace over its swing
    * (from the frame its last contact let go) as shares of the swing's peak:
    * `into` the pace into the touchdown frame, `drop` the most it loses in
-   * one frame from its brake's start to the frame after the touchdown
+   * one frame from the swing through the frame after touchdown
    * beyond what the clip's own heel loses that frame (a dead stop loses its
    * whole pace in one frame however short, and the clips' keys step the
    * pace by up to 0.3 of it at 144 Hz), `stop` the most it loses in the
-   * touchdown frame or the one after, not offset by the clip (a heel
-   * stopped dead from where the clip loses pace too); `beforeStop` is the
+   * touchdown frame or the one after, or to a standstill on a skipped swing
+   * frame, without offset from the clip; `beforeStop` is the
    * largest raw loss to near-rest after lift-off and before touchdown; `land` how far past
    * the clip's own step of a 60 Hz frame it sets down (per unit of leg);
    * `slide` how far (per unit of leg) the heel moves on the ground from
-   * where it touched down, every frame it stays held through the stance; the
+   * where its current hold began, each frame it stays held through the stance; the
    * walk's share at the touchdown, and whether its brake ran in the swing.
    */
   function heelStrikeRun(
@@ -322,7 +403,6 @@ describe('the clip gait on the ground', () => {
     const f = person.frame
     const per = f.legScale * f.scale
     const dt = 1 / hz
-    const KEYS = ['heel', 'ball', 'tip'] as const
     const runs = [true, false].map((hold) => ({ hold, g: newClipGait(), pose: newPose(n), world: newWorld(n), heels: [[], []] as THREE.Vector3[][] }))
     // per foot and frame (the planted run): its heel's world spot (its
     // height the person's), and which contacts are held
@@ -336,7 +416,7 @@ describe('the clip gait on the ground', () => {
     const cum: number[] = []
     const ends: (number | null)[][] = [[], []]
     const endsBySpeed = new Map<number, (number | null)[]>()
-    const held: Record<(typeof KEYS)[number], boolean>[][] = [[], []]
+    const held: HeelContacts[][] = [[], []]
     const braked: boolean[][] = [[], []]
     const lagged: boolean[][] = [[], []]
     const paceLandings: boolean[][] = [[], []]
@@ -400,7 +480,7 @@ describe('the clip gait on the ground', () => {
         })
       }
     }
-    const paceStepped = speeds.map((speed, k) => k > 0 && Math.abs(speed - speeds[k - 1]) >= 0.02 * speed)
+    const paceStepped = speeds.map((speed, k) => k > 0 && Math.abs(speed - speeds[k - 1]) >= 0.02 * speeds[k - 1])
     const [drawn, clip] = [runs[0].heels, runs[1].heels]
     editDrawnHeels?.(drawn)
     const out: HeelStrike[] = []
@@ -443,13 +523,17 @@ describe('the clip gait on the ground', () => {
         // Use the same swing peak for both readings so the fractions
         // compare world pace on the same frame.
         const brakePaces: HeelStrike['brakePaces'] = []
-        const paceChange = began < 0 ? -1 : paceStepped.findIndex((stepped, j) =>
-          stepped && j >= began && j <= k && j >= 2 && Math.abs(speeds[j] - 2 * speeds[j - 1] + speeds[j - 2]) >= 0.02 * speeds[j],
+        // Locate the pace-limited brake using the runtime's trigger. The
+        // release exemption below measures changes from the previous speed.
+        const paceChange = began < 0 ? -1 : speeds.findIndex((speed, j) =>
+          j >= began && j <= k && j >= 2 && Math.abs(speed - speeds[j - 1]) >= 0.02 * speed
+          && Math.abs(speed - 2 * speeds[j - 1] + speeds[j - 2]) >= 0.02 * speed,
         )
         if (paceChange >= 0) for (let j = paceChange; j <= k; j++) {
           brakePaces.push({ frame: j, drawn: pace(j) / peak, clip: pace(j, clip) / peak })
         }
         let drop = 0
+        let stop = 0
         // (over the whole swing from the frame after its lift-off, the clip's
         // own loss taken off: a snap to rest anywhere before the brake began
         // is a dead stop too. A pace step can shift the hold's release, so
@@ -457,68 +541,21 @@ describe('the clip gait on the ground', () => {
         // count these frames too so the step itself is covered.)
         const steps = (j: number) => [j, j - 1, j - 2].some((m) => paceStepped[m])
         for (let j = off + 2; j <= last; j++) {
-          if (steps(j) && j !== paceChange && (began < 0 || j <= began)) continue
+          if (steps(j) && j !== paceChange && (began < 0 || j <= began)) {
+            // The release can move with the step. Still measure a dead stop
+            // in the swing using the drawn heel's own loss.
+            // OPEN: a snap to near rest (creeping on) escapes this exact
+            // read; the near-rest read (<= 0.10 of peak) finds a real mid-swing
+            // near-stop after a pace step (144 Hz, 0.64 -> 0.06 -> 0.13), filed
+            // as its own point
+            if (j < k && pace(j) === 0) stop = Math.max(stop, pace(j - 1) / peak)
+            continue
+          }
           drop = Math.max(drop, (pace(j - 1) - pace(j) - Math.max(0, pace(j - 1, clip) - pace(j, clip))) / peak)
         }
         const beforeStop = peak > 0 ? beforeTouchLoss(pace, off, k, peak) : Infinity
-        let stop = 0
         for (let j = k; j <= last; j++) stop = Math.max(stop, (pace(j - 1) - pace(j)) / peak)
-        // the stance's pivot through the whole stance: the heel (the
-        // strike's contact) against its touchdown spot every frame it is
-        // held on the ground (`slide`), and each of the ball and tip against
-        // its own spot every frame it is held on the ground, the heel down or
-        // not, to its toe-off (`stance`, the heel's slide included). No heel
-        // frame read, or no contact read on two frames, count as unmeasured,
-        // never as no slide (cross-vendor reviews of point 1591: a toe read
-        // only once the heel let go, or one sample per contact, hid a slide)
-        let slide = 0
-        let stance = 0
-        let heelDown: THREE.Vector3 | null = null
-        // (frames read per contact: heel, ball, tip; the ball's and tip's
-        // spots, each from its first frame held on the ground)
-        const reads = [0, 0, 0]
-        const toes: (THREE.Vector3 | null)[] = [null, null]
-        let rolled = false
-        let j = k
-        for (; j < frames && any(i, j); j++) {
-          const heelHeld = held[i][j].heel && !rolled
-          if (!heelHeld) {
-            if (!heelDown) break
-            rolled = true
-          }
-          let read = false
-          const h = spots[i][j]
-          if (heelHeld && h.y <= 0.01) {
-            heelDown ??= h
-            reads[0]++
-            read = true
-            slide = Math.max(slide, Math.hypot(h.x - heelDown.x, h.z - heelDown.z) / per)
-          }
-          // OPEN: point 1591 review: read past a frame with neither down
-          // while the hold lasts, the hold's release (fading its contacts out
-          // up to 0.04 per unit of leg over the ground) and a pace falling
-          // fast (lengthening the blended stance back over a foot lifted off)
-          // keep a lifted tip held, skimming 9 mm over the ground 0.2 per
-          // unit of leg on from its spot (144 Hz pace wave, braked and
-          // unbraked alike, measured 26.11.2026): no stance's slide, and the
-          // holds alone cannot tell it from one
-          const at = [balls[i][j], tips[i][j]]
-          const down = [0, 1].filter((m) => held[i][j][m ? 'tip' : 'ball'] && at[m].y <= 0.01)
-          for (const m of down) {
-            toes[m] ??= at[m]
-            reads[1 + m]++
-            read = true
-            stance = Math.max(stance, Math.hypot(at[m].x - toes[m]!.x, at[m].z - toes[m]!.z) / per)
-          }
-          // (OPEN above: why a frame with nothing down ends the read)
-          if (!read && !heelHeld) break
-        }
-        stance = Math.max(stance, slide)
-        // (a stance the run's end cuts short counts as read so far)
-        if (reads[0] < 1 && j < frames) slide = Infinity
-        // (a stance the run's end cuts short before a second read is unread,
-        // NaN, and left out of the stance checks; any other is a failure)
-        if (Math.max(...reads) < 2) stance = j < frames ? Infinity : NaN
+        const { slide, stance } = stanceDrift(held[i], spots[i], balls[i], tips[i], k, per)
         // A late catch can be paired to the ordinary run, but its clip
         // distance always uses the actual touchdown frame.
         let nominalTouch = k
@@ -751,6 +788,70 @@ describe('the clip gait on the ground', () => {
     }
   })
 
+  function expectVaryingPaceDrop(drop: number, at: string) {
+    expect(drop, at).toBeLessThan(0)
+  }
+
+  it('rejects a dead stop outside a pace step in a varying-pace run', () => {
+    const hz = 144
+    const per = adult.frame.legScale * adult.frame.scale
+    // The speed varies throughout, with less than 2% change on every frame.
+    const step = (k: number) => {
+      const speed = per * (1 + k / (100 * hz))
+      return { speed, walked: speed / hz, dyaw: 0 }
+    }
+    const strikes = heelStrikeRun(adult, hz, 3 * hz, step)
+    const strike = strikes[0]
+    const jog = jogLanding(adult, hz)
+    expectVaryingPaceDrop(overBound(strike, jog, hz).drop, 'ordinary swing')
+    const snap = strike.off + 8
+    expect(snap).toBeLessThan(strike.k - 1)
+    const mutated = heelStrikeRun(adult, hz, 3 * hz, step, { editDrawnHeels: (drawn) => {
+      const heel = drawn[strike.i]
+      for (let j = strike.off + 1; j <= strike.k + 1; j++) {
+        const pace = j === strike.off + 1 ? 1 : j === strike.off + 2 ? 0.75 : j < snap ? 0.45 : 0
+        heel[j].copy(heel[j - 1])
+        heel[j].z += pace / hz
+      }
+    } }).find((s) => s.i === strike.i && s.k === strike.k)!
+    const { drop, stop } = overBound(mutated, jog, hz)
+    expect(stop).toBeLessThan(0)
+    expect(drop).toBeLessThan(0.1)
+    expect(() => expectVaryingPaceDrop(drop, 'dead stop outside a pace step')).toThrow('dead stop outside a pace step')
+  })
+
+  it('rejects a dead stop during the frames skipped after a pace step', () => {
+    const hz = 144
+    const per = adult.frame.legScale * adult.frame.scale
+    const frames = 3 * hz
+    const { i, off } = heelStrikeRun(adult, hz, frames, steady(hz, per))[0]
+    const change = off + 6
+    const step = (k: number) => {
+      // 2.01% of the previous speed, but less than 2% of the new one.
+      const speed = k < change ? per : per * 1.0201
+      return { speed, walked: speed / hz, dyaw: 0 }
+    }
+    const strike = heelStrikeRun(adult, hz, frames, step).find((s) => s.i === i && s.off === off)!
+    const snap = change + 2
+    expect(snap).toBeLessThan(strike.brakeStart)
+    const jog = jogLanding(adult, hz)
+    expect(overBound(strike, jog, hz).stop).toBeLessThan(VARYING_STOP_OVER)
+
+    const mutated = heelStrikeRun(adult, hz, frames, step, { editDrawnHeels: (drawn) => {
+      const heel = drawn[i]
+      for (let j = off + 1; j <= strike.k + 1; j++) {
+        const pace = j === off + 1 ? 1 : j < snap ? 0.75 : 0
+        heel[j].copy(heel[j - 1])
+        heel[j].z += pace / hz
+      }
+    } }).find((s) => s.i === i && s.k === strike.k)!
+    const { drop, stop } = overBound(mutated, jog, hz)
+    expectVaryingPaceDrop(drop, 'clip-relative drop skips the third frame of the pace step')
+    expect(mutated.stop, 'raw loss on the skipped frame').toBeCloseTo(0.75)
+    expect(stop, 'the varying-pace stop bound rejects the snap').toBeGreaterThan(VARYING_STOP_OVER)
+
+  })
+
   it('the heel strike brakes through a pace changing mid-swing: in and out of the walk-jog band, gently and by steps', () => {
     // review 25.11.2026: the brake's start was read against the pace drawn
     // now, so a start moved earlier between two frames was never begun and
@@ -822,7 +923,7 @@ describe('the clip gait on the ground', () => {
                   }
                   expect(s.drop, `${at}: per-frame loss`).toBeLessThanOrEqual(0.4)
                 }
-                expect(o.drop, `${at}: drop ${s.drop.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(0)
+                expectVaryingPaceDrop(o.drop, `${at}: drop ${s.drop.toFixed(3)}, walk ${s.walk.toFixed(2)}`)
                 // (its touchdown frame's own loss likewise: at 60 Hz up to 0.38
                 // of its swing's pace, a dead stop 0.62 and more; set down up
                 // to 0.0234 per unit of leg past the clip's own step at 144 Hz;
@@ -832,7 +933,7 @@ describe('the clip gait on the ground', () => {
                   if (s.crossed) crossings++
                   else bounded30++
                 }
-                expect(o.stop, `${at}: stop ${s.stop.toFixed(3)}, walk ${s.walk.toFixed(2)}${s.crossed ? ', crossing into the band' : ''}`).toBeLessThan(0.15)
+                expect(o.stop, `${at}: stop ${s.stop.toFixed(3)}, walk ${s.walk.toFixed(2)}${s.crossed ? ', crossing into the band' : ''}`).toBeLessThan(VARYING_STOP_OVER)
                 if (!late) expect(o.land, `${at}: land ${s.land.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(0.005)
                 expect(o.slide, `${at}: slide ${s.slide.toFixed(4)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(0)
               }
