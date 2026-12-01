@@ -523,12 +523,13 @@ export function village(
 /** One frame of the settlement, in `PlaceLife`'s own order: the game moves the children, the bodies are all written and then
  *  separated as one group — and the rest of the settlement moves through the
  *  same registry after them, as the vignettes mounted below the children do. */
-export function frame(v: ReturnType<typeof village>, dt: number): void {
+export function frame(v: ReturnType<typeof village>, dt: number, afterSteering?: () => void): void {
   if (v.bank) {
     stepBankGame(v.bank, dt, BANK_CFG, v.stage!, v.world, v.bankRand)
   } else {
     stepTagGame(v.game!, dt, balance.villageLife.tag, v.world)
   }
+  afterSteering?.()
   for (let i = 0; i < v.children.length; i++) {
     v.bodies[i].x = v.children[i].x
     v.bodies[i].z = v.children[i].z
