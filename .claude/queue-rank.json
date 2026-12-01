@@ -868,6 +868,12 @@
       "why": "Test reach only, low criticality; after 1603 which it overlaps",
       "origin": "machine",
       "place": "last"
+    },
+    "1606": {
+      "at": "2026-12-01T11:07:06.671Z",
+      "why": "Medium criticality village-walk check gap; behind the open Dorfleben gait points",
+      "origin": "machine",
+      "place": "last"
     }
   },
   "boundary": {
@@ -878,7 +884,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-01T08:29:22.649Z",
+    "at": "2026-12-01T11:07:06.675Z",
     "points": [
       184,
       200,
@@ -1068,11 +1074,12 @@
       1588,
       1589,
       1590,
-      1598,
       1599,
       1600,
       1603,
-      1604
+      1604,
+      1605,
+      1606
     ]
   }
 }

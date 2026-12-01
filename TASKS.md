@@ -107,6 +107,12 @@ put it is the mistake this line exists to stop.
   Bundle: Steuerung & Performance.
   Source: user request of 19.11.2026 19:00 UTC via the findings carrier (session unknown).
 
+- [ ] 1605. Full polish-villagers suite hangs past the 45-minute wall timeout
+  Source: point 1598's landing on 01.12.2026; full runs on main 55b0050df were KILLED after 45 min on WebGPU (04:53Z, 05:23Z, 09:35Z) and WebGL 2 (10:20Z) with no section output, so earlier gait points were picture-checked only through --section=village-walk.
+  Final state: the hanging section is named (`--section=list`, then section by section), its hang fixed or the suite split so each part finishes inside the wall timeout; a full polish-villagers run completes on both backends and render-verify-guard counts it as covering for villagerClipPose.ts, adultWork.ts and gltfClipLayers.ts.
+  Verifiable: `VERIFY_GL=webgpu` and `VERIFY_GL=webgl` full polish-villagers runs end with a PASS/FAIL line inside the timeout.
+  Criticality: high - blocks render coverage and every batch point boundary.
+  Bundle: Dorfleben.
 - [ ] 1425. Carried water jar jumps from hip to shoulder within a few frames
   Source: finding 22.10.2026 19:24 from the point-1404 moving capture (WebGL 2, seed 42, Bambara village, errand villager 1, frames 255-261 at 60 Hz, branch e962c7841): the carried jar swings from hanging low at the hip to raised beside the shoulder within ~6 frames (~0.1 s) while the carrier walks on.
   Final state: the jar moves from hip to shoulder as a visible lift over a natural duration, never as a pop between two carry poses.
@@ -5221,4 +5227,10 @@ put it is the mistake this line exists to stop.
   Final state: each of the five cases is read: the two drops and the re-hold slide fail their mutation case, the run-end comparison uses a like-for-like reference, and the partial-read mutation runs through the final gate.
   Verifiable: villagerClipPose.test.ts and gltfClipLayers.test.ts reject a mutation per case; both files green at their current bounds.
   Criticality: low - test reach only, no player-visible change.
+  Bundle: Dorfleben.
+- [ ] 1606. Village-walk low preset finds no kneeling primitive figure
+  Source: polish-villagers --section=village-walk red on both backends since point 1597's runs (01.12.2026): "every kneeling primitive figure keeps a uniform scale" and "no kneeling primitive's drawn hand sinks into the ground" report kneeling:0, legs/hands seen:0.
+  Final state: decided whether the low-preset kneeling workers vanished (player-visible regression, then restored) or the check's staging lost them (then re-staged); both checks measure at least one kneeling primitive and pass.
+  Verifiable: polish-villagers --section=village-walk green on both backends with kneeling > 0.
+  Criticality: medium - possibly missing kneeling villagers on the low preset.
   Bundle: Dorfleben.
