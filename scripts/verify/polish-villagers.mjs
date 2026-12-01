@@ -7034,7 +7034,7 @@ if (section('figure-micro')) {
 // 0.22 rad), life frozen, framed side-on from 3 m and from 7 m — the dressed
 // villagers as the player meets them in a village and a port city. No check
 // judges the cloth: the frames are the before pictures of the inventory.
-if (section('garment-inventory') && process.env.VERIFY_SECTION === 'garment-inventory') {
+if (process.env.VERIFY_SECTION === 'garment-inventory' && section('garment-inventory')) {
   const shot = (n) => (VERIFY_GL === 'webgl' ? `${n}-webgl2` : n)
   await assertBackend(page)
   const PLACES = (process.env.GARMENT_PLACES ?? 'bambara-village,hausa-village,tuareg-village,zulu-village,maasai-village,somali-village,baganda-village,san-village,cairo,timbuktu').split(',')
@@ -7164,7 +7164,7 @@ if (section('garment-inventory') && process.env.VERIFY_SECTION === 'garment-inve
 // the clip time it freezes life at), then framed from the row's views at 3 m
 // and 7 m in one village and one port city. No check judges the cloth: the
 // checks only prove each frame was staged with its forced figure in its pose.
-if (section('garment-acceptance') && process.env.VERIFY_SECTION === 'garment-acceptance') {
+if (process.env.VERIFY_SECTION === 'garment-acceptance' && section('garment-acceptance')) {
   const shot = (n) => (VERIFY_GL === 'webgl' ? `${n}-webgl2` : n)
   await assertBackend(page)
   const PLACES = (process.env.GARMENT_PLACES ?? 'hausa-village,cairo').split(',')

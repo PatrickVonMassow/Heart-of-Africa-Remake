@@ -390,6 +390,24 @@ describe('what the ledger classification must not lose (Astra review, 17.09.2026
   it('survives a suite killed at the wall timeout instead of throwing on it', async () => {
     const result = await run({ spawnError: { code: 'ETIMEDOUT' } })
     expect(result.log).toContain('KILLED after')
+    expect(result.log).not.toContain('Last section started')
+    expect(result.log).toContain('POINT REDS HOLD')
+    expect(result.status).toBe(1)
+  })
+
+  it('reports the last section started even when it timed out before its first check', async () => {
+    const result = await run({
+      suite: 'polish-villagers',
+      outputs: [
+        '# Starting section [--section=villager-dress]\n' +
+        'PASS  a dress check [--section=villager-dress]\n' +
+        '# Starting section [--section=village-walk]\n',
+      ],
+      records: [null],
+      spawnError: { code: 'ETIMEDOUT' },
+    })
+    expect(result.log).toContain('# Last section started by polish-villagers [--section=village-walk]')
+    expect(result.log).toContain('FAIL  polish-villagers — KILLED after')
     expect(result.log).toContain('POINT REDS HOLD')
     expect(result.status).toBe(1)
   })

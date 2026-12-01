@@ -11,6 +11,7 @@ import { launchVerifyBrowser, assertBackend } from './_browser.mjs'
 import { frameShutter } from './frameSubject.mjs'
 import { installColliderProbe } from './colliderProbe.mjs'
 import { sectionGate } from './sections.mjs'
+import { sectionTag } from '../section-tag-core.mjs'
 import { timingVerdict, laneFpsProbe, isWallCap } from './load-proof-core.mjs'
 import { fileURLToPath } from 'node:url'
 
@@ -24,7 +25,7 @@ export const OUT = fileURLToPath(new URL('../../verification/', import.meta.url)
 // pass. The names are read out of the RUNNING theme file (process.argv[1]) by
 // scripts/verify/sections.mjs, so an unknown one is refused with the list of the
 // real ones — and the run is stamped PARTIAL, never counted as suite coverage.
-const sections = sectionGate()
+const sections = sectionGate({ onEnter: (name) => console.log(`# Starting section${sectionTag(name)}`) })
 export const { section } = sections
 if (sections.banner()) console.log(sections.banner())
 
