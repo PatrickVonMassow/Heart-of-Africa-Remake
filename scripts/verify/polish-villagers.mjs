@@ -1080,7 +1080,7 @@ if (section('wedged-adults')) {
     .then(() => true)
     .catch(() => false)
   check('the reported village publishes both of its adult steppers', live)
-  if (live) {
+  const measure = async () => {
     await page.evaluate(() => window.__game.getState().setJournalOpen(false))
     // The knobs the claim is measured against are the game's own, read from the
     // running build rather than restated here.
@@ -1088,29 +1088,46 @@ if (section('wedged-adults')) {
       seconds: window.__balance.walkerUnstuckSeconds,
       minDistance: window.__balance.walkerUnstuckMinDistance,
     }))
-    const readBodies = (frames) =>
-      page.evaluate(
-        (n) =>
+    const readBodies = async (frames) => {
+      // The timer can still fire if the renderer stops delivering animation frames.
+      const capMs = 120_000
+      const { log, timedOut } = await page.evaluate(
+        ({ frames, capMs }) =>
           new Promise((resolve) => {
             const log = []
             const read = () => [
               ...(window.__placeWalkers?.states ?? []).map((s, i) => ({ who: `walker ${i}`, x: s.x, z: s.z })),
               ...(window.__placeErrands?.().villagers ?? []).map((v, i) => ({ who: `errand ${i}`, x: v.x, z: v.z })),
             ]
+            let raf
+            const finish = (timedOut) => {
+              clearTimeout(timer)
+              if (timedOut) cancelAnimationFrame(raf)
+              resolve({ log, timedOut })
+            }
+            const timer = setTimeout(() => finish(true), capMs)
             const tick = () => {
               log.push({ t: performance.now(), bodies: read() })
-              if (log.length >= n) resolve(log)
-              else requestAnimationFrame(tick)
+              if (log.length === frames) finish(false)
+              else raf = requestAnimationFrame(tick)
             }
-            requestAnimationFrame(tick)
+            raf = requestAnimationFrame(tick)
           }),
-        frames,
+        { frames, capMs },
       )
+      check(
+        `wedged adults: the trace collects all ${frames} requested frames`,
+        !timedOut,
+        `${log.length}/${frames} frames${timedOut ? ` at the ${capMs / 1000} s wall-clock cap` : ''}`,
+      )
+      return { log, timedOut }
+    }
+    const traceSeconds = (log) => log.length > 0 ? (log.at(-1).t - log[0].t) / 1000 : 0
     // Displacement measured against the FIRST reading of each body, over the
     // whole window — the largest distance it ever reached, so a body that walks
     // out and comes back is not read as one that never left.
     const walkedOf = (log) => {
-      const start = new Map(log[0].bodies.map((b) => [b.who, b]))
+      const start = new Map((log[0]?.bodies ?? []).map((b) => [b.who, b]))
       const out = new Map()
       for (const sample of log) {
         for (const b of sample.bodies) {
@@ -1122,14 +1139,14 @@ if (section('wedged-adults')) {
       }
       return out
     }
-    const trace = await readBodies(1200)
-    const seconds = (trace.at(-1).t - trace[0].t) / 1000
+    const { log: trace, timedOut } = await readBodies(1200)
+    const seconds = traceSeconds(trace)
     check(
       'the trace outlasts the escape window it has to outlast',
       seconds >= knob.seconds * 3,
       `${seconds.toFixed(1)} s against a ${knob.seconds} s window`,
     )
-    const counted = trace[0].bodies
+    const counted = trace[0]?.bodies ?? []
     // Non-vacuous: a village that published no stepper would satisfy the next
     // check having measured nothing at all.
     check(
@@ -1142,11 +1159,14 @@ if (section('wedged-adults')) {
     const pinned = [...walked.entries()].filter(([, d]) => d < knob.minDistance)
     check(
       'no adult of the reported village is still on the spot it started from',
-      pinned.length === 0,
+      walked.size > 0 && pinned.length === 0,
       pinned.length
         ? pinned.map(([who, d]) => `${who} moved ${d.toFixed(2)} m`).join(', ')
-        : `${walked.size} adults, the least mobile of them ${Math.min(...walked.values()).toFixed(2)} m`,
+        : walked.size > 0
+          ? `${walked.size} adults, the least mobile of them ${Math.min(...walked.values()).toFixed(2)} m`
+          : 'no bodies sampled',
     )
+    if (timedOut) return
     // THE REPORTED PICTURE, STAGED WHERE THE REPORT WAS MADE: the village's own
     // tightest slot between two different bodies — a hut wall and a fence run is
     // exactly such a pair — with a household walker set down in it. The search
@@ -1209,10 +1229,11 @@ if (section('wedged-adults')) {
         // Long enough for every rung of the ladder to have answered: 600 drawn
         // frames, and the check below asserts they spanned at least the escape
         // window's own seconds.
-        const freeing = await readBodies(600)
-        const out = freeing.at(-1).bodies.find((b) => b.who === 'walker 0')
-        const seconds2 = (freeing.at(-1).t - freeing[0].t) / 1000
-        await frame('1138-wedged-adults-after', {
+        const { log: freeing, timedOut } = await readBodies(600)
+        const out = freeing.at(-1)?.bodies.find((b) => b.who === 'walker 0')
+        const seconds2 = traceSeconds(freeing)
+        // The shutter also waits on animation frames.
+        if (!timedOut) await frame('1138-wedged-adults-after', {
           local: { x: wedge.x, y: 0.9, z: wedge.z },
           label: 'the same slot after the escape window, with the adult out of it',
         })
@@ -1230,6 +1251,7 @@ if (section('wedged-adults')) {
       }
     }
   }
+  if (live) await measure()
   await page.evaluate(() => {
     const g = window.__game.getState()
     if (g.placeId) g.leavePlace()
