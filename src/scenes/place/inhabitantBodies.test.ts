@@ -424,6 +424,25 @@ describe('inhabitant bodies', () => {
     expect(runner.wedged).toBe(0)
   })
 
+  it('clears a deep head-on overlap within four frames while respecting the forward limit', () => {
+    const set = createInhabitantSet()
+    const [runner] = claimBodies(set, 1, { scale: KID_SCALE })
+    const [other] = claimBodies(set, 1, { z: 0.04, fixed: true, scale: KID_SCALE })
+    const minimum = -0.02
+    const limits = new Map([[runner, { x: 0, z: 1, minimum }]])
+    const contact = 2 * CHILD_R - SEP.slop
+    const distance = () => Math.hypot(runner.x - other.x, runner.z - other.z)
+    expect(distance()).toBeLessThan(contact)
+
+    for (let frame = 0; frame < 4; frame++) {
+      separateGroup(set, [runner], 1 / 60, SEP, {}, limits)
+      expect(runner.z).toBeGreaterThanOrEqual(minimum - 1e-9)
+    }
+
+    expect(distance()).toBeGreaterThanOrEqual(contact - 1e-6)
+    expect(runner.nudges).toBe(0)
+  })
+
   it('uses the wedge escape when the backward allowance is spent and both slides are blocked', () => {
     const set = createInhabitantSet()
     const [runner] = claimBodies(set, 1, { scale: KID_SCALE })
