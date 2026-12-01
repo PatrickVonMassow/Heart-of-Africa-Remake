@@ -961,7 +961,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
    *  point 1591). */
   const heelStrikes = (frames: Sole[], hz = 60) => {
     const pace = (k: number, i: number) => Math.hypot(frames[k].feet[i][1].x - frames[k - 1].feet[i][1].x, frames[k].feet[i][1].z - frames[k - 1].feet[i][1].z) * hz
-    const out: { k: number; i: number; braked: boolean; into: number; drop: number; slide: number; stance: number }[] = []
+    const out: { k: number; i: number; braked: boolean; into: number; drop: number; slide: number; stance: number; openSlide: number; openStance: number }[] = []
     const lands = touchdowns(frames, hz)
     // the body walking the whole way in (a stop's first frame takes the
     // body's pace, and the gait's with it: that frame is the stop's)
@@ -976,7 +976,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         // rest anywhere before the brake began is a dead stop too,
         // cross-vendor reviews of point 1591; only the frames a step change
         // of 2 % and more touches are skipped: it moves the hold's release)
-        const steps = (j: number) => [j, j - 1, j - 2].some((m) => m >= 1 && Math.abs(frames[m].step - frames[m - 1].step) >= 0.02 * frames[m].step)
+        const steps = (j: number) => [j, j - 1, j - 2].some((m) => m >= 1 && Math.abs(frames[m].step - frames[m - 1].step) >= 0.02 * frames[m - 1].step)
         for (let j = off + 1; j <= k + 1; j++) if (!steps(j)) drop = Math.max(drop, (pace(j - 1, i) - pace(j, i)) / peak)
         // the stance through to its toe-off, with the legs on the gait (full
         // weight, no stop drawing them; the other foot's start still running
@@ -1022,7 +1022,11 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
           if (!read && !heelHeld) break
         }
         stance = Math.max(stance, slide)
+        // (a stance the run's end cuts short is unmeasured, NaN; what it
+        // read so far stays a lower bound its checks still hold to)
+        let [openSlide, openStance] = [NaN, NaN]
         if (j === frames.length) {
+          [openSlide, openStance] = [slide, stance]
           slide = stance = NaN
         } else if (Math.max(...reads) < 2) {
           // (cut short only by the legs leaving the gait while the foot is
@@ -1033,7 +1037,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         }
         // (a swing with no pace at all is no reading: cross-vendor review of
         // point 1591)
-        out.push({ k, i, braked: began > 0, into: peak > 0 ? pace(k, i) / peak : Infinity, drop: peak > 0 ? drop : Infinity, slide, stance })
+        out.push({ k, i, braked: began > 0, into: peak > 0 ? pace(k, i) / peak : Infinity, drop: peak > 0 ? drop : Infinity, slide, stance, openSlide, openStance })
       }
     })
     // the strikes owed, read off the walk clip's own swing (`Sole.swing`),
@@ -1099,11 +1103,13 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         const at = `${where}, frame ${t.k}, foot ${t.i}`
         expect(t.braked, `${at}: its brake ran at full share`).toBe(true)
         expect(Number.isNaN(t.slide) || t.slide < Infinity, `${at}: its stance read`).toBe(true)
-        expect(Number.isNaN(t.stance) || t.stance <= ref + 0.004, `${at}: its stance's drift ${t.stance.toFixed(4)} (brake off ${ref.toFixed(4)})`).toBe(true)
-        if (t.stance - ref > all.stance) [all.stance, all.stanceAt] = [t.stance - ref, at]
+        // (a run-end stance is checked on what it read so far)
+        const [slide, stance] = Number.isNaN(t.slide) ? [t.openSlide, t.openStance] : [t.slide, t.stance]
+        expect(Number.isNaN(stance) || stance <= ref + 0.004, `${at}: its stance's drift ${stance.toFixed(4)} (brake off ${ref.toFixed(4)})`).toBe(true)
+        if (stance - ref > all.stance) [all.stance, all.stanceAt] = [stance - ref, at]
         if (t.into > all.into) [all.into, all.intoAt] = [t.into, at]
         if (t.drop > all.drop) [all.drop, all.dropAt] = [t.drop, at]
-        if (t.slide > all.slide) [all.slide, all.slideAt] = [t.slide, at]
+        if (slide > all.slide) [all.slide, all.slideAt] = [slide, at]
       }
     }
     /** Every run's braked heel strikes slow the heel over frames into its
@@ -1152,7 +1158,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
           if (from >= k - 1 || from < begin) from = begin
           const peak = Math.max(...Array.from({ length: k - from }, (_, j) => pace(from + 1 + j, i)))
           let drop = 0
-          for (let j = from + 2; j <= k + 1; j++) drop = Math.max(drop, pace(j - 1, i) - pace(j, i))
+          for (let j = from + 1; j <= k + 1; j++) drop = Math.max(drop, pace(j - 1, i) - pace(j, i))
           const at = frames[k].feet[i][1]
           let slide = 0
           // (frames the heel is held on the ground: a hold of fewer than
@@ -1237,6 +1243,11 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     const cut = heelStrikes(truncated).find((s) => s.i === i && s.k === k)
     expect(cut?.slide).toBeNaN()
     expect(cut?.stance).toBeNaN()
+    expect(cut?.openSlide, 'what it read so far').toBeLessThan(0.004)
+
+    // A heel sliding before the run's end still fails on what was read.
+    truncated[k + 1].feet[i][1].x += 0.01
+    expect(heelStrikes(truncated).find((s) => s.i === i && s.k === k)?.openSlide).toBeGreaterThan(0.004)
   })
 
   it('a run read from partway through a swing owes the next whole swing\'s heel strike: the swing under way spends the first landing', () => {

@@ -544,6 +544,10 @@ describe('the clip gait on the ground', () => {
           if (steps(j) && j !== paceChange && (began < 0 || j <= began)) {
             // The release can move with the step. Still measure a dead stop
             // in the swing using the drawn heel's own loss.
+            // OPEN: a snap to near rest (creeping on) escapes this exact
+            // read; the near-rest read (<= 0.10 of peak) finds a real mid-swing
+            // near-stop after a pace step (144 Hz, 0.64 -> 0.06 -> 0.13), filed
+            // as its own point
             if (j < k && pace(j) === 0) stop = Math.max(stop, pace(j - 1) / peak)
             continue
           }
@@ -845,6 +849,7 @@ describe('the clip gait on the ground', () => {
     expectVaryingPaceDrop(drop, 'clip-relative drop skips the third frame of the pace step')
     expect(mutated.stop, 'raw loss on the skipped frame').toBeCloseTo(0.75)
     expect(stop, 'the varying-pace stop bound rejects the snap').toBeGreaterThan(VARYING_STOP_OVER)
+
   })
 
   it('the heel strike brakes through a pace changing mid-swing: in and out of the walk-jog band, gently and by steps', () => {
