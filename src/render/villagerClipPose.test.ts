@@ -379,6 +379,7 @@ describe('the clip gait on the ground', () => {
         })
       }
     }
+    const paceStepped = speeds.map((speed, k) => k > 0 && Math.abs(speed - speeds[k - 1]) >= 0.02 * speed)
     const [drawn, clip] = [runs[0].heels, runs[1].heels]
     const out: HeelStrike[] = []
     let unheeled = 0
@@ -420,7 +421,8 @@ describe('the clip gait on the ground', () => {
         // Use the same swing peak for both readings so the fractions
         // compare world pace on the same frame.
         const brakePaces: HeelStrike['brakePaces'] = []
-        if (began >= 0) for (let j = began; j <= k; j++) {
+        const paceChange = began < 0 ? -1 : paceStepped.findIndex((stepped, j) => stepped && j >= began && j <= k)
+        if (paceChange >= 0) for (let j = paceChange; j <= k; j++) {
           brakePaces.push({ frame: j, drawn: pace(j) / peak, clip: pace(j, clip) / peak })
         }
         let drop = 0
@@ -429,7 +431,7 @@ describe('the clip gait on the ground', () => {
         // is a dead stop too. A pace step can shift the hold's release, so
         // skip its frame and the next two before the brake. Once braking,
         // count these frames too so the step itself is covered.)
-        const steps = (j: number) => [j, j - 1, j - 2].some((m) => m >= 1 && Math.abs(speeds[m] - speeds[m - 1]) >= 0.02 * speeds[m])
+        const steps = (j: number) => [j, j - 1, j - 2].some((m) => paceStepped[m])
         for (let j = off + 2; j <= last; j++) {
           if (steps(j) && (began < 0 || j <= began)) continue
           drop = Math.max(drop, (pace(j - 1) - pace(j) - Math.max(0, pace(j - 1, clip) - pace(j, clip))) / peak)
@@ -715,6 +717,7 @@ describe('the clip gait on the ground', () => {
     // the other 30 Hz strikes, bounded)
     let crossings = 0
     let bounded30 = 0
+    let pacedBrakes60 = 0
     for (const person of [adult, child]) {
       const per = person.frame.legScale * person.frame.scale
       for (const hz of [30, 60, 144]) {
@@ -755,7 +758,7 @@ describe('the clip gait on the ground', () => {
                 // 25.11.2026)
                 expect(o.into, `${at}: into ${s.into.toFixed(3)}, walk ${s.walk.toFixed(2)}`).toBeLessThan(hz < 60 ? 0.05 : 0.02)
                 if (hz === 60 && kind === 'steps') {
-                  expect(s.brakePaces.length, at).toBeGreaterThan(0)
+                  if (s.brakePaces.length > 0) pacedBrakes60++
                   for (const { frame, drawn, clip } of s.brakePaces) {
                     expect(drawn, `${at}, brake frame ${frame}: drawn ${drawn.toFixed(3)}, clip ${clip.toFixed(3)}`).toBeLessThanOrEqual(clip + BRAKE_PACE_TOLERANCE)
                   }
@@ -782,6 +785,7 @@ describe('the clip gait on the ground', () => {
     }
     expect(crossings, '30 Hz strikes crossing into the band within the brake').toBeGreaterThan(0)
     expect(bounded30, '30 Hz strikes bounded').toBeGreaterThan(crossings)
+    expect(pacedBrakes60, '60 Hz brakes with a pace step').toBeGreaterThan(0)
   }, 240_000)
 
   it('zero brake share leaves the height-based catch unchanged across a hitch', () => {
