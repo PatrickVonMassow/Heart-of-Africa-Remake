@@ -48011,3 +48011,10 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Verifiable: villagerClipPose.test.ts pace-step case green at the steady runs' 0.4 per-frame loss bound from 60 Hz; a 30 Hz snap-to-rest case rejected.
   Criticality: low - two-frame heel jerk only when the pace changes during the brake.
   Bundle: Dorfleben.
+
+- [x] 1598. Heel-strike deceleration checks leave five swing and stance gaps unread
+  Source: split from point 1591 on 26.11.2026 after ten review rounds (cross review round 10 at 865ba7a, GPT-6.2 Sol; product code unchanged since round 6, the open findings are the checks' own reach): (1) villagerClipPose.test.ts varying-pace runs keep the 0.1 drop slack of point 1597 on every strike, not only on one a pace step touched; (2) its pace-step skip measures the 2 % against the speed after the change, and a snap within the skipped frames before touchdown falls outside `stop`; (3) its stance read stops measuring the heel after its hold first releases, so a heel held again and sliding while the ball stays held is unread; (4) gltfClipLayers.test.ts skips the drop from the lift-off frame to the next; (5) its stance cut short by the run's end on the penultimate frame keeps a finite slide score instead of NaN.
+  Final state: each of the five reads covers its gap: a dead stop outside a pace step, inside the skipped frames, after lift-off, a heel slide after a re-hold and a run-end-cut stance each fail their case.
+  Verifiable: villagerClipPose.test.ts and gltfClipLayers.test.ts reject a mutation per gap; both files green at their current bounds.
+  Criticality: low - test reach only, no player-visible change.
+  Bundle: Dorfleben.
