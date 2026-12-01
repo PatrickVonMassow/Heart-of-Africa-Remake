@@ -943,13 +943,15 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       }
       return Object.assign(out, { wrong, lost })
     })
+  const HEEL_STRIKE_DROP_BOUND = 0.5
+
   /** The walk's heel strikes over a run, in the world: every landing
    *  (`touchdowns`) whose lift-off the run saw, with the body walking the
    *  whole way in, but each foot's first since a start or a resume began
    *  (`firstStrikes` reads those, at their own share). Per strike, whether its brake ran at full share
    *  (`ClipGait.brake`) in the swing; the heel's ground pace as shares of its
    *  swing's peak — `into` the pace into the touchdown frame, `drop` its
-   *  largest loss in one frame from its brake's start (or the swing's) to
+   *  largest loss in one frame from lift-off into the swing through
    *  the frame after the touchdown, the drawn heel's own; and `slide`, how
    *  far (m) the drawn heel moves on the ground from its touchdown spot
    *  every frame its hold lasts with the legs on the gait (full weight, no
@@ -973,7 +975,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         // cross-vendor reviews of point 1591; only the frames a step change
         // of 2 % and more touches are skipped: it moves the hold's release)
         const steps = (j: number) => [j, j - 1, j - 2].some((m) => m >= 1 && Math.abs(frames[m].step - frames[m - 1].step) >= 0.02 * frames[m].step)
-        for (let j = off + 2; j <= k + 1; j++) if (!steps(j)) drop = Math.max(drop, (pace(j - 1, i) - pace(j, i)) / peak)
+        for (let j = off + 1; j <= k + 1; j++) if (!steps(j)) drop = Math.max(drop, (pace(j - 1, i) - pace(j, i)) / peak)
         // the stance through to its toe-off, with the legs on the gait (full
         // weight, no stop drawing them; the other foot's start still running
         // included): the heel against its touchdown spot while held on the
@@ -1109,7 +1111,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     const check = () => {
       expect(all.n[0] + all.n[1], 'heel strikes read').toBeGreaterThan(0)
       expect(all.into, `${all.intoAt}: the heel's pace into its touchdown, of its swing's`).toBeLessThan(0.08)
-      expect(all.drop, `${all.dropAt}: the heel's largest loss of pace in a frame, of its swing's`).toBeLessThan(0.5)
+      expect(all.drop, `${all.dropAt}: the heel's largest loss of pace in a frame, of its swing's`).toBeLessThan(HEEL_STRIKE_DROP_BOUND)
       expect(all.slide, `${all.slideAt}: the heel's slide from its touchdown spot`).toBeLessThan(0.004)
       return all
     }
@@ -1203,6 +1205,21 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     }
     return { add, check }
   }
+
+  it('rejects a dead stop on the frame after lift-off', () => {
+    const frames = settle({ cut: 4 })
+    const strike = heelStrikes(frames)[0]
+    const { i, k } = strike
+    const { off } = touchdowns(frames)[i].find((landing) => landing.k === k)!
+    expect(strike.drop).toBeLessThan(HEEL_STRIKE_DROP_BOUND)
+
+    // Give the heel pace into lift-off and stop it in the next frame.
+    const lifted = frames[off].feet[i][1]
+    frames[off - 1].feet[i][1].copy(lifted).add(new THREE.Vector3(0, 0, -0.10))
+    frames[off + 1].feet[i][1].copy(lifted)
+    const mutated = heelStrikes(frames).find((s) => s.i === i && s.k === k)
+    expect(mutated?.drop).toBeGreaterThan(HEEL_STRIKE_DROP_BOUND)
+  })
 
   it('a run read from partway through a swing owes the next whole swing\'s heel strike: the swing under way spends the first landing', () => {
     // cross-vendor review of point 1591: the inventory spent the first
