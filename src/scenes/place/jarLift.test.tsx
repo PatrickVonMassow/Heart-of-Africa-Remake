@@ -358,15 +358,22 @@ describe('the carried jar through the change of carry, owned as PlaceLife owns i
     // the arm busy in a gesture before the lift, so its hand holds the jar in
     // the contact's turn when the lift takes it (the turn the lift gives back)
     const t = await trace({ body: 'gltf', leftBusy: true, extraRetargets: 2 })
-    const start = t.handOver.findIndex((h, k) => k >= FULL_AT && h[0] !== null)
-    expect(start).toBeGreaterThanOrEqual(FULL_AT)
-    expect(start).toBeLessThanOrEqual(FULL_AT + 1)
-    let end = start
-    while (end < FRAMES && t.handOver[end][0] !== null) end++
-    // (one frame either way: where the last step lands on the frame grid)
-    expect(Math.abs((end - start) / FPS - VILLAGER_POSE.headLiftHandOver)).toBeLessThanOrEqual(1.5 / FPS)
-    // its share rises evenly, never twice in one frame
-    for (let k = start + 1; k < end; k++) expect((t.handOver[k][0] ?? 1) - (t.handOver[k - 1][0] ?? 0)).toBeLessThan(2.5 / (FPS * VILLAGER_POSE.headLiftHandOver))
+    const assertHandOverClock = (arm: 0 | 1, startsAt: number) => {
+      const start = t.handOver.findIndex((h, k) => k >= startsAt && h[arm] !== null)
+      expect(start).toBeGreaterThanOrEqual(startsAt)
+      expect(start).toBeLessThanOrEqual(startsAt + 1)
+      let end = start
+      while (end < FRAMES && t.handOver[end][arm] !== null) end++
+      // One frame either way accounts for where the final step lands.
+      expect(Math.abs((end - start) / FPS - VILLAGER_POSE.headLiftHandOver)).toBeLessThanOrEqual(1.5 / FPS)
+      for (let k = start + 1; k < end; k++) {
+        expect(t.handOver[k][arm]! - t.handOver[k - 1][arm]!).toBeCloseTo(1 / (FPS * VILLAGER_POSE.headLiftHandOver), 8)
+      }
+    }
+    assertHandOverClock(0, FULL_AT)
+    const liftEnd = FULL_AT + Math.ceil(balance.waterJarLiftSeconds * FPS)
+    assertHandOverClock(0, liftEnd)
+    assertHandOverClock(1, liftEnd)
     // the same share drawn again leaves the mount and the jar where they were
     dbg('repeat', t.repeatTurn.slice(FULL_AT - 5), FULL_AT - 5, t.handOver)
     expect(Math.max(...t.repeatTurn.slice(FULL_AT - 5))).toBeLessThan(1e-6)

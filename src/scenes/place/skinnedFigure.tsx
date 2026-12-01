@@ -504,13 +504,12 @@ export function SkinnedFigure({
    *  from the shoulder and its bones' full turns; the arm that was lifting a
    *  head load then (−1: none) and the steadying arm then (−1: none); and
    *  each arm's hand-over from what it drew into a lift or out of one, or
-   *  into steadying from another arm (headLift): the shape it eases from, how
-   *  long it has eased and the frame (columnFrame.n) it last eased in, so a
-   *  frame retargeted twice eases once. */
+   *  into steadying from another arm (headLift): the shape it eases from and
+   *  when it started on the figure's frame clock. */
   const drawnArm = useRef(([0, 1] as const).map(() => ({ elbow: new THREE.Vector3(), wrist: new THREE.Vector3(), upper: new THREE.Quaternion(), fore: new THREE.Quaternion(), hand: new THREE.Quaternion(), drawn: false })))
   const liftingArm = useRef(-1)
   const steadyingArm = useRef(-1)
-  const liftHandOver = useRef<Array<{ elbow: THREE.Vector3; wrist: THREE.Vector3; upper: THREE.Quaternion; fore: THREE.Quaternion; hand: THREE.Quaternion; seconds: number; frame: number } | null>>([null, null])
+  const liftHandOver = useRef<Array<{ elbow: THREE.Vector3; wrist: THREE.Vector3; upper: THREE.Quaternion; fore: THREE.Quaternion; hand: THREE.Quaternion; startedAt: number } | null>>([null, null])
   /** The jar hand's prop anchor's turn when its lift began: the lift gives it
    *  back to the bone's by the lift's share alone (never from a turn already
    *  eased this frame). */
@@ -530,7 +529,7 @@ export function SkinnedFigure({
   // frame by frame toward what the pose wants; tighter under a head load.
   const gaze = useRef(newGaze())
   // the column driver's frame: its dt and a count, so a second retarget in one frame re-solves it
-  const columnFrame = useRef({ n: 0, dt: 0, at: null as THREE.Vector3 | null })
+  const columnFrame = useRef({ n: 0, dt: 0, seconds: 0, at: null as THREE.Vector3 | null })
   const gazeTight = useRef(1)
   // THE LEGS AND HIPS from the walk, the work crouch and the kneel — one
   // function, so the frame callback and an owning caller's retarget both
@@ -910,7 +909,7 @@ export function SkinnedFigure({
       const lifting = headSteady && steadyArm >= 0 && liftNow < 1 ? steadyArm : -1
       const handOver = (k: number) => {
         const d = k >= 0 ? drawnArm.current[k] : null
-        if (d?.drawn) liftHandOver.current[k] = { elbow: d.elbow.clone(), wrist: d.wrist.clone(), upper: d.upper.clone(), fore: d.fore.clone(), hand: d.hand.clone(), seconds: 0, frame: -1 }
+        if (d?.drawn) liftHandOver.current[k] = { elbow: d.elbow.clone(), wrist: d.wrist.clone(), upper: d.upper.clone(), fore: d.fore.clone(), hand: d.hand.clone(), startedAt: columnFrame.current.seconds }
       }
       if (lifting !== liftingArm.current) {
         handOver(liftingArm.current)
@@ -926,6 +925,7 @@ export function SkinnedFigure({
         }
         steadyingArm.current = steadyArm
       }
+      const handOverShare = (startedAt: number) => Math.min(1, (columnFrame.current.seconds - startedAt) / Math.max(1e-6, VILLAGER_POSE.headLiftHandOver))
       // how much of each solved hand the clips drew over (the prop anchor follows it)
       const clipShown = [0, 0]
       ;(['L', 'R'] as const).forEach((s, i) => {
@@ -1037,11 +1037,7 @@ export function SkinnedFigure({
           // to where this frame has them, and the hand's turn with them — the
           // shortest way, not each joint's own turn summed. Its clock runs once
           // a frame, however often the frame is retargeted.
-          if (over.frame !== columnFrame.current.n) {
-            over.frame = columnFrame.current.n
-            over.seconds += Math.min(0.1, columnFrame.current.dt)
-          }
-          const t = Math.min(1, over.seconds / Math.max(1e-6, VILLAGER_POSE.headLiftHandOver))
+          const t = handOverShare(over.startedAt)
           const w = t * t * (3 - 2 * t)
           const sh = loc(up, _ovS)
           const elbow = loc(fore, _ovE).sub(sh).lerp(over.elbow, 1 - w)
@@ -1086,7 +1082,7 @@ export function SkinnedFigure({
           arm: steadyArm < 0 ? null : steadyArm === 0 ? 'left' : 'right',
           weight: steadyShown,
           // each arm's hand-over share (null: none runs)
-          handOver: liftHandOver.current.map((o) => (o ? Math.min(1, o.seconds / Math.max(1e-6, VILLAGER_POSE.headLiftHandOver)) : null)),
+          handOver: liftHandOver.current.map((o) => (o ? handOverShare(o.startedAt) : null)),
           load: !!headSteady && loadShown,
           contact: [contactArm[0], contactArm[1]],
         }
@@ -1144,6 +1140,7 @@ export function SkinnedFigure({
     // the unclamped step: a long gap re-enters the column solve (driver resetDt)
     columnFrame.current.n++
     columnFrame.current.dt = rawDt
+    columnFrame.current.seconds += dt
     const m = motion.current
     // THE FIGURE'S OWN GROUND SPEED, measured where it is drawn: every walker
     // gets its stride from how fast it really goes, whoever moves it.
