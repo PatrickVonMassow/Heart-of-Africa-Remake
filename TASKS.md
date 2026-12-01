@@ -5217,3 +5217,15 @@ put it is the mistake this line exists to stop.
   Verifiable: gltfClipLayers.test.ts resume cases measure the planted displacement of every first landing, including those under the fading hold, without the current OPEN exclusion; a moving capture on both backends.
   Criticality: medium - visible foot skate when a villager sets off again.
   Bundle: Dorfleben.
+- [ ] 1603. Villager heel nearly stops for one frame mid-swing after a pace step
+  Source: agent finding of 01.12.2026 while answering review pass 1 of point 1598: reading the pace-step skip in villagerClipPose.test.ts at near rest (<= 0.10 of peak, as beforeTouchLoss) instead of exact 0 turns 'the heel strike brakes through a pace changing mid-swing' red: 144 Hz, steps 1.00-1.98 per leg every 1.37 s, foot 0, lift-off 373, touchdown 454, frame 399 heel pace 0.636 -> 0.056 -> 0.131 of its swing peak (stop 0.58 > 0.15).
+  Final state: a pace step mid-swing no longer drops the swinging heel below 0.10 of its swing peak for a frame; the skipped-frame read in heelStrikeRun uses near rest (OPEN comment there removed).
+  Verifiable: villagerClipPose.test.ts near-rest pace-step read green at its bounds, plus a creep-to-0.05 mutation case that fails; a moving capture on both backends.
+  Criticality: low - a one-frame hitch of the swinging foot, barely visible.
+  Bundle: Dorfleben.
+- [ ] 1604. Heel-strike checks still miss five second-order swing and stance cases
+  Source: split from point 1598 on 01.12.2026 (cross review of 935d541, GPT-6.2 Sol, merge-with-fixes on both passes; test reach only, product code unchanged): (1) villagerClipPose.test.ts:554 clip-relative drop lets a 0.45 -> 0 dead stop pass at 60/144 Hz when the reference clip loses 0.06 on the same frame, and the raw pre-touchdown bound runs only at 30 Hz; (2) its skipped-frame read catches only an exact stop, so a 0.75 -> 0.06 snap inside the skipped frames passes at 144 Hz (overlaps point 1603); (3) `stanceDrift` breaks on `!read && !heelHeld`, so one heel-released frame with the held ball above the ground cutoff hides any later slide after re-hold; (4) gltfClipLayers.test.ts:1108 compares a braked run-end `openStance` against an unbraked reference that excludes run-end stances, so equal 6 mm drift in both can falsely fail; (5) gltfClipLayers.test.ts:1246 checks the partial score from `heelStrikes` but never runs the mutation through `strikes().add()` and `check()`.
+  Final state: each of the five cases is read: the two drops and the re-hold slide fail their mutation case, the run-end comparison uses a like-for-like reference, and the partial-read mutation runs through the final gate.
+  Verifiable: villagerClipPose.test.ts and gltfClipLayers.test.ts reject a mutation per case; both files green at their current bounds.
+  Criticality: low - test reach only, no player-visible change.
+  Bundle: Dorfleben.
