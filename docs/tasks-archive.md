@@ -48101,3 +48101,15 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Placement: front of the work order, directly behind 1609 (Cairo porter stall-escape loop, bug report FrauDrehtSichPlusKniebeugen.zip). Order with the companion request: this one first, then "Find and stop the cause of frequent rank rescues".
   Source: user request of 02.12.2026 11:44 UTC via the findings carrier (session unknown).
   Bundle: unbundled (infrastructure).
+
+- [x] 1611. Find and stop the cause of frequent rank rescues
+  Evidence so far (.claude/doctor.log): eight `rescue-protected-commit` executions on 01.–02.12.2026 (01:45, 07:12, 08:50, 16:15, 17:52 on 01.12., 05:40 on 02.12., plus earlier ones on 24.11. and 25.11.). Every one had `.claude/queue-rank.json` dirty in the main tree while `parallelNow=1`.
+  Investigation:
+  1. Which call writes `.claude/queue-rank.json` without committing it at once (scripts/queue-rank.mjs, queue-rank-core.mjs and their callers: queuing, pruning landed points, etc.)?
+  2. What sets `parallelNow=1` at each rescue — a genuine second session (e.g. a chat session beside the batch owner) or a misdetection?
+  3. Compare the eight rescue diffs with the main commits that followed shortly after: was anything actually lost?
+  Fix: close the gap between write and commit at its source (the writer writes and commits in one step). No new guard or mechanism (infrastructure freeze, CLAUDE.md §2).
+  Final state: the cause is recorded in the point; a test shows the found write path leaves no dirty rank file; if the cause lies outside our code, it is recorded as a residual with its missing information named.
+  Placement: front of the work order, behind 1609 (Cairo porter stall-escape loop, bug report FrauDrehtSichPlusKniebeugen.zip) and behind the companion request "Clean rank-only rescue branches by content instead of age".
+  Source: user request of 02.12.2026 11:44 UTC via the findings carrier (session unknown).
+  Bundle: unbundled (infrastructure).
