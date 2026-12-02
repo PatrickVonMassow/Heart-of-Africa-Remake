@@ -160,7 +160,7 @@ describe('a head-on pass', () => {
     expect(north.pass).toBeUndefined()
   })
 
-  it('steers away from contact when a turned playmate has no passing lane', () => {
+  it('faces the way around a turned playmate when there is no passing lane', () => {
     const s = game([[0, 0], [0, 0.28], [0, -12]])
     const [runner, mate, chaser] = s.children
     s.playing = true
@@ -173,6 +173,13 @@ describe('a head-on pass', () => {
     stepTagGame(s, 1 / 60, CFG, OPEN)
 
     expect(runner.pass).toBeUndefined()
+    expect(runner.held).toBe(true)
+    expect(runner.walked).toBe(0)
+    expect(Math.abs(runner.heading)).toBeGreaterThan(Math.PI / 12)
+
+    run(s, 0.6, OPEN)
+
+    expect(runner.held).toBe(false)
     expect(runner.walked).toBeGreaterThan(0)
     expect(Math.hypot(runner.x - before.x, runner.z - before.z)).toBeGreaterThanOrEqual(0.28)
     expect(chaser.walked).toBe(0)
@@ -193,6 +200,8 @@ describe('a head-on pass', () => {
     expect(runner.walked).toBe(0)
     expect(Math.cos(runner.heading)).toBeLessThan(0)
     run(s, 0.6, corridor)
+    expect(runner.walked).toBe(0)
+    run(s, Math.PI / CFG.turnRate - 0.5, corridor)
     expect(runner.held).toBe(false)
     expect(runner.z).toBeLessThan(0)
     expect(runner.nudges).toBe(0)

@@ -590,6 +590,9 @@ const ON_COURSE = Math.PI / 10
 /** How far ahead a step probes, in child radii. */
 const STEP_LOOKAHEAD_RADII = 2
 
+/** Small yaw allowance for the step probe's 15° deflection increments. */
+const STEP_DEFLECTION_TURN = Math.PI / 12
+
 /**
  * How far ahead the wanted heading must be OPEN before a child that is going
  * round something turns back onto it, as a multiple of its own footprint. It is
@@ -913,10 +916,11 @@ export function moveChild(
   const courseToTake = c.edgeFor > 0 ? c.heading : desired
   // A set-off turn can end with the new course still a quarter-turn from the
   // body. Taking it in one stride can send the child straight back over the
-  // ground it just covered. Finish the turn while running. The agreed lanes
-  // already account for both bodies' facing and need their straight courses.
-  const steer = turnToStep && !c.pass
-    ? turnToward(c.facing, courseToTake, cfg.turnRate * dt)
+  // ground it just covered. Finish the turn while running. A clear passing
+  // lane stays straight, but steering around a new obstruction bends again.
+  const bodyTurn = cfg.turnRate * dt
+  const steer = turnToStep && (!c.pass || c.edgeFor > 0)
+    ? turnToward(c.facing, courseToTake, bodyTurn)
     : c.edgeEase ? turnToward(c.heading, courseToTake, cfg.turnRate * dt) : courseToTake
   let heading = steer
   let course = c.heading
@@ -933,14 +937,20 @@ export function moveChild(
     const probe = stopAt ? Math.min(look, Math.hypot(stopAt.x - c.x, stopAt.z - c.z)) : look
     const r = deflectedStep(c.x, c.z, heading, len, blockedAt, probe, 12, course, c.edgeSide)
     if (!r.moved) break
-    if (turnToStep && !moved && Math.abs(angleTo(c.facing, r.heading)) > cfg.setOffTurn) {
-      // The intended course passed the set-off check, but the clear step is
-      // behind the body. Commit to that way and turn before taking a stride.
-      c.heading = r.heading
-      c.edgeSide = angleTo(steer, r.heading) > 0 ? 1 : -1
-      c.edgeFor = Math.max(0, cfg.edgeSeconds)
-      c.held = true
-      return
+    if (turnToStep && !moved) {
+      const turnLimit = r.heading === steer
+        ? cfg.setOffTurn
+        : Math.min(cfg.setOffTurn, Math.max(STEP_DEFLECTION_TURN, bodyTurn))
+      if (Math.abs(angleTo(c.facing, r.heading)) > turnLimit) {
+        // A succession of abrupt sideways deflections can spend a metre of
+        // strides in a tight loop. Commit to the available way and face it
+        // before taking that stride, even during an obstructed pass.
+        c.heading = r.heading
+        c.edgeSide = angleTo(steer, r.heading) > 0 ? 1 : -1
+        c.edgeFor = Math.max(0, cfg.edgeSeconds)
+        c.held = true
+        return
+      }
     }
     c.walked += Math.hypot(r.x - c.x, r.z - c.z)
     c.x = r.x
