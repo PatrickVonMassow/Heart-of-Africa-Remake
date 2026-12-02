@@ -160,6 +160,43 @@ describe('a head-on pass', () => {
     expect(north.pass).toBeUndefined()
   })
 
+  // A held side outlives neither the round nor the roles it was agreed in.
+  function headOnPair(): TagState {
+    const s = game([[0, -0.5], [0, 0.5], [0, -12]])
+    const [south, north, chaser] = s.children
+    s.playing = true
+    s.chaser = 2
+    s.pauseFor = CFG.caughtPauseSeconds
+    Object.assign(south, { heading: 0, facing: 0 })
+    Object.assign(north, { heading: Math.PI, facing: Math.PI })
+    for (const child of [south, north, chaser]) {
+      child.pace = floorPace(CFG)
+      child.reserve = 0
+      child.recoverScale = 0
+    }
+    stepTagGame(s, 1 / 60, CFG, OPEN)
+    expect(south.pass?.mate).toBe(1)
+    expect(north.pass?.mate).toBe(0)
+    return s
+  }
+
+  it('drops both passing courses when the round ends mid-pass', () => {
+    const s = headOnPair()
+    s.playing = false
+    stepTagGame(s, 1 / 60, CFG, OPEN)
+    expect(s.children[0].pass).toBeUndefined()
+    expect(s.children[1].pass).toBeUndefined()
+  })
+
+  it('drops both passing courses when the pair becomes chaser and target', () => {
+    const s = headOnPair()
+    s.chaser = 1
+    s.target = 0
+    stepTagGame(s, 1 / 60, CFG, OPEN)
+    expect(s.children[0].pass).toBeUndefined()
+    expect(s.children[1].pass).toBeUndefined()
+  })
+
   it('keeps separation when the passing lanes meet inside the contact gap', () => {
     const s = game([[0, -0.16], [0, 0.16], [0, -12]])
     const [south, north] = s.children
@@ -243,6 +280,12 @@ describe('a head-on pass', () => {
     expect(s.target).toBe(0)
     expect(runner.held).toBe(true)
     expect(runner.walked).toBe(0)
+
+    // Held at contact is not frozen: by the time the tag-back window has run
+    // out the runner has turned away and is covering ground again.
+    run(s, CFG.immunitySeconds, world)
+    expect(runner.held).toBe(false)
+    expect(runner.walked).toBeGreaterThan(0)
   })
 })
 

@@ -310,6 +310,9 @@ describe('the children never shuffle on the spot (points 648/656)', () => {
     }
 
     expectLively(paths)
+    const rescues = rescueRate(paths)
+    expect(rescues.perChildMinute).toBeLessThan(CHILD_MOTION.rescueGate)
+    expect(rescues.worstPerChildMinute).toBeLessThan(CHILD_MOTION.rescueGate)
     // The old straight set-off after a turn paced back over the incoming
     // stride. The 20 fps view of this trace reads 0.30% before the fix.
     const metrics = [
@@ -440,7 +443,11 @@ describe('the children never shuffle on the spot (points 648/656)', () => {
     expect(overlaps).toBeLessThan(60)
     // AND NOBODY IS CARRIED. The children still play their own game among them.
     expectLively(paths)
-    expect(rescueRate(paths).carriedMetresPerChildMinute).toBeLessThan(CHILD_MOTION.carryGate)
+    const crowdRescues = rescueRate(paths)
+    expect(crowdRescues.carriedMetresPerChildMinute).toBeLessThan(CHILD_MOTION.carryGate)
+    // Repeated rescues fragment the trace (why swahili/5 is in the set).
+    expect(crowdRescues.perChildMinute).toBeLessThan(CHILD_MOTION.rescueGate)
+    expect(crowdRescues.worstPerChildMinute).toBeLessThan(CHILD_MOTION.rescueGate)
     const crowded = shuffleWindows(paths)
     const crowdedBurst = shuffleWindows(paths, CHILD_MOTION.short)
     expect(judgedEnough(crowded)).toBe(true)
