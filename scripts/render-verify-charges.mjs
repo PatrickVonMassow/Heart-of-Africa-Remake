@@ -1985,13 +1985,14 @@ export const RED_CHARGES = [
       + 'point 1472. The charge dies with point 1472.',
   },
   {
-    point: 1473,
+    point: 1612,
     suite: 'communication',
     kind: 'check',
     match: /^continuous route at [^:]+: continuous route has no browser errors — \[ASSERT\] adult-atom-lost — bambara-village: water-back\b/i,
     why:
       'MEASURED 30.10.2026, communication --section=continuous-route alone on aed84aa2f (webgpu): the errand '
-      + 'assert fired for a Bambara water-back pair forced after 240 s. Filed as point 1473. The charge dies with point 1473.',
+      + 'assert fired for a Bambara water-back pair forced after 240 s. Filed as point 1473, which made the assert '
+      + 'self-diagnosing; the fix moved to point 1612. The charge dies with point 1612.',
   },
   {
     point: 1496,
