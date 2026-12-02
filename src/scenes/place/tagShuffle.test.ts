@@ -299,6 +299,30 @@ describe('the children never shuffle on the spot (points 648/656)', () => {
     expect(rescueRate(paths).perChildMinute).toBeLessThan(CHILD_MOTION.rescueGate)
   })
 
+  it('keeps covering ground in Cairo when uneven frames sample a chase reversal', () => {
+    const v = village('cairo', 2972259115)
+    expect(v.game).not.toBeNull()
+    const rand = mulberry32(101)
+    const paths: Track[][] = v.children.map(() => [])
+    for (let i = 0; i < 1200; i++) {
+      frame(v, (1 + rand() * 5) / 60)
+      sample(v, paths)
+    }
+
+    expectLively(paths)
+    // The old straight set-off after a turn paced back over the incoming
+    // stride. The 20 fps view of this trace reads 0.30% before the fix.
+    const metrics = [
+      shuffleWindows(paths),
+      shuffleWindows(paths, CHILD_MOTION.short),
+      ...CADENCES.map(([, step]) => shuffleWindows(resample(paths, step, 4242))),
+    ]
+    for (const result of metrics) {
+      expect(judgedEnough(result)).toBe(true)
+      expect(result.worstShare).toBeLessThan(CHILD_MOTION.shareGate)
+    }
+  })
+
   it('and none of them is ever held motionless or left inside ANY inhabitant', () => {
     // The other two symptoms of the same report, on the same run: a child
     // commanded to move that covers no ground, and two bodies in one place —

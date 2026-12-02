@@ -896,7 +896,7 @@ export function moveChild(
   /** A contact approach ends at this stand. Probe the path to it, without
    * requiring walkable ground beyond it inside the stone being touched. */
   stopAt?: { x: number; z: number },
-  /** A runner must turn its body before taking a deflection behind it. */
+  /** Tag runners turn with their bodies, including before a rear deflection. */
   turnToStep = false,
 ): void {
   const blockedAt = stepBlocked(world, occupied)
@@ -910,7 +910,14 @@ export function moveChild(
   // or — just out of such a commitment — its course turning toward the way it
   // wants at the body's own `turnRate`.
   if (c.edgeFor > 0 || Math.abs(angleTo(c.heading, desired)) <= ON_COURSE) c.edgeEase = false
-  const steer = c.edgeFor > 0 ? c.heading : c.edgeEase ? turnToward(c.heading, desired, cfg.turnRate * dt) : desired
+  const courseToTake = c.edgeFor > 0 ? c.heading : desired
+  // A set-off turn can end with the new course still a quarter-turn from the
+  // body. Taking it in one stride can send the child straight back over the
+  // ground it just covered. Finish the turn while running. The agreed lanes
+  // already account for both bodies' facing and need their straight courses.
+  const steer = turnToStep && !c.pass
+    ? turnToward(c.facing, courseToTake, cfg.turnRate * dt)
+    : c.edgeEase ? turnToward(c.heading, courseToTake, cfg.turnRate * dt) : courseToTake
   let heading = steer
   let course = c.heading
   let moved = false
