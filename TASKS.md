@@ -118,6 +118,14 @@ put it is the mistake this line exists to stop.
   former worst, maasai-village/4, and mandinka-village/99) at every cadence, and
   `CROWDED_CADENCE_GATE` is removed or re-derived from what the fix leaves. Not a raised gate on
   its own. Builds on 1457.
+  Clarification (02.12.2026, escalated by the cross-lane author): mandinka-village/99 plays the
+  bank round in the shipped settlement, so it does not count as a tag-round pair. Take instead the
+  lowest mandinka-village seed that plays the tag round (found by scanning, pinned in the test with
+  a comment); the aim is a second and third settlement, not that literal seed. No test-only round
+  override.
+  Proof on landing: a fresh WebGPU `polish-children` run, which closes the two reds charged to
+  this point (cairo 0.43 %, maasai-village 0.25 %, feat/1427 01.12.2026) that main never re-ran
+  after 1457.
   Test: Vitest — the crowded construction over the named pairs at every cadence.
   Refs: src/scenes/place/tagGame.ts (`moveChild`), src/scenes/place/tagShuffle.test.ts,
   scripts/verify/childMotionMetric.mjs, docs/1081-steering-trace.md §4–§6.
