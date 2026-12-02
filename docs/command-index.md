@@ -247,7 +247,7 @@
 | `help-core.mjs` | ONE INDEX OVER EVERY TOP-LEVEL scripts/*.mjs COMMAND — the pure half of scripts/help.mjs. | usage:` strings. This module only harvests and<br>usage: |
 | `help.mjs` | FIND A REPOSITORY COMMAND WITHOUT LISTING EVERY SCRIPT — the I/O half. | usage: node scripts/help.mjs <topic> \| --write |
 | `horizonSweep.mjs` | Horizon sweep over a height grid (design.md §2.7 "The land shades itself"). | — |
-| `housekeeping-branches.mjs` | The housekeeping 'branches' step (point 1513): old rescue/doctor-* and claude/* branches, local and on origin, whose content main already holds. | — |
+| `housekeeping-branches.mjs` | The housekeeping 'branches' step for rescue/doctor-* and claude/* branches, local and on origin. | — |
 | `housekeeping-core.mjs` | Housekeeping rules (point 1509) — PURE. | — |
 | `housekeeping.mjs` | Housekeeping run (point 1509, user 12.11.2026): shrink the project's disk footprint, recurring and token-free. | usage: node scripts/housekeeping.mjs [--dry-run] [--git auto\|full\|off] [--budget-entries <n>] [--budget-ms <n>] |
 | `is-main.mjs` | Was this module started directly, or imported? | — |
