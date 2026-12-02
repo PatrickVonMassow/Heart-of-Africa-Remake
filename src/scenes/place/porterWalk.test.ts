@@ -269,6 +269,41 @@ describe('the porter that moves but gets nowhere', () => {
   // route does through another inhabitant or a wall the grid cell missed.
   const grid = buildPlaceNavGrid(bounds, [], R)
 
+  it('keeps escaping on schedule without dwelling or turning at a blocked departure', () => {
+    const route: PorterRoute = { entrance: { x: 0, z: 8 }, plaza: { x: 0, z: 0 }, pace: PORTER_WALK.pace }
+    const rand = () => 0
+    const s = startPorter(route, rand)
+    s.pause = PORTER_WALK.dwell
+    s.yaw = Math.PI / 2
+    let sinceEscape = 0
+    let longestEscape = 0
+    let escapes = 0
+    const world: PorterWorld = {
+      grid,
+      move: (x, z) => [x, z],
+      free: (x, z) => {
+        longestEscape = Math.max(longestEscape, sinceEscape)
+        sinceEscape = 0
+        escapes++
+        return [x, z]
+      },
+    }
+
+    let dwells = 1
+    let turning = 0
+    for (let frame = 0; frame < 60 / DT; frame++) {
+      const { pause, yaw, x, z } = s
+      if (pause <= 0) sinceEscape += DT
+      stepPorter(s, route, world, DT, rand)
+      if (pause <= 0 && s.pause > 0) dwells++
+      if (s.x === x && s.z === z) turning += groundStepped(0, 0, yaw, s.yaw)
+    }
+    expect.soft(dwells).toBe(1)
+    expect.soft(turning).toBe(0)
+    expect(escapes).toBeGreaterThan(1)
+    expect(longestEscape).toBeLessThanOrEqual(PORTER_WALK.stallEscape + 2 * DT)
+  })
+
   it('sliding along a wall at full step length replans and is freed within the stall bound', () => {
     // The wall turns every step into a full-length slide along it, the way a
     // walk round another body keeps the step's length: the porter moves every
