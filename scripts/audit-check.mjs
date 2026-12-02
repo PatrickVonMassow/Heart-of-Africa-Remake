@@ -7,8 +7,28 @@
 // allowlist, and exits non-zero for anything else.
 import { execSync } from 'node:child_process'
 
+// tar <8 symlink-escape and extraction-deadlock advisories (published 01./02.12.2026).
+const TAR7_EXTRACT_REASON =
+  'tar <8 symlink containment escape / extraction deadlock: a TRANSITIVE dep of ' +
+  'kokoro-js (@huggingface/transformers -> onnxruntime-node, which pins tar ^7). ' +
+  'Its only use is the onnxruntime-node install script piping its own download ' +
+  'through tar.t (list) and writing only File entries by basename; tar.x/Unpack ' +
+  'and symlink entries are never reached, and tar is not in the browser bundle. ' +
+  'The fix is tar 8 (major, outside ^7). Accepted 02.12.2026.'
+const TAR7_EXTRACT_IDS = [
+  'GHSA-mhqm-9wj8-w7r4',
+  'GHSA-jmj2-9c5q-vw73',
+  'GHSA-hqgx-p3r3-2cfg',
+  'GHSA-gvrf-jx37-rjv5',
+  'GHSA-6wwr-g865-f46r',
+  'GHSA-4pf9-5fpx-xmr6',
+  'GHSA-3wwj-8j6r-q339',
+  'GHSA-98v3-7xjr-fg83',
+]
+
 // KNOWN + ACCEPTED advisories (no upstream fix, or a deferred fix). Re-check periodically.
 const ALLOW = new Map([
+  ...TAR7_EXTRACT_IDS.map((id) => [id, TAR7_EXTRACT_REASON]),
   [
     'GHSA-25mm-r35j-6hgm',
     'tar UnpackSync hang after a failing entry: a TRANSITIVE dep of kokoro-js ' +
