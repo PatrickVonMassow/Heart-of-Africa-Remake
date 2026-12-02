@@ -1115,8 +1115,13 @@ function tagOccupied(
   const child = s.children[i]
   const occupied = world.occupied
   const radius = world.childRadius
-  const reach = radius * (1 + STEP_LOOKAHEAD_RADII)
-  const nearby = s.children.filter((mate, j) => j !== i && j !== partner && dist(child, mate) < reach)
+  // Probe the committed lane ahead for the passing mate. Other playmates
+  // affect the stride only at imminent contact, so a group can still run
+  // through open gaps between children moving in the same direction.
+  const passReach = radius * (1 + STEP_LOOKAHEAD_RADII)
+  const nearby = s.children.filter((mate, j) =>
+    j !== i && j !== partner && dist(child, mate) < (j === child.pass?.mate ? passReach : radius * 2),
+  )
   if (!nearby.length) return occupied && ((x, z) => occupied(i, partner, x, z))
   return (x, z) => !!occupied?.(i, partner, x, z) || nearby.some((mate) => {
     const gap = Math.hypot(x - mate.x, z - mate.z)

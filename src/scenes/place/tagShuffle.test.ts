@@ -400,11 +400,14 @@ describe('the children never shuffle on the spot (points 648/656)', () => {
   // These shipped layouts select tag and give the adults real contact with the
   // children. Maasai/4 is the former worst case; Zulu/9 was red in the sweep,
   // and Cairo/99 covers the port, where seed 42 seldom brings adults close.
+  // Swahili/5 catches early avoidance of uninvolved playmates, which sent
+  // two children into a pocket and fragmented the trace with repeated rescues.
   // Keep the existing Bambara/4 crowd replay to cover the bank round as well.
   it.each([
     ['maasai-village', 4, 'tag'],
     ['zulu-village', 9, 'tag'],
     ['cairo', 99, 'tag'],
+    ['swahili-village', 5, 'tag'],
     ['bambara-village', 4, 'bank'],
   ])('%s at seed %i keeps the crowded %s round moving', (placeId, seed, round) => {
     const v = village(placeId, seed, undefined, { adultsAmongTheChildren: true })
