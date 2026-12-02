@@ -107,6 +107,35 @@ put it is the mistake this line exists to stop.
   Bundle: Steuerung & Performance.
   Source: user request of 19.11.2026 19:00 UTC via the findings carrier (session unknown).
 
+- [ ] 1609. Cairo porter spins on the spot and squats in a stall-escape loop
+  Source: user bug report FrauDrehtSichPlusKniebeugen.zip of 02.12.2026 (seed 4175238710, Cairo, place mode, build fcf1745, WebGPU): porters/1 at (-0.80 / 0.07), pose "pause", phase "to-entrance", target (-2.35 / -5.10) 5.3 m away, yaw 6.576 (unwrapped). User: "Die Frau dreht sich nur auf der Stelle und macht gelegentlich etwas, das nach Kniebeugen aussieht." The squats are the dwell pose at a route end. The user queued it at the front ("Ja, vorne in der Queue einreihen").
+  Suspected mechanism (`stepPorter` in `src/scenes/place/porterWalk.ts`): the leg to the entrance makes no route progress -> after `PORTER_WALK.stallEscape` the escape flips `leg` back to the plaza while `world.free()` barely moves her -> she is already within `arriveRadius` of the plaza end -> arrival flips the leg again with a fresh dwell -> repeat.
+  Final state: a porter that cannot progress toward one route end never loops "stall escape -> instant arrival at the end it just left -> dwell -> stall"; it reaches the other end or, after an escape, actually walks off; it never spins on the spot and bends repeatedly. The porter yaw is wrapped to (-pi, pi] or shown tolerated by `steerHeading`.
+  Steps: (1) Vitest first, red on main: a porter at its plaza end whose route to the entrance is blocked (move() returns the start), stepped 60 s, enters the dwell at most once and accumulates no turning without displacement. (2) Fix in `stepPorter`: an escape never counts as arrival at the end just left; keep the escape bound against wedging. (3) Wrap the yaw. (4) Playwright only if the scene reproduction needs it: Cairo, seed 4175238710, porters/1 leaves its spot within the dwell + stall bound.
+  Verifiable: the new Vitest green (red on main before the fix); balance values stay in `PORTER_WALK` in `src/config/balance.ts`. Save break: none.
+  Criticality: high - reproducible player impact, a visibly broken figure at the arrival port.
+  Bundle: Dorfleben.
+
+- [ ] 1610. Rank-only rescue branches are cleaned by content, not by age
+  Final state:
+  - `branchVerdict` in scripts/housekeeping-core.mjs: a `rescue/doctor-*` branch whose diff against main touches ONLY `.claude/queue-rank.json` is deleted (local and remote) with no age limit, when every entry in its diff either stands identically in main's `.claude/queue-rank.json` or belongs to a closed point. "Identically" means the same entry content (place/why/origin), not merely a present key: an open point whose rescued entry differs from main keeps the branch.
+  - Rescue branches touching any other file keep the existing rule unchanged (3-day age plus containment in main).
+  - Vitest cases: all entries settled → delete; an open point with a different place than in main → keep; other files in the diff → old rule.
+  - A housekeeping run after landing clears today's rescue branches by the new rule; the 16.11. branch (rescue/doctor-2026-11-16T17-13-45-160Z-3236424, entries for archived points 1529–1532) is gone; any kept branch is reported with its reason.
+  Placement: front of the work order, directly behind 1609 (Cairo porter stall-escape loop, bug report FrauDrehtSichPlusKniebeugen.zip). Order with the companion request: this one first, then "Find and stop the cause of frequent rank rescues".
+  Source: user request of 02.12.2026 11:44 UTC via the findings carrier (session unknown).
+
+- [ ] 1611. Find and stop the cause of frequent rank rescues
+  Evidence so far (.claude/doctor.log): eight `rescue-protected-commit` executions on 01.–02.12.2026 (01:45, 07:12, 08:50, 16:15, 17:52 on 01.12., 05:40 on 02.12., plus earlier ones on 24.11. and 25.11.). Every one had `.claude/queue-rank.json` dirty in the main tree while `parallelNow=1`.
+  Investigation:
+  1. Which call writes `.claude/queue-rank.json` without committing it at once (scripts/queue-rank.mjs, queue-rank-core.mjs and their callers: queuing, pruning landed points, etc.)?
+  2. What sets `parallelNow=1` at each rescue — a genuine second session (e.g. a chat session beside the batch owner) or a misdetection?
+  3. Compare the eight rescue diffs with the main commits that followed shortly after: was anything actually lost?
+  Fix: close the gap between write and commit at its source (the writer writes and commits in one step). No new guard or mechanism (infrastructure freeze, CLAUDE.md §2).
+  Final state: the cause is recorded in the point; a test shows the found write path leaves no dirty rank file; if the cause lies outside our code, it is recorded as a residual with its missing information named.
+  Placement: front of the work order, behind 1609 (Cairo porter stall-escape loop, bug report FrauDrehtSichPlusKniebeugen.zip) and behind the companion request "Clean rank-only rescue branches by content instead of age".
+  Source: user request of 02.12.2026 11:44 UTC via the findings carrier (session unknown).
+
 - [ ] 1473. Bambara errand adult lost in the water-back walk during the continuous route
   Source: communication `continuous-route` alone on aed84aa2f, WebGPU (`local/verify-logs/
   2026-10-30T09-58-38-857-communication.log`, 30.10.2026), step 9-fit-and-journal: the dev invariant
@@ -5195,12 +5224,4 @@ put it is the mistake this line exists to stop.
   Final state: the water beyond the plate rim matches the bank water within 12/255 per channel on both backends, or the check's capture is shown to be mis-staged and corrected.
   Verifiable: the owning polish-villagers section green on WebGPU and WebGL 2.
   Criticality: medium - a visible seam in river water would show in every village by a river.
-  Bundle: Dorfleben.
-- [ ] 1609. Cairo porter spins on the spot and squats in a stall-escape loop
-  Source: user bug report FrauDrehtSichPlusKniebeugen.zip of 02.12.2026 (seed 4175238710, Cairo, place mode, build fcf1745, WebGPU): porters/1 at (-0.80 / 0.07), pose "pause", phase "to-entrance", target (-2.35 / -5.10) 5.3 m away, yaw 6.576 (unwrapped). User: "Die Frau dreht sich nur auf der Stelle und macht gelegentlich etwas, das nach Kniebeugen aussieht." The squats are the dwell pose at a route end. The user queued it at the front ("Ja, vorne in der Queue einreihen").
-  Suspected mechanism (`stepPorter` in `src/scenes/place/porterWalk.ts`): the leg to the entrance makes no route progress -> after `PORTER_WALK.stallEscape` the escape flips `leg` back to the plaza while `world.free()` barely moves her -> she is already within `arriveRadius` of the plaza end -> arrival flips the leg again with a fresh dwell -> repeat.
-  Final state: a porter that cannot progress toward one route end never loops "stall escape -> instant arrival at the end it just left -> dwell -> stall"; it reaches the other end or, after an escape, actually walks off; it never spins on the spot and bends repeatedly. The porter yaw is wrapped to (-pi, pi] or shown tolerated by `steerHeading`.
-  Steps: (1) Vitest first, red on main: a porter at its plaza end whose route to the entrance is blocked (move() returns the start), stepped 60 s, enters the dwell at most once and accumulates no turning without displacement. (2) Fix in `stepPorter`: an escape never counts as arrival at the end just left; keep the escape bound against wedging. (3) Wrap the yaw. (4) Playwright only if the scene reproduction needs it: Cairo, seed 4175238710, porters/1 leaves its spot within the dwell + stall bound.
-  Verifiable: the new Vitest green (red on main before the fix); balance values stay in `PORTER_WALK` in `src/config/balance.ts`. Save break: none.
-  Criticality: high - reproducible player impact, a visibly broken figure at the arrival port.
   Bundle: Dorfleben.

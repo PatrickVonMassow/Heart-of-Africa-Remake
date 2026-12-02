@@ -479,12 +479,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1458": {
-      "at": "2026-10-27T23:20:16.429Z",
-      "why": "steering refinement split from 1081 (medium, no blockade, gate charged); stays behind the user-ordered points, 1458 after 1457",
-      "origin": "machine",
-      "place": "last"
-    },
     "1460": {
       "at": "2026-10-28T05:42:05.460Z",
       "why": "verification debt with no product effect; last is right until a quiet machine is free",
@@ -1006,7 +1000,6 @@
       1435,
       1449,
       1453,
-      1458,
       1460,
       1466,
       1467,
