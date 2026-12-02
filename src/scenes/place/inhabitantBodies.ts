@@ -144,6 +144,13 @@ export interface SeparationWorld {
   nudge?: (x: number, z: number) => { x: number; z: number; found: boolean }
 }
 
+/** A body's minimum position projected onto its unit facing vector this frame. */
+export interface SeparationForwardLimit {
+  x: number
+  z: number
+  minimum: number
+}
+
 /** An empty settlement. */
 export function createInhabitantSet(): InhabitantSet {
   return { bodies: [] }
@@ -354,6 +361,46 @@ export function separateBody(
   return pushBody(set, self, dt, dt, cfg, world, Math.max(0, cfg.maxSpeed) * dt) > 0
 }
 
+/** Find the contact points on the runner's backward limit. A radial push
+ * shortened by the limit (or turned sideways at the same length) can land
+ * inside the contact circle even when there is room to sidestep clear. */
+function sidestepToContact(
+  set: InhabitantSet,
+  self: InhabitantBody,
+  other: InhabitantBody,
+  selfRadius: number,
+  cfg: SeparationConfig,
+  limit: SeparationForwardLimit,
+  remaining: number,
+  cap: number,
+  blocked: SeparationWorld['blocked'],
+): [number, number] | undefined {
+  const { x: fx, z: fz } = limit
+  const dx = self.x - other.x
+  const dz = self.z - other.z
+  const along = dx * fx + dz * fz - remaining
+  const across = dx * fz - dz * fx
+  const contact = selfRadius + bodyRadiusOf(cfg, other) - cfg.slop
+  if (Math.abs(along) >= contact) return undefined
+  const reach = Math.sqrt(contact * contact - along * along)
+  const nearer = across < 0 ? -reach : reach
+  for (const edge of [nearer, -nearer]) {
+    const side = edge - across
+    const mx = side * fz - remaining * fx
+    const mz = -side * fx - remaining * fz
+    if (Math.hypot(mx, mz) > cap) continue
+    const x = self.x + mx
+    const z = self.z + mz
+    if (blocked?.(x, z)) continue
+    const occupied = set.bodies.some((b) =>
+      b !== self && b !== other && b.active &&
+      Math.hypot(x - b.x, z - b.z) < selfRadius + bodyRadiusOf(cfg, b) - cfg.slop,
+    )
+    if (!occupied) return [mx, mz]
+  }
+  return undefined
+}
+
 /**
  * The push itself. `wedgeDt` is the time the WEDGE timer is charged, which is
  * the frame's — not the sweep's: a refining sweep resolves the same frame over
@@ -372,12 +419,15 @@ function pushBody(
   cfg: SeparationConfig,
   world: SeparationWorld,
   budget: number,
+  forwardLimit?: SeparationForwardLimit,
 ): number {
   if (!(dt > 0) || self.fixed || !self.active) return 0
   const selfIndex = set.bodies.indexOf(self)
   const selfRadius = bodyRadiusOf(cfg, self)
   let px = 0
   let pz = 0
+  let deepest: InhabitantBody | undefined
+  let depth = 0
   for (let i = 0; i < set.bodies.length; i++) {
     const other = set.bodies[i]
     if (other === self || !other.active) continue
@@ -387,6 +437,10 @@ function pushBody(
     const min = selfRadius + bodyRadiusOf(cfg, other)
     if (d >= min - cfg.slop) continue
     const overlap = min - cfg.slop - d
+    if (forwardLimit && overlap > depth) {
+      deepest = other
+      depth = overlap
+    }
     let ux: number
     let uz: number
     if (d > 1e-6) {
@@ -419,15 +473,41 @@ function pushBody(
   const stepX = px * scale
   const stepZ = pz * scale
   const blocked = world.blocked
-  const options: Array<[number, number]> = blocked
+  const remaining = forwardLimit
+    ? Math.max(0, self.x * forwardLimit.x + self.z * forwardLimit.z - forwardLimit.minimum)
+    : 0
+  if (
+    forwardLimit && deepest && cfg.stiffness >= 1 &&
+    -(stepX * forwardLimit.x + stepZ * forwardLimit.z) > remaining
+  ) {
+    const step = sidestepToContact(set, self, deepest, selfRadius, cfg, forwardLimit, remaining, cap, blocked)
+    if (step) {
+      self.x += step[0]
+      self.z += step[1]
+      self.wedged = 0
+      return Math.hypot(...step)
+    }
+  }
+  const options: Array<[number, number]> = blocked || forwardLimit
     ? [
         [stepX, stepZ],
-        // Sliding out ALONG whatever is behind it rather than into it.
+        // Slide when blocked by the ground or by the backward limit.
         [-stepZ, stepX],
         [stepZ, -stepX],
       ]
     : [[stepX, stepZ]]
-  for (const [mx, mz] of options) {
+  for (let [mx, mz] of options) {
+    if (forwardLimit) {
+      const { x, z } = forwardLimit
+      // Spend the same forward allowance across sweeps and wall slides.
+      // Remove only excess backward motion, leaving the lateral push intact.
+      const excess = -(mx * x + mz * z) - remaining
+      if (excess > 0) {
+        mx += excess * x
+        mz += excess * z
+        if (Math.hypot(mx, mz) <= 1e-9) continue
+      }
+    }
     const nx = self.x + mx
     const nz = self.z + mz
     if (blocked?.(nx, nz)) continue
@@ -471,6 +551,7 @@ export function separateGroup(
   dt: number,
   cfg: SeparationConfig,
   world: SeparationWorld = {},
+  forwardLimits?: ReadonlyMap<InhabitantBody, SeparationForwardLimit>,
 ): void {
   const passes = Math.max(1, Math.floor(cfg.passes))
   // ONE MOVEMENT BUDGET PER BODY PER FRAME (GPT-5.6 Sol, 12.08.2026). Every sweep
@@ -490,7 +571,7 @@ export function separateGroup(
     for (const b of bodies) {
       const budget = left.get(b) ?? 0
       if (!(budget > 0)) continue
-      const step = pushBody(set, b, dt, p === 0 ? dt : 0, cfg, world, budget)
+      const step = pushBody(set, b, dt, p === 0 ? dt : 0, cfg, world, budget, forwardLimits?.get(b))
       if (step > 0) {
         left.set(b, Math.max(0, budget - step))
         moved = true

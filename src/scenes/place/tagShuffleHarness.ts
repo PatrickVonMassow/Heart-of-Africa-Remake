@@ -48,14 +48,11 @@ import { playRockFlank } from './playRockSurface'
 import { buildLayout, type PlaceLayout } from './layout'
 import { villageAdultStations } from './lifeSpots'
 import { climbBoulder } from './looseRocks'
-import { absorbSeparation, createTagGame, stepTagGame, type TagChild } from './tagGame'
+import { separateChildren } from './childSeparation'
+import { createTagGame, stepTagGame, type TagChild } from './tagGame'
 import {
-  bankChildCanSeparate,
-  bankChildTouching,
   createBankGame,
-  insideStrangerBerth,
   stepBankGame,
-  type BankChild,
   type BankConfig,
   type BankStage,
   type BankState,
@@ -523,33 +520,15 @@ export function village(
 /** One frame of the settlement, in `PlaceLife`'s own order: the game moves the children, the bodies are all written and then
  *  separated as one group — and the rest of the settlement moves through the
  *  same registry after them, as the vignettes mounted below the children do. */
-export function frame(v: ReturnType<typeof village>, dt: number): void {
+export function frame(v: ReturnType<typeof village>, dt: number, afterSteering?: () => void): void {
+  const beforeSteering = v.children.map(({ x, z, nudges }) => ({ x, z, nudges }))
   if (v.bank) {
     stepBankGame(v.bank, dt, BANK_CFG, v.stage!, v.world, v.bankRand)
   } else {
     stepTagGame(v.game!, dt, balance.villageLife.tag, v.world)
   }
-  for (let i = 0; i < v.children.length; i++) {
-    v.bodies[i].x = v.children[i].x
-    v.bodies[i].z = v.children[i].z
-  }
-  const separable = v.bank
-    ? v.bodies.filter((_, i) => bankChildCanSeparate(v.children[i] as BankChild, bankChildTouching(v.bank!, i)))
-    : v.bodies
-  // The separation resolves in the round's ground PLUS the traveller's berth,
-  // exactly as `PlaceLife` wires it: the traveller is not an inhabitant body, so
-  // without this the separation pushes a child inside the berth the steering
-  // kept.
-  separateGroup(v.set, separable, dt, balance.villageLife.separation, {
-    blocked: (x: number, z: number) =>
-      v.world.blocked(x, z) || insideStrangerBerth(v.world, BANK_CFG, x, z),
-    nudge: v.world.nudge,
-  })
-  for (let i = 0; i < v.children.length; i++) {
-    // The resolved position AND the separation's own wedge rescues (point 656
-    // follow-up), exactly as `PlaceLife` reads them back.
-    absorbSeparation(v.children[i], v.bodies[i])
-  }
+  afterSteering?.()
+  separateChildren(v.set, v.bodies, v.children, beforeSteering, dt, v.world, v.bank)
   v.others.step(dt, v.clock())
 }
 

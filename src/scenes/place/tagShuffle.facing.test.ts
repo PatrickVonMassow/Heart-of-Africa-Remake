@@ -5,7 +5,9 @@
 // and a group that set off at once ran up to 175° off its body for ~2 m each.
 
 import { describe, expect, it } from 'vitest'
-import { frame, village } from './tagShuffleHarness'
+import { balance } from '../../config/balance'
+import { claimBodies } from './inhabitantBodies'
+import { frame, KID_SCALE, village } from './tagShuffleHarness'
 
 describe('the children run facing where they run', () => {
   it('never runs a child far with its body more than a quarter turn off its travel', () => {
@@ -63,5 +65,59 @@ describe('the children run facing where they run', () => {
       })
     }
     expect(worst).toBeLessThan(0.3)
+  }, 60_000)
+
+  it('limits backward speed when separation pushes a runner away from another child', () => {
+    const v = village('bambara-village', 2694999956)
+    const dt = 1 / 60
+    const walkPace = balance.villageLife.bankGame.walkPace
+    const [blocker] = claimBodies(v.set, 1, { fixed: true, scale: KID_SCALE })
+    blocker.active = false
+    let contact = -1
+    let contactPush = 0
+    let contactLimitError = Infinity
+    let worst = 0
+    for (let t = 0; t < 160; t += dt) {
+      const prev = v.children.map(({ x, z, nudges }) => ({ x, z, nudges }))
+      const steered: { x: number; z: number }[] = []
+      frame(v, dt, () => {
+        for (const { x, z } of v.children) steered.push({ x, z })
+        if (t < 100 || contact !== -1) return
+        // A playmate occupies the lane as the runner finishes its stride.
+        // Set up the overlap here so changes to the earlier route cannot
+        // remove the contact this replay is meant to exercise.
+        contact = v.children.findIndex((c, i) => {
+          if (c.held || c.pace <= walkPace || c.nudges !== prev[i].nudges) return false
+          const fx = Math.sin(c.facing)
+          const fz = Math.cos(c.facing)
+          const forward = (c.x - prev[i].x) * fx + (c.z - prev[i].z) * fz
+          const push = balance.villageLife.separation.maxSpeed * dt
+          return forward > walkPace * dt && !v.world.blocked(c.x - fx * push, c.z - fz * push)
+        })
+        if (contact === -1) return
+        const c = v.children[contact]
+        blocker.x = c.x + Math.sin(c.facing) * 0.04
+        blocker.z = c.z + Math.cos(c.facing) * 0.04
+        blocker.active = true
+      })
+      v.children.forEach((c, i) => {
+        if (c.pace <= walkPace || c.held || c.nudges !== prev[i].nudges) return
+        const fx = Math.sin(c.facing)
+        const fz = Math.cos(c.facing)
+        const steeredBack = ((prev[i].x - steered[i].x) * fx + (prev[i].z - steered[i].z) * fz) / dt
+        const resolvedBack = ((prev[i].x - c.x) * fx + (prev[i].z - c.z) * fz) / dt
+        const limitError = resolvedBack - Math.max(walkPace, steeredBack)
+        if (blocker.active && i === contact) {
+          contactPush = resolvedBack - steeredBack
+          contactLimitError = Math.abs(limitError)
+        }
+        worst = Math.max(worst, limitError)
+      })
+      blocker.active = false
+    }
+    expect(contact).toBeGreaterThanOrEqual(0)
+    expect(contactPush).toBeGreaterThan(0)
+    expect(contactLimitError).toBeLessThanOrEqual(1e-6)
+    expect(worst).toBeLessThanOrEqual(1e-6)
   }, 60_000)
 })

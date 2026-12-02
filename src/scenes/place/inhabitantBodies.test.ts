@@ -389,6 +389,95 @@ describe('inhabitant bodies', () => {
     expect(travel(4)).toBeLessThanOrEqual(travel(1) + 1e-9)
   })
 
+  it.each([1, 4])('bounds backward wall slides across %i separation passes', (passes) => {
+    const set = createInhabitantSet()
+    const [runner] = claimBodies(set, 1)
+    claimBodies(set, 1, { x: 0.1, fixed: true })
+    const dt = 1 / 60
+    const minimum = -0.02
+    // The overlap pushes left into a wall. The first slide along it is
+    // backwards for a body facing +Z and must share the same frame limit.
+    separateGroup(
+      set,
+      [runner],
+      dt,
+      { ...SEP, passes },
+      { blocked: (x) => x < 0 },
+      new Map([[runner, { x: 0, z: 1, minimum }]]),
+    )
+    expect(runner.z).toBeCloseTo(minimum, 9)
+    expect(runner.x).toBeGreaterThanOrEqual(0)
+    expect(Math.hypot(runner.x, runner.z)).toBeLessThanOrEqual(SEP.maxSpeed * dt + 1e-9)
+    expect(runner.wedged).toBe(0)
+  })
+
+  it('sidesteps head-on contact when the backward allowance is spent', () => {
+    const set = createInhabitantSet()
+    const [runner] = claimBodies(set, 1, { scale: KID_SCALE })
+    claimBodies(set, 1, { z: 0.2, fixed: true, scale: KID_SCALE })
+    const limits = new Map([[runner, { x: 0, z: 1, minimum: 0 }]])
+
+    separateGroup(set, [runner], 1 / 60, SEP, {}, limits)
+
+    expect(Math.abs(runner.x)).toBeGreaterThan(0)
+    expect(runner.z).toBeGreaterThanOrEqual(-1e-9)
+    expect(runner.wedged).toBe(0)
+  })
+
+  it('takes the other contact point when the nearer sidestep is occupied', () => {
+    const set = createInhabitantSet()
+    const [runner] = claimBodies(set, 1, { x: 0.02, scale: KID_SCALE })
+    const [other] = claimBodies(set, 1, { z: 0.2, fixed: true, scale: KID_SCALE })
+    const contact = 2 * CHILD_R - SEP.slop
+    // Neither the runner's origin nor the left exit touches this neighbour.
+    claimBodies(set, 1, { x: 0.36, fixed: true, scale: KID_SCALE })
+    const limits = new Map([[runner, { x: 0, z: 1, minimum: 0 }]])
+
+    separateGroup(set, [runner], 0.075, SEP, {}, limits)
+
+    expect(runner.x).toBeLessThan(0)
+    expect(runner.z).toBeCloseTo(0, 9)
+    expect(Math.hypot(runner.x - other.x, runner.z - other.z)).toBeCloseTo(contact, 9)
+  })
+
+  it('clears a deep head-on overlap within four frames while respecting the forward limit', () => {
+    const set = createInhabitantSet()
+    const [runner] = claimBodies(set, 1, { scale: KID_SCALE })
+    const [other] = claimBodies(set, 1, { z: 0.04, fixed: true, scale: KID_SCALE })
+    const minimum = -0.02
+    const limits = new Map([[runner, { x: 0, z: 1, minimum }]])
+    const contact = 2 * CHILD_R - SEP.slop
+    const distance = () => Math.hypot(runner.x - other.x, runner.z - other.z)
+    expect(distance()).toBeLessThan(contact)
+
+    for (let frame = 0; frame < 4; frame++) {
+      separateGroup(set, [runner], 1 / 60, SEP, {}, limits)
+      expect(runner.z).toBeGreaterThanOrEqual(minimum - 1e-9)
+    }
+
+    expect(distance()).toBeGreaterThanOrEqual(contact - 1e-6)
+    expect(runner.nudges).toBe(0)
+  })
+
+  it('uses the wedge escape when the backward allowance is spent and both slides are blocked', () => {
+    const set = createInhabitantSet()
+    const [runner] = claimBodies(set, 1, { scale: KID_SCALE })
+    claimBodies(set, 1, { z: 0.2, fixed: true, scale: KID_SCALE })
+    const dt = 1 / 60
+    const limits = new Map([[runner, { x: 0, z: 1, minimum: 0 }]])
+    const world = {
+      blocked: (x: number) => x !== 0,
+      nudge: () => ({ x: 0, z: 1, found: true }),
+    }
+    const cfg = { ...SEP, wedgeSeconds: 2 * dt }
+
+    separateGroup(set, [runner], dt, cfg, world, limits)
+    expect(runner.wedged).toBe(dt)
+    separateGroup(set, [runner], dt, cfg, world, limits)
+    expect(runner.nudges).toBe(1)
+    expect(runner.z).toBe(1)
+  })
+
   describe('the ground another body stands on (point 657)', () => {
     it('reads occupied inside the pair’s contact distance and free beyond it', () => {
       const set = createInhabitantSet()
