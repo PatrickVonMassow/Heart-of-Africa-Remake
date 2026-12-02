@@ -48082,3 +48082,12 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Refs: src/scenes/place/tagGame.ts (`moveChild`), src/scenes/place/tagShuffle.test.ts,
   scripts/verify/childMotionMetric.mjs, docs/1081-steering-trace.md §4–§6.
   Bundle: Dorfleben.
+
+- [x] 1609. Cairo porter spins on the spot and squats in a stall-escape loop
+  Source: user bug report FrauDrehtSichPlusKniebeugen.zip of 02.12.2026 (seed 4175238710, Cairo, place mode, build fcf1745, WebGPU): porters/1 at (-0.80 / 0.07), pose "pause", phase "to-entrance", target (-2.35 / -5.10) 5.3 m away, yaw 6.576 (unwrapped). User: "Die Frau dreht sich nur auf der Stelle und macht gelegentlich etwas, das nach Kniebeugen aussieht." The squats are the dwell pose at a route end. The user queued it at the front ("Ja, vorne in der Queue einreihen").
+  Suspected mechanism (`stepPorter` in `src/scenes/place/porterWalk.ts`): the leg to the entrance makes no route progress -> after `PORTER_WALK.stallEscape` the escape flips `leg` back to the plaza while `world.free()` barely moves her -> she is already within `arriveRadius` of the plaza end -> arrival flips the leg again with a fresh dwell -> repeat.
+  Final state: a porter that cannot progress toward one route end never loops "stall escape -> instant arrival at the end it just left -> dwell -> stall"; it reaches the other end or, after an escape, actually walks off; it never spins on the spot and bends repeatedly. The porter yaw is wrapped to (-pi, pi] or shown tolerated by `steerHeading`.
+  Steps: (1) Vitest first, red on main: a porter at its plaza end whose route to the entrance is blocked (move() returns the start), stepped 60 s, enters the dwell at most once and accumulates no turning without displacement. (2) Fix in `stepPorter`: an escape never counts as arrival at the end just left; keep the escape bound against wedging. (3) Wrap the yaw. (4) Playwright only if the scene reproduction needs it: Cairo, seed 4175238710, porters/1 leaves its spot within the dwell + stall bound.
+  Verifiable: the new Vitest green (red on main before the fix); balance values stay in `PORTER_WALK` in `src/config/balance.ts`. Save break: none.
+  Criticality: high - reproducible player impact, a visibly broken figure at the arrival port.
+  Bundle: Dorfleben.
