@@ -48091,3 +48091,13 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Verifiable: the new Vitest green (red on main before the fix); balance values stay in `PORTER_WALK` in `src/config/balance.ts`. Save break: none.
   Criticality: high - reproducible player impact, a visibly broken figure at the arrival port.
   Bundle: Dorfleben.
+
+- [x] 1610. Rank-only rescue branches are cleaned by content, not by age
+  Final state:
+  - `branchVerdict` in scripts/housekeeping-core.mjs: a `rescue/doctor-*` branch whose diff against main touches ONLY `.claude/queue-rank.json` is deleted (local and remote) with no age limit, when every entry in its diff either stands identically in main's `.claude/queue-rank.json` or belongs to a closed point. "Identically" means the same entry content (place/why/origin), not merely a present key: an open point whose rescued entry differs from main keeps the branch.
+  - Rescue branches touching any other file keep the existing rule unchanged (3-day age plus containment in main).
+  - Vitest cases: all entries settled → delete; an open point with a different place than in main → keep; other files in the diff → old rule.
+  - A housekeeping run after landing clears today's rescue branches by the new rule; the 16.11. branch (rescue/doctor-2026-11-16T17-13-45-160Z-3236424, entries for archived points 1529–1532) is gone; any kept branch is reported with its reason.
+  Placement: front of the work order, directly behind 1609 (Cairo porter stall-escape loop, bug report FrauDrehtSichPlusKniebeugen.zip). Order with the companion request: this one first, then "Find and stop the cause of frequent rank rescues".
+  Source: user request of 02.12.2026 11:44 UTC via the findings carrier (session unknown).
+  Bundle: unbundled (infrastructure).
