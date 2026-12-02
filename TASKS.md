@@ -107,13 +107,6 @@ put it is the mistake this line exists to stop.
   Bundle: Steuerung & Performance.
   Source: user request of 19.11.2026 19:00 UTC via the findings carrier (session unknown).
 
-- [ ] 1427. A running child pushed back by separation walks backwards
-  Source: finding 23.10.2026 05:21Z during point 1424 (present on main): a runner pressing against another body at 2.4 m/s is pushed back by the separation step and walks backwards (0.49 m at t 104 s), seen only in chaotic replays of tagShuffle.facing.
-  Final state: separation slows or sidesteps a pressing runner but never moves it against its facing faster than a walk.
-  Verifiable: a Vitest replay in tagShuffle.facing bounds the backwards walk under separation; a moving capture shows no backwards push.
-  Criticality: low - rare, only in crowded moments.
-  Bundle: Dorfleben.
-
 - [ ] 1457. A fleeing child no longer flips to the other rim direction after a wall deflection
   Final state: in the tag round, a wall deflection of an evader's course no longer feeds
   `evadeHeading` a deflected `current` that flips the flee to the opposite rim direction
