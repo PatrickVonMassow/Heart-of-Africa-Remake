@@ -48134,3 +48134,12 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   goal, arrival/report-readiness, child hearing at report queue and at deadline) before any change.
   Bundle: Dorfleben.
   Criticality: medium - a villager stuck on an errand is player-visible.
+
+- [x] 1614. Make the benchmark yield low-preset rows on weak hardware
+  Placement: at the very front of the work-order queue (user order 02.12.2026: "Beide Punkte ganz vorne in der Queue einreihen").
+  Observed: user benchmark local/sehrLangsamerPC.json (webgpu, adapter "intel gen-8", 1536x864 @ dpr 1.25, build 693a563) ended ABORTED after 412 s with zero rows: the run starts with the lever sweep forced to HIGH and puts the preset passes (low, medium, high) last, so a weak machine never reaches the low pass and the report holds no measurement at all.
+  Final state: on weak hardware the F8 benchmark yields a usable low-preset measurement before it can be aborted: the low-preset pass runs first (or a selectable low-only mode exists), and an aborted run still writes every completed row. The user's target for this machine class can then be judged: on low mostly above 30 fps, rarely below 20.
+  Evidence: Vitest for the changed run order / mode and for partial-report rows; Playwright benchmark suite on WebGPU stays green; the user's re-run on the slow PC delivering low-preset rows.
+  No new runtime dependency.
+  Bundle: Steuerung & Performance.
+  Source: user request of 02.12.2026 19:39 ("Beide Punkte ganz vorne in der Queue einreihen"), proposed 19:36 as "Benchmark auf schwacher Hardware auswertbar machen".

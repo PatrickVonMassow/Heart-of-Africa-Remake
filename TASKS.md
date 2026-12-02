@@ -87,15 +87,6 @@ put it is the mistake this line exists to stop.
   Bundle: Steuerung & Performance.
   Source: user request of 02.12.2026 19:39 ("Beide Punkte ganz vorne in der Queue einreihen"), proposed 19:36 as "Ruckler beim Stehen in Siedlungen auf allen Stufen beseitigen".
 
-- [ ] 1614. Make the benchmark yield low-preset rows on weak hardware
-  Placement: at the very front of the work-order queue (user order 02.12.2026: "Beide Punkte ganz vorne in der Queue einreihen").
-  Observed: user benchmark local/sehrLangsamerPC.json (webgpu, adapter "intel gen-8", 1536x864 @ dpr 1.25, build 693a563) ended ABORTED after 412 s with zero rows: the run starts with the lever sweep forced to HIGH and puts the preset passes (low, medium, high) last, so a weak machine never reaches the low pass and the report holds no measurement at all.
-  Final state: on weak hardware the F8 benchmark yields a usable low-preset measurement before it can be aborted: the low-preset pass runs first (or a selectable low-only mode exists), and an aborted run still writes every completed row. The user's target for this machine class can then be judged: on low mostly above 30 fps, rarely below 20.
-  Evidence: Vitest for the changed run order / mode and for partial-report rows; Playwright benchmark suite on WebGPU stays green; the user's re-run on the slow PC delivering low-preset rows.
-  No new runtime dependency.
-  Bundle: Steuerung & Performance.
-  Source: user request of 02.12.2026 19:39 ("Beide Punkte ganz vorne in der Queue einreihen"), proposed 19:36 as "Benchmark auf schwacher Hardware auswertbar machen".
-
 - [ ] 1543. Smooth the CPU hitches while driving on medium and high USER-ANSWERED(2026-12-02)
   Observed: The user's notebook benchmark shows CPU p95 of 41 ms (medium) and 52 ms (high) during the drive against medians of 9-12 ms: periodic hitches that the player feels as stutter even when the GPU average would be fine. The user requires medium to be clearly smoother on mid-range notebooks.
 
