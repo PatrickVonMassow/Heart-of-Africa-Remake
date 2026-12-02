@@ -216,6 +216,8 @@ scripts/.tile-cache
 .claude/astra-share.json.tmp-*
 .claude/fable-switch.json
 .claude/fable-switch.json.tmp-*
+.claude/lane-switch.json
+.claude/lane-switch.json.tmp-*
 .claude/cloud-switch.json
 .claude/cloud-switch.json.tmp-*
 
