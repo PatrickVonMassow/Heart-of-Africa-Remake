@@ -114,9 +114,8 @@ export const LOW_CONFIG_NAME = 'low-preset'
 
 /**
  * The row names of the preset passes (point 1524): every graphics level is
- * measured with its REAL `QUALITY_PRESETS` values after the forced-HIGH lever
- * sweep, so each preset reads against the same baseline. Ordered high→low;
- * the low pass keeps its point-293 name so its profile stays comparable.
+ * measured with its REAL `QUALITY_PRESETS` values. The low pass keeps its
+ * point-293 name so its profile can be compared with previous reports.
  */
 export const PRESET_CONFIG_NAMES: Readonly<Record<DetailLevel, string>> = {
   high: 'high-preset',
@@ -132,8 +131,8 @@ export function benchNativePixelRatio(devicePixelRatio: number | undefined): num
   return Math.min(Math.max(1, devicePixelRatio || 1), 2)
 }
 
-/** The preset passes in run order (high → medium → low). */
-export const BENCH_PRESET_LEVELS: readonly DetailLevel[] = ['high', 'medium', 'low']
+/** Preset order: low before the lever sweep, high and medium afterwards. */
+export const BENCH_PRESET_LEVELS = ['low', 'high', 'medium'] as const satisfies readonly DetailLevel[]
 
 export type BenchPhaseName = 'savanna-standing' | 'desert-standing' | 'savanna-driving' | 'settlement-standing'
 
@@ -245,9 +244,8 @@ export function benchLaterEntryPatch(
 
 /**
  * Total frames the run takes, warm-up pass included. The warm-up repeats the
- * route once at the baseline config and is DISCARDED: the first pass pays the
- * cold caches (terrain geometry, flora, shader compiles), and that cost must
- * not land on whichever config happens to run first.
+ * route once at the baseline config before the lever sweep and is discarded
+ * to warm the high preset's caches (terrain geometry, flora, shader compiles).
  */
 export function benchTotalFrames(short: boolean, configs: number = BENCH_CONFIGS.length): number {
   const c = benchFrameCounts(short)

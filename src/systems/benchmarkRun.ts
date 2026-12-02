@@ -627,10 +627,23 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
     if (mountedFrames < 2) throw new Error('benchmark: the travel scene did not remount after the settlement')
   }
 
+  const runPreset = async (level: DetailLevel, configIndex: number): Promise<void> => {
+    applyPreset(level, nativePixelRatio)
+    const config: BenchConfig = { name: PRESET_CONFIG_NAMES[level], flags: {} }
+    for (const phase of BENCH_PHASES) await runPhase(config, configIndex, phase, true)
+  }
+
   try {
-    // Warm-up pass: DISCARDED. The first pass pays the cold caches (terrain
-    // geometry, flora instances, shader compiles) and that cost must not land
-    // on whichever config happens to run first.
+    // Measure low after the usual per-phase settle, before asking a weak
+    // machine to render any of the forced-high passes.
+    const [firstPreset, ...remainingPresets] = BENCH_PRESET_LEVELS
+    await runPreset(firstPreset, 1)
+
+    // Warm the baseline caches before measuring the forced-high levers.
+    await leaveSettlement()
+    // Presets neutralize the fire-shadow flag. The lever sweep inherits the
+    // player's flag, as it did before the low pass ran first.
+    useUi.setState({ fireShadowsEnabled: uiSnapshot.fireShadowsEnabled })
     applyConfig(BENCH_CONFIGS[0], nativePixelRatio)
     for (const phase of BENCH_PHASES) await runPhase(BENCH_CONFIGS[0], 0, phase, false)
 
@@ -638,19 +651,12 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
       const config = BENCH_CONFIGS[i]
       await leaveSettlement()
       applyConfig(config, nativePixelRatio)
-      for (const phase of BENCH_PHASES) await runPhase(config, i + 1, phase, true)
+      for (const phase of BENCH_PHASES) await runPhase(config, i + 2, phase, true)
     }
 
-    // The preset passes (point 293 for low, point 1524 for medium/high): the
-    // sweep above forced HIGH to keep every lever isolable — these apply each
-    // level's real QUALITY_PRESETS values, so every preset reads against the
-    // same baseline and `buildLowProfile` can rank where LOW's cost still sits.
-    for (let i = 0; i < BENCH_PRESET_LEVELS.length; i++) {
-      const level = BENCH_PRESET_LEVELS[i]
+    for (let i = 0; i < remainingPresets.length; i++) {
       await leaveSettlement()
-      applyPreset(level, nativePixelRatio)
-      const presetConfig: BenchConfig = { name: PRESET_CONFIG_NAMES[level], flags: {} }
-      for (const phase of BENCH_PHASES) await runPhase(presetConfig, BENCH_CONFIGS.length + i + 1, phase, true)
+      await runPreset(remainingPresets[i], BENCH_CONFIGS.length + i + 2)
     }
   } catch (caught) {
     aborted = true
