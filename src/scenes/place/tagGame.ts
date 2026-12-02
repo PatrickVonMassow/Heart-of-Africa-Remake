@@ -1103,9 +1103,9 @@ function planPasses(s: TagState, world: TagWorld, floor: number, setOffTurn: num
   }
 }
 
-/** Where two passing lanes do not fit, deflect any stride into an immediate
- * playmate's footprint. Steps that hold or open the gap remain possible,
- * including when separation has already brought the pair into contact. */
+/** Deflect a stride into a playmate's footprint even during a pass. A blocked
+ * lane can push one child into the other's course after the pass was planned.
+ * Steps that hold or open the gap remain possible from within contact. */
 function tagOccupied(
   s: TagState,
   i: number,
@@ -1115,9 +1115,8 @@ function tagOccupied(
   const child = s.children[i]
   const occupied = world.occupied
   const radius = world.childRadius
-  const nearby = s.children.filter((mate, j) =>
-    j !== i && j !== partner && j !== child.pass?.mate && dist(child, mate) < radius * 2,
-  )
+  const reach = radius * (1 + STEP_LOOKAHEAD_RADII)
+  const nearby = s.children.filter((mate, j) => j !== i && j !== partner && dist(child, mate) < reach)
   if (!nearby.length) return occupied && ((x, z) => occupied(i, partner, x, z))
   return (x, z) => !!occupied?.(i, partner, x, z) || nearby.some((mate) => {
     const gap = Math.hypot(x - mate.x, z - mate.z)
@@ -1292,8 +1291,8 @@ function advanceTagGame(
     const c = s.children[i]
     const walkedBefore = c.walked
     const isChaser = i === s.chaser
-    // Keep the pursuit line clear for the tag. A planned pass has its own
-    // lanes; other playmates matter to steering only at imminent contact.
+    // Keep the pursuit line clear for the tag. Every other playmate,
+    // including the passing mate, can obstruct a step at close range.
     const partner = isChaser ? s.target : i === s.target ? s.chaser : -1
     const occAt = tagOccupied(s, i, partner, world)
     let wants: boolean

@@ -160,6 +160,23 @@ describe('a head-on pass', () => {
     expect(north.pass).toBeUndefined()
   })
 
+  it('keeps separation when the passing lanes meet inside the contact gap', () => {
+    const s = game([[0, -0.16], [0, 0.16], [0, -12]])
+    const [south, north] = s.children
+    s.playing = true
+    s.chaser = 2
+    s.pauseFor = CFG.caughtPauseSeconds
+    const pace = floorPace(CFG)
+    Object.assign(south, { heading: 0, facing: 0, pace, reserve: 0 })
+    Object.assign(north, { heading: Math.PI, facing: Math.PI, pace, reserve: 0 })
+
+    stepTagGame(s, 1 / 10, CFG, OPEN)
+
+    expect(south.pass?.mate).toBe(1)
+    expect(north.pass?.mate).toBe(0)
+    expect(Math.hypot(south.x - north.x, south.z - north.z)).toBeGreaterThanOrEqual(CHILD_R)
+  })
+
   it('faces the way around a turned playmate when there is no passing lane', () => {
     const s = game([[0, 0], [0, 0.28], [0, -12]])
     const [runner, mate, chaser] = s.children
