@@ -126,6 +126,7 @@ change) and 449 last, because the drill is what makes the others more than a cla
 - **#1504**, **#1505**, **#1506** — user orders of 11.11.2026 on pool-slot hygiene and its board line;
   process work on branches, guards and the board, so no feature bundle shares their files.
 - **#1507** — the user's re-rank order of 11.11.2026; it changes only the ranking, no feature files.
+- **#1615**, **#1616**, **#1617**, **#1618** — user closing orders of 02.12.2026 (context boundary at an open landing, resumable land-point, red-run ledger check before the tick, Stop-hook simplification); process scripts and hooks only, no feature files.
 - **#1610**, **#1611** — user orders of 02.12.2026 on rank-rescue branches and the uncommitted rank-file write; they touch only `scripts/housekeeping-core.mjs`, the queue-rank scripts and `.claude/queue-rank.json`, no feature files.
 - **#1509** — the user's disk-footprint cleanup of 12.11.2026 (/tmp caches, closed-point evidence in
   local/, git gc); host housekeeping in the main tree, so no feature bundle shares its files.
