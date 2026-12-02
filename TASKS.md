@@ -140,6 +140,9 @@ put it is the mistake this line exists to stop.
   - The errand completes or releases inside its bound with that reason fixed, with a unit test; the
     assert stays loud. Green in a whole communication run on both backends; its charge is struck.
   Tests: Vitest for the errand scheduler; the existing Playwright step.
+  Attempt 02.12.2026 (cross lane, `local/1473-cross-author.log`): traced to the speech-floor deadline,
+  committed nothing. Next attempt first captures a failing state trace (carrier position vs. table
+  goal, arrival/report-readiness, child hearing at report queue and at deadline) before any change.
   Bundle: Dorfleben.
   Criticality: medium - a villager stuck on an errand is player-visible.
 
