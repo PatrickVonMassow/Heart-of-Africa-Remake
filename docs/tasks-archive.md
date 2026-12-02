@@ -48113,3 +48113,24 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Placement: front of the work order, behind 1609 (Cairo porter stall-escape loop, bug report FrauDrehtSichPlusKniebeugen.zip) and behind the companion request "Clean rank-only rescue branches by content instead of age".
   Source: user request of 02.12.2026 11:44 UTC via the findings carrier (session unknown).
   Bundle: unbundled (infrastructure).
+
+- [x] 1473. Bambara errand adult lost in the water-back walk during the continuous route
+  Source: communication `continuous-route` alone on aed84aa2f, WebGPU (`local/verify-logs/
+  2026-10-30T09-58-38-857-communication.log`, 30.10.2026), step 9-fit-and-journal: the dev invariant
+  `[ASSERT] adult-atom-lost — bambara-village: water-back pair 2/3/walk: forced after 239.96s; overrun
+  situation water-out pair 3/2 (speaker blocked)`. Not seen in the closing LARGE runs.
+  Split 02.12.2026 (did not converge): a repro run (continuous-route, WebGPU, 56fa90a91,
+  `local/verify-logs/2026-12-02T16-27-26-573-communication.log`) was green without the assert, so the
+  failing state cannot be captured on demand. This point now only makes the assert self-diagnosing;
+  the fix is point 1612.
+  Final state: the forced-release message of `adult-atom-lost` in `src/communication/speechFloor.ts`
+  carries the state a cause needs: each live source position of the forced and the overrunning
+  situation, the player position and whether it is active, whether each source is within hearing,
+  and the held word's `since`, `deadline` and `sayable`. The assert stays loud; message text is
+  diagnostic, not player-visible.
+  Tests: Vitest in `src/communication/speechFloor.test.ts` asserting the message carries those fields.
+  Attempt 02.12.2026 (cross lane, `local/1473-cross-author.log`): traced to the speech-floor deadline,
+  committed nothing. Next attempt first captures a failing state trace (carrier position vs. table
+  goal, arrival/report-readiness, child hearing at report queue and at deadline) before any change.
+  Bundle: Dorfleben.
+  Criticality: medium - a villager stuck on an errand is player-visible.

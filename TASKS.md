@@ -129,27 +129,6 @@ put it is the mistake this line exists to stop.
   - "sehrLangsamerPC.json" (webgpu, adapter "intel gen-8", 1536x864 @ dpr 1.25, build 693a563): ABORTED after 412 s with zero rows - not even the first baseline phase (forced high) finished, so it holds no measurement. User target: on low mostly above 30 fps, rarely below 20.
   Revised final state: the 2x criterion is shown on schnellerPC for medium-preset and high-preset savanna-driving; a re-run of the full benchmark there is the user's evidence.
 
-- [ ] 1473. Bambara errand adult lost in the water-back walk during the continuous route
-  Source: communication `continuous-route` alone on aed84aa2f, WebGPU (`local/verify-logs/
-  2026-10-30T09-58-38-857-communication.log`, 30.10.2026), step 9-fit-and-journal: the dev invariant
-  `[ASSERT] adult-atom-lost — bambara-village: water-back pair 2/3/walk: forced after 239.96s; overrun
-  situation water-out pair 3/2 (speaker blocked)`. Not seen in the closing LARGE runs.
-  Split 02.12.2026 (did not converge): a repro run (continuous-route, WebGPU, 56fa90a91,
-  `local/verify-logs/2026-12-02T16-27-26-573-communication.log`) was green without the assert, so the
-  failing state cannot be captured on demand. This point now only makes the assert self-diagnosing;
-  the fix is point 1612.
-  Final state: the forced-release message of `adult-atom-lost` in `src/communication/speechFloor.ts`
-  carries the state a cause needs: each live source position of the forced and the overrunning
-  situation, the player position and whether it is active, whether each source is within hearing,
-  and the held word's `since`, `deadline` and `sayable`. The assert stays loud; message text is
-  diagnostic, not player-visible.
-  Tests: Vitest in `src/communication/speechFloor.test.ts` asserting the message carries those fields.
-  Attempt 02.12.2026 (cross lane, `local/1473-cross-author.log`): traced to the speech-floor deadline,
-  committed nothing. Next attempt first captures a failing state trace (carrier position vs. table
-  goal, arrival/report-readiness, child hearing at report queue and at deadline) before any change.
-  Bundle: Dorfleben.
-  Criticality: medium - a villager stuck on an errand is player-visible.
-
 - [ ] 1492. On the low preset the task walker's head-load cone pierces the bundle at full kneel
   (measured 09.11.2026 on feat/1301 43d129505, polish-villagers --section=village-walk, WebGPU).
   With detailLevel low, at the first frame with `inhabitant.userData.kneel === 1` the task
