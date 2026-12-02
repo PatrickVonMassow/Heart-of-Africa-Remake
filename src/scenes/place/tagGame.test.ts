@@ -134,8 +134,8 @@ describe('a head-on pass', () => {
     const dt = 1 / 60
     stepTagGame(s, dt, CFG, world)
     const pass = south.pass
-    expect(pass?.mate).toBe(north)
-    expect(north.pass?.mate).toBe(south)
+    expect(pass?.mate).toBe(1)
+    expect(north.pass?.mate).toBe(0)
     const side = wall ? -1 : 1
     expect(south.x * side).toBeGreaterThan(0)
     expect(north.x * side).toBeLessThan(0)
@@ -151,6 +151,44 @@ describe('a head-on pass', () => {
     stepTagGame(s, dt, CFG, world)
     expect(south.pass).toBeUndefined()
     expect(north.pass).toBeUndefined()
+  })
+
+  it('steers away from contact when a turned playmate has no passing lane', () => {
+    const s = game([[0, 0], [0, 0.28], [0, -12]])
+    const [runner, mate, chaser] = s.children
+    s.playing = true
+    s.chaser = 2
+    s.pauseFor = CFG.caughtPauseSeconds
+    Object.assign(runner, { heading: 0, facing: 0, pace: floorPace(CFG) })
+    Object.assign(mate, { heading: 0, facing: 0, held: true })
+    const before = { x: mate.x, z: mate.z }
+
+    stepTagGame(s, 1 / 60, CFG, OPEN)
+
+    expect(runner.pass).toBeUndefined()
+    expect(runner.walked).toBeGreaterThan(0)
+    expect(Math.hypot(runner.x - before.x, runner.z - before.z)).toBeGreaterThanOrEqual(0.28)
+    expect(chaser.walked).toBe(0)
+  })
+
+  it('turns on the spot when the only clear deflection is behind the runner', () => {
+    const s = game([[0, 0], [0, -5]])
+    const [runner] = s.children
+    s.playing = true
+    s.chaser = 1
+    s.pauseFor = CFG.caughtPauseSeconds
+    Object.assign(runner, { heading: 0, facing: 0, pace: floorPace(CFG) })
+    const corridor = { ...OPEN, blocked: (x: number, z: number) => Math.abs(x) > 0.1 || z > 0.1 }
+
+    stepTagGame(s, 1 / 60, CFG, corridor)
+
+    expect(runner.held).toBe(true)
+    expect(runner.walked).toBe(0)
+    expect(Math.cos(runner.heading)).toBeLessThan(0)
+    run(s, 0.6, corridor)
+    expect(runner.held).toBe(false)
+    expect(runner.z).toBeLessThan(0)
+    expect(runner.nudges).toBe(0)
   })
 })
 
