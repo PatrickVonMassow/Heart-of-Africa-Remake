@@ -467,6 +467,7 @@ Die Ursache findest du durch **Zerlegen**, nicht durch Wiederholen.
   neu.
   → *Prompt:* „Vor jedem Punkt: **liste Arbeitskopien und Zweige** und nenn den vordersten
   offenen. Existiert zu diesem Punkt schon einer, **übernimm** ihn; weichst du ab, **begründe es**.
+  Liegt ein Punkt merge-reif da, **lande ihn zuerst** und stoß erst danach Neues an.
   Wer fragt, ob jemand arbeitet, misst den **Prozess**, nicht das Alter einer Datei."
 
 - **Die Grenze spricht erst beim Aufhören.** Eine Obergrenze im Schlusscheck lässt jeden Anfang
@@ -729,4 +730,4 @@ Die Ursache findest du durch **Zerlegen**, nicht durch Wiederholen.
 
 Sie ersetzt die Fallstricke oben nicht.
 
-<!-- GUIDE-FINGERPRINT: 1e534e7dccb7d674c705a5968c9bb2f99d26bab78d6fe47d36d26482224d77ca -->
+<!-- GUIDE-FINGERPRINT: 5ed16426e157da3dba5084af3a18f469105519ceb6ed6f8eefc5b9c673d19bf1 -->
