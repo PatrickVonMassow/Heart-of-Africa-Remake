@@ -115,6 +115,35 @@ describe('the porter walk on synthetic ground', () => {
     expect(a.recoveries + b.recoveries).toBe(0)
   })
 
+  it('keeps walking as the steering angle crosses pi', () => {
+    const grid = buildPlaceNavGrid(bounds, [], R)
+    const route: PorterRoute = { entrance: { x: -0.08, z: -8 }, plaza: { x: 0, z: 0 }, pace: PORTER_WALK.pace }
+    const rand = () => 0
+    const s = startPorter(route, rand)
+    s.yaw = Math.PI - 0.01
+    s.way = [route.entrance]
+
+    stepPorter(s, route, worldOf(grid, [], [0, 0]), DT, rand)
+    expect(s.yaw).toBeGreaterThan(-Math.PI)
+    expect(s.yaw).toBeCloseTo(Math.atan2(route.entrance.x, route.entrance.z))
+    expect(s.z).toBeLessThan(0)
+  })
+
+  it.each([
+    [-Math.PI, Math.PI],
+    [6.576, 6.576 - 2 * Math.PI],
+  ])('wraps a resting porter from yaw %s to %s', (yaw, wrapped) => {
+    const grid = buildPlaceNavGrid(bounds, [], R)
+    const route: PorterRoute = { entrance: { x: 0, z: -8 }, plaza: { x: 0, z: 0 }, pace: PORTER_WALK.pace }
+    const rand = () => 0.25
+    const s = startPorter(route, rand)
+    s.yaw = yaw
+
+    stepPorter(s, route, worldOf(grid, [], [0, 0]), DT, rand)
+    expect(s.pause).toBeGreaterThan(0)
+    expect(s.yaw).toBeCloseTo(wrapped)
+  })
+
   it('goes round a building that stands on the straight line, facing where it goes', () => {
     // A house squarely between the entrance and the plaza point.
     const house: Collider[] = [{ kind: 'box', x: 0, z: 8, hx: 4, hz: 2.5, rot: 0 }]

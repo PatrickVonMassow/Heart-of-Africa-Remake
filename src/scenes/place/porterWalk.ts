@@ -125,6 +125,13 @@ export function planPorterRoutes(
   return out
 }
 
+function wrapYaw(yaw: number): number {
+  const angle = yaw % (2 * Math.PI)
+  if (angle <= -Math.PI) return angle + 2 * Math.PI
+  if (angle > Math.PI) return angle - 2 * Math.PI
+  return angle
+}
+
 /** A porter at the start of its round: at one end, resting a while. */
 export function startPorter(route: PorterRoute, rand: () => number): PorterState {
   const atPlaza = rand() < 0.5
@@ -133,7 +140,7 @@ export function startPorter(route: PorterRoute, rand: () => number): PorterState
   return {
     x: at.x,
     z: at.z,
-    yaw: Math.atan2(other.x - at.x, other.z - at.z),
+    yaw: wrapYaw(Math.atan2(other.x - at.x, other.z - at.z)),
     leg: atPlaza ? 1 : 0,
     way: [],
     pause: rand() * (PORTER_WALK.dwell + PORTER_WALK.dwellSpread),
@@ -183,6 +190,7 @@ export function stepPorter(s: PorterState, route: PorterRoute, world: PorterWorl
   const fromX = s.x
   const fromZ = s.z
   const done = () => {
+    s.yaw = wrapYaw(s.yaw)
     s.vx = dt > 0 ? (s.x - fromX) / dt : 0
     s.vz = dt > 0 ? (s.z - fromZ) / dt : 0
   }
