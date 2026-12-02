@@ -304,6 +304,34 @@ describe('the porter that moves but gets nowhere', () => {
     expect(longestEscape).toBeLessThanOrEqual(PORTER_WALK.stallEscape + 2 * DT)
   })
 
+  it.each([
+    [0, PORTER_WALK.arriveRadius * 2],
+    [PORTER_WALK.arriveRadius * 2, 0],
+  ])('walks toward the entrance after an escape from z=%s to z=%s near the plaza', (startZ, freeZ) => {
+    const route: PorterRoute = { entrance: { x: 0, z: 8 }, plaza: { x: 0, z: 0 }, pace: PORTER_WALK.pace }
+    const rand = () => 0
+    const s = startPorter(route, rand)
+    s.z = startZ
+    let escaped = false
+    const world: PorterWorld = {
+      grid,
+      move: (x, z, tx, tz) => escaped ? [tx, tz] : [x, z],
+      free: (x) => {
+        escaped = true
+        return [x, freeZ]
+      },
+    }
+
+    for (let frame = 0; frame < Math.ceil(PORTER_WALK.stallEscape / DT) + 2 && !escaped; frame++) {
+      stepPorter(s, route, world, DT, rand)
+    }
+    expect(escaped).toBe(true)
+    stepPorter(s, route, world, DT, rand)
+    expect(s.pause).toBe(0)
+    expect(s.leg).toBe(1)
+    expect(s.z).toBeGreaterThan(freeZ)
+  })
+
   it('sliding along a wall at full step length replans and is freed within the stall bound', () => {
     // The wall turns every step into a full-length slide along it, the way a
     // walk round another body keeps the step's length: the porter moves every
