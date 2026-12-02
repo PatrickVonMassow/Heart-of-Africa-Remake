@@ -9,7 +9,7 @@
 // git runner is injected, so those output SHAPES are driven here without a
 // repository, and the answers are asserted against what the CLI would do.
 import { describe, it, expect } from 'vitest'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -177,30 +177,58 @@ describe('which action an invocation is', () => {
   })
 })
 
+const cli = resolve(import.meta.dirname, 'queue-rank.mjs')
+
+/** Run the CLI and inspect both the worktree and Git in a throwaway repository. */
+function runRank(tasks, before, args, { rejectCommit = false } = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'queue-rank-'))
+  const rankPath = join(root, PATH)
+  const git = (...args) => {
+    const out = spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true })
+    expect(out.status, out.stderr).toBe(0)
+    return out.stdout.trim()
+  }
+  try {
+    mkdirSync(join(root, '.claude'))
+    if (before !== null) writeFileSync(rankPath, before)
+    writeFileSync(join(root, 'TASKS.md'), tasks)
+    git('init', '-q')
+    git('config', 'user.name', 'Queue rank test')
+    git('config', 'user.email', 'queue-rank@test.local')
+    git('config', 'commit.gpgsign', 'false')
+    git('config', 'core.hooksPath', '.git/hooks')
+    git('add', '--all')
+    git('commit', '-qm', 'Initial work order')
+    const initialHead = git('rev-parse', 'HEAD')
+    writeFileSync(join(root, 'TASKS.md'), tasks + '\n')
+    git('add', '--', 'TASKS.md')
+    if (rejectCommit) {
+      writeFileSync(join(root, '.git/hooks/pre-commit'), '#!/bin/sh\necho "test commit refusal" >&2\nexit 1\n', { mode: 0o755 })
+    }
+    const out = spawnSync(process.execPath, [cli, ...args], {
+      cwd: root,
+      encoding: 'utf8',
+      windowsHide: true,
+      env: { ...process.env, HOA_REPO_ROOT: root },
+    })
+    const after = existsSync(rankPath) ? readFileSync(rankPath, 'utf8') : null
+    return {
+      out,
+      unchanged: after === before,
+      record: JSON.parse(after),
+      rankStatus: git('status', '--porcelain', '--', PATH),
+      staged: git('diff', '--cached', '--name-only'),
+      committed: git('diff', '--name-only', initialHead, 'HEAD'),
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+}
+
 describe('`--ranked` refuses a split of a priority point (point 1551)', () => {
   const at = '2026-11-19T00:00:00.000Z'
-  const cli = resolve(import.meta.dirname, 'queue-rank.mjs')
-
-  /** Run the CLI against a throwaway root; returns the process and the record it left. */
-  function run(tasks, ranked, args, points = [1542, 1543]) {
-    const root = mkdtempSync(join(tmpdir(), 'queue-rank-1551-'))
-    try {
-      mkdirSync(join(root, '.claude'))
-      const before = `${JSON.stringify({ ranked, settled: { at, points } }, null, 2)}\n`
-      writeFileSync(join(root, 'TASKS.md'), tasks)
-      writeFileSync(join(root, '.claude', 'queue-rank.json'), before)
-      const out = spawnSync(process.execPath, [cli, ...args], {
-        cwd: root,
-        encoding: 'utf8',
-        windowsHide: true,
-        env: { ...process.env, HOA_REPO_ROOT: root },
-      })
-      const after = readFileSync(join(root, '.claude', 'queue-rank.json'), 'utf8')
-      return { out, unchanged: after === before, record: JSON.parse(after) }
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
-  }
+  const run = (tasks, ranked, args) =>
+    runRank(tasks, `${JSON.stringify({ ranked, settled: { at, points: [1542, 1543] } }, null, 2)}\n`, args)
 
   const order = (...rest) => `# Work order\n\n## Open\n\n- [ ] 1542. Parent.\n- [ ] 1543. Backlog.\n${rest.join('\n')}\n`
   const child = '- [ ] 1549. Part B.\nSplit from 1542 Part B.'
@@ -216,9 +244,12 @@ describe('`--ranked` refuses a split of a priority point (point 1551)', () => {
   })
 
   it('still records `last` for a split of a `last`-ranked parent', () => {
-    const { out, record } = run(order(child), { 1542: { at, why: 'last', place: 'last' } }, rankLast)
+    const { out, record, rankStatus, staged, committed } = run(order(child), { 1542: { at, why: 'last', place: 'last' } }, rankLast)
     expect(out.status).toBe(0)
     expect(record.ranked[1549].place).toBe('last')
+    expect(rankStatus).toBe('')
+    expect(staged).toBe('TASKS.md')
+    expect(committed).toBe(PATH)
   })
 
   it('`--status` names the split remedy, not the `--ranked` one', () => {
@@ -249,10 +280,41 @@ describe('`--ranked` refuses a split of a priority point (point 1551)', () => {
   })
 
   it('`--ahead` reports the record, and a placement still pending', () => {
-    const { out, record } = run(order(child), parentAhead, ['--ahead', '1549', '--why', 'split from 1542'])
+    const { out, record, rankStatus, committed } = run(order(child), parentAhead, ['--ahead', '1549', '--why', 'split from 1542'])
     expect(out.status).toBe(0)
     expect(record.ranked[1549].place).toBe('ahead')
+    expect(rankStatus).toBe('')
+    expect(committed).toBe(PATH)
     expect(out.stdout).toMatch(/recorded that point 1549 belongs BEFORE the release/)
     expect(out.stdout).toMatch(/PLACEMENT STILL PENDING: point 1549/)
+  })
+})
+
+describe('arming the queue rank record', () => {
+  const tasks = '# Work order\n\n## Open\n\n- [ ] 2. First.\n- [ ] 174. Release.\n'
+
+  it.each([
+    ['--seed', 'settled', [2, 174]],
+    ['--seed-boundary', 'boundary', [2]],
+  ])('%s commits a new record before reporting success', (action, field, points) => {
+    const { out, record, rankStatus, staged, committed } = runRank(tasks, null, [action, '--why', 'initial order'])
+    expect(out.status, out.stderr).toBe(0)
+    expect(record[field].points).toEqual(points)
+    expect(rankStatus).toBe('')
+    expect(staged).toBe('TASKS.md')
+    expect(committed).toBe(PATH)
+  })
+
+  it.each([null, GOOD])('restores the original rank bytes and index on commit refusal (%s)', (before) => {
+    const { out, unchanged, rankStatus, staged, committed } = runRank(
+      tasks, before, ['--seed-boundary', '--why', 'initial order'], { rejectCommit: true },
+    )
+    expect(out.status).toBe(1)
+    expect(out.stderr).toContain(`could not commit ${PATH}`)
+    expect(out.stderr).toContain('test commit refusal')
+    expect(unchanged).toBe(true)
+    expect(rankStatus).toBe('')
+    expect(staged).toBe('TASKS.md')
+    expect(committed).toBe('')
   })
 })
