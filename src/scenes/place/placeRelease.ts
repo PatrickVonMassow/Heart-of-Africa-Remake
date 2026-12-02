@@ -212,12 +212,19 @@ export class PlaceReleaseTracker {
   private geometryData: GeometryDataLike | null = null
   private nextRefreshFrame = 0
   private refresh: Generator<void> | null = null
+  private readonly root: () => THREE.Object3D | null
+  private readonly every: number
+  private readonly now: () => number
 
   constructor(
-    private readonly root: () => THREE.Object3D | null,
-    private readonly every: number = PLACE_RELEASE_SAMPLE_FRAMES,
-    private readonly now: () => number = () => performance.now(),
-  ) {}
+    root: () => THREE.Object3D | null,
+    every: number = PLACE_RELEASE_SAMPLE_FRAMES,
+    now: () => number = () => performance.now(),
+  ) {
+    this.root = root
+    this.every = every
+    this.now = now
+  }
 
   /** Record this scene's draws on `renderer` (three internals, read
    *  defensively). Returns the detach, which restores the renderer. */
