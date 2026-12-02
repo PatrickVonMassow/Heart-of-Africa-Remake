@@ -179,6 +179,9 @@ export interface TagChild {
    *  band, because deciding it on the bare pressure distance flipped the
    *  heading by 180° every time a runner drifted across that one line. */
   evading: boolean
+  /** The approach course of a wall bend during an evasion. While the bend
+   *  still distorts the rim choice, use the evader's facing for that choice. */
+  evadeWallTurn?: { approach: number; holding: boolean }
   /** Sprint reserve, 0..1. */
   reserve: number
   press: Press
@@ -545,6 +548,7 @@ function breakOffRound(s: TagState, cfg: TagConfig): void {
     // had run up against belongs to the round that just ended (point 656). Kept,
     // it would teleport a child on the first blocked frame of the NEXT one.
     c.pinned = 0
+    c.evadeWallTurn = undefined
   }
 }
 
@@ -579,6 +583,9 @@ function angleTo(from: number, to: number): number {
 /** How far off the wanted heading a child may end up and still count as going
  *  where it wanted: one probe step of the deflection (15°) and a little over. */
 const ON_COURSE = Math.PI / 10
+
+/** How far ahead a step probes, in child radii. */
+const STEP_LOOKAHEAD_RADII = 2
 
 /**
  * How far ahead the wanted heading must be OPEN before a child that is going
@@ -891,7 +898,7 @@ export function moveChild(
   const maxStep = Math.max(0.05, world.childRadius * 0.9)
   const steps = Math.max(1, Math.ceil(distance / maxStep))
   const len = distance / steps
-  const look = Math.max(len, world.childRadius * 2)
+  const look = Math.max(len, world.childRadius * STEP_LOOKAHEAD_RADII)
   releaseEdge(c, desired, world, blockedAt, stopAt)
   // What it steers on this frame: where it wants to go, or — while it is going
   // round something — the course it is already on along that obstacle's edge,
@@ -942,6 +949,51 @@ export function moveChild(
   c.heading = desired + (c.edgeSide < 0 ? -Math.PI / 2 : Math.PI / 2)
   c.pinned += dt
   if (c.pinned > cfg.unstuckSeconds) escapeNudge(c, world)
+}
+
+/** A wall can turn the quarry's travel course across the flee bearing in one
+ *  step. If that would release an obstacle commitment into a turn on the spot,
+ *  use the body's facing while it catches up with the bend. The facing and
+ *  both pursuit bearings update every frame, so agreement or the end of the
+ *  obstacle commitment returns the choice to the travel course. */
+function evaderHeading(
+  c: TagChild,
+  chaser: TagChild,
+  dt: number,
+  cfg: TagConfig,
+  world: TagWorld,
+  isTarget: boolean,
+  occupied?: (x: number, z: number) => boolean,
+): number {
+  const cx = world.centerX ?? 0
+  const cz = world.centerZ ?? 0
+  const desired = evadeHeading(c.x, c.z, chaser.x, chaser.z, world.radius, cx, cz, undefined, undefined, c.heading)
+  const wallTurn = c.evadeWallTurn
+  c.evadeWallTurn = undefined
+  if (!wallTurn || c.edgeFor <= dt) return desired
+
+  const bend = angleTo(wallTurn.approach, c.heading)
+  if (Math.sign(bend) !== c.edgeSide || Math.abs(bend) <= ON_COURSE) return desired
+  const steady = evadeHeading(c.x, c.z, chaser.x, chaser.z, world.radius, cx, cz, undefined, undefined, c.facing)
+  const rimChange = Math.abs(angleTo(steady, desired))
+  if (rimChange <= Math.PI / 2) return desired
+
+  if (!wallTurn.holding) {
+    // A new quarry direction only needs this correction if the change of
+    // intent exceeds the wall bend plus the normal set-off allowance. The
+    // evader can then keep running along the edge where it would otherwise
+    // drop the commitment and stop to turn.
+    if (!isTarget || rimChange <= cfg.setOffTurn + Math.abs(bend)) return desired
+    if (
+      Math.abs(angleTo(c.facing, c.heading)) > cfg.setOffTurn ||
+      Math.abs(angleTo(c.facing, desired)) <= cfg.setOffTurn
+    ) return desired
+    const blockedAt = stepBlocked(world, occupied)
+    if (!wayOpen(c, desired, world, blockedAt) || wayOpen(c, steady, world, blockedAt)) return desired
+  }
+  wallTurn.holding = true
+  c.evadeWallTurn = wallTurn
+  return steady
 }
 
 /**
@@ -1023,6 +1075,7 @@ function advanceTagGame(
     s.idleFor -= dt
     for (let i = 0; i < n; i++) {
       const c = s.children[i]
+      c.evadeWallTurn = undefined
       // Between rounds the group stands and recovers — unless somebody was told
       // to do something (point 481): the break is where a call, an errand and a
       // refusal are actually SEEN, because here a child that stays put stays put
@@ -1178,21 +1231,7 @@ function advanceTagGame(
       if (gapToChaser <= cfg.pressureDistance) c.evading = true
       else if (gapToChaser > cfg.pressureDistance + cfg.targetSwitchMargin) c.evading = false
       desired = c.evading
-        ? evadeHeading(
-            c.x,
-            c.z,
-            chaser.x,
-            chaser.z,
-            world.radius,
-            world.centerX ?? 0,
-            world.centerZ ?? 0,
-            undefined,
-            undefined,
-            // Which way it is already running, so a runner cornered with the
-            // chaser between it and the middle breaks ALONG the rim and STAYS
-            // on that way round instead of turning about-face (point 648).
-            c.heading,
-          )
+        ? evaderHeading(c, chaser, dt, cfg, world, i === s.target, occAt)
         : Math.hypot(c.x - cx, c.z - cz) > cfg.pressureDistance
           ? headingToward(c.x, c.z, cx, cz, c.heading)
           : c.heading
@@ -1243,8 +1282,18 @@ function advanceTagGame(
     // A commanded stillness moves nothing — `walked` stays, and the stall watch
     // reads the child as still (clearing `pinned`) rather than stuck on
     // geometry, so its legs stay still.
+    if (isChaser || !c.evading || claim) c.evadeWallTurn = undefined
     if (c.pace > 0 && (claim || !turnBeforeRun(c, desired, cfg, world, occAt))) {
+      const followWall = !isChaser && c.evading && !claim && c.edgeFor > 0
+      if (!followWall) c.evadeWallTurn = undefined
+      const { x, z, heading: approach, walked } = c
       moveChild(c, desired, c.pace * dt, dt, cfg, world, occAt)
+      if (followWall && !c.evadeWallTurn && c.walked > walked && c.heading !== approach) {
+        const reach = world.childRadius * STEP_LOOKAHEAD_RADII
+        if (world.blocked(x + Math.sin(approach) * reach, z + Math.cos(approach) * reach)) {
+          c.evadeWallTurn = { approach, holding: false }
+        }
+      }
     }
     trackProgress(c, dt, cfg, world)
     // Whatever its legs did this frame, they did it while the round was on.
