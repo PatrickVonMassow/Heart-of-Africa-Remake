@@ -1296,9 +1296,9 @@ function advanceTagGame(
     const c = s.children[i]
     const walkedBefore = c.walked
     const isChaser = i === s.chaser
-    // Keep the pursuit line clear for the tag. Every other playmate,
-    // including the passing mate, can obstruct a step at close range.
-    const partner = isChaser ? s.target : i === s.target ? s.chaser : -1
+    // Keep the pursuit line clear once a tag is allowed. During immunity the
+    // catch is closed, so neither child should stride into the other's body.
+    const partner = s.immuneFor > 0 ? -1 : isChaser ? s.target : i === s.target ? s.chaser : -1
     const occAt = tagOccupied(s, i, partner, world)
     let wants: boolean
     let desired: number

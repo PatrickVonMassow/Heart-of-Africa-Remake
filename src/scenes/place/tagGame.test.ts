@@ -223,6 +223,27 @@ describe('a head-on pass', () => {
     expect(runner.z).toBeLessThan(0)
     expect(runner.nudges).toBe(0)
   })
+
+  it('avoids the chaser at contact while the tag-back window is closed', () => {
+    const s = game([[0, 0], [0, 0.28], [2, -12]])
+    const [runner] = s.children
+    s.playing = true
+    s.chaser = 1
+    s.target = 0
+    s.immune = 2
+    s.immuneFor = CFG.immunitySeconds
+    s.pauseFor = CFG.caughtPauseSeconds
+    Object.assign(runner, { heading: 0, facing: 0, edgeFor: CFG.edgeSeconds, edgeSide: 1 })
+    // The longer clearance probe sees the wall behind the runner, so it
+    // initially keeps the edge course aimed past the standing chaser.
+    const world = { ...OPEN, blocked: (x: number, z: number) => OPEN.blocked(x, z) || (z < -0.7 && Math.abs(x) < 0.4) }
+
+    stepTagGame(s, 1 / 60, CFG, world)
+
+    expect(s.target).toBe(0)
+    expect(runner.held).toBe(true)
+    expect(runner.walked).toBe(0)
+  })
 })
 
 describe('the round: who is IT, and how the role moves', () => {
