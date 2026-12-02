@@ -126,7 +126,10 @@ put it is the mistake this line exists to stop.
   not block the steering fix: author the fix first, then the crowded test.
   Proof on landing: a fresh WebGPU `polish-children` run, which closes the two reds charged to
   this point (cairo 0.43 %, maasai-village 0.25 %, feat/1427 01.12.2026) that main never re-ran
-  after 1457.
+  after 1457. Open bookkeeping: the 1458 entry in scripts/render-verify-charges.mjs does not
+  match either red (cairo is detail-cut and needs `detailReadsPrefix: true` plus its listing in
+  the ledger test for cut readers; maasai is detail-varied and cannot be scoped at all, so it is
+  deferred to this proof run with `render-verify-guard.mjs --defer`).
   Test: Vitest — the crowded construction over the named pairs at every cadence.
   Refs: src/scenes/place/tagGame.ts (`moveChild`), src/scenes/place/tagShuffle.test.ts,
   scripts/verify/childMotionMetric.mjs, docs/1081-steering-trace.md §4–§6.
