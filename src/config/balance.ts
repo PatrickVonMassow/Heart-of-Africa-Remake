@@ -3790,7 +3790,7 @@ export const PORTER_WALK = {
   turnEase: 1,
   /** Without progress this long the porter replans from where it stands (s). */
   stallReplan: 1.5,
-  /** Without progress this long it is placed on free ground and turns back (s). */
+  /** Without progress this long it is placed on free ground and may turn back (s). */
   stallEscape: 3,
   /** Crate drawn on the head (m): width, height, depth. */
   crate: { width: 0.45, height: 0.32, depth: 0.35 },

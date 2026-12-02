@@ -115,6 +115,35 @@ describe('the porter walk on synthetic ground', () => {
     expect(a.recoveries + b.recoveries).toBe(0)
   })
 
+  it('keeps walking as the steering angle crosses pi', () => {
+    const grid = buildPlaceNavGrid(bounds, [], R)
+    const route: PorterRoute = { entrance: { x: -0.08, z: -8 }, plaza: { x: 0, z: 0 }, pace: PORTER_WALK.pace }
+    const rand = () => 0
+    const s = startPorter(route, rand)
+    s.yaw = Math.PI - 0.01
+    s.way = [route.entrance]
+
+    stepPorter(s, route, worldOf(grid, [], [0, 0]), DT, rand)
+    expect(s.yaw).toBeGreaterThan(-Math.PI)
+    expect(s.yaw).toBeCloseTo(Math.atan2(route.entrance.x, route.entrance.z))
+    expect(s.z).toBeLessThan(0)
+  })
+
+  it.each([
+    [-Math.PI, Math.PI],
+    [6.576, 6.576 - 2 * Math.PI],
+  ])('wraps a resting porter from yaw %s to %s', (yaw, wrapped) => {
+    const grid = buildPlaceNavGrid(bounds, [], R)
+    const route: PorterRoute = { entrance: { x: 0, z: -8 }, plaza: { x: 0, z: 0 }, pace: PORTER_WALK.pace }
+    const rand = () => 0.25
+    const s = startPorter(route, rand)
+    s.yaw = yaw
+
+    stepPorter(s, route, worldOf(grid, [], [0, 0]), DT, rand)
+    expect(s.pause).toBeGreaterThan(0)
+    expect(s.yaw).toBeCloseTo(wrapped)
+  })
+
   it('goes round a building that stands on the straight line, facing where it goes', () => {
     // A house squarely between the entrance and the plaza point.
     const house: Collider[] = [{ kind: 'box', x: 0, z: 8, hx: 4, hz: 2.5, rot: 0 }]
@@ -268,6 +297,69 @@ describe('the porter that moves but gets nowhere', () => {
   // Grids blind to the obstruction: the plan runs straight through it, as a
   // route does through another inhabitant or a wall the grid cell missed.
   const grid = buildPlaceNavGrid(bounds, [], R)
+
+  it('keeps escaping on schedule without dwelling or turning at a blocked departure', () => {
+    const route: PorterRoute = { entrance: { x: 0, z: 8 }, plaza: { x: 0, z: 0 }, pace: PORTER_WALK.pace }
+    const rand = () => 0
+    const s = startPorter(route, rand)
+    s.pause = PORTER_WALK.dwell
+    s.yaw = Math.PI / 2
+    let sinceEscape = 0
+    let longestEscape = 0
+    let escapes = 0
+    const world: PorterWorld = {
+      grid,
+      move: (x, z) => [x, z],
+      free: (x, z) => {
+        longestEscape = Math.max(longestEscape, sinceEscape)
+        sinceEscape = 0
+        escapes++
+        return [x, z]
+      },
+    }
+
+    let dwells = 1
+    let turning = 0
+    for (let frame = 0; frame < 60 / DT; frame++) {
+      const { pause, yaw, x, z } = s
+      if (pause <= 0) sinceEscape += DT
+      stepPorter(s, route, world, DT, rand)
+      if (pause <= 0 && s.pause > 0) dwells++
+      if (s.x === x && s.z === z) turning += groundStepped(0, 0, yaw, s.yaw)
+    }
+    expect.soft(dwells).toBe(1)
+    expect.soft(turning).toBe(0)
+    expect(escapes).toBeGreaterThan(1)
+    expect(longestEscape).toBeLessThanOrEqual(PORTER_WALK.stallEscape + 2 * DT)
+  })
+
+  it.each([
+    [0, PORTER_WALK.arriveRadius * 2],
+    [PORTER_WALK.arriveRadius * 2, 0],
+  ])('walks toward the entrance after an escape from z=%s to z=%s near the plaza', (startZ, freeZ) => {
+    const route: PorterRoute = { entrance: { x: 0, z: 8 }, plaza: { x: 0, z: 0 }, pace: PORTER_WALK.pace }
+    const rand = () => 0
+    const s = startPorter(route, rand)
+    s.z = startZ
+    let escaped = false
+    const world: PorterWorld = {
+      grid,
+      move: (x, z, tx, tz) => escaped ? [tx, tz] : [x, z],
+      free: (x) => {
+        escaped = true
+        return [x, freeZ]
+      },
+    }
+
+    for (let frame = 0; frame < Math.ceil(PORTER_WALK.stallEscape / DT) + 2 && !escaped; frame++) {
+      stepPorter(s, route, world, DT, rand)
+    }
+    expect(escaped).toBe(true)
+    stepPorter(s, route, world, DT, rand)
+    expect(s.pause).toBe(0)
+    expect(s.leg).toBe(1)
+    expect(s.z).toBeGreaterThan(freeZ)
+  })
 
   it('sliding along a wall at full step length replans and is freed within the stall bound', () => {
     // The wall turns every step into a full-length slide along it, the way a

@@ -125,6 +125,13 @@ export function planPorterRoutes(
   return out
 }
 
+function wrapYaw(yaw: number): number {
+  const angle = yaw % (2 * Math.PI)
+  if (angle <= -Math.PI) return angle + 2 * Math.PI
+  if (angle > Math.PI) return angle - 2 * Math.PI
+  return angle
+}
+
 /** A porter at the start of its round: at one end, resting a while. */
 export function startPorter(route: PorterRoute, rand: () => number): PorterState {
   const atPlaza = rand() < 0.5
@@ -133,7 +140,7 @@ export function startPorter(route: PorterRoute, rand: () => number): PorterState
   return {
     x: at.x,
     z: at.z,
-    yaw: Math.atan2(other.x - at.x, other.z - at.z),
+    yaw: wrapYaw(Math.atan2(other.x - at.x, other.z - at.z)),
     leg: atPlaza ? 1 : 0,
     way: [],
     pause: rand() * (PORTER_WALK.dwell + PORTER_WALK.dwellSpread),
@@ -183,6 +190,7 @@ export function stepPorter(s: PorterState, route: PorterRoute, world: PorterWorl
   const fromX = s.x
   const fromZ = s.z
   const done = () => {
+    s.yaw = wrapYaw(s.yaw)
     s.vx = dt > 0 ? (s.x - fromX) / dt : 0
     s.vz = dt > 0 ? (s.z - fromZ) / dt : 0
   }
@@ -212,8 +220,11 @@ export function stepPorter(s: PorterState, route: PorterRoute, world: PorterWorl
   const step = route.pace * dt
   const reach = Math.min(step, d)
   // Turn toward where a full step really goes, then step along the new heading.
+  // When collision holds that probe in place, there is no step to turn into.
   const [px, pz] = world.move(s.x, s.z, s.x + (dx / d) * reach, s.z + (dz / d) * reach)
-  const turn = steerHeading(s.yaw, wayHeading(s.x, s.z, px, pz, dx, dz, reach), route.pace, dt)
+  const turn = px === s.x && pz === s.z
+    ? { yaw: s.yaw, pace: 0 }
+    : steerHeading(s.yaw, wayHeading(s.x, s.z, px, pz, dx, dz, reach), route.pace, dt)
   const turned = Math.abs(turn.yaw - s.yaw)
   s.yaw = turn.yaw
   // A head-load walk slows into a turn: the feet step the turn as ground, and
@@ -249,8 +260,14 @@ export function stepPorter(s: PorterState, route: PorterRoute, world: PorterWorl
     const before = s.stalled
     s.stalled += dt
     if (s.stalled >= PORTER_WALK.stallEscape) {
+      const returnEnd = s.leg === 0 ? route.entrance : route.plaza
+      const leftReturnEnd = Math.hypot(s.x - returnEnd.x, s.z - returnEnd.z) > PORTER_WALK.arriveRadius
       ;[s.x, s.z] = world.free(s.x, s.z)
-      s.leg = s.leg === 0 ? 1 : 0
+      // Reverse only when there is a walk back. A stalled departure or an
+      // escape that lands at the return end retries the current destination.
+      if (leftReturnEnd && Math.hypot(s.x - returnEnd.x, s.z - returnEnd.z) > PORTER_WALK.arriveRadius) {
+        s.leg = s.leg === 0 ? 1 : 0
+      }
       s.way = []
       s.stalled = 0
       s.mark = Infinity
