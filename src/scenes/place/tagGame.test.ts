@@ -114,7 +114,12 @@ function run(
 }
 
 describe('a head-on pass', () => {
-  it.each([false, true])('holds the chosen side until the runners cross (wall: %s)', (wall) => {
+  it.each([
+    { wall: false, dt: 1 / 60 },
+    { wall: true, dt: 1 / 60 },
+    { wall: false, dt: 1 / 10 },
+    { wall: true, dt: 1 / 10 },
+  ])('holds both passing courses until the runners cross ($wall, $dt s)', ({ wall, dt }) => {
     const s = game([[0, -0.5], [0, 0.5], [0, -12]])
     const [south, north, chaser] = s.children
     s.playing = true
@@ -131,20 +136,22 @@ describe('a head-on pass', () => {
     const world = wall
       ? { ...OPEN, blocked: (x: number, z: number) => OPEN.blocked(x, z) || (x > 0.15 && x < 0.42 && z < -0.1) }
       : OPEN
-    const dt = 1 / 60
     stepTagGame(s, dt, CFG, world)
     const pass = south.pass
+    const reverse = north.pass
     expect(pass?.mate).toBe(1)
-    expect(north.pass?.mate).toBe(0)
+    expect(reverse?.mate).toBe(0)
     const side = wall ? -1 : 1
     expect(south.x * side).toBeGreaterThan(0)
     expect(north.x * side).toBeLessThan(0)
 
-    for (let frame = 0; frame < 60 && south.z < north.z; frame++) {
+    for (let t = dt; t < 1 && south.z < north.z; t += dt) {
       stepTagGame(s, dt, CFG, world)
       expect(south.pass).toBe(pass)
+      expect(north.pass).toBe(reverse)
       expect(south.pace).toBe(floorPace(CFG))
       expect(north.pace).toBe(floorPace(CFG))
+      expect(Math.hypot(south.x - north.x, south.z - north.z)).toBeGreaterThan(CHILD_R * 2)
     }
     expect(south.z).toBeGreaterThanOrEqual(north.z)
     expect((south.x - north.x) * side).toBeGreaterThan(CHILD_R)
