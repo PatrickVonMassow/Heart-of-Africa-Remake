@@ -93,7 +93,8 @@ put it is the mistake this line exists to stop.
   Final state: the session transcript establishes whether (a) the context boundary was attempted and refused (with which refusal, e.g. a merged but not landed point) or (b) the session ran on voluntarily; the result is recorded in the point's closure.
   Case (a): the one refusal that prevents a handover at "merged, landing open" is lifted through the existing CONTEXT cause, no new boundary type. This relaxation lands only AFTER point 1616 (resumable land-point), so the successor can continue a half-landed state; until 1616 lands this part waits. Test: batch-boundary-core.test.mjs covers the context boundary with a merged, not landed point.
   Case (b): no code change; the finding becomes a behaviour rule in memory.
-  Measure first (blind four-eyes 02.12.2026, Sol position adopted, U2). Not bundled.
+  Measure first (blind four-eyes 02.12.2026, Sol position adopted, U2).
+  Bundle: unbundled (process scripts only).
   Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
 - [ ] 1616. Make land-point resumable after an aborted step
   Placement: front of the queue, after 1615 (user order 02.12.2026: "Vorne in die Queue").
@@ -105,7 +106,8 @@ put it is the mistake this line exists to stop.
   - The repair texts "re-run dies at the tick ... BY HAND" in land-point.mjs go away or read "run it again".
   - No new journal fields, guards or routers (infrastructure freeze); the existing journal and git state suffice.
   Evidence: land-point-core.test.mjs covers resuming after a failed push and after a failed board step.
-  Blind four-eyes 02.12.2026 (Opus + Sol proposals merged as U3). Not bundled.
+  Blind four-eyes 02.12.2026 (Opus + Sol proposals merged as U3).
+  Bundle: unbundled (process scripts only).
   Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
 - [ ] 1617. Check the red-run ledger before ticking a landed point
   Placement: front of the queue, after 1616 (user order 02.12.2026: "Vorne in die Queue").
@@ -114,7 +116,8 @@ put it is the mistake this line exists to stop.
   - land-point (or its existing gate before `tick`) checks whether a ledger booking `point: <N>` of the point being landed would be orphaned by the tick and stops before the tick with a message naming the entry and the needed re-charge.
   - No new guard/hook and no new ledger field (infrastructure freeze): one check in the existing gate, e.g. the existing ledger test against the state with the point ticked.
   Evidence: test — "booking on N present" is refused before the tick; without a booking the landing runs unchanged.
-  Blind four-eyes 02.12.2026 (proposal C, U4). Not bundled.
+  Blind four-eyes 02.12.2026 (proposal C, U4).
+  Bundle: unbundled (process scripts only).
   Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
 - [ ] 1618. Simplify the Stop hooks
   Placement: front of the queue, after 1617 (user order 02.12.2026: "Vorne in die Queue").
@@ -125,7 +128,8 @@ put it is the mistake this line exists to stop.
   - Deletions and switch-offs only; no new mechanism, no rebuild (infrastructure freeze).
   - Further simplifications beyond the Stop hooks are NOT part of this point; candidates go to docs/backlog.md.
   - .claude/settings.json is a protected path: changes only in a session the user attends.
-  Blind four-eyes 02.12.2026 (U6). Not bundled.
+  Blind four-eyes 02.12.2026 (U6).
+  Bundle: unbundled (process scripts and hooks only).
   Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
 - [ ] 1543. Smooth the CPU hitches while driving on medium and high USER-ANSWERED(2026-12-02)
   Observed: The user's notebook benchmark shows CPU p95 of 41 ms (medium) and 52 ms (high) during the drive against medians of 9-12 ms: periodic hitches that the player feels as stutter even when the GPU average would be fine. The user requires medium to be clearly smoother on mid-range notebooks.
