@@ -128,10 +128,12 @@ where and why (`"cloud author 1450 (session <id>); local suite polish-villagers 
 `node scripts/batch-in-flight.mjs --status` then prints that text and all items in
 one output; a job missing from it is the owner's defect, not a gap in the command.
 
-**Simplified.** Routine retrospective, guide-attest and queue-rank refreshes go into
-one bookkeeping commit per boundary; a user-order publication receipt keeps its own
-required timing and is never deferred into that commit. A wait declaration uses the suite's measured
-duration (`run-wait --plan`), not the 45-minute default.
+**Simplified.** Routine retrospective and guide-attest updates go into one
+bookkeeping commit per boundary. The rank CLI and automatic settlement each
+commit their rank update in the command that writes it. If you edit the rank file
+directly as part of a work-order change, commit it in that same change. A user-order
+publication receipt keeps its required timing. Use the suite's measured duration
+for a wait declaration (`run-wait --plan`).
 
 **Kept unchanged.** Pool cap and `commission-guard`, cloud-switch ON, lane routing
 `default`, single owner and serial landing, boundary and ownership fence,
