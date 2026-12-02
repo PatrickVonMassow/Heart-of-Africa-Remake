@@ -200,6 +200,15 @@ export const RED_CHARGES = [
       + 'also WebGPU, section run on feat/1417 9bb6e1736, 26.10.2026 (log 17-10-17-924): 9 held frames, aim 0.137 m off — so both backends. The charge dies with it.',
   },
   {
+    point: 1435,
+    suite: 'polish-villager-figures',
+    kind: 'check',
+    backend: 'webgl',
+    match: /water stand table: his report points at the water he set down/i,
+    detailMatch: /^\d+ held frames; the arm's line passes the jar's water at most 0\.2\d\d m off/i,
+    why: 'WebGL 2 polish-villager-figures run on feat/1427 fe94c80d0 (dirty), 01.12.2026 (log 20-11-40-808, record crashed after the reds): 11 held frames, aim 0.237 m off; the same aim miss 1435 already owns at 0.102/0.137 m, beside its jar-lift red in the same run; 1427 touches only the child separation. The charge dies with 1435.',
+  },
+  {
     point: 1381,
     suite: 'polish-villager-figures',
     kind: 'check',
