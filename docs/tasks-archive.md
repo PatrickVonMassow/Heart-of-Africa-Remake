@@ -48039,3 +48039,18 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Verifiable: a Vitest replay in tagShuffle.facing bounds the backwards walk under separation; a moving capture shows no backwards push.
   Criticality: low - rare, only in crowded moments.
   Bundle: Dorfleben.
+
+- [x] 1457. A fleeing child no longer flips to the other rim direction after a wall deflection
+  Final state: in the tag round, a wall deflection of an evader's course no longer feeds
+  `evadeHeading` a deflected `current` that flips the flee to the opposite rim direction
+  (traced at maasai-village/4 child 1, t≈5.95 s: −280° → −69°, then `turnBeforeRun` turns the
+  child on the spot into a playmate), and the side is not locked either (locking it, attempt 1
+  in `docs/1081-steering-trace.md` §5, made the sweep worse). Judged over the 66-pair sweep of
+  point 1081 (maasai, hausa, swahili, zulu, san, tuareg × seeds 1–10, 99) at every cadence:
+  the number of pairs at or above `CHILD_MOTION.shareGate` and the sum of worst shares fall
+  against the recorded baseline (6 pairs, sum 3.50 % native), with no pair worse than it was.
+  Test: Vitest — the traced maasai-village/4 episode as a case: the evader keeps its rim
+  direction through the deflection; plus the sweep numbers in the commit message.
+  Refs: src/scenes/place/tagGame.ts (`evadeHeading`, `moveChild`, `turnBeforeRun`),
+  docs/1081-steering-trace.md §4–§5, docs/1081-probes/ (sweepProbe, sweep.sh, sum.mjs).
+  Bundle: Dorfleben.

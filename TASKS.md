@@ -107,21 +107,6 @@ put it is the mistake this line exists to stop.
   Bundle: Steuerung & Performance.
   Source: user request of 19.11.2026 19:00 UTC via the findings carrier (session unknown).
 
-- [ ] 1457. A fleeing child no longer flips to the other rim direction after a wall deflection
-  Final state: in the tag round, a wall deflection of an evader's course no longer feeds
-  `evadeHeading` a deflected `current` that flips the flee to the opposite rim direction
-  (traced at maasai-village/4 child 1, t≈5.95 s: −280° → −69°, then `turnBeforeRun` turns the
-  child on the spot into a playmate), and the side is not locked either (locking it, attempt 1
-  in `docs/1081-steering-trace.md` §5, made the sweep worse). Judged over the 66-pair sweep of
-  point 1081 (maasai, hausa, swahili, zulu, san, tuareg × seeds 1–10, 99) at every cadence:
-  the number of pairs at or above `CHILD_MOTION.shareGate` and the sum of worst shares fall
-  against the recorded baseline (6 pairs, sum 3.50 % native), with no pair worse than it was.
-  Test: Vitest — the traced maasai-village/4 episode as a case: the evader keeps its rim
-  direction through the deflection; plus the sweep numbers in the commit message.
-  Refs: src/scenes/place/tagGame.ts (`evadeHeading`, `moveChild`, `turnBeforeRun`),
-  docs/1081-steering-trace.md §4–§5, docs/1081-probes/ (sweepProbe, sweep.sh, sum.mjs).
-  Bundle: Dorfleben.
-
 - [ ] 1458. Two playmates meeting head-on pass each other, and the crowded case samples more than one settlement
   Final state: two tag-round children meeting head-on at the floor pace pass each other on a
   side they keep until they are past, rather than re-deciding every frame (the per-frame and
