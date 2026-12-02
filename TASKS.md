@@ -87,6 +87,46 @@ put it is the mistake this line exists to stop.
   Bundle: Steuerung & Performance.
   Source: user request of 02.12.2026 19:39 ("Beide Punkte ganz vorne in der Queue einreihen"), proposed 19:36 as "Ruckler beim Stehen in Siedlungen auf allen Stufen beseitigen".
 
+- [ ] 1615. Clarify why the context boundary was not taken while a landing was open
+  Placement: front of the queue, right behind point 1613 which was already being authored (user order 02.12.2026: "Vorne in die Queue"); order among the four closing orders: 1615, 1616, 1617, 1618.
+  Observed: session 0dc4072c (02.12.2026) ran past the ~150k context watermark and handed over only at 190,783 tokens at a point boundary instead of taking `node scripts/batch-boundary.mjs --prepare/--commit --context`.
+  Final state: the session transcript establishes whether (a) the context boundary was attempted and refused (with which refusal, e.g. a merged but not landed point) or (b) the session ran on voluntarily; the result is recorded in the point's closure.
+  Case (a): the one refusal that prevents a handover at "merged, landing open" is lifted through the existing CONTEXT cause, no new boundary type. This relaxation lands only AFTER point 1616 (resumable land-point), so the successor can continue a half-landed state; until 1616 lands this part waits. Test: batch-boundary-core.test.mjs covers the context boundary with a merged, not landed point.
+  Case (b): no code change; the finding becomes a behaviour rule in memory.
+  Measure first (blind four-eyes 02.12.2026, Sol position adopted, U2). Not bundled.
+  Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
+- [ ] 1616. Make land-point resumable after an aborted step
+  Placement: front of the queue, after 1615 (user order 02.12.2026: "Vorne in die Queue").
+  Observed (reproducible blockade, freeze exception): on 02.12.2026 (session 0dc4072c, point 1473) two main pushes failed at the gate (red-run ledger, new tar advisories); a re-run refused with "not in TASKS.md", and board, done card and cleanup had to be done by hand while board guards blocked each other. The same gap is documented only as hand-repair text since 11.09.2026 (point 1065).
+  Final state: re-running `node scripts/land-point.mjs <N>` after an abort in any step after `tick` (push, board, cleanup, synced, closing) detects the actual state — point already ticked/archived locally, origin/main, entries in the existing landing journal — and continues from the first open step instead of refusing with "not in TASKS.md".
+  - Before a resumed push the gate (build+lint+audit+unit) runs again on the state to be pushed.
+  - Board publish, done card and cleanup (worktree, local and remote branch) run only after a confirmed push.
+  - A point that is neither open nor locally ticked-unpushed (unknown number, fully landed) is still refused.
+  - The repair texts "re-run dies at the tick ... BY HAND" in land-point.mjs go away or read "run it again".
+  - No new journal fields, guards or routers (infrastructure freeze); the existing journal and git state suffice.
+  Evidence: land-point-core.test.mjs covers resuming after a failed push and after a failed board step.
+  Blind four-eyes 02.12.2026 (Opus + Sol proposals merged as U3). Not bundled.
+  Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
+- [ ] 1617. Check the red-run ledger before ticking a landed point
+  Placement: front of the queue, after 1616 (user order 02.12.2026: "Vorne in die Queue").
+  Observed: on 02.12.2026 ticking 1473 orphaned its entry in the red-run ledger; the ledger test went red only on main, the main push failed, and the user had to re-charge the entry to 1612 by hand.
+  Final state: a point that a booking in the red-run ledger (scripts/render-verify-charges.mjs) still points to is not ticked before the booking is re-charged or resolved — checked in the existing merge/landing gate on the branch, not first on main.
+  - land-point (or its existing gate before `tick`) checks whether a ledger booking `point: <N>` of the point being landed would be orphaned by the tick and stops before the tick with a message naming the entry and the needed re-charge.
+  - No new guard/hook and no new ledger field (infrastructure freeze): one check in the existing gate, e.g. the existing ledger test against the state with the point ticked.
+  Evidence: test — "booking on N present" is refused before the tick; without a booking the landing runs unchanged.
+  Blind four-eyes 02.12.2026 (proposal C, U4). Not bundled.
+  Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
+- [ ] 1618. Simplify the Stop hooks
+  Placement: front of the queue, after 1617 (user order 02.12.2026: "Vorne in die Queue").
+  Observed: Stop-hook rounds consumed context in session 0dc4072c (02.12.2026) up to the late boundary at 190k.
+  Final state: the "infrastructure simplification" card is approved narrowly and carried out for the Stop hooks: Stop hooks that repeatedly demand rework at turn end and so eat context are merged or switched off.
+  - An inventory of the Stop hooks from .claude/settings.json with measured blocking frequency (e.g. from recent transcripts) is in the point's closure.
+  - Hooks that demonstrably hold up a valid handover or answer through repeated rework rounds are switched off or merged into one check ("switch off, do not rebuild").
+  - Deletions and switch-offs only; no new mechanism, no rebuild (infrastructure freeze).
+  - Further simplifications beyond the Stop hooks are NOT part of this point; candidates go to docs/backlog.md.
+  - .claude/settings.json is a protected path: changes only in a session the user attends.
+  Blind four-eyes 02.12.2026 (U6). Not bundled.
+  Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
 - [ ] 1543. Smooth the CPU hitches while driving on medium and high USER-ANSWERED(2026-12-02)
   Observed: The user's notebook benchmark shows CPU p95 of 41 ms (medium) and 52 ms (high) during the drive against medians of 9-12 ms: periodic hitches that the player feels as stutter even when the GPU average would be fine. The user requires medium to be clearly smoother on mid-range notebooks.
 
