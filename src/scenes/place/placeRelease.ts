@@ -51,8 +51,8 @@ import * as THREE from 'three/webgpu'
  *  samples where the tracker cannot record the renderer's draws. */
 const PLACE_RELEASE_SAMPLE_FRAMES = 30
 
-/** Calibratable. The texture refresh yields between materials once its slice
- *  reaches this limit. A full Cairo sweep was taking tens of ms in one frame. */
+/** Calibratable. The texture refresh yields between shader nodes once its
+ *  slice reaches this limit. A single Cairo material can exceed it. */
 const PLACE_RELEASE_REFRESH_MS = 2
 
 export interface ReleaseSet {
@@ -88,18 +88,51 @@ export function releasableTexture(t: unknown): t is THREE.Texture {
   return !(typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap)
 }
 
-type NodeLike = { isNode?: boolean; isTextureNode?: boolean; value?: unknown; traverse?: (cb: (n: NodeLike) => void) => void }
+type NodeLike = {
+  isNode?: boolean
+  isTextureNode?: boolean
+  value?: unknown
+  getChildren?: () => Iterable<NodeLike>
+}
 
-/** The textures a material binds: texture properties and TSL texture nodes. */
-function collectMaterialTextures(m: THREE.Material, into: Set<THREE.Texture>): void {
+/** Scan map properties and then walk each distinct node in the material's TSL
+ *  graph. A graph may share subtrees, so use one visited set for all its roots. */
+function* scanMaterialTextures(m: THREE.Material, into: Set<THREE.Texture>): Generator<void> {
+  const seen = new Set<NodeLike>()
   for (const v of Object.values(m) as unknown[]) {
     if (releasableTexture(v)) into.add(v)
     const node = v as NodeLike | null
-    if (node?.isNode && typeof node.traverse === 'function') {
-      node.traverse((n) => {
-        if (n.isTextureNode && releasableTexture(n.value)) into.add(n.value)
-      })
+    if (node?.isNode) seen.add(node)
+  }
+  yield
+  if (seen.size === 0) return
+
+  const pending = [...seen]
+  while (pending.length > 0) {
+    const node = pending.pop()!
+    if (node.isTextureNode && releasableTexture(node.value)) into.add(node.value)
+    if (typeof node.getChildren === 'function') {
+      for (const child of node.getChildren()) {
+        if (seen.has(child)) continue
+        seen.add(child)
+        pending.push(child)
+      }
     }
+    yield
+  }
+}
+
+function collectMaterialTextures(m: THREE.Material, into: Set<THREE.Texture>): void {
+  for (const _ of scanMaterialTextures(m, into)) { /* drain synchronously */ }
+}
+
+function* refreshMaterialTextures(set: ReleaseSet): Generator<void> {
+  // The iterator can see new arrivals, but the draw hook already scanned
+  // them. Finish at the starting size even if the scene keeps adding meshes.
+  let remaining = set.materials.size
+  for (const material of set.materials) {
+    if (remaining-- === 0) return
+    yield* scanMaterialTextures(material, set.textures)
   }
 }
 
@@ -178,7 +211,7 @@ export class PlaceReleaseTracker {
   private attached = false
   private geometryData: GeometryDataLike | null = null
   private nextRefreshFrame = 0
-  private refresh: { materials: IterableIterator<THREE.Material>; remaining: number } | null = null
+  private refresh: Generator<void> | null = null
 
   constructor(
     private readonly root: () => THREE.Object3D | null,
@@ -229,24 +262,17 @@ export class PlaceReleaseTracker {
       const { materials } = this.set
       if (frame < this.nextRefreshFrame || materials.size === 0) return
       this.nextRefreshFrame = frame + this.every
-      // New arrivals have already been scanned by the draw hook. Ending this
-      // pass at its starting size lets the next pass revisit older materials
-      // even while more meshes are being drawn for the first time.
-      this.refresh = { materials: materials.values(), remaining: materials.size }
+      this.refresh = refreshMaterialTextures(this.set)
     }
 
     const refresh = this.refresh
     const deadline = this.now() + PLACE_RELEASE_REFRESH_MS
     do {
-      const next = refresh.materials.next()
-      if (next.done) {
+      if (refresh.next().done) {
         this.refresh = null
         return
       }
-      collectMaterialTextures(next.value, this.set.textures)
-      refresh.remaining--
-    } while (refresh.remaining > 0 && this.now() < deadline)
-    if (refresh.remaining === 0) this.refresh = null
+    } while (this.now() < deadline)
   }
 
   leave(): ReleaseCounts {
