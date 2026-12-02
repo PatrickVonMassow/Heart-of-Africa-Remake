@@ -1,10 +1,11 @@
 // The branches step against a real repository and a real bare origin (point 1513).
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { checkedOutBranches, mainHeldBranch, runBranchesStep } from './housekeeping-branches.mjs'
+import { RANK_RECORD_PATH } from './queue-rank-core.mjs'
 
 const DAY = 24 * 60 * 60 * 1000
 const roots = []
@@ -155,6 +156,46 @@ describe('the branches step (point 1513)', () => {
     expect(kept['refs/heads/rescue/doctor-busy']).toBe('checked out in a worktree')
     expect(kept['refs/heads/rescue/doctor-lost']).toBe('content missing from main')
     expect(kept['refs/heads/rescue/doctor-young']).toBe('young')
+  })
+
+  it('cleans settled young rank rescues on both sides and preserves differing ranks and mixed-file rescues', () => {
+    const { repo, origin } = scene()
+    const settled = 'rescue/doctor-rank-settled'
+    const differs = 'rescue/doctor-rank-differs'
+    const mixed = 'rescue/doctor-rank-mixed'
+    const rank = { place: 'last', why: 'after the current work', origin: 'machine' }
+    const record = (ranked) => JSON.stringify({ ranked })
+    mkdirSync(join(repo, '.claude'))
+    writeFileSync(join(repo, RANK_RECORD_PATH), record({}))
+    git(repo, ['add', RANK_RECORD_PATH])
+    git(repo, ['commit', '-qm', 'start ranking'])
+
+    branchWith(repo, settled, RANK_RECORD_PATH, record({ 12: rank, 13: rank }))
+    branchWith(repo, differs, RANK_RECORD_PATH, record({ 13: { ...rank, place: 'ahead' } }), OLD)
+    git(repo, ['checkout', '-qb', mixed, settled])
+    writeFileSync(join(repo, 'mixed.txt'), 'saved alongside ranks\n')
+    git(repo, ['add', 'mixed.txt'])
+    git(repo, ['commit', '-qm', 'rescue ranks and a second file'])
+    git(repo, ['checkout', '-q', 'main'])
+
+    // Main carries the open decision and later drops the closed decision.
+    writeFileSync(join(repo, RANK_RECORD_PATH), record({ 13: rank }))
+    writeFileSync(join(repo, 'mixed.txt'), 'saved alongside ranks\n')
+    git(repo, ['add', '.'])
+    git(repo, ['commit', '-qm', 'main records the decision and the second file'])
+    git(repo, ['push', '-q', 'origin', 'main', settled, differs, mixed])
+
+    const { lines, failures } = run(repo, false)
+    expect(failures).toEqual([])
+    for (const [prefix, clone] of [['', repo], ['origin:', origin]]) {
+      expect(heads(clone)).not.toContain(settled)
+      expect(heads(clone)).toContain(differs)
+      expect(heads(clone)).toContain(mixed)
+      const line = (name) => lines.find(({ path }) => path === `${prefix}refs/heads/${name}`)
+      expect(line(settled)?.outcome).toBe('deleted')
+      expect(line(differs)).toMatchObject({ outcome: 'kept', reason: 'rank for point 13 differs from main' })
+      expect(line(mixed)).toMatchObject({ outcome: 'kept', reason: 'young' })
+    }
   })
 
   it('leaves an origin branch that moved after it was judged (lease)', () => {
