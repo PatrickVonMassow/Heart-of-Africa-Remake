@@ -182,6 +182,8 @@ export interface TagChild {
   /** The approach course of a wall bend during an evasion. While the bend
    *  still distorts the rim choice, use the evader's facing for that choice. */
   evadeWallTurn?: { approach: number; holding: boolean }
+  /** A shared passing course, held through the encounter's crossing axis. */
+  pass?: { mate: number; axis: number; heading: number; expires: number }
   /** Sprint reserve, 0..1. */
   reserve: number
   press: Press
@@ -523,6 +525,7 @@ function startRound(s: TagState, cfg: TagConfig): void {
   for (const c of s.children) {
     c.pace = floorPace(cfg)
     c.held = false
+    c.pass = undefined
   }
 }
 
@@ -586,6 +589,9 @@ const ON_COURSE = Math.PI / 10
 
 /** How far ahead a step probes, in child radii. */
 const STEP_LOOKAHEAD_RADII = 2
+
+/** Small yaw allowance for the step probe's 15° deflection increments. */
+const STEP_DEFLECTION_TURN = Math.PI / 12
 
 /**
  * How far ahead the wanted heading must be OPEN before a child that is going
@@ -893,6 +899,10 @@ export function moveChild(
   /** A contact approach ends at this stand. Probe the path to it, without
    * requiring walkable ground beyond it inside the stone being touched. */
   stopAt?: { x: number; z: number },
+  /** Tag runners turn with their bodies, including before a rear deflection. */
+  turnToStep = false,
+  /** It stood turning on the spot last frame: it finishes that turn first. */
+  wasHeld = false,
 ): void {
   const blockedAt = stepBlocked(world, occupied)
   const maxStep = Math.max(0.05, world.childRadius * 0.9)
@@ -905,7 +915,15 @@ export function moveChild(
   // or — just out of such a commitment — its course turning toward the way it
   // wants at the body's own `turnRate`.
   if (c.edgeFor > 0 || Math.abs(angleTo(c.heading, desired)) <= ON_COURSE) c.edgeEase = false
-  const steer = c.edgeFor > 0 ? c.heading : c.edgeEase ? turnToward(c.heading, desired, cfg.turnRate * dt) : desired
+  const courseToTake = c.edgeFor > 0 ? c.heading : desired
+  // A set-off turn can end with the new course still a quarter-turn from the
+  // body. Taking it in one stride can send the child straight back over the
+  // ground it just covered. Finish the turn while running. A clear passing
+  // lane stays straight, but steering around a new obstruction bends again.
+  const bodyTurn = cfg.turnRate * dt
+  const steer = turnToStep && (!c.pass || c.edgeFor > 0)
+    ? turnToward(c.facing, courseToTake, bodyTurn)
+    : c.edgeEase ? turnToward(c.heading, courseToTake, cfg.turnRate * dt) : courseToTake
   let heading = steer
   let course = c.heading
   let moved = false
@@ -921,6 +939,27 @@ export function moveChild(
     const probe = stopAt ? Math.min(look, Math.hypot(stopAt.x - c.x, stopAt.z - c.z)) : look
     const r = deflectedStep(c.x, c.z, heading, len, blockedAt, probe, 12, course, c.edgeSide)
     if (!r.moved) break
+    if (turnToStep && !moved) {
+      // The tight limit is for a runner already turning on the spot, which
+      // finishes its turn, and for a step bent round another body, where a
+      // run of such strides loops tightly round the playmate. A runner on the
+      // move bent by the ground alone turns while it runs, up to the set-off.
+      const tight = r.heading !== steer && (wasHeld || !!occupied &&
+        deflectedStep(c.x, c.z, heading, len, world.blocked, probe, 12, course, c.edgeSide).heading !== r.heading)
+      const turnLimit = tight
+        ? Math.min(cfg.setOffTurn, Math.max(STEP_DEFLECTION_TURN, bodyTurn))
+        : cfg.setOffTurn
+      if (Math.abs(angleTo(c.facing, r.heading)) > turnLimit) {
+        // A succession of abrupt sideways deflections can spend a metre of
+        // strides in a tight loop. Commit to the available way and face it
+        // before taking that stride, even during an obstructed pass.
+        c.heading = r.heading
+        c.edgeSide = angleTo(steer, r.heading) > 0 ? 1 : -1
+        c.edgeFor = Math.max(0, cfg.edgeSeconds)
+        c.held = true
+        return
+      }
+    }
     c.walked += Math.hypot(r.x - c.x, r.z - c.z)
     c.x = r.x
     c.z = r.z
@@ -994,6 +1033,108 @@ function evaderHeading(
   wallTurn.holding = true
   c.evadeWallTurn = wallTurn
   return steady
+}
+
+/** Notice an oncoming child within four probe radii. Very close, a child
+ * pressing into a playmate that is turning can also start a pass. */
+const PASS_RANGE = 4
+const PASS_APPROACH = Math.PI / 3
+const PASS_TURN = Math.PI / 4
+const PASS_CONTACT_RADII = 1.25
+
+function clearPass(children: TagChild[], i: number): void {
+  const child = children[i]
+  const mateIndex = child.pass?.mate
+  if (mateIndex === undefined) return
+  child.pass = undefined
+  const mate = children[mateIndex]
+  if (mate?.pass?.mate === i) mate.pass = undefined
+}
+
+/** Agree on the two courses before either child moves. The encounter's axis
+ * stays fixed while both turn, so neither steers back into the other child's
+ * lane when its view of the encounter changes. */
+function planPasses(s: TagState, world: TagWorld, floor: number, setOffTurn: number): void {
+  const { children, chaser, target, clock } = s
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i]
+    if (!child.pass) continue
+    const { mate: j, axis, expires } = child.pass
+    const mate = children[j]
+    if (
+      mate?.pass?.mate !== i ||
+      clock >= expires ||
+      (mate.x - child.x) * Math.sin(axis) + (mate.z - child.z) * Math.cos(axis) <= 0 ||
+      (i === chaser && j === target) ||
+      (j === chaser && i === target)
+    ) clearPass(children, i)
+  }
+
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i]
+    if (child.pass) continue
+    for (let j = i + 1; j < children.length; j++) {
+      const mate = children[j]
+      if (mate.pass || (i === chaser && j === target) || (j === chaser && i === target)) continue
+      const gap = dist(child, mate)
+      if (gap > world.childRadius * PASS_RANGE || gap <= 1e-6) continue
+      const axis = bearingTo(child, mate)
+      const reverse = axis + Math.PI
+      const fromAxis = angleTo(axis, child.heading)
+      const mateFromAxis = angleTo(reverse, mate.heading)
+      const approaching = !child.held && child.pace >= floor && Math.abs(fromAxis) <= PASS_APPROACH
+      const mateApproaching = !mate.held && mate.pace >= floor && Math.abs(mateFromAxis) <= PASS_APPROACH
+      const close = gap <= world.childRadius * PASS_CONTACT_RADII
+      if (!(approaching && mateApproaching) && !(close && (approaching || mateApproaching))) continue
+
+      const reach = gap / (2 * Math.cos(PASS_TURN)) + world.childRadius * STEP_LOOKAHEAD_RADII
+      const occupied = world.occupied
+      const blocked = stepBlocked(world, occupied && ((x, z) => occupied(i, -1, x, z)))
+      const mateBlocked = stepBlocked(world, occupied && ((x, z) => occupied(j, -1, x, z)))
+      // First try the side their courses already favour. A straight-on tie
+      // gives both children the same convention in their own frame of travel.
+      const preferred = fromAxis + mateFromAxis < -1e-6 ? -1 : 1
+      for (const side of [preferred, -preferred]) {
+        const heading = axis + side * PASS_TURN
+        const mateHeading = reverse + side * PASS_TURN
+        if (Math.abs(angleTo(child.facing, heading)) > setOffTurn || !wayOpen(child, heading, world, blocked, reach)) continue
+        if (Math.abs(angleTo(mate.facing, mateHeading)) > setOffTurn || !wayOpen(mate, mateHeading, world, mateBlocked, reach)) continue
+        // Allow both runners time to cross at the floor pace. A third body may
+        // close a lane after it was chosen, so an interrupted pass can expire.
+        const expires = clock + (2 * reach) / floor
+        child.pass = { mate: j, axis, heading, expires }
+        mate.pass = { mate: i, axis: reverse, heading: mateHeading, expires }
+        break
+      }
+      if (child.pass) break
+    }
+  }
+}
+
+/** Deflect a stride into a playmate's footprint even during a pass. A blocked
+ * lane can push one child into the other's course after the pass was planned.
+ * Steps that hold or open the gap remain possible from within contact. */
+function tagOccupied(
+  s: TagState,
+  i: number,
+  partner: number,
+  world: TagWorld,
+): ((x: number, z: number) => boolean) | undefined {
+  const child = s.children[i]
+  const occupied = world.occupied
+  const radius = world.childRadius
+  // Probe the committed lane ahead for the passing mate. Other playmates
+  // affect the stride only at imminent contact, so a group can still run
+  // through open gaps between children moving in the same direction.
+  const passReach = radius * (1 + STEP_LOOKAHEAD_RADII)
+  const nearby = s.children.filter((mate, j) =>
+    j !== i && j !== partner && dist(child, mate) < (j === child.pass?.mate ? passReach : radius * 2),
+  )
+  if (!nearby.length) return occupied && ((x, z) => occupied(i, partner, x, z))
+  return (x, z) => !!occupied?.(i, partner, x, z) || nearby.some((mate) => {
+    const gap = Math.hypot(x - mate.x, z - mate.z)
+    return gap < radius && gap < dist(child, mate) - 1e-6
+  })
 }
 
 /**
@@ -1076,6 +1217,7 @@ function advanceTagGame(
     for (let i = 0; i < n; i++) {
       const c = s.children[i]
       c.evadeWallTurn = undefined
+      c.pass = undefined
       // Between rounds the group stands and recovers — unless somebody was told
       // to do something (point 481): the break is where a call, an errand and a
       // refusal are actually SEEN, because here a child that stays put stays put
@@ -1157,16 +1299,15 @@ function advanceTagGame(
   cz /= n
 
   const floor = floorPace(cfg)
+  planPasses(s, world, floor, cfg.setOffTurn)
   for (let i = 0; i < n; i++) {
     const c = s.children[i]
     const walkedBefore = c.walked
     const isChaser = i === s.chaser
-    // The tag pair steers freely at one another; everyone else's body is ground
-    // to walk round (point 657). For the chaser the partner is its quarry, for
-    // the quarry its chaser — treating those as walls would hold the catch at
-    // arm's length for ever.
-    const partner = isChaser ? s.target : i === s.target ? s.chaser : -1
-    const occAt = occ && ((x: number, z: number) => occ(i, partner, x, z))
+    // Keep the pursuit line clear once a tag is allowed. During immunity the
+    // catch is closed, so neither child should stride into the other's body.
+    const partner = s.immuneFor > 0 ? -1 : isChaser ? s.target : i === s.target ? s.chaser : -1
+    const occAt = tagOccupied(s, i, partner, world)
     let wants: boolean
     let desired: number
     // The caught child standing out its beat, or turning to its quarry after it.
@@ -1266,7 +1407,10 @@ function advanceTagGame(
     // turned it a quarter every frame: the child spun on the spot instead of
     // standing (measured at the user's seed, 3930 of 3931 commanded-still frames).
     const claim = isChaser ? null : (steer?.(i, s) ?? null)
-    if (claim) desired = claim.heading
+    if (claim) {
+      clearPass(s.children, i)
+      desired = claim.heading
+    } else if (!standing && c.pass) desired = c.pass.heading
     c.sprinting = wants && !standing
     c.press = pressState(c.press, c.reserve, cfg)
     c.effort = chooseEffort(c.press, c.sprinting)
@@ -1277,6 +1421,7 @@ function advanceTagGame(
         : Math.max(floor, effortPace(c.effort, c.reserve, cfg, isChaser ? 'chaser' : 'runner'))
     // The beat is a commanded stillness like a claim's: the floor and the stall
     // watch leave it alone and the legs settle to standing.
+    const wasHeld = c.held
     c.held = standing || (!!claim && c.pace <= 0)
     ageEdge(c, dt)
     // A commanded stillness moves nothing — `walked` stays, and the stall watch
@@ -1287,7 +1432,7 @@ function advanceTagGame(
       const followWall = !isChaser && c.evading && !claim && c.edgeFor > 0
       if (!followWall) c.evadeWallTurn = undefined
       const { x, z, heading: approach, walked } = c
-      moveChild(c, desired, c.pace * dt, dt, cfg, world, occAt)
+      moveChild(c, desired, c.pace * dt, dt, cfg, world, occAt, undefined, !claim, wasHeld)
       if (followWall && !c.evadeWallTurn && c.walked > walked && c.heading !== approach) {
         const reach = world.childRadius * STEP_LOOKAHEAD_RADII
         if (world.blocked(x + Math.sin(approach) * reach, z + Math.cos(approach) * reach)) {

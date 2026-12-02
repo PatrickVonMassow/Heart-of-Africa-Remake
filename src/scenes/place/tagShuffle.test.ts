@@ -299,6 +299,33 @@ describe('the children never shuffle on the spot (points 648/656)', () => {
     expect(rescueRate(paths).perChildMinute).toBeLessThan(CHILD_MOTION.rescueGate)
   })
 
+  it('keeps covering ground in Cairo when uneven frames sample a chase reversal', () => {
+    const v = village('cairo', 2972259115)
+    expect(v.game).not.toBeNull()
+    const rand = mulberry32(101)
+    const paths: Track[][] = v.children.map(() => [])
+    for (let i = 0; i < 1200; i++) {
+      frame(v, (1 + rand() * 5) / 60)
+      sample(v, paths)
+    }
+
+    expectLively(paths)
+    const rescues = rescueRate(paths)
+    expect(rescues.perChildMinute).toBeLessThan(CHILD_MOTION.rescueGate)
+    expect(rescues.worstPerChildMinute).toBeLessThan(CHILD_MOTION.rescueGate)
+    // The old straight set-off after a turn paced back over the incoming
+    // stride. The 20 fps view of this trace reads 0.30% before the fix.
+    const metrics = [
+      shuffleWindows(paths),
+      shuffleWindows(paths, CHILD_MOTION.short),
+      ...CADENCES.map(([, step]) => shuffleWindows(resample(paths, step, 4242))),
+    ]
+    for (const result of metrics) {
+      expect(judgedEnough(result)).toBe(true)
+      expect(result.worstShare).toBeLessThan(CHILD_MOTION.shareGate)
+    }
+  })
+
   it('and none of them is ever held motionless or left inside ANY inhabitant', () => {
     // The other two symptoms of the same report, on the same run: a child
     // commanded to move that covers no ground, and two bodies in one place —
@@ -373,17 +400,21 @@ describe('the children never shuffle on the spot (points 648/656)', () => {
     expect(nearestOfAll).toBeLessThan(1)
   })
 
-  it('and holds when the adults walk through the children’s own ground', () => {
-    // THE CROWDING ITSELF (point 656.4). The shipped play ground is a corner of
-    // the settlement, so the adults' errands rarely reach it — and a separation
-    // judged only where nobody meets proves nothing about the frame the player
-    // watches. Here every errand villager strolls INSIDE the ground: adult
-    // bodies at full scale, crossing and standing among the children, which is
-    // the crowding that made the multi-pass sweep necessary.
-    // Seed 4, not the production report's seed (cross-vendor review of 1169):
-    // that one fell to 45 pair-frames of contact under 1169's walks, below the
-    // precondition below; seed 4 reads 258 with every other bar here clean.
-    const v = village('bambara-village', 4, undefined, { adultsAmongTheChildren: true })
+  // These shipped layouts select tag and give the adults real contact with the
+  // children. Maasai/4 is the former worst case; Zulu/9 was red in the sweep,
+  // and Cairo/99 covers the port, where seed 42 seldom brings adults close.
+  // Swahili/5 catches early avoidance of uninvolved playmates, which sent
+  // two children into a pocket and fragmented the trace with repeated rescues.
+  // Keep the existing Bambara/4 crowd replay to cover the bank round as well.
+  it.each([
+    ['maasai-village', 4, 'tag'],
+    ['zulu-village', 9, 'tag'],
+    ['cairo', 99, 'tag'],
+    ['swahili-village', 5, 'tag'],
+    ['bambara-village', 4, 'bank'],
+  ])('%s at seed %i keeps the crowded %s round moving', (placeId, seed, round) => {
+    const v = village(placeId, seed, undefined, { adultsAmongTheChildren: true })
+    expect(v.bank ? 'bank' : v.game ? 'tag' : null).toBe(round)
     const paths: Track[][] = v.children.map(() => [])
     const sep = balance.villageLife.separation
     const adultPair = sep.bodyRadius * KID_SCALE + sep.bodyRadius - sep.slop
@@ -405,38 +436,18 @@ describe('the children never shuffle on the spot (points 648/656)', () => {
         }
       }
     }
-    // They really did meet, and often. A PRECONDITION, not a quality bar: the
-    // count is chaotic in any path change (point 1424 measured 15 seeds, 0-561
-    // pair-frames, seed 2972259115 168 before and 87 after an unrelated walk fix,
-    // the sum unmoved), so the bar only asks for over 50 pair-frames of contact.
-    // Re-measured 23.11.2026 over bambara seeds 1-40 after work-order 1169's
-    // walks: 0-472 pair-frames, zero overlaps at every seed; 2972259115 reads
-    // 45, which is why this case now runs at seed 4 (258) instead of lowering
-    // the bar — the count says only whether the adults met the children, never
-    // how well they parted.
+    // Contact verifies that the errand routes really bring adults into play.
     expect(touching).toBeGreaterThan(50)
-    // NOBODY IS EVER VISIBLY INSIDE ANYBODY. Measured over this minute: 6
-    // pair-frames of contact at all, the deepest 0.9 cm of a 37 cm contact —
-    // a walker that could not step out of a child because a fence was behind
-    // it, resolved the frame after. The bars are set an order of magnitude
-    // above that, so a real merge (the point-648 defect was 21 cm) fails here.
+    // Limit both the depth and the duration of child–adult overlaps.
     expect(worstDepth).toBeLessThan(0.02)
     expect(overlaps).toBeLessThan(60)
     // AND NOBODY IS CARRIED. The children still play their own game among them.
     expectLively(paths)
-    expect(rescueRate(paths).carriedMetresPerChildMinute).toBeLessThan(CHILD_MOTION.carryGate)
-    // THE CAUSE OF POINT 657, REPLAYED AT ITS OWN GATES. This case is what
-    // named it: the chase probed a `blocked` of geometry only, so a child whose
-    // heading crossed an adult standing in its ground read the way as OPEN,
-    // walked into the body, and the separation pushed it back out — measured
-    // here before the fix, 1.14 % of one-second windows (the group), the worst
-    // child 3.5 % of its half-second bursts, against 0.00-0.03 % where the
-    // adults keep to their own work; a held bar of 2 % stood here in place of a
-    // gate. Now the round steers round the other inhabitants' bodies
-    // (`TagWorld.occupied`) and the walkers steer round the children
-    // (`stepRoundBodies`), and this crowded minute must read INSIDE the same
-    // gates as a quiet one — re-measured with the bank round: 322 pair-frames of
-    // contact, not one overlap and not one bad window at either scale. The bars are the shipped gates, so the old code fails here.
+    const crowdRescues = rescueRate(paths)
+    expect(crowdRescues.carriedMetresPerChildMinute).toBeLessThan(CHILD_MOTION.carryGate)
+    // Repeated rescues fragment the trace (why swahili/5 is in the set).
+    expect(crowdRescues.perChildMinute).toBeLessThan(CHILD_MOTION.rescueGate)
+    expect(crowdRescues.worstPerChildMinute).toBeLessThan(CHILD_MOTION.rescueGate)
     const crowded = shuffleWindows(paths)
     const crowdedBurst = shuffleWindows(paths, CHILD_MOTION.short)
     expect(judgedEnough(crowded)).toBe(true)
@@ -445,34 +456,14 @@ describe('the children never shuffle on the spot (points 648/656)', () => {
     expect(crowded.worstShare).toBeLessThan(CHILD_MOTION.shareGate)
     expect(crowdedBurst.worstShare).toBeLessThan(CHILD_MOTION.shareGate)
 
-    // AND THAT SAME RECORDED MINUTE READS THE SAME AT ANY FRAME CADENCE (point
-    // 656): resampled as a slower or unevener renderer would have seen the very
-    // same play, evenly at 60, 20 and 7.5 frames a second and irregularly at
-    // cadences swinging by a factor of eight and of eleven.
-    //
-    // THIS BLOCK USED TO ASK FOR THE SHIPPED GATE AT EVERY CADENCE, and it read
-    // clean — at ONE village and ONE seed. Measured on `main` over the same
-    // construction at eight village/seed pairs (09.09.2026, work-order 1080):
-    // mandinka-village at seed 99 reads 0.51 % / 0.68 % / 0.54 % at 20 fps,
-    // 7.5 fps and the 2-12 frame cadence, two to three times the 0.25 % gate,
-    // and maasai-village reads 0.03-0.06 %. The bar was pinning a lucky sample,
-    // not a property: with every errand villager planted INSIDE the children's
-    // ground, a child boxed by adult bodies does occasionally walk a metre and
-    // end up where it started. That episode is real and it is filed as its own
-    // point (1081); what belongs HERE is the crowding's own bar, measured, and
-    // the shipped gate where the shipped cadence can carry it.
-    //
-    // THE NATIVE CADENCE STILL ANSWERS TO THE SHIPPED GATE (asserted above), so
-    // this cannot quietly become a licence for a shuffling crowd: only the
-    // RESAMPLED readings, where one short episode is divided by eight times
-    // fewer windows, are given the crowded bar.
-    const CROWDED_CADENCE_GATE = 0.01
+    // Resample the same minute at each renderer cadence.
     for (const [name, step] of CADENCES) {
       const resampled = shuffleWindows(resample(paths, step, 4242))
+      expect(judgedEnough(resampled), name).toBe(true)
       expect(
         resampled.worstShare,
         `${name}: ${(resampled.worstShare * 100).toFixed(3)} % of the judged windows`,
-      ).toBeLessThan(CROWDED_CADENCE_GATE)
+      ).toBeLessThan(CHILD_MOTION.shareGate)
     }
   })
 })
