@@ -862,12 +862,6 @@
       "why": "medium water-check red, same tier as 1607",
       "origin": "machine",
       "place": "last"
-    },
-    "1609": {
-      "at": "2026-12-02T10:01:36.072Z",
-      "why": "user queued the Cairo porter loop at the front: Ja, vorne in der Queue einreihen",
-      "origin": "user",
-      "place": "ahead"
     }
   },
   "boundary": {
@@ -878,7 +872,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-02T11:54:18.744Z",
+    "at": "2026-12-02T13:58:20.024Z",
     "points": [
       184,
       200,
@@ -1071,7 +1065,6 @@
       1606,
       1607,
       1608,
-      1609,
       1610,
       1611
     ]
