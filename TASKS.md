@@ -107,34 +107,6 @@ put it is the mistake this line exists to stop.
   Bundle: Steuerung & Performance.
   Source: user request of 19.11.2026 19:00 UTC via the findings carrier (session unknown).
 
-- [ ] 1458. Two playmates meeting head-on pass each other, and the crowded case samples more than one settlement
-  Final state: two tag-round children meeting head-on at the floor pace pass each other on a
-  side they keep until they are past, rather than re-deciding every frame (the per-frame and
-  timed veers of `docs/1081-steering-trace.md` §6 lowered the sum by 6–47 % but none held the
-  gate and the best had no robust neighbourhood). Over the 66-pair sweep of point 1081 at every
-  cadence, every pair reads under `CHILD_MOTION.shareGate` (0.25 %), and neighbouring parameter
-  values hold it too, so no lucky constant is pinned. The crowded construction in
-  `tagShuffle.test.ts` then runs at least three tag-round village/seed pairs (including the
-  former worst, maasai-village/4, and mandinka-village/99) at every cadence, and
-  `CROWDED_CADENCE_GATE` is removed or re-derived from what the fix leaves. Not a raised gate on
-  its own. Builds on 1457.
-  Clarification (02.12.2026, twice escalated by the cross-lane author): mandinka-village plays
-  the bank round at every seed (its river bank is unseeded), so it is dropped. Take maasai-village/4
-  plus at least two tag-round pairs from OTHER shipped settlements whose tag round actually runs
-  (cairo is known to; find the rest by scanning), pinned in the test with a comment. The aim is
-  more than one settlement, not a named one. No test-only round override. The pair choice must
-  not block the steering fix: author the fix first, then the crowded test.
-  Proof on landing: a fresh WebGPU `polish-children` run, which closes the two reds charged to
-  this point (cairo 0.43 %, maasai-village 0.25 %, feat/1427 01.12.2026) that main never re-ran
-  after 1457. Open bookkeeping: the 1458 entry in scripts/render-verify-charges.mjs does not
-  match either red (cairo is detail-cut and needs `detailReadsPrefix: true` plus its listing in
-  the ledger test for cut readers; maasai is detail-varied and cannot be scoped at all, so it is
-  deferred to this proof run with `render-verify-guard.mjs --defer`).
-  Test: Vitest — the crowded construction over the named pairs at every cadence.
-  Refs: src/scenes/place/tagGame.ts (`moveChild`), src/scenes/place/tagShuffle.test.ts,
-  scripts/verify/childMotionMetric.mjs, docs/1081-steering-trace.md §4–§6.
-  Bundle: Dorfleben.
-
 - [ ] 1473. Bambara errand adult lost in the water-back walk during the continuous route
   Source: communication `continuous-route` alone on aed84aa2f, WebGPU (`local/verify-logs/
   2026-10-30T09-58-38-857-communication.log`, 30.10.2026), step 9-fit-and-journal: the dev invariant
