@@ -46,8 +46,7 @@ export class SpeechFloor {
     this.interrupted = interrupted
   }
 
-  private audible(source: FloorSource): boolean {
-    const player = this.player()
+  private audible(source: FloorSource, player = this.player()): boolean {
     return player.active && isWithinHearing(Math.hypot(source.x - player.x, source.z - player.z), voiceRegister(source.register).reach)
   }
 
@@ -111,7 +110,22 @@ export class SpeechFloor {
     }
     if (forced) {
       this.forcedCount++
-      devAssert(false, 'adult-atom-lost', () => `${this.scope}: ${r.name}/${r.word}: forced after ${(now - (queued?.since ?? now)).toFixed(2)}s; overrun situation ${foreign?.name ?? own?.name ?? r.name}${r.blocked ? ' (speaker blocked)' : ''}`)
+      devAssert(false, 'adult-atom-lost', () => {
+        const player = this.player()
+        const overrun = foreign ?? own ?? r
+        const describeSources = (sources: readonly FloorSource[]) => sources.map((source) => ({
+          x: source.x, z: source.z, register: source.register, withinHearing: this.audible(source, player),
+        }))
+        const forcedSources = describeSources(r.sources())
+        const detail = {
+          player,
+          forcedSources,
+          overrunSources: overrun === r ? forcedSources : describeSources(overrun.sources()),
+          held: queued ? { since: queued.since, deadline: queued.deadline, sayable: queued.sayable } : null,
+          releaseDeadline: deadline,
+        }
+        return `${this.scope}: ${r.name}/${r.word}: forced after ${(now - since).toFixed(2)}s; overrun situation ${overrun.name}${r.blocked ? ' (speaker blocked)' : ''} — ${JSON.stringify(detail)}`
+      })
     }
     words?.delete(r.word)
     // The reservation outlasts the ordered act's own hold, so a calibrated

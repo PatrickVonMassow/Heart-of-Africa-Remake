@@ -126,19 +126,62 @@ describe('one speech floor at the player’s ear', () => {
     expect(errors.mock.calls.flat().join(' ')).toContain('adult-atom-lost')
   })
 
-  it('names the foreign situation if the bound interrupts its active consequence', () => {
+  it('reports live sources and held state when a foreign situation overruns the deadline', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { arbiter, ask, at } = floor()
+    const { arbiter, ask, at, player } = floor()
     const dig = ask('overrunning dig pair'), queued = ask('water dispatch')
+    const digPartner = { x: 2, z: 0, register: 'call' as const }
+    const waterPartner = { x: 3, z: 0, register: 'talk' as const }
+    dig.sources = () => [dig.source, digPartner]
+    queued.sources = () => [queued.source, waterPartner]
+    const since = 5
+    const deadline = since + balance.communication.speechHoldSeconds
+    at(since)
     expect(arbiter.request(dig)).toBe(true)
     expect(arbiter.request(queued)).toBe(false)
-    at(balance.communication.speechHoldSeconds - 1)
+    at(deadline - 1)
     expect(arbiter.request({ ...dig, word: 'site' })).toBe(true)
-    at(balance.communication.speechHoldSeconds)
-    expect(arbiter.request(queued)).toBe(true)
+    at(deadline)
+    Object.assign(player, { x: 4, z: 5 })
+    Object.assign(dig.source, { x: 7, z: 6 })
+    Object.assign(digPartner, { x: 24, z: 5 })
+    Object.assign(queued.source, { x: 3, z: 6 })
+    Object.assign(waterPartner, { x: 4, z: 25 })
+    expect(arbiter.request({ ...queued, blocked: true })).toBe(true)
     expect(arbiter.forcedCount).toBe(1)
-    expect(errors.mock.calls.flat().join(' ')).toContain('adult-atom-lost')
-    expect(errors.mock.calls.flat().join(' ')).toContain('overrun situation overrunning dig pair')
+    const [summary, detail] = errors.mock.calls[0][0].split(' — ').slice(1)
+    expect(errors.mock.calls[0][0]).toContain('[ASSERT] adult-atom-lost')
+    expect(summary).toContain('overrun situation overrunning dig pair (speaker blocked)')
+    expect(JSON.parse(detail)).toEqual({
+      player: { x: 4, z: 5, active: true },
+      forcedSources: [
+        { x: 3, z: 6, register: 'talk', withinHearing: true },
+        { x: 4, z: 25, register: 'talk', withinHearing: false },
+      ],
+      overrunSources: [
+        { x: 7, z: 6, register: 'talk', withinHearing: true },
+        { x: 24, z: 5, register: 'call', withinHearing: true },
+      ],
+      held: { since, deadline, sayable: true },
+      releaseDeadline: deadline,
+    })
+  })
+
+  it('reports an inactive player and an immediate release without a held word', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { arbiter, ask, at, player } = floor()
+    player.active = false
+    at(5)
+    expect(arbiter.request({ ...ask('water dispatch'), blocked: true, remaining: 0 })).toBe(true)
+    const [, summary, detail] = errors.mock.calls[0][0].split(' — ')
+    expect(summary).toContain('overrun situation water dispatch (speaker blocked)')
+    expect(JSON.parse(detail)).toEqual({
+      player: { x: 0, z: 0, active: false },
+      forcedSources: [{ x: 0, z: 0, register: 'talk', withinHearing: false }],
+      overrunSources: [{ x: 0, z: 0, register: 'talk', withinHearing: false }],
+      held: null,
+      releaseDeadline: 5,
+    })
   })
 })
 
