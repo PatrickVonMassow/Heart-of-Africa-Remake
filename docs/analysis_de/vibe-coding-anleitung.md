@@ -729,4 +729,4 @@ Die Ursache findest du durch **Zerlegen**, nicht durch Wiederholen.
 
 Sie ersetzt die Fallstricke oben nicht.
 
-<!-- GUIDE-FINGERPRINT: 1027034280e3c51f7d6f5c00db5c9126ba8db2ba9b5c5a4ce0d53fdf650c43ac -->
+<!-- GUIDE-FINGERPRINT: 2032d0d739fee925886d677c076f2788aa853b682d12c62024e80a9d95b12879 -->
