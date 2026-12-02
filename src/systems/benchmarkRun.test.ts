@@ -10,7 +10,7 @@ import { useGame } from '../state/store'
 import { setRenderContext, type RenderContext } from '../render/renderContext'
 import { recordDeviceLost, resetGpuHealth } from '../render/gpuHealth'
 import { resetDevAsserts } from './devAssert'
-import { BENCH_PHASES, benchFrameCounts, type BenchReport } from './benchmark'
+import { BENCH_CONFIGS, BENCH_PHASES, LOW_CONFIG_NAME, benchFrameCounts, type BenchReport } from './benchmark'
 
 const before = new Set<() => void>()
 const after = new Set<() => void>()
@@ -24,8 +24,12 @@ vi.mock('@react-three/fiber', () => ({
     return () => after.delete(cb)
   },
 }))
-// The settlement phase's entry path is not what this test is about.
-vi.mock('./benchmarkEntry', () => ({ benchEnterPlace: () => undefined }))
+vi.mock('./benchmarkEntry', () => ({
+  benchEnterPlace: (placeId: string) => {
+    useGame.setState({ mode: 'place', placeId })
+    return { journal: 0, money: 0 }
+  },
+}))
 
 withWorld()
 
@@ -39,13 +43,20 @@ interface FakeGl {
 }
 
 function fakeContext(drawCalls: number): FakeGl {
+  let pixelRatio = 1
   const gl: FakeGl = {
     info: { render: { drawCalls, triangles: 1200 } },
     backend: { isWebGPUBackend: false },
-    getPixelRatio: () => 1,
-    setPixelRatio: () => {},
+    getPixelRatio: () => pixelRatio,
+    setPixelRatio: (ratio) => {
+      pixelRatio = ratio
+    },
   }
-  const scene = { getObjectByName: () => undefined, children: [] }
+  const travelTerrain = {}
+  const scene = {
+    getObjectByName: (name: string) => name === 'travel-terrain' && useGame.getState().mode === 'travel' ? travelTerrain : undefined,
+    children: [],
+  }
   const clock = { elapsedTime: 0, getDelta: () => 0.016, getElapsedTime: () => 0 }
   setRenderContext({ gl, scene, camera: {}, clock } as unknown as RenderContext)
   return gl
@@ -88,30 +99,64 @@ afterEach(() => {
   resetGpuHealth()
 })
 
-it('writes all completed rows when Esc interrupts a measured phase', async () => {
+it('starts at low and writes all completed rows when Esc interrupts a low phase', async () => {
   fakeContext(42)
   const { settle, sample } = benchFrameCounts(true)
   const [first, second, third] = BENCH_PHASES
-  let abortedConfig: string | null = null
   let thirdPhaseFrames = 0
-  await pump(startBenchmark({ short: true }), () => {
+  const run = startBenchmark({ short: true })
+  const initialProgress = useUi.getState().benchProgress
+  const initialLevel = useUi.getState().detailLevel
+  await pump(run, () => {
     const progress = useUi.getState().benchProgress
     if (progress?.configIndex !== 1 || progress.phase !== third.name) return
     if (++thirdPhaseFrames === settle + 3) {
-      abortedConfig = progress.config
       useUi.getState().requestBenchAbort()
     }
   })
-  expect(abortedConfig).not.toBeNull()
+  expect(initialProgress).toMatchObject({ config: LOW_CONFIG_NAME, configIndex: 1, phase: first.name })
+  expect(initialLevel).toBe('low')
   const r = report()
   expect(r.aborted).toBe(true)
   expect(r.invalidReason).toBeUndefined()
   expect(r.rows.map(({ config, phase }) => [config, phase])).toEqual([
-    [abortedConfig, first.name],
-    [abortedConfig, second.name],
+    [LOW_CONFIG_NAME, first.name],
+    [LOW_CONFIG_NAME, second.name],
   ])
-  expect(r.rows.every((row) => row.frame.n === sample - 1 && row.drawCalls === 42)).toBe(true)
+  expect(r.rows.every((row) => row.frame.n === sample - 1 && row.drawCalls === 42 && row.pixelRatio === 0.8)).toBe(true)
+  expect(r.lowProfile?.phases.map(({ phase }) => phase)).toEqual([first.name, second.name])
   expect(r.summary[0]).toContain('ABORTED')
+})
+
+it('runs the low route, the high warm-up and lever sweep, then the remaining presets', async () => {
+  fakeContext(42)
+  const originalFireShadows = useUi.getState().fireShadowsEnabled
+  useUi.setState({ fireShadowsEnabled: false })
+  const passes = new Map<number, { config: string | null; level: string; fireShadows: boolean }>()
+  try {
+    await pump(startBenchmark({ short: true }), () => {
+      const { benchProgress, detailLevel, fireShadowsEnabled } = useUi.getState()
+      if (benchProgress && !passes.has(benchProgress.configIndex)) {
+        passes.set(benchProgress.configIndex, { config: benchProgress.config, level: detailLevel, fireShadows: fireShadowsEnabled })
+      }
+    })
+    expect(useUi.getState().fireShadowsEnabled).toBe(false)
+  } finally {
+    useUi.setState({ fireShadowsEnabled: originalFireShadows })
+  }
+  const configs = [LOW_CONFIG_NAME, ...BENCH_CONFIGS.map(({ name }) => name), 'high-preset', 'medium-preset']
+  expect([...passes.keys()]).toEqual([1, 0, ...configs.slice(1).map((_, i) => i + 2)])
+  expect([...passes.values()].map(({ config }) => config)).toEqual([LOW_CONFIG_NAME, null, ...configs.slice(1)])
+  expect(passes.get(0)).toEqual({ config: null, level: 'high', fireShadows: false })
+  expect(passes.get(2)).toEqual({ config: 'baseline', level: 'high', fireShadows: false })
+  const r = report()
+  expect(r.invalidReason).toBeUndefined()
+  expect(r.aborted).toBe(false)
+  expect(r.rows.map(({ config, phase }) => [config, phase])).toEqual(
+    configs.flatMap((config) => BENCH_PHASES.map(({ name }) => [config, name])),
+  )
+  expect(r.rows[BENCH_PHASES.length - 1].place).toBe('cairo')
+  expect(r.rows[BENCH_PHASES.length].place).toBeNull()
 })
 
 describe('render benchmark on a lost GPU device (point 507)', () => {
@@ -238,14 +283,5 @@ describe('render benchmark on a lost GPU device (point 507)', () => {
     const r = report()
     expect(r.invalidReason).toContain('0 draw calls')
     expect(r.rows).toEqual([])
-  })
-
-  it('a healthy run still records its rows and stays valid', async () => {
-    fakeContext(42)
-    await pump(startBenchmark({ short: true }))
-    const r = report()
-    expect(r.invalidReason).toBeUndefined()
-    expect(r.aborted).toBe(false)
-    expect(r.rows.length).toBeGreaterThan(0)
   })
 })

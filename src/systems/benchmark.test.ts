@@ -50,9 +50,8 @@ import { DETAIL_LEVELS, QUALITY_PRESETS } from '../config/quality'
 import { placeById } from '../world/geo'
 
 describe('benchmark preset passes (point 1524)', () => {
-  it('measures every graphics level once, high to low, under names distinct from the sweep', () => {
+  it('measures every graphics level once under names distinct from the sweep', () => {
     expect([...BENCH_PRESET_LEVELS].sort()).toEqual([...DETAIL_LEVELS].sort())
-    expect(BENCH_PRESET_LEVELS).toEqual(['high', 'medium', 'low'])
     const names = BENCH_PRESET_LEVELS.map((l) => PRESET_CONFIG_NAMES[l])
     expect(new Set(names).size).toBe(names.length)
     for (const n of names) expect(BENCH_CONFIGS.some((c) => c.name === n)).toBe(false)
