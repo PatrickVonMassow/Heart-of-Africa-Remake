@@ -182,6 +182,7 @@ export interface TagChild {
   /** The approach course of a wall bend during an evasion. While the bend
    *  still distorts the rim choice, use the evader's facing for that choice. */
   evadeWallTurn?: { approach: number; holding: boolean }
+  pass?: { mate: TagChild; axis: number; heading: number; expires: number }
   /** Sprint reserve, 0..1. */
   reserve: number
   press: Press
@@ -523,6 +524,7 @@ function startRound(s: TagState, cfg: TagConfig): void {
   for (const c of s.children) {
     c.pace = floorPace(cfg)
     c.held = false
+    c.pass = undefined
   }
 }
 
@@ -996,6 +998,66 @@ function evaderHeading(
   return steady
 }
 
+const PASS_RANGE = 4
+const PASS_TURN = Math.PI / 4
+const PASS_APPROACH = Math.PI / 3
+
+/** Agree on the two courses before either child moves. The encounter's axis
+ * stays fixed while both turn, so neither steers back into the other child's
+ * lane when its view of the encounter changes. */
+function planPasses(s: TagState, world: TagWorld, floor: number): void {
+  const { children, chaser, target, clock } = s
+  for (const c of children) {
+    const pass = c.pass
+    if (!pass) continue
+    const { mate, axis, expires } = pass
+    if (
+      mate.pass?.mate !== c ||
+      clock >= expires ||
+      (mate.x - c.x) * Math.sin(axis) + (mate.z - c.z) * Math.cos(axis) <= 0 ||
+      (c === children[chaser] && mate === children[target]) ||
+      (mate === children[chaser] && c === children[target])
+    ) {
+      c.pass = undefined
+      if (mate.pass?.mate === c) mate.pass = undefined
+    }
+  }
+
+  for (let i = 0; i < children.length; i++) {
+    const c = children[i]
+    if (c.pass || c.held || c.pace < floor) continue
+    for (let j = i + 1; j < children.length; j++) {
+      const mate = children[j]
+      if (mate.pass || mate.held || mate.pace < floor) continue
+      if ((i === chaser && j === target) || (j === chaser && i === target)) continue
+      const gap = dist(c, mate)
+      if (gap > world.childRadius * PASS_RANGE || gap <= 1e-6) continue
+      const axis = bearingTo(c, mate)
+      const reverse = axis + Math.PI
+      if (
+        Math.abs(angleTo(c.heading, axis)) > PASS_APPROACH ||
+        Math.abs(angleTo(mate.heading, reverse)) > PASS_APPROACH
+      ) continue
+
+      const reach = gap / (2 * Math.cos(PASS_TURN)) + world.childRadius * STEP_LOOKAHEAD_RADII
+      const cBlocked = stepBlocked(world, world.occupied && ((x, z) => world.occupied!(i, -1, x, z)))
+      const mateBlocked = stepBlocked(world, world.occupied && ((x, z) => world.occupied!(j, -1, x, z)))
+      for (const side of [1, -1]) {
+        const heading = axis + side * PASS_TURN
+        const otherHeading = reverse + side * PASS_TURN
+        if (!wayOpen(c, heading, world, cBlocked, reach) || !wayOpen(mate, otherHeading, world, mateBlocked, reach)) continue
+        // Allow the floor pace time to cross. A third body may close a lane
+        // after it was chosen, so an interrupted pass must eventually expire.
+        const expires = clock + (2 * reach) / floor
+        c.pass = { mate, axis, heading, expires }
+        mate.pass = { mate: c, axis: reverse, heading: otherHeading, expires }
+        break
+      }
+      if (c.pass) break
+    }
+  }
+}
+
 /**
  * One step of the game. Mutates in place — a settlement runs this every frame —
  * and is otherwise pure: every decision is a function of the state, the config
@@ -1157,6 +1219,7 @@ function advanceTagGame(
   cz /= n
 
   const floor = floorPace(cfg)
+  planPasses(s, world, floor)
   for (let i = 0; i < n; i++) {
     const c = s.children[i]
     const walkedBefore = c.walked
@@ -1267,6 +1330,7 @@ function advanceTagGame(
     // standing (measured at the user's seed, 3930 of 3931 commanded-still frames).
     const claim = isChaser ? null : (steer?.(i, s) ?? null)
     if (claim) desired = claim.heading
+    else if (!standing && c.pass) desired = c.pass.heading
     c.sprinting = wants && !standing
     c.press = pressState(c.press, c.reserve, cfg)
     c.effort = chooseEffort(c.press, c.sprinting)

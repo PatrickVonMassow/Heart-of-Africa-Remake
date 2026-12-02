@@ -113,6 +113,47 @@ function run(
   }
 }
 
+describe('a head-on pass', () => {
+  it.each([false, true])('holds the chosen side until the runners cross (wall: %s)', (wall) => {
+    const s = game([[0, -0.5], [0, 0.5], [0, -12]])
+    const [south, north, chaser] = s.children
+    s.playing = true
+    s.chaser = 2
+    s.pauseFor = CFG.caughtPauseSeconds
+    Object.assign(south, { heading: 0, facing: 0 })
+    Object.assign(north, { heading: Math.PI, facing: Math.PI })
+    for (const child of [south, north, chaser]) {
+      child.pace = floorPace(CFG)
+      child.reserve = 0
+      child.recoverScale = 0
+    }
+
+    const world = wall
+      ? { ...OPEN, blocked: (x: number, z: number) => OPEN.blocked(x, z) || (x > 0.15 && x < 0.42 && z < -0.1) }
+      : OPEN
+    const dt = 1 / 60
+    stepTagGame(s, dt, CFG, world)
+    const pass = south.pass
+    expect(pass?.mate).toBe(north)
+    expect(north.pass?.mate).toBe(south)
+    const side = wall ? -1 : 1
+    expect(south.x * side).toBeGreaterThan(0)
+    expect(north.x * side).toBeLessThan(0)
+
+    for (let frame = 0; frame < 60 && south.z < north.z; frame++) {
+      stepTagGame(s, dt, CFG, world)
+      expect(south.pass).toBe(pass)
+      expect(south.pace).toBe(floorPace(CFG))
+      expect(north.pace).toBe(floorPace(CFG))
+    }
+    expect(south.z).toBeGreaterThanOrEqual(north.z)
+    expect((south.x - north.x) * side).toBeGreaterThan(CHILD_R)
+    stepTagGame(s, dt, CFG, world)
+    expect(south.pass).toBeUndefined()
+    expect(north.pass).toBeUndefined()
+  })
+})
+
 describe('the round: who is IT, and how the role moves', () => {
   it('opens with exactly one chaser, and with the freshest child holding the role', () => {
     const s = game(FOUR)
