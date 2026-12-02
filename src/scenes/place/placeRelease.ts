@@ -10,8 +10,8 @@
 // render objects of every mesh it ever drew: ~40 pipelines and the meshes'
 // heap per village visited, for the whole session.
 //
-// WHAT. While the place scene runs, every material and geometry reachable from
-// the scene graph is sampled into a set; on leave the whole set is disposed.
+// WHAT. While the place scene runs, it records the materials and geometries
+// the renderer draws; on leave the whole set is disposed.
 // Disposing a shared (cached) material or geometry is safe: three rebuilds the
 // GPU side on the next draw that uses it, so a later visit re-compiles and
 // re-uploads instead of the first visit's set staying resident for ever.
@@ -47,10 +47,13 @@
 
 import * as THREE from 'three/webgpu'
 
-/** Frames between two samples of the scene graph (the first rendered frame is
- *  sampled at once) where the tracker cannot record the renderer's draws: an
- *  object that mounts and unmounts between two samples is then missed. */
-export const PLACE_RELEASE_SAMPLE_FRAMES = 30
+/** Minimum frames between texture refresh starts, or between fallback scene
+ *  samples where the tracker cannot record the renderer's draws. */
+const PLACE_RELEASE_SAMPLE_FRAMES = 30
+
+/** Calibratable. The texture refresh yields between materials once its slice
+ *  reaches this limit. A full Cairo sweep was taking tens of ms in one frame. */
+const PLACE_RELEASE_REFRESH_MS = 2
 
 export interface ReleaseSet {
   materials: Set<THREE.Material>
@@ -162,9 +165,8 @@ export function releaseSceneResources(set: ReleaseSet, geometryData?: GeometryDa
  * a renderer: `attach(renderer)` on mount, `frame()` on every rendered frame,
  * `leave()` on unmount.
  * Attached, it records every object the renderer requests a render object for
- * in this scene — three's RenderObjects.get(object, material, scene, ...), the
- * one call every draw (shadow passes included) makes — so a mesh drawn and
- * removed between two samples is released too, at a Set lookup per draw. Where
+ * in this scene via three's RenderObjects.get(object, material, scene, ...),
+ * so a mesh drawn and removed between two frames is released too. Where
  * that internal is missing it falls back to sampling the scene graph.
  * A leave before any rendered frame releases nothing — React StrictMode's
  * simulated unmount right after the first mount must not dispose the scene it
@@ -175,14 +177,14 @@ export class PlaceReleaseTracker {
   private frames = 0
   private attached = false
   private geometryData: GeometryDataLike | null = null
+  private nextRefreshFrame = 0
+  private refresh: { materials: IterableIterator<THREE.Material>; remaining: number } | null = null
 
-  private readonly root: () => THREE.Object3D | null
-  private readonly every: number
-
-  constructor(root: () => THREE.Object3D | null, every: number = PLACE_RELEASE_SAMPLE_FRAMES) {
-    this.root = root
-    this.every = every
-  }
+  constructor(
+    private readonly root: () => THREE.Object3D | null,
+    private readonly every: number = PLACE_RELEASE_SAMPLE_FRAMES,
+    private readonly now: () => number = () => performance.now(),
+  ) {}
 
   /** Record this scene's draws on `renderer` (three internals, read
    *  defensively). Returns the detach, which restores the renderer. */
@@ -211,15 +213,40 @@ export class PlaceReleaseTracker {
   }
 
   frame(): void {
-    if (this.frames++ % this.every !== 0) return
-    // A texture assigned to a recorded material after its first draw (a map
-    // swapped in, and maybe out again before leave) is picked up here.
+    const frame = this.frames++
     if (this.attached) {
-      for (const m of this.set.materials) collectMaterialTextures(m, this.set.textures)
+      this.refreshTextures(frame)
       return
     }
+    if (frame % this.every !== 0) return
     const r = this.root()
     if (r) collectSceneResources(r, this.set)
+  }
+
+  /** Revisit drawn materials for maps or texture nodes swapped in mid-visit. */
+  private refreshTextures(frame: number): void {
+    if (!this.refresh) {
+      const { materials } = this.set
+      if (frame < this.nextRefreshFrame || materials.size === 0) return
+      this.nextRefreshFrame = frame + this.every
+      // New arrivals have already been scanned by the draw hook. Ending this
+      // pass at its starting size lets the next pass revisit older materials
+      // even while more meshes are being drawn for the first time.
+      this.refresh = { materials: materials.values(), remaining: materials.size }
+    }
+
+    const refresh = this.refresh
+    const deadline = this.now() + PLACE_RELEASE_REFRESH_MS
+    do {
+      const next = refresh.materials.next()
+      if (next.done) {
+        this.refresh = null
+        return
+      }
+      collectMaterialTextures(next.value, this.set.textures)
+      refresh.remaining--
+    } while (refresh.remaining > 0 && this.now() < deadline)
+    if (refresh.remaining === 0) this.refresh = null
   }
 
   leave(): ReleaseCounts {
@@ -227,6 +254,8 @@ export class PlaceReleaseTracker {
     // scene's objects, which are not this visit's to release.
     if (this.frames === 0) return { materials: 0, geometries: 0, textures: 0 }
     this.frames = 0
+    this.nextRefreshFrame = 0
+    this.refresh = null
     // A material is scanned for textures on its first draw; one assigned to it
     // later (a swapped map or texture node) is picked up here.
     for (const m of this.set.materials) collectMaterialTextures(m, this.set.textures)
