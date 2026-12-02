@@ -118,11 +118,12 @@ put it is the mistake this line exists to stop.
   former worst, maasai-village/4, and mandinka-village/99) at every cadence, and
   `CROWDED_CADENCE_GATE` is removed or re-derived from what the fix leaves. Not a raised gate on
   its own. Builds on 1457.
-  Clarification (02.12.2026, escalated by the cross-lane author): mandinka-village/99 plays the
-  bank round in the shipped settlement, so it does not count as a tag-round pair. Take instead the
-  lowest mandinka-village seed that plays the tag round (found by scanning, pinned in the test with
-  a comment); the aim is a second and third settlement, not that literal seed. No test-only round
-  override.
+  Clarification (02.12.2026, twice escalated by the cross-lane author): mandinka-village plays
+  the bank round at every seed (its river bank is unseeded), so it is dropped. Take maasai-village/4
+  plus at least two tag-round pairs from OTHER shipped settlements whose tag round actually runs
+  (cairo is known to; find the rest by scanning), pinned in the test with a comment. The aim is
+  more than one settlement, not a named one. No test-only round override. The pair choice must
+  not block the steering fix: author the fix first, then the crowded test.
   Proof on landing: a fresh WebGPU `polish-children` run, which closes the two reds charged to
   this point (cairo 0.43 %, maasai-village 0.25 %, feat/1427 01.12.2026) that main never re-ran
   after 1457.
