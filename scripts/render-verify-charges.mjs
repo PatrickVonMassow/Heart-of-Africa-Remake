@@ -65,20 +65,6 @@
 /** @type {RedCharge[]} */
 export const RED_CHARGES = [
   {
-    point: 1458,
-    suite: 'polish-children',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    kind: 'check',
-    match: /^no child walks without getting anywhere$/i,
-    detailMatch: /^at (cairo: worst child 2 at 0\.43 %|maasai-village: worst child 0 at 0\.25 %) of its own judged time/i,
-    why:
-      'Two WebGPU runs on feat/1427 e949ff534, 01.12.2026 (log 2026-12-01T22-23-18-885): tag-round ' +
-      'children treading in place at cairo (0.43 %) and maasai-village (0.25 %) against the 0.25 % ' +
-      'shareGate. That is the head-on re-deciding 1458 fixes; scoped to these two measured ' +
-      'compositions only. The charge dies with 1458.',
-  },
-  {
     point: 1575,
     suite: 'polish-settlement',
     backend: 'webgpu',
