@@ -124,6 +124,7 @@ put it is the mistake this line exists to stop.
   - A housekeeping run after landing clears today's rescue branches by the new rule; the 16.11. branch (rescue/doctor-2026-11-16T17-13-45-160Z-3236424, entries for archived points 1529–1532) is gone; any kept branch is reported with its reason.
   Placement: front of the work order, directly behind 1609 (Cairo porter stall-escape loop, bug report FrauDrehtSichPlusKniebeugen.zip). Order with the companion request: this one first, then "Find and stop the cause of frequent rank rescues".
   Source: user request of 02.12.2026 11:44 UTC via the findings carrier (session unknown).
+  Bundle: unbundled (infrastructure).
 
 - [ ] 1611. Find and stop the cause of frequent rank rescues
   Evidence so far (.claude/doctor.log): eight `rescue-protected-commit` executions on 01.–02.12.2026 (01:45, 07:12, 08:50, 16:15, 17:52 on 01.12., 05:40 on 02.12., plus earlier ones on 24.11. and 25.11.). Every one had `.claude/queue-rank.json` dirty in the main tree while `parallelNow=1`.
@@ -135,6 +136,7 @@ put it is the mistake this line exists to stop.
   Final state: the cause is recorded in the point; a test shows the found write path leaves no dirty rank file; if the cause lies outside our code, it is recorded as a residual with its missing information named.
   Placement: front of the work order, behind 1609 (Cairo porter stall-escape loop, bug report FrauDrehtSichPlusKniebeugen.zip) and behind the companion request "Clean rank-only rescue branches by content instead of age".
   Source: user request of 02.12.2026 11:44 UTC via the findings carrier (session unknown).
+  Bundle: unbundled (infrastructure).
 
 - [ ] 1473. Bambara errand adult lost in the water-back walk during the continuous route
   Source: communication `continuous-route` alone on aed84aa2f, WebGPU (`local/verify-logs/
