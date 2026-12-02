@@ -10,6 +10,7 @@ import { useGame } from '../state/store'
 import { setRenderContext, type RenderContext } from '../render/renderContext'
 import { recordDeviceLost, resetGpuHealth } from '../render/gpuHealth'
 import { resetDevAsserts } from './devAssert'
+import { BENCH_PHASES, benchFrameCounts, type BenchReport } from './benchmark'
 
 const before = new Set<() => void>()
 const after = new Set<() => void>()
@@ -66,7 +67,7 @@ async function pump(run: Promise<void>, onFrame: (n: number) => void = () => {})
   return n
 }
 
-function report(): { invalidReason?: string; aborted: boolean; rows: unknown[]; summary: string[]; lowProfile: unknown } {
+function report(): BenchReport & { summary: string[] } {
   const file = useUi.getState().benchReport
   expect(file).not.toBeNull()
   return JSON.parse(file!.json)
@@ -85,6 +86,32 @@ afterEach(() => {
   errors.mockRestore()
   setRenderContext(null)
   resetGpuHealth()
+})
+
+it('writes all completed rows when Esc interrupts a measured phase', async () => {
+  fakeContext(42)
+  const { settle, sample } = benchFrameCounts(true)
+  const [first, second, third] = BENCH_PHASES
+  let abortedConfig: string | null = null
+  let thirdPhaseFrames = 0
+  await pump(startBenchmark({ short: true }), () => {
+    const progress = useUi.getState().benchProgress
+    if (progress?.configIndex !== 1 || progress.phase !== third.name) return
+    if (++thirdPhaseFrames === settle + 3) {
+      abortedConfig = progress.config
+      useUi.getState().requestBenchAbort()
+    }
+  })
+  expect(abortedConfig).not.toBeNull()
+  const r = report()
+  expect(r.aborted).toBe(true)
+  expect(r.invalidReason).toBeUndefined()
+  expect(r.rows.map(({ config, phase }) => [config, phase])).toEqual([
+    [abortedConfig, first.name],
+    [abortedConfig, second.name],
+  ])
+  expect(r.rows.every((row) => row.frame.n === sample - 1 && row.drawCalls === 42)).toBe(true)
+  expect(r.summary[0]).toContain('ABORTED')
 })
 
 describe('render benchmark on a lost GPU device (point 507)', () => {
