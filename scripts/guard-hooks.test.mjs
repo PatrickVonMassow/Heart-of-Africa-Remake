@@ -93,13 +93,13 @@ const commit = (message) => {
  * preflight said it would — same decision, same refusal text, exit 0 either way
  * (a Stop hook signals through stdout, never through its exit code).
  */
-function expectHookAgrees(name, id, { blocks }) {
+function expectHookAgrees(name, id, { blocks, env }) {
   const predicted = preflight()[id]
   expect(predicted, `${id} is not registered with the preflight`).toBeTruthy()
   expect(predicted.status, `${id}: the fixture must make the core ${blocks ? 'block' : 'allow'}`).toBe(
     blocks ? 'would-block' : 'clean',
   )
-  const hook = runHook(name)
+  const hook = runHook(name, { env })
   expect(hook.status, `${name} exited ${hook.status}: ${hook.stderr}`).toBe(0)
   if (!blocks) {
     expect(hook.stdout.trim(), `${name}: a clean hook must print nothing`).toBe('')
@@ -382,14 +382,36 @@ describe('queue-order-guard', () => {
     expect(hook.decision.reason).toMatch(/CLAIMS DONE WHAT IS OPEN/)
   })
 
-  it('ALLOWS a board that matches the work order, and settles the rank baseline as it goes', () => {
-    // The one thing this guard WRITES (point 590): the baseline drops a point
-    // that has closed, so a reopened point cannot ride back in on an old
-    // membership. It may only move while nothing is outstanding, and never throw.
+  it('commits a settled baseline without including unrelated staged changes', () => {
+    const rankPath = '.claude/queue-rank.json'
+    const notePath = 'fixture-rank-test.txt'
+    const env = {
+      GIT_CONFIG_COUNT: '2',
+      GIT_CONFIG_KEY_0: 'core.hooksPath',
+      GIT_CONFIG_VALUE_0: '',
+      GIT_CONFIG_KEY_1: 'commit.gpgsign',
+      GIT_CONFIG_VALUE_1: 'false',
+    }
+    write(notePath, 'an unrelated tracked file\n')
     rankRecord([2, 999])
     write('.batch-dashboard.html', board('Noch offen, wird als naechstes angegangen.'))
-    expectHookAgrees('queue-order-guard.mjs', 'queue-order-guard', { blocks: false })
-    expect(JSON.parse(readFileSync(resolve(repo, '.claude/queue-rank.json'), 'utf8')).settled.points).toEqual([2])
+    commit('Baseline remembers a point that has since closed')
+    write(notePath, 'an unrelated staged edit\n')
+    expect(git('add', '--', notePath).status).toBe(0)
+    try {
+      const hook = expectHookAgrees('queue-order-guard.mjs', 'queue-order-guard', { blocks: false, env })
+      expect(hook.stderr).not.toContain('could not settle')
+      expect(JSON.parse(git('show', `HEAD:${rankPath}`).stdout).settled.points).toEqual([2])
+      expect(git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').stdout.trim()).toBe(rankPath)
+      expect(git('status', '--porcelain', '--', rankPath).stdout).toBe('')
+      expect(git('diff', '--cached', '--name-only').stdout.trim()).toBe(notePath)
+
+      const head = git('rev-parse', 'HEAD').stdout
+      expectHookAgrees('queue-order-guard.mjs', 'queue-order-guard', { blocks: false, env })
+      expect(git('rev-parse', 'HEAD').stdout).toBe(head)
+    } finally {
+      git('restore', '--staged', '--worktree', '--', notePath)
+    }
   })
 
   it('BLOCKS the turn that appended a point until its rank is settled (point 590)', () => {
