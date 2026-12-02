@@ -7,13 +7,15 @@
 // allowlist, and exits non-zero for anything else.
 import { execSync } from 'node:child_process'
 
-// tar <8 symlink-escape and extraction-deadlock advisories (published 01./02.12.2026).
+// tar <8 symlink-escape, extraction-deadlock and archive-parser advisories (01./02.12.2026).
 const TAR7_EXTRACT_REASON =
-  'tar <8 symlink containment escape / extraction deadlock: a TRANSITIVE dep of ' +
+  'tar <8 symlink containment escape / extraction deadlock / PAX-GNU header parsing: a TRANSITIVE dep of ' +
   'kokoro-js (@huggingface/transformers -> onnxruntime-node, which pins tar ^7). ' +
   'Its only use is the onnxruntime-node install script piping its own download ' +
   'through tar.t (list) and writing only File entries by basename; tar.x/Unpack ' +
   'and symlink entries are never reached, and tar is not in the browser bundle. ' +
+  'The parser defects need a hostile archive; the only archive it ever reads is ' +
+  "onnxruntime's own HTTPS release download, fetched at npm install on Linux/x64 for the CUDA EP. " +
   'The fix is tar 8 (major, outside ^7). Accepted 02.12.2026.'
 const TAR7_EXTRACT_IDS = [
   'GHSA-mhqm-9wj8-w7r4',
@@ -24,6 +26,15 @@ const TAR7_EXTRACT_IDS = [
   'GHSA-4pf9-5fpx-xmr6',
   'GHSA-3wwj-8j6r-q339',
   'GHSA-98v3-7xjr-fg83',
+  'GHSA-wpwg-r92p-fjjh',
+  'GHSA-rgjp-p5j7-w36x',
+  'GHSA-qv2w-fc3h-pm27',
+  'GHSA-p96f-8xj2-g85p',
+  'GHSA-mpg7-vg3p-wc3m',
+  'GHSA-ffhw-4r4q-5cwv',
+  'GHSA-7c32-79xj-j3jp',
+  'GHSA-72fp-85cc-g945',
+  'GHSA-ph3c-p786-j4rp',
 ]
 
 // KNOWN + ACCEPTED advisories (no upstream fix, or a deferred fix). Re-check periodically.
