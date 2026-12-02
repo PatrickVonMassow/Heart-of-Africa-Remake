@@ -901,6 +901,8 @@ export function moveChild(
   stopAt?: { x: number; z: number },
   /** Tag runners turn with their bodies, including before a rear deflection. */
   turnToStep = false,
+  /** It stood turning on the spot last frame: it finishes that turn first. */
+  wasHeld = false,
 ): void {
   const blockedAt = stepBlocked(world, occupied)
   const maxStep = Math.max(0.05, world.childRadius * 0.9)
@@ -938,9 +940,15 @@ export function moveChild(
     const r = deflectedStep(c.x, c.z, heading, len, blockedAt, probe, 12, course, c.edgeSide)
     if (!r.moved) break
     if (turnToStep && !moved) {
-      const turnLimit = r.heading === steer
-        ? cfg.setOffTurn
-        : Math.min(cfg.setOffTurn, Math.max(STEP_DEFLECTION_TURN, bodyTurn))
+      // The tight limit is for a runner already turning on the spot, which
+      // finishes its turn, and for a step bent round another body, where a
+      // run of such strides loops tightly round the playmate. A runner on the
+      // move bent by the ground alone turns while it runs, up to the set-off.
+      const tight = r.heading !== steer && (wasHeld || !!occupied &&
+        deflectedStep(c.x, c.z, heading, len, world.blocked, probe, 12, course, c.edgeSide).heading !== r.heading)
+      const turnLimit = tight
+        ? Math.min(cfg.setOffTurn, Math.max(STEP_DEFLECTION_TURN, bodyTurn))
+        : cfg.setOffTurn
       if (Math.abs(angleTo(c.facing, r.heading)) > turnLimit) {
         // A succession of abrupt sideways deflections can spend a metre of
         // strides in a tight loop. Commit to the available way and face it
@@ -1413,6 +1421,7 @@ function advanceTagGame(
         : Math.max(floor, effortPace(c.effort, c.reserve, cfg, isChaser ? 'chaser' : 'runner'))
     // The beat is a commanded stillness like a claim's: the floor and the stall
     // watch leave it alone and the legs settle to standing.
+    const wasHeld = c.held
     c.held = standing || (!!claim && c.pace <= 0)
     ageEdge(c, dt)
     // A commanded stillness moves nothing — `walked` stays, and the stall watch
@@ -1423,7 +1432,7 @@ function advanceTagGame(
       const followWall = !isChaser && c.evading && !claim && c.edgeFor > 0
       if (!followWall) c.evadeWallTurn = undefined
       const { x, z, heading: approach, walked } = c
-      moveChild(c, desired, c.pace * dt, dt, cfg, world, occAt, undefined, !claim)
+      moveChild(c, desired, c.pace * dt, dt, cfg, world, occAt, undefined, !claim, wasHeld)
       if (followWall && !c.evadeWallTurn && c.walked > walked && c.heading !== approach) {
         const reach = world.childRadius * STEP_LOOKAHEAD_RADII
         if (world.blocked(x + Math.sin(approach) * reach, z + Math.cos(approach) * reach)) {
