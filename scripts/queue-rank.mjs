@@ -175,8 +175,11 @@ function requireGit(args) {
 }
 
 /** Persist the rank decision without including other paths from the index. */
-export function commitRankRecord(record, subject) {
+export function commitRankRecord(record, subject, expectedBefore) {
   const before = existsSync(RECORD) ? readFileSync(RECORD, 'utf8') : null
+  if (expectedBefore !== undefined && before !== expectedBefore) {
+    throw new Error(`${RANK_RECORD_PATH} changed while computing settlement; retry from the current record`)
+  }
   const next = `${JSON.stringify(record, null, 2)}\n`
   const inIndex = requireGit(['ls-files', '--', RANK_RECORD_PATH]).length > 0
   writeTextAtomic(RECORD, next)
