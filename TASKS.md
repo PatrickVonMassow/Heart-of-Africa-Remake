@@ -5199,3 +5199,16 @@ put it is the mistake this line exists to stop.
   Verifiable: the owning polish-villagers section green on WebGPU and WebGL 2.
   Criticality: medium - a visible seam in river water would show in every village by a river.
   Bundle: Dorfleben.
+
+- [ ] 1612. Bambara water-back errand: fix the lost carrier once a forced-release trace exists
+  Source: split from point 1473 (02.12.2026). Seen once: communication `continuous-route`, WebGPU,
+  30.10.2026 (`local/verify-logs/2026-10-30T09-58-38-857-communication.log`): `adult-atom-lost —
+  bambara-village: water-back pair 2/3/walk: forced after 239.96s; overrun situation water-out pair
+  3/2 (speaker blocked)`; not reproduced 02.12.2026.
+  Precondition: a recorded occurrence carrying the trace point 1473 adds to the message. Until one
+  exists this point waits; do not guess a fix.
+  Final state: the cause is named from that trace; the errand completes or releases inside its bound
+  with that cause fixed, with a Vitest case reproducing the traced state; the assert stays loud.
+  Green in a whole communication run on both backends.
+  Criticality: medium - a villager stuck on an errand is player-visible.
+  Bundle: Dorfleben.
