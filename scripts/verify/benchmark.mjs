@@ -12,7 +12,8 @@
 import { launchVerifyBrowser, assertBackend } from './_browser.mjs'
 import { frameShutter } from './frameSubject.mjs'
 import { fileURLToPath } from 'node:url'
-import { timingVerdict, isWallCap, laneFpsProbe, laneHeader, unmeasuredLine } from './load-proof-core.mjs'
+import { isWallCap, unmeasuredLine } from './load-proof-core.mjs'
+import { judgeBenchmarkRoute } from './benchmark-route.mjs'
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
 const OUT = fileURLToPath(new URL('../../verification/', import.meta.url))
@@ -39,10 +40,6 @@ await page.reload()
 await page.waitForFunction(() => window.__game && window.__ui && window.__renderer, null, { timeout: 60000 })
 await assertBackend(page)
 await page.waitForTimeout(3000)
-// The lane's delivered rate (point 642): the route below is a fixed frame count
-// inside a wall budget, so it declares the rate it needs.
-const laneFps = await page.evaluate(laneFpsProbe, 2000).catch(() => null)
-console.log(laneHeader(laneFps))
 await page.evaluate(() => {
   window.__game.getState().setJournalOpen(false)
   window.__game.getState().leavePlace()
@@ -77,16 +74,37 @@ const BEFORE = await page.evaluate(() => {
 })
 
 // --- F8 starts the run, the modal comes up -----------------------------------
-await page.evaluate(() => {
+const ROUTE_BUDGET_MS = 300000
+await page.evaluate(async () => {
+  const { captureBenchmarkPhaseTimings } = await import('/src/systems/benchmarkRun.ts')
   const { benchProgress, benchReport } = window.__ui.getState()
   if (benchProgress !== null || benchReport !== null) throw new Error('benchmark already started before F8')
+  const capture = captureBenchmarkPhaseTimings()
+  let reportAt = null
+  let aborted = false
+  const unsubscribe = window.__ui.subscribe((state, previous) => {
+    if (state.benchReport === null || state.benchReport === previous.benchReport) return
+    reportAt = performance.now()
+    aborted = state.benchReport.aborted
+  })
+  window.__readBenchRoute = () => {
+    unsubscribe()
+    capture.stop()
+    delete window.__readBenchRoute
+    return { phases: capture.phases, startedAt, reportAt, aborted, observedAt: performance.now() }
+  }
   // The HUD reads autostart at mount. The runner reads the short frame counts
   // at F8, so set the short mode after the game has mounted.
   const url = new URL(location.href)
   url.searchParams.set('bench', 'short')
   history.replaceState(history.state, '', url)
+  const startedAt = performance.now()
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F8' }))
 })
+// The controller bounds the waits. Publication is judged on the page clock,
+// from F8, even if a Playwright poll observes the report later.
+const routeDeadline = performance.now() + ROUTE_BUDGET_MS
+const routeLeft = () => Math.max(1, routeDeadline - performance.now())
 await page.waitForFunction(() => window.__ui.getState().benchProgress !== null, null, { timeout: 60000 })
 const modalUp = await page.locator('.bench-progress').count()
 check('the progress modal is up while the benchmark runs', modalUp === 1, `${modalUp} modal(s)`)
@@ -101,21 +119,6 @@ check(
 )
 
 // --- the sweep finishes with one row per config × phase ----------------------
-// A TIMING check (point 642): a fixed frame count must fit the 300 s budget, so
-// the route needs its total over 80 % of the budget. The route always runs and
-// is judged after it: completing is PASS on any lane; missing the budget on a
-// lane below that rate is UNMEASURED and the run ends without the report checks;
-// missing it on a lane that meets the rate is red.
-const ROUTE_BUDGET_MS = 300000
-const routeNeedFps = Math.max(1, Math.ceil(progressNames.total / ((ROUTE_BUDGET_MS / 1000) * 0.8)))
-// Measured before the route, in the steady state: a boot-time reading can
-// include a multi-second build hitch (collision read 0.2 fps on a hardware lane).
-// A failed probe leaves the rate unmeasured (null), never the boot reading.
-const routeFps = await page.evaluate(laneFpsProbe, 2000).catch(() => null)
-const routeStarted = Date.now()
-// Every wait of the route shares its one deadline, so a slow lane still ends
-// in the UNMEASURED verdict below instead of a throw.
-const routeLeft = () => Math.max(1, routeStarted + ROUTE_BUDGET_MS - Date.now())
 const wallCapToNull = (err) => {
   if (!isWallCap(err)) throw err
   return null
@@ -152,22 +155,26 @@ const hazeBack = hazeOff ? await hazeIn('all-off', true) : null
 if (hazeBack) {
   check('the next config draws the ground haze again in its desert phase', hazeBack.shown === true, JSON.stringify(hazeBack))
 }
-const routeDone =
-  hazeBack !== null &&
-  (await page
-    .waitForFunction(() => window.__ui.getState().benchReport !== null, null, { timeout: routeLeft() })
-    .then(() => true, (err) => wallCapToNull(err) ?? false))
+await page.waitForFunction(() => window.__ui.getState().benchReport !== null, null, { timeout: routeLeft() }).catch(wallCapToNull)
+const trace = await page.evaluate(() => window.__readBenchRoute())
+const route = judgeBenchmarkRoute(trace, ROUTE_BUDGET_MS, progressNames.total)
+for (const row of route.rows) console.log(`benchmark phase ${JSON.stringify(row)}`)
+console.log(`benchmark wall time outside phases: ${route.outsidePhasesMs.toFixed(0)} ms (startup, config transitions and report publication)`)
+const slowest = route.slowest
+console.log(slowest === null
+  ? `benchmark phase rate: unmeasured (needs ${route.needFps} fps)`
+  : `benchmark phase rate: ${slowest.fps.toFixed(1)} fps in ${slowest.config}/${slowest.phase} (slowest measured phase, needs ${route.needFps} fps)`)
 const routeName = 'the fixed-frame benchmark route completes and reports'
-const routeLane = timingVerdict({ ok: routeDone, needFps: routeNeedFps, measuredFps: routeFps })
-if (routeLane.verdict === 'unmeasured') console.log(unmeasuredLine(routeName, routeLane.reason))
-else check(routeName, routeDone, `${Date.now() - routeStarted} ms of a ${ROUTE_BUDGET_MS} ms budget`)
-if (!routeDone) {
+if (route.verdict === 'unmeasured') console.log(unmeasuredLine(routeName, route.reason))
+else check(routeName, route.done, trace.aborted ? 'the run reported an abort' : `${route.elapsedMs.toFixed(0)} ms of a ${ROUTE_BUDGET_MS} ms budget`)
+if (!route.done) {
   check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '))
   await browser.close()
   console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECK(S) FAILED`)
-  if (routeLane.verdict === 'unmeasured') console.log('unmeasured checks: 1 (they did not run; not both-backend coverage)')
+  if (route.verdict === 'unmeasured') console.log('unmeasured checks: 1 (report checks did not run; not both-backend coverage)')
   process.exit(failures === 0 ? 0 : 1)
 }
+if (hazeOff === null || hazeBack === null) check('both desert haze observations were captured', false)
 const result = await page.evaluate(() => {
   const file = window.__ui.getState().benchReport
   return { filename: file.filename, aborted: file.aborted, report: JSON.parse(file.json) }
