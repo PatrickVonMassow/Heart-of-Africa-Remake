@@ -6,14 +6,14 @@ const FRAMES = 1440 // With the route's 20% headroom the lane needs 6 fps.
 const travel = {
   config: 'baseline', phase: 'savanna-standing', warmup: false,
   startedAt: 2000, resetEndedAt: 2100, settleStartedAt: 2200,
-  firstSettleFrameAt: 2300, settledAt: 3000, settleFrames: 8,
+  firstSceneFrameAt: 2300, settledAt: 3000, settleFrames: 8,
   sampleStartedAt: 3000, sampleEndedAt: 4500,
   sampleIntervals: { count: 15, ms: 1500 }, endedAt: 5000,
 }
 const settlement = {
   config: 'baseline', phase: 'settlement-standing', warmup: false,
   startedAt: 6000, resetEndedAt: 6100, settleStartedAt: 6200,
-  firstSettleFrameAt: 6300, settledAt: 7000, settleFrames: 8,
+  firstSceneFrameAt: 6300, settledAt: 7000, settleFrames: 8,
   sampleStartedAt: 9000, sampleEndedAt: 12_000,
   sampleIntervals: { count: 15, ms: 3000 }, endedAt: 13_000,
 }
@@ -38,7 +38,7 @@ describe('fixed-frame benchmark route budget', () => {
     const entry = (startedAt, config, phase, firstFrameMs, warmup) => ({
       config, phase, warmup, startedAt,
       resetEndedAt: startedAt + 100, settleStartedAt: startedAt + 200,
-      firstSettleFrameAt: startedAt + 200 + firstFrameMs, settledAt: startedAt + 16_200, settleFrames: 8,
+      firstSceneFrameAt: startedAt + 200 + firstFrameMs, settledAt: startedAt + 16_200, settleFrames: 8,
       sampleStartedAt: startedAt + 16_200, sampleEndedAt: startedAt + 17_200,
       sampleIntervals: { count: 15, ms: 1000 }, endedAt: startedAt + 17_200,
     })
@@ -65,7 +65,7 @@ describe('fixed-frame benchmark route budget', () => {
   it('keeps a slow synchronous reset out of the frame rate verdict', () => {
     const slowReset = {
       ...travel,
-      resetEndedAt: 15_000, settleStartedAt: 15_100, firstSettleFrameAt: 15_200, settledAt: 15_900,
+      resetEndedAt: 15_000, settleStartedAt: 15_100, firstSceneFrameAt: 15_200, settledAt: 15_900,
       sampleStartedAt: 15_900, sampleEndedAt: 17_400, endedAt: 17_900,
     }
     expect(judge({ phases: [slowReset] })).toMatchObject({
@@ -99,11 +99,18 @@ describe('fixed-frame benchmark route budget', () => {
     expect(result.elapsedMs).toBe(13_000)
   })
 
+  it('uses the first mounted settlement frame even when an outgoing callback came earlier', () => {
+    const active = { ...settlement, firstSettleFrameAt: 6209, firstSceneFrameAt: 6900 }
+    expect(judge({ phases: [active] }).rows[0]).toMatchObject({
+      firstSettleFrameMs: 700, settleMs: 800, settleFrames: 8,
+    })
+  })
+
   it('attributes an in-flight settle through the deadline without crediting its later frames', () => {
     const active = {
       config: 'baseline', phase: settlement.phase, warmup: false,
       startedAt: deadline - 3000, resetEndedAt: deadline - 2500, settleStartedAt: deadline - 2000,
-      firstSettleFrameAt: deadline + 1, settledAt: deadline + 800, settleFrames: 8,
+      firstSceneFrameAt: deadline + 1, settledAt: deadline + 800, settleFrames: 8,
     }
     expect(judge({ phases: [travel, active] })).toMatchObject({
       verdict: 'fail',

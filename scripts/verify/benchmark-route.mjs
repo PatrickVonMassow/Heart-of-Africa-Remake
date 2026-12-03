@@ -77,8 +77,8 @@ export function judgeBenchmarkRoute({ startedAt, observedAt, reportAt, aborted, 
       resetWorldMs: resetEnd - phase.startedAt,
       setupMs: settleStart - resetEnd,
       settleMs,
-      firstSettleFrameMs: phase.firstSettleFrameAt !== undefined && phase.firstSettleFrameAt <= end
-        ? phase.firstSettleFrameAt - settleStart
+      firstSettleFrameMs: phase.firstSceneFrameAt !== undefined && phase.firstSceneFrameAt <= end
+        ? phase.firstSceneFrameAt - settleStart
         : null,
       settleFrames,
       settleFps,
