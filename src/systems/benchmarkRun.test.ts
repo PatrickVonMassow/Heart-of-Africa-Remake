@@ -33,7 +33,7 @@ vi.mock('./benchmarkEntry', () => ({
 
 withWorld()
 
-const { startBenchmark } = await import('./benchmarkRun')
+const { captureBenchmarkPhaseTimings, startBenchmark } = await import('./benchmarkRun')
 
 interface FakeGl {
   info: { render: { drawCalls: number; triangles: number } }
@@ -104,16 +104,34 @@ it('starts at low and writes all completed rows when Esc interrupts a low phase'
   const { settle, sample } = benchFrameCounts(true)
   const [first, second, third] = BENCH_PHASES
   let thirdPhaseFrames = 0
+  let now = 100
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const capture = captureBenchmarkPhaseTimings()
   const run = startBenchmark({ short: true })
   const initialProgress = useUi.getState().benchProgress
   const initialLevel = useUi.getState().detailLevel
   await pump(run, () => {
+    now += 200
     const progress = useUi.getState().benchProgress
     if (progress?.configIndex !== 1 || progress.phase !== third.name) return
     if (++thirdPhaseFrames === settle + 3) {
       useUi.getState().requestBenchAbort()
     }
   })
+  capture.stop()
+  expect(capture.phases.map(({ phase }) => phase)).toEqual([first.name, second.name, third.name])
+  expect(capture.phases[0]).toMatchObject({
+    config: LOW_CONFIG_NAME,
+    warmup: false,
+    startedAt: 100,
+    settledAt: 100 + settle * 200,
+    sampleStartedAt: 100 + settle * 200,
+    sampleEndedAt: 100 + (settle + sample) * 200,
+    sampleIntervals: { count: sample - 1, ms: (sample - 1) * 200 },
+  })
+  expect(capture.phases[2].sampleStartedAt).toBeDefined()
+  expect(capture.phases[2].sampleEndedAt).toBeUndefined()
+  expect(capture.phases[2].endedAt).toBeDefined()
   expect(initialProgress).toMatchObject({ config: LOW_CONFIG_NAME, configIndex: 1, phase: first.name })
   expect(initialLevel).toBe('low')
   const r = report()
