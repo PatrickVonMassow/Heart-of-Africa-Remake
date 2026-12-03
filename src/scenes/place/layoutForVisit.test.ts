@@ -21,3 +21,13 @@ it('reuses the last settlement plan and replaces it when its inputs change', () 
   expect(layoutForVisit('giza', 42, 1)).not.toBe(newWorld)
   expect(layoutForVisit('cairo', 42, 1)).not.toBe(newWorld)
 })
+
+it('rejects writes to the shared plan and nested visit inputs in development', () => {
+  const plan = layoutForVisit('cairo', 7, 0)
+  expect(() => { plan.spawnZ = 0 }).toThrow(TypeError)
+  expect(() => { plan.playGround!.radius = 0 }).toThrow(TypeError)
+  expect(() => { plan.dwellings[0].door[0] = 0 }).toThrow(TypeError)
+  expect(() => { plan.paths[0].points[0][0] = 0 }).toThrow(TypeError)
+  expect(() => { plan.errands.push([0, 0]) }).toThrow(TypeError)
+  expect(layoutForVisit('cairo', 7, 0)).toEqual(buildLayout('cairo', 7))
+})
