@@ -86,14 +86,37 @@ put it is the mistake this line exists to stop.
   7 frames before a steady 15 fps. Savanna, desert and driving first frames take 0.08-0.9 s.
   Player impact: entering a settlement freezes the game for seconds; it also drives the fixed-frame
   benchmark route over its 300 s budget (the route's FAIL after point 1619 is charged here).
-  Final state: the system behind the entry stall is named from timing marks or a profile and the work
-  is spread, cached across entries, or pre-warmed; a repeat entry with an unchanged config costs no
-  more than a few frames of normal frame time.
-  Verifiable: benchmark phase rows show settlement firstSettleFrameMs and settle frames close to the
-  savanna phases; `npm test -- benchmark` route green on WebGPU; Vitest for changed scheduling or
-  caching logic; picture check of a settlement right after entry (no missing or popping buildings).
+  Final state (narrowed 03.12.2026 by split; the few-frame target moved to point 1621): the systems
+  behind the entry stall are named from timing marks (`docs/perf-settlement-entry-findings.md`), and
+  the CPU-side entry work is cached or bounded across entries: navigation grid, villager body
+  templates and last-place dressed geometry, WebGPU pipeline handles; the benchmark's
+  firstSettleFrameMs times the first frame that draws the incoming scene.
+  Verifiable: Vitest for the changed caching and benchmark logic; measured repeat Cairo entry
+  shorter than before in the findings doc; picture check of a settlement right after entry on both
+  backends (no missing or popping buildings, no ghosting across the cut).
   Criticality: medium - a player-visible freeze on every settlement entry.
-  Placement: directly after point 1619 and before point 1613 (03.12.2026): 1613's benchmark evidence
+  Placement: directly after point 1619 and before point 1621 (03.12.2026).
+  Bundle: Steuerung & Performance.
+
+- [ ] 1621. Keep the last settlement's node programs resident so a repeat entry takes a few frames
+  Source: split from point 1620 on 03.12.2026 after three author rounds. Measured remainder: a warmed
+  repeat Cairo entry still waits ~1.7 s for the first settlement frame, owned mainly by Three r185
+  node graph construction (~530 ms, 61 node-builder calls) that reruns on every remount because
+  disposing a NodeMaterial frees its render objects, bindings and node state
+  (`docs/perf-settlement-entry-findings.md`, "Node program ownership").
+  Decision (03.12.2026, recorded for veto): keep the LAST settlement's scene subtree, materials and
+  render objects resident but detached after a leave, bounded to one place and released when a
+  different place, seed or graphics detail is entered; the travel-return leak gate counts that one
+  resident place as an expected, bounded allowance instead of a leak. Veto effect: fall back to
+  pre-warming on approach (compileAsync near a settlement) and spreading villager mounts over frames.
+  Final state: a repeat entry with an unchanged config costs no more than a few frames of normal
+  frame time.
+  Verifiable: benchmark phase rows show settlement firstSettleFrameMs and settle frames close to the
+  savanna phases; `npm test -- benchmark` route green on WebGPU; leak gate green with the bounded
+  allowance; Vitest for the residency lifetime; picture check of a settlement right after re-entry
+  on both backends.
+  Criticality: medium - a player-visible freeze on every settlement entry.
+  Placement: directly after point 1620 and before point 1613 (03.12.2026): 1613's benchmark evidence
   needs the route inside its budget.
   Bundle: Steuerung & Performance.
 
