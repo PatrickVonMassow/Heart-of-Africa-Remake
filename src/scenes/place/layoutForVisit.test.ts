@@ -4,6 +4,10 @@ import { buildLayout, layoutForVisit } from './layout'
 it('reuses the last settlement plan and replaces it when its inputs change', () => {
   const first = layoutForVisit('cairo', 7, 0)
   expect(first).toEqual(buildLayout('cairo', 7))
+  expect(first.playGround).toMatchObject({ radius: 9.5, openness: 0.8, fabric: 1 })
+  expect(first.playGround!.x).toBeCloseTo(26.698635366928624, 11)
+  expect(first.playGround!.z).toBeCloseTo(8.098942495399498, 11)
+  expect(first.playGround!.clearance).toBeCloseTo(10.807398412527728, 11)
   expect(layoutForVisit('cairo', 7, 0)).toBe(first)
 
   const recalibrated = layoutForVisit('cairo', 7, 1)
