@@ -874,6 +874,12 @@
       "why": "user order 03.12.2026 without placement (1627/1628 after 1623/1624); last is right",
       "origin": "machine",
       "place": "last"
+    },
+    "1626": {
+      "at": "2026-12-03T21:14:46.901Z",
+      "why": "user order 03.12.2026 without placement (1627/1628 after 1623/1624); last is right",
+      "origin": "machine",
+      "place": "last"
     }
   },
   "settled": {
