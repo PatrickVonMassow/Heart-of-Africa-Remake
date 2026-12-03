@@ -2,12 +2,12 @@ import { timingVerdict } from './load-proof-core.mjs'
 
 const TIMING_PREFIX = 'benchmark timing '
 
-export function formatBenchmarkTimings({ rows, slowest, elapsedMs, outsidePhasesMs, needFps, verdict }, budgetMs) {
+export function formatBenchmarkTimings({ rows, slowest, elapsedMs, outsidePhasesMs, needFps, verdict, reason }, budgetMs) {
   return [
     ...rows.map((row) => `${TIMING_PREFIX}phase ${JSON.stringify(row)}`),
     `${TIMING_PREFIX}route ${JSON.stringify({
       verdict, budgetMs, elapsedMs, outsidePhasesMs, needFps,
-      slowest,
+      slowest, reason,
     })}`,
   ]
 }
@@ -15,6 +15,32 @@ export function formatBenchmarkTimings({ rows, slowest, elapsedMs, outsidePhases
 /** Preserve attribution in the parent suite log, including on an unmeasured run. */
 export function benchmarkTimingLines(output) {
   return output.split('\n').filter((line) => line.startsWith(TIMING_PREFIX))
+}
+
+function largestSettleCost(rows, elapsedMs) {
+  const costsByPhase = new Map()
+  for (const row of rows) {
+    const costs = costsByPhase.get(row.phase) ?? { firstFrameMs: 0, remainingMs: 0 }
+    // A settle still waiting for its first frame at the deadline spent all its observed time there.
+    const firstFrameMs = row.firstSettleFrameMs ?? row.settleMs
+    costs.firstFrameMs += firstFrameMs
+    costs.remainingMs += row.settleMs - firstFrameMs
+    costsByPhase.set(row.phase, costs)
+  }
+
+  let largestMs = 0
+  let description = null
+  for (const [phase, { firstFrameMs, remainingMs }] of costsByPhase) {
+    if (firstFrameMs > largestMs) {
+      largestMs = firstFrameMs
+      description = `${phase} entry first-frame waits`
+    }
+    if (remainingMs > largestMs) {
+      largestMs = remainingMs
+      description = `${phase} remaining settle frames`
+    }
+  }
+  return description === null ? null : `${description} took ${(largestMs / 1000).toFixed(1)} s of ${(elapsedMs / 1000).toFixed(1)} s`
 }
 
 /** Attribute the time through publication or the deadline, whichever came first. */
@@ -63,16 +89,16 @@ export function judgeBenchmarkRoute({ startedAt, observedAt, reportAt, aborted, 
     }
     phaseMs += row.totalMs
     rows.push(row)
-    for (const [stage, rate] of [['settle', settleFps], ['sample', fps]]) {
-      if (rate !== null && (slowest === null || rate < slowest.fps)) {
-        slowest = { config: phase.config, phase: phase.phase, stage, fps: rate }
-      }
+    if (fps !== null && (slowest === null || fps < slowest.fps)) {
+      slowest = { config: phase.config, phase: phase.phase, fps }
     }
   }
   // Keep the existing 20% headroom for work outside the fixed frame count.
   const needFps = Math.max(1, Math.ceil(totalFrames / (budgetMs / 1000 * 0.8)))
   const done = !aborted && reportAt !== null && reportAt <= deadline
   const lane = timingVerdict({ ok: done, needFps, measuredFps: aborted ? null : slowest?.fps ?? null })
-  const reason = lane.reason === null ? null : `${lane.reason} (${slowest.config}/${slowest.phase}, ${slowest.stage})`
+  let reason = lane.reason
+  if (lane.verdict === 'unmeasured') reason = `${lane.reason} (${slowest.config}/${slowest.phase} sample)`
+  if (lane.verdict === 'fail' && !aborted) reason = largestSettleCost(rows, elapsedMs)
   return { ...lane, reason, done, elapsedMs, outsidePhasesMs: elapsedMs - phaseMs, rows, slowest, needFps }
 }

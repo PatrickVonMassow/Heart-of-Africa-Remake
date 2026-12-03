@@ -25,29 +25,41 @@ const trace = (overrides = {}) => ({
 const judge = (overrides) => judgeBenchmarkRoute(trace(overrides), BUDGET, FRAMES)
 
 describe('fixed-frame benchmark route budget', () => {
-  it('uses the slowest measured route phase to judge a timeout', () => {
-    expect(judge()).toMatchObject({
+  it('marks a timeout unmeasured when the slowest sample misses the required rate', () => {
+    const result = judge()
+    expect(result).toMatchObject({
       verdict: 'unmeasured', done: false, elapsedMs: BUDGET, needFps: 6,
       reason: expect.stringContaining('lane delivers 5.0 fps'),
-      slowest: { config: 'baseline', phase: 'settlement-standing', stage: 'sample', fps: 5 },
     })
+    expect(result.slowest).toEqual({ config: 'baseline', phase: 'settlement-standing', fps: 5 })
   })
 
-  it('uses the completed settle window, including the first frame, on a lane with fast samples', () => {
-    const slowSettle = {
-      ...travel, config: 'terrain-cap-84', phase: settlement.phase,
-      firstSettleFrameAt: 15_000, settledAt: 15_800,
-      sampleStartedAt: 16_000, sampleEndedAt: 17_500, endedAt: 18_000,
-    }
-    const result = judge({ phases: [slowSettle] })
+  it('fails with fast samples and names the largest settle cost summed across configs', () => {
+    const entry = (startedAt, config, phase, firstFrameMs, warmup) => ({
+      config, phase, warmup, startedAt,
+      resetEndedAt: startedAt + 100, settleStartedAt: startedAt + 200,
+      firstSettleFrameAt: startedAt + 200 + firstFrameMs, settledAt: startedAt + 16_200, settleFrames: 8,
+      sampleStartedAt: startedAt + 16_200, sampleEndedAt: startedAt + 17_200,
+      sampleIntervals: { count: 15, ms: 1000 }, endedAt: startedAt + 17_200,
+    })
+    const result = judge({ phases: [
+      entry(2000, 'baseline', settlement.phase, 15_000, true),
+      entry(20_000, 'terrain-cap-84', settlement.phase, 15_000, false),
+      entry(38_000, 'baseline', travel.phase, 15_500, false),
+    ] })
     expect(result).toMatchObject({
-      verdict: 'unmeasured',
-      reason: expect.stringContaining('terrain-cap-84/settlement-standing, settle'),
-      slowest: { config: 'terrain-cap-84', phase: settlement.phase, stage: 'settle', fps: 8000 / 13_600 },
+      verdict: 'fail',
+      reason: 'settlement-standing entry first-frame waits took 30.0 s of 300.0 s',
     })
-    expect(result.rows[0]).toMatchObject({
-      resetWorldMs: 100, settleMs: 13_600, firstSettleFrameMs: 12_800, settleFrames: 8, fps: 10,
+    expect(result.slowest).toEqual({ config: 'baseline', phase: settlement.phase, fps: 15 })
+    expect(result.rows[1]).toMatchObject({
+      resetWorldMs: 100, setupMs: 100, settleMs: 16_000, firstSettleFrameMs: 15_000, settleFrames: 8, settleFps: 0.5, fps: 15,
     })
+    expect(formatBenchmarkTimings(result, BUDGET).at(-1)).toContain(`"reason":"${result.reason}"`)
+  })
+
+  it('names the remaining settle frames when they cost more than the first frame', () => {
+    expect(judge({ phases: [travel] }).reason).toBe('savanna-standing remaining settle frames took 0.7 s of 300.0 s')
   })
 
   it('keeps a slow synchronous reset out of the frame rate verdict', () => {
@@ -95,6 +107,7 @@ describe('fixed-frame benchmark route budget', () => {
     }
     expect(judge({ phases: [travel, active] })).toMatchObject({
       verdict: 'fail',
+      reason: 'settlement-standing entry first-frame waits took 2.0 s of 300.0 s',
       rows: [
         { complete: true },
         { complete: false, resetWorldMs: 500, setupMs: 500, settleMs: 2000, firstSettleFrameMs: null, settleFrames: null, settleFps: null },
@@ -118,7 +131,7 @@ describe('fixed-frame benchmark route budget', () => {
     expect(benchmarkTimingLines(output)).toEqual([
       expect.stringMatching(/^benchmark timing phase .*"phase":"savanna-standing".*"resetWorldMs":100.*"settleFps":10/),
       expect.stringMatching(/^benchmark timing phase .*"phase":"settlement-standing"/),
-      expect.stringMatching(/^benchmark timing route .*"verdict":"unmeasured".*"outsidePhasesMs":290000.*"stage":"sample"/),
+      expect.stringMatching(/^benchmark timing route .*"verdict":"unmeasured".*"outsidePhasesMs":290000.*"reason":"lane delivers 5\.0 fps/),
     ])
   })
 })

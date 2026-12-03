@@ -161,7 +161,11 @@ const route = judgeBenchmarkRoute(trace, ROUTE_BUDGET_MS, progressNames.total)
 for (const line of formatBenchmarkTimings(route, ROUTE_BUDGET_MS)) console.log(line)
 const routeName = 'the fixed-frame benchmark route completes and reports'
 if (route.verdict === 'unmeasured') console.log(unmeasuredLine(routeName, route.reason))
-else check(routeName, route.done, trace.aborted ? 'the run reported an abort' : `${route.elapsedMs.toFixed(0)} ms of a ${ROUTE_BUDGET_MS} ms budget`)
+else {
+  const duration = `${route.elapsedMs.toFixed(0)} ms of a ${ROUTE_BUDGET_MS} ms budget`
+  const detail = trace.aborted ? 'the run reported an abort' : [duration, route.reason].filter(Boolean).join(' — ')
+  check(routeName, route.done, detail)
+}
 if (!route.done) {
   check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '))
   await browser.close()
