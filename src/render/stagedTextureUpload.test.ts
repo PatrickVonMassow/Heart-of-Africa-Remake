@@ -49,17 +49,33 @@ describe('staged WebGPU float array uploads', () => {
     expect(state.version).toBe(texture.version)
   })
 
-  it.each(['unaligned', 'partial', 'flipped', 'webgl', 'oversized', 'unsupported'] as const)('uses the original upload for %s data', (kind) => {
-    const { texture, device, original, backend } = setup(kind === 'unaligned' ? 17 : 16)
+  it('leaves the WebGL 2 upload method intact even when WebGPU globals exist', () => {
+    const { texture, device, original, backend } = setup()
+    backend.isWebGPUBackend = false
+    enableStagedTextureUpload(backend)
+
+    expect(backend.updateTexture).toBe(original)
+    backend.updateTexture(texture, { image: texture.image })
+    expect(original).toHaveBeenCalledOnce()
+    expect(backend.get).not.toHaveBeenCalled()
+    expect(device.createBuffer).not.toHaveBeenCalled()
+  })
+
+  it.each(['unaligned', 'partial', 'flipped', 'oversized', 'unsupported', 'format', 'mipmaps', 'render target', 'non-array'] as const)('uses the original upload for %s data', (kind) => {
+    const { texture, device, target, original, backend } = setup(kind === 'unaligned' ? 17 : 16)
     if (kind === 'partial') texture.addLayerUpdate(1)
     if (kind === 'flipped') texture.flipY = true
-    if (kind === 'webgl') backend.isWebGPUBackend = false
+    if (kind === 'format') target.format = 'rgba16float'
+    if (kind === 'mipmaps') texture.mipmaps.push(texture.image)
+    if (kind === 'render target') texture.isRenderTargetTexture = true
+    if (kind === 'non-array') Object.defineProperty(texture, 'isDataArrayTexture', { value: false })
     if (kind === 'oversized') device.limits.maxBufferSize = 1
     if (kind === 'unsupported') vi.stubGlobal('GPUBufferUsage', undefined)
     enableStagedTextureUpload(backend)
     const options = { image: texture.image }
     backend.updateTexture(texture, options)
     expect(original).toHaveBeenCalledExactlyOnceWith(texture, options)
+    expect(original.mock.contexts[0]).toBe(backend)
     expect(device.createBuffer).not.toHaveBeenCalled()
   })
 })
