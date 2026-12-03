@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { judgeBenchmarkRoute } from './benchmark-route.mjs'
+import { benchmarkTimingLines, formatBenchmarkTimings, judgeBenchmarkRoute } from './benchmark-route.mjs'
 
 const BUDGET = 300_000
 const FRAMES = 1440 // With the route's 20% headroom the lane needs 6 fps.
@@ -62,5 +62,15 @@ describe('fixed-frame benchmark route budget', () => {
     expect(result.rows[1]).toMatchObject({ complete: false, fps: null, sampleMs: deadline - 9000, finishMs: 0 })
     expect(result.slowest).toMatchObject({ phase: travel.phase, fps: 10 })
     expect(result.outsidePhasesMs + result.rows.reduce((ms, row) => ms + row.totalMs, 0)).toBe(BUDGET)
+  })
+
+  it('carries attribution through the suite runner without turning it into check lines', () => {
+    const timings = formatBenchmarkTimings(judge(), BUDGET)
+    const output = ['PASS  progress modal', ...timings, 'UNMEASURED  fixed-frame route — too slow'].join('\n')
+    expect(benchmarkTimingLines(output)).toEqual([
+      expect.stringMatching(/^benchmark timing phase .*"phase":"savanna-standing"/),
+      expect.stringMatching(/^benchmark timing phase .*"phase":"settlement-standing"/),
+      expect.stringMatching(/^benchmark timing route .*"verdict":"unmeasured".*"outsidePhasesMs":290000/),
+    ])
   })
 })

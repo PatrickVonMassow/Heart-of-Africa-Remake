@@ -13,7 +13,7 @@ import { launchVerifyBrowser, assertBackend } from './_browser.mjs'
 import { frameShutter } from './frameSubject.mjs'
 import { fileURLToPath } from 'node:url'
 import { isWallCap, unmeasuredLine } from './load-proof-core.mjs'
-import { judgeBenchmarkRoute } from './benchmark-route.mjs'
+import { formatBenchmarkTimings, judgeBenchmarkRoute } from './benchmark-route.mjs'
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
 const OUT = fileURLToPath(new URL('../../verification/', import.meta.url))
@@ -158,12 +158,7 @@ if (hazeBack) {
 await page.waitForFunction(() => window.__ui.getState().benchReport !== null, null, { timeout: routeLeft() }).catch(wallCapToNull)
 const trace = await page.evaluate(() => window.__readBenchRoute())
 const route = judgeBenchmarkRoute(trace, ROUTE_BUDGET_MS, progressNames.total)
-for (const row of route.rows) console.log(`benchmark phase ${JSON.stringify(row)}`)
-console.log(`benchmark wall time outside phases: ${route.outsidePhasesMs.toFixed(0)} ms (startup, config transitions and report publication)`)
-const slowest = route.slowest
-console.log(slowest === null
-  ? `benchmark phase rate: unmeasured (needs ${route.needFps} fps)`
-  : `benchmark phase rate: ${slowest.fps.toFixed(1)} fps in ${slowest.config}/${slowest.phase} (slowest measured phase, needs ${route.needFps} fps)`)
+for (const line of formatBenchmarkTimings(route, ROUTE_BUDGET_MS)) console.log(line)
 const routeName = 'the fixed-frame benchmark route completes and reports'
 if (route.verdict === 'unmeasured') console.log(unmeasuredLine(routeName, route.reason))
 else check(routeName, route.done, trace.aborted ? 'the run reported an abort' : `${route.elapsedMs.toFixed(0)} ms of a ${ROUTE_BUDGET_MS} ms budget`)

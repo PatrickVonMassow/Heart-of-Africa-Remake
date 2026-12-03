@@ -1,5 +1,22 @@
 import { timingVerdict } from './load-proof-core.mjs'
 
+const TIMING_PREFIX = 'benchmark timing '
+
+export function formatBenchmarkTimings({ rows, slowest, elapsedMs, outsidePhasesMs, needFps, verdict }, budgetMs) {
+  return [
+    ...rows.map((row) => `${TIMING_PREFIX}phase ${JSON.stringify(row)}`),
+    `${TIMING_PREFIX}route ${JSON.stringify({
+      verdict, budgetMs, elapsedMs, outsidePhasesMs, needFps,
+      slowest: slowest && { config: slowest.config, phase: slowest.phase, fps: slowest.fps },
+    })}`,
+  ]
+}
+
+/** Preserve attribution in the parent suite log, including on an unmeasured run. */
+export function benchmarkTimingLines(output) {
+  return output.split('\n').filter((line) => line.startsWith(TIMING_PREFIX))
+}
+
 /** Attribute the time through publication or the deadline, whichever came first. */
 export function judgeBenchmarkRoute({ startedAt, observedAt, reportAt, aborted, phases }, budgetMs, totalFrames) {
   const deadline = startedAt + budgetMs
