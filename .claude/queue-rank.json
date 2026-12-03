@@ -863,12 +863,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1622": {
-      "at": "2026-12-03T10:29:51.199Z",
-      "why": "User order 03.12.2026: ganz vorne in der Queue",
-      "origin": "user",
-      "place": "ahead"
-    },
     "1623": {
       "at": "2026-12-03T15:35:03.824Z",
       "why": "split from priority point 1622 (user order 03.12.2026, ganz vorne)",
@@ -1076,7 +1070,6 @@
       1617,
       1618,
       1621,
-      1622,
       1623
     ]
   },
