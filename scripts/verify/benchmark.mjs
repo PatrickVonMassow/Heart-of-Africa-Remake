@@ -412,9 +412,11 @@ for (const [phase, oldDressing] of Object.entries(oldLowDressing)) {
   const budget = Math.min(savannaBudget, (oldLowTerrain + oldDressing) / 2)
   check(
     `LOW ${phase}: terrain and dressing each drop by at least 25% and together fit the half-geometry budget`,
-    terrain > 0 && dressing > 0 && terrain <= oldLowTerrain * 0.75 && dressing <= oldDressing * 0.75 &&
+    groups?.['travel-terrain']?.meshes === 169 && terrain > 0 && dressing > 0 &&
+      terrain <= oldLowTerrain * 0.75 && dressing <= oldDressing * 0.75 &&
       terrain + dressing <= budget,
-    `terrain ${oldLowTerrain} -> ${terrain}; dressing ${oldDressing} -> ${dressing}; total ${terrain + dressing} / ${budget}`,
+    `terrain ${oldLowTerrain} -> ${terrain} (${groups?.['travel-terrain']?.meshes}/169 chunks); ` +
+      `dressing ${oldDressing} -> ${dressing}; total ${terrain + dressing} / ${budget}`,
   )
 }
 check(
