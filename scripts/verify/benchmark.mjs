@@ -165,7 +165,7 @@ else check(routeName, route.done, trace.aborted ? 'the run reported an abort' : 
 if (!route.done) {
   check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '))
   await browser.close()
-  console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECK(S) FAILED`)
+  if (failures > 0) console.log(`${failures} CHECK(S) FAILED`)
   if (route.verdict === 'unmeasured') console.log('unmeasured checks: 1 (report checks did not run; not both-backend coverage)')
   process.exit(failures === 0 ? 0 : 1)
 }
@@ -186,6 +186,9 @@ const sweep = await page.evaluate(async () => {
 })
 const configs = sweep.configs
 const phases = sweep.phases
+const timedPhases = route.rows.filter((row) => row.complete).length
+const expectedTimings = (configs.length + 1) * phases.length
+check('the timing trace covers every phase including warm-up', timedPhases === expectedTimings, `${timedPhases}/${expectedTimings} phases timed`)
 check('the run completed without an abort', result.aborted === false)
 check(
   'one report row per config and phase',
