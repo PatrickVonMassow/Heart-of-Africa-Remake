@@ -48180,3 +48180,41 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Criticality: medium - a player-visible freeze on every settlement entry.
   Placement: directly after point 1619 and before point 1621 (03.12.2026).
   Bundle: Steuerung & Performance.
+
+- [x] 1622. Low preset draws far fewer terrain and dressing triangles
+  Source: user order 03.12.2026 ("Ja, als Auftrag einreihen, ganz vorne in der Queue"), from the
+  user benchmark `local/sehrLangsamerPC2.json` (03.12.2026, WebGPU, adapter "intel gen-8", Chrome 140,
+  1536x864 @ dpr 1.25, build e503fac; low-preset rows complete, run aborted after 197 s).
+  Observed on the low preset (dprCap 0.8, floraDensity 0.6): savanna-standing 17.2 fps (GPU median/p95
+  29.4/36.8 ms, CPU median 50.9 ms, ~950k scene tris, 41 draws); desert-standing 23.3 fps (GPU
+  28.6/114.6 ms, CPU 29.8 ms, frame p99 3.4 s, max 9.5 s with CPU max only 69 ms); savanna-driving
+  3.8 fps (GPU 118.6/219.0 ms, 4x standing at nearly the same triangle count; frame median 262 ms,
+  max 7.8 s). Low profile: travel-dressing 460k tris (48-49 %), travel-terrain 353k tris (37 %,
+  169 meshes, identical in every preset: `src/config/quality.ts` has no terrain lever), travel-sea 65k.
+  Player impact: on the user's very slow PC the game is unplayable on the lowest preset; no open point
+  owns the low-preset target on weak hardware (1543's final state checks only schnellerPC).
+  User target: on low mostly above 30 fps, rarely below 20.
+  Split 03.12.2026 (cross-lane author round 0 stopped at step 1 without a commit, log
+  `local/1622-cross-author.log`: the driving increase sits in the `output` pass, median 27.5 -> 112.3 ms,
+  with rendered triangles rising 450k -> 632k, but the report has no frame-aligned evidence to tell draw
+  workload from uploads or queue delay). Attribution of the driving 4x, the 51 ms CPU median and the
+  multi-second stalls moved to point 1623; this point keeps the triangle cut, which lowers the measured
+  `output` pass cost whatever 1623 finds.
+  Decision (03.12.2026, recorded for veto): the terrain lever lowers the BASE travel-terrain mesh
+  resolution on low (`terrainRefine` is already off there), per point 1497's spec and projection
+  (`docs/bench/310-projection.md`); 1497 closes with this point. Veto effect: low keeps the base mesh
+  and only dressing is cut.
+  Final state: on low the travel terrain and the travel dressing each draw substantially fewer
+  triangles than at e503fac (benchmark rows `travel-terrain`, `travel-dressing`; together at most half
+  of today's ~813k), with no noticeable loss on medium/high; the frame-rate target is 1623's.
+  Work:
+  1. Terrain base-mesh resolution lever for low, values in `src/config/quality.ts`, marked calibratable.
+  2. Cut the low dressing triangle count substantially (density, LOD distance or model detail), values
+     in `src/config/quality.ts`, marked calibratable.
+  Verifiable: Vitest for changed logic and preset values; Playwright benchmark suite on WebGPU;
+  picture check of low-preset savanna/desert frames on both backends. Evidence: the user's re-run
+  of the benchmark on the very slow PC.
+  Criticality: high - the game is unplayable on the user's weakest machine.
+  Placement: FIRST in the work order, ahead of every open point (user order 03.12.2026); point 1620,
+  already in its landing run when this was filed, finishes first.
+  Bundle: Steuerung & Performance.
