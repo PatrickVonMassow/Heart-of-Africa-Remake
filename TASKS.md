@@ -78,27 +78,37 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1623. Low preset reaches the frame-rate target on the very slow PC
+- [ ] 1623. F8 report attributes the slow low-preset rows frame by frame
   Source: split from point 1622 on 03.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
-  vorne in der Queue", benchmark `local/sehrLangsamerPC2.json`, WebGPU, Intel Gen-8, build e503fac).
+  vorne in der Queue", benchmark `local/sehrLangsamerPC2.json`, WebGPU, Intel Gen-8, build e503fac);
+  narrowed to its first step on 03.12.2026 (split: the fix waits on a user re-run, now point 1624).
   Observed on low: savanna-driving 3.8 fps with the `output` pass median 27.5 -> 112.3 ms against
   standing; savanna-standing CPU median 50.9 ms (driving 26 ms); desert-standing frame p99 3.4 s, max
   9.5 s with CPU max 69 ms. The cross-lane author could not attribute these from the report alone.
+  Final state: the F8 report is frame-aligned for the slow rows: per-frame interval, CPU phases, GPU
+  pass times and terrain/dressing upload bytes, so one user re-run on the very slow PC attributes the
+  driving `output`-pass increase, the 51 ms standing CPU median and the multi-second stalls.
+  Verifiable: Vitest for the report fields; Playwright benchmark suite on WebGPU; picture check of
+  low-preset frames on both backends (the report must not change the picture).
+  Criticality: high - without it the cause on the user's weakest machine cannot be attributed.
+  Placement: directly after 1622, ahead of every other open point (user order 03.12.2026).
+  Bundle: Steuerung & Performance.
+- [ ] 1624. Low preset reaches the frame-rate target on the very slow PC
+  Source: split from point 1623 on 03.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
+  vorne in der Queue", benchmark `local/sehrLangsamerPC2.json`).
   User target: on low mostly above 30 fps, rarely below 20.
   Final state: on the user's very slow PC the low preset reaches that target in savanna-standing,
   desert-standing and savanna-driving of a full F8 benchmark run.
   Work (in order; split again if it does not converge):
-  1. Make the F8 report frame-aligned for the slow rows: per-frame interval, CPU phases, GPU pass
-     times and terrain/dressing upload bytes, so one user re-run attributes the costs below.
-  2. Ask the user for that re-run on the very slow PC (after 1622 landed).
-  3. Fix the cause of the driving `output`-pass increase, the 51 ms standing CPU median and the
+  1. Ask the user for a re-run on the very slow PC with 1623's frame-aligned report.
+  2. Fix the cause of the driving `output`-pass increase, the 51 ms standing CPU median and the
      multi-second stalls (remove them or move them out of play).
-  Verifiable: Vitest for the report fields and fixes; Playwright benchmark suite on WebGPU; picture
-  check of low-preset frames on both backends. Evidence: the user's re-run on the very slow PC.
+  Verifiable: Vitest for the fixes; Playwright benchmark suite on WebGPU; picture check of
+  low-preset frames on both backends. Evidence: the user's re-run on the very slow PC.
+  Blocked on: the user's re-run (step 1) after 1623 landed.
   Criticality: high - the game is unplayable on the user's weakest machine.
-  Placement: directly after 1622, ahead of every other open point (user order 03.12.2026).
+  Placement: directly after 1623, ahead of every other open point (user order 03.12.2026).
   Bundle: Steuerung & Performance.
-
 - [ ] 1621. Keep the last settlement's node programs resident so a repeat entry takes a few frames
   Source: split from point 1620 on 03.12.2026 after three author rounds. Measured remainder: a warmed
   repeat Cairo entry still waits ~1.7 s for the first settlement frame, owned mainly by Three r185
