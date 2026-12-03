@@ -437,6 +437,7 @@ function applyConfig(config: BenchConfig, defaultPixelRatio: number): void {
     // level's preset (e.g. SSAO off at medium) would gate a flag out and a
     // config would measure nothing (point 276 part B / point 277).
     detailLevel: 'high',
+    terrainBaseScaleOverride: null,
     traaEnabled: f.traaEnabled ?? true,
     ssaoEnabled: f.ssaoEnabled ?? true,
     shadowsEnabled: f.shadowsEnabled ?? true,
@@ -463,6 +464,7 @@ function applyPreset(level: DetailLevel, nativePixelRatio: number): void {
   const preset = QUALITY_PRESETS[level]
   useUi.setState({
     detailLevel: level,
+    terrainBaseScaleOverride: null,
     traaEnabled: true,
     ssaoEnabled: true,
     shadowsEnabled: true,

@@ -47,6 +47,8 @@ export interface QualityPreset {
   /** Near-ring terrain refinement (point 209); off on low for weak, geometry-
    *  bound GPUs. */
   terrainRefine: boolean
+  /** Base terrain segments per ring, as a fraction of the full grid on dry chunks. */
+  terrainBaseScale: number
   /** Flora fog-radius factor; <1 tightens the spawn circle so the instance
    *  count falls quadratically (floraStreaming.ts). */
   floraFogFactor: number
@@ -56,6 +58,8 @@ export interface QualityPreset {
    *  trees and kopjes always draw (floraStreaming.ts floraKeptAtDensity).
    *  The land keeps reading as its region (design.md §19.9), only thinner. */
   floraDensity: number
+  /** Primitive tessellation scale for travel vegetation and rocks (1 = full). */
+  floraMeshScale: number
   /** Ground flora (bush/papyrus/rock) casts sun shadows. */
   floraCastShadow: boolean
   /** Atmospheric haze/rain intensity factor (1 = full); low thins the pall so
@@ -207,8 +211,10 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     fireShadowResolution: 0,
     fireShadowSoft: false,
     terrainRefine: false,
-    floraFogFactor: 0.55,
-    floraDensity: 0.6, // calibratable: 40 % fewer small-dressing instances (docs/bench/310-projection.md)
+    terrainBaseScale: 0.375, // calibratable: fewer segments per side on dry chunks
+    floraFogFactor: 0.3, // calibratable: reduce the streamed radius around the low camera
+    floraDensity: 0.35, // calibratable: keep about a third of non-collidable dressing
+    floraMeshScale: 0.5, // calibratable: simplify travel dressing without changing placement
     floraCastShadow: false,
     weatherIntensity: 0.6,
     waterCalm: true,
@@ -253,8 +259,10 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     fireShadowResolution: 256, // the point-289 variant
     fireShadowSoft: false,
     terrainRefine: true,
+    terrainBaseScale: 1,
     floraFogFactor: 1,
     floraDensity: 1,
+    floraMeshScale: 1,
     floraCastShadow: true,
     weatherIntensity: 1,
     waterCalm: false,
@@ -298,8 +306,10 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     fireShadowResolution: 512, // the costlier variant
     fireShadowSoft: true,
     terrainRefine: true,
+    terrainBaseScale: 1,
     floraFogFactor: 1,
     floraDensity: 1,
+    floraMeshScale: 1,
     floraCastShadow: true,
     weatherIntensity: 1,
     waterCalm: false,

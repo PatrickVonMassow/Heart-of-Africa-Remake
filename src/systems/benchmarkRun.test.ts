@@ -118,8 +118,12 @@ it('starts at low and writes all completed rows when Esc interrupts a low phase'
       debugJumpTo(lat, lon)
     },
   })
+  const { terrainBaseScaleOverride } = useUi.getState()
+  useUi.setState({ terrainBaseScaleOverride: 0.8 })
+  onTestFinished(() => useUi.setState({ terrainBaseScaleOverride }))
   const capture = captureBenchmarkPhaseTimings()
   const run = startBenchmark({ short: true })
+  expect(useUi.getState().terrainBaseScaleOverride).toBeNull()
   const initialProgress = useUi.getState().benchProgress
   const initialLevel = useUi.getState().detailLevel
   await pump(run, () => {
@@ -150,6 +154,7 @@ it('starts at low and writes all completed rows when Esc interrupts a low phase'
   expect(capture.phases[2].endedAt).toBeDefined()
   expect(initialProgress).toMatchObject({ config: LOW_CONFIG_NAME, configIndex: 1, phase: first.name })
   expect(initialLevel).toBe('low')
+  expect(useUi.getState().terrainBaseScaleOverride).toBe(0.8)
   const r = report()
   expect(r.aborted).toBe(true)
   expect(r.invalidReason).toBeUndefined()

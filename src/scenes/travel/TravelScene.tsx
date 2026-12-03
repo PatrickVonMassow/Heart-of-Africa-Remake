@@ -5,7 +5,7 @@
 import { registerRangedCaster, updateRangedCasters } from '../../render/shadowCasterRange'
 import { CASCADE_SELECT_PRIORITY, updateCascadeSkip } from '../../render/cascadeSkip'
 import { monumentGlyph, villageGlyph, type GlyphPart } from '../../render/placeMarkerGlyphs'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { TalusSocket } from './TalusSocket'
@@ -32,8 +32,10 @@ import {
   effectiveShadows,
   effectiveShadowResolution,
   effectiveTerrainRefine,
+  effectiveTerrainBaseScale,
   effectiveFloraFogFactor,
   effectiveFloraDensity,
+  effectiveFloraMeshScale,
   effectiveFloraCastShadow,
   effectiveFigureLimbSegments,
   effectiveHorizonMaps,
@@ -57,7 +59,7 @@ import {
 } from './settlementEntry'
 import { bindTravelSpace } from './travelSpace'
 import { isBlocked, sampleTerrain, type TerrainType } from '../../world/terrain'
-import { REFINE_RING_MAX, chunkNeedsRefine, refinedSegments, setTerrainRefine } from './terrainLod'
+import { REFINE_RING_MAX, chunkBaseScale, chunkNeedsRefine, refinedSegments, setTerrainRefine } from './terrainLod'
 import { drainChunkQueue, orderChunkJobs, planChunkWindow, predictedNextCenter, type ChunkJob } from './terrainQueue'
 import { lakeDistance, riverDistance } from '../../world/geoIndex'
 import { communicationRockSite, ROCK_DRESSING_CLEARANCE, ROCK_VILLAGE_ID } from '../../world/communicationRock'
@@ -108,20 +110,8 @@ import { horizonShadeNode, horizonSkyOcclusionNode, setHorizonMapsWanted, setHor
 import { TRAVEL_SKY } from '../../render/skyPresets'
 import { createWaterMaterial } from '../../render/water'
 import { SEA_PLANE_SEGMENTS, SEA_PLANE_SIZE, seaPlaneOrigin } from '../../render/seaPlaneLattice'
-import {
-  buildAcacia,
-  buildBaobab,
-  buildBush,
-  buildDeadTree,
-  buildJungleTree,
-  buildKopje,
-  buildPalm,
-  buildPapyrus,
-  buildRock,
-  buildErraticBoulder,
-  buildTermiteMound,
-  splitFoliage,
-} from '../../render/flora'
+import { buildErraticBoulder } from '../../render/flora'
+import { buildVegetationGeometry, CROWN_SPECIES, type VegetationGeometry } from './floraGeometry'
 import { buildGraveyardRemains, graveyardLayout, type GraveyardLayout } from '../../render/graveyardRemains'
 import { buildRockTemples } from '../../render/abuSimbel'
 import { buildMeroePyramids, buildGizaPyramids, buildStoneCity, buildRockChurches, buildCoastalRuins,
@@ -274,6 +264,7 @@ export function buildChunkGeometry(
   seed: number,
   segments: number,
   edgeSegs: readonly [number, number, number, number] = [segments, segments, segments, segments],
+  fitEdgeAnchors = false,
 ): THREE.BufferGeometry {
   const n = segments + 1
   const step = CHUNK_SIZE / segments
@@ -381,9 +372,32 @@ export function buildChunkGeometry(
       const { lat, lon } = worldToLatLon(x, z)
       anchorH[j] = sampleTerrain(lat, lon, seed).height
     }
-    const stitched = stitchedEdgeHeights(anchorH, segments)
-    for (let i = 0; i <= segments; i++) {
-      positions[edgeIndex(e, i) * 3 + 1] = stitched[i]
+    if (fitEdgeAnchors && segments % edgeSeg !== 0) {
+      // Wet/dry transitions can have non-nested grids. Give each coarse
+      // anchor a fine vertex, then distribute the rest along its chords.
+      // Height-only stitching would cut across any missed coarse anchor.
+      const along = e < 2 ? 0 : 2
+      const origin = e < 2 ? x0 : z0
+      for (let j = 0; j < edgeSeg; j++) {
+        const first = Math.round(j * segments / edgeSeg)
+        const last = Math.round((j + 1) * segments / edgeSeg)
+        for (let i = first; i < last; i++) {
+          const t = (i - first) / (last - first)
+          const vi = edgeIndex(e, i)
+          positions[vi * 3 + along] = origin + (j + t) * CHUNK_SIZE / edgeSeg
+          positions[vi * 3 + 1] = anchorH[j] * (1 - t) + anchorH[j + 1] * t
+          uvs[vi * 2 + along / 2] = positions[vi * 3 + along] * 0.5
+          const { lat, lon } = worldToLatLon(positions[vi * 3], positions[vi * 3 + 2])
+          const [su, sv] = seasonFieldUV(lat, lon)
+          seasonUVs[vi * 2] = su
+          seasonUVs[vi * 2 + 1] = sv
+        }
+      }
+    } else {
+      const stitched = stitchedEdgeHeights(anchorH, segments)
+      for (let i = 0; i <= segments; i++) {
+        positions[edgeIndex(e, i) * 3 + 1] = stitched[i]
+      }
     }
   }
 
@@ -621,6 +635,7 @@ const PREFETCH_LOOKAHEAD = CHUNK_SIZE / 2
 function TerrainChunks() {
   const seed = useGame((s) => s.seed)
   const terrainRefine = useUi(effectiveTerrainRefine)
+  const terrainBaseScale = useUi(effectiveTerrainBaseScale)
   const cache = useRef(chunkGeometryCache)
   const [active, setActive] = useState<string[]>([])
   const activeSig = useRef('')
@@ -675,6 +690,10 @@ function TerrainChunks() {
     }
   }, [terrainRefine])
 
+  useEffect(() => {
+    lastCenter.current = null
+  }, [terrainBaseScale])
+
   // Publish the committed chunk set AFTER the React flush (effects run
   // post-commit): the panorama-capture gate must see exactly the chunks whose
   // meshes the scene actually draws, never the mid-frame planned set.
@@ -708,11 +727,11 @@ function TerrainChunks() {
         if (hit !== undefined) return hit
         const ring = Math.max(Math.abs(dx), Math.abs(dz))
         const refine = ring <= REFINE_RING_MAX && chunkNeedsRefine(ccx + dx, ccz + dz)
-        const s = refinedSegments(ring, refine)
+        const s = refinedSegments(ring, refine, chunkBaseScale(ccx + dx, ccz + dz, terrainBaseScale))
         segsCache.set(k, s)
         return s
       }
-      return planChunkWindow(ccx, ccz, CHUNK_RADIUS, segsAt)
+      return planChunkWindow(ccx, ccz, CHUNK_RADIUS, segsAt, terrainBaseScale < 1)
     }
     const hasStandIn = (chunk: string): boolean => {
       const k = chunkLatestKey.get(chunk)
@@ -720,7 +739,7 @@ function TerrainChunks() {
     }
     const buildJob = (job: ChunkJob): void => {
       if (cache.current.has(job.key)) return
-      cache.current.set(job.key, buildChunkGeometry(job.cx, job.cz, seed, job.segments, job.edgeSegs))
+      cache.current.set(job.key, buildChunkGeometry(job.cx, job.cz, seed, job.segments, job.edgeSegs, job.fitEdgeAnchors))
       chunkLatestKey.set(job.chunk, job.key)
     }
 
@@ -1116,7 +1135,6 @@ const CANDIDATES_PER_CHUNK = 22
 // split into a trunk mesh (plain matrix) + a crown mesh whose matrix carries the
 // bare-branch collapse; GROUND species (foliage class 2) fold the sprout scale
 // into their single plant matrix; the rest never deform.
-const CROWN_SPECIES: ReadonlySet<Species> = new Set<Species>(['acacia', 'jungle', 'palm', 'baobab'])
 const GROUND_SPECIES: ReadonlySet<Species> = new Set<Species>(['bush', 'papyrus'])
 // Low Details (point 276, lever 5): the low, dense dressing stops casting shadows
 // — thinning the shadow pass at a barely visible cost. Trees keep their shadows.
@@ -1357,21 +1375,19 @@ interface VegetationMeshes {
   base: Record<Species, THREE.InstancedMesh>
   crown: Partial<Record<Species, THREE.InstancedMesh>>
 }
+const vegetationGeometryCache = new Map<number, VegetationGeometry>()
+function getVegetationGeometry(scale: number): VegetationGeometry {
+  const cached = vegetationGeometryCache.get(scale)
+  if (cached) return cached
+  const geometry = buildVegetationGeometry(scale)
+  vegetationGeometryCache.set(scale, geometry)
+  return geometry
+}
+
 let vegetationMeshCache: VegetationMeshes | null = null
-function getVegetationMeshes(): VegetationMeshes {
+function getVegetationMeshes(scale: number): VegetationMeshes {
   if (vegetationMeshCache) return vegetationMeshCache
-  const geometries: Record<Species, THREE.BufferGeometry> = {
-    acacia: buildAcacia(),
-    jungle: buildJungleTree(),
-    palm: buildPalm(false),
-    bush: buildBush(),
-    rock: buildRock(),
-    baobab: buildBaobab(),
-    termite: buildTermiteMound(),
-    deadtree: buildDeadTree(),
-    papyrus: buildPapyrus(),
-    kopje: buildKopje(),
-  }
+  const geometry = getVegetationGeometry(scale)
   // Season tint (design.md §19.13, point 120d): only the FOLIAGE follows the
   // season — a greenness mask keeps rocks, trunks and termite mounds out of
   // it. §19.9's colors sit between the seasons: the rains deepen the green,
@@ -1412,18 +1428,30 @@ function getVegetationMeshes(): VegetationMeshes {
   }
   for (const sp of SPECIES) {
     const cap = MAX_INSTANCES[sp]
-    if (CROWN_SPECIES.has(sp)) {
-      // Trunk stays put; the crown rides its own collapse matrix (point 175).
-      const parts = splitFoliage(geometries[sp])
-      geometries[sp].dispose()
-      base[sp] = makeMesh(parts.base, cap)
-      crown[sp] = makeMesh(parts.crown, cap)
-    } else {
-      base[sp] = makeMesh(geometries[sp], cap)
-    }
+    base[sp] = makeMesh(geometry.base[sp], cap)
+    const crownGeometry = geometry.crown[sp]
+    if (crownGeometry) crown[sp] = makeMesh(crownGeometry, cap)
   }
   vegetationMeshCache = { base, crown }
   return vegetationMeshCache
+}
+
+// Every detail variant shares the current instance matrices, counts and season
+// tints. Swapping the geometry alone avoids a placement rebuild or a new set of
+// per-mesh shader bindings when a level changes.
+function applyVegetationGeometry(meshes: VegetationMeshes, scale: number): void {
+  const variant = getVegetationGeometry(scale)
+  const apply = (mesh: THREE.InstancedMesh, geometry: THREE.BufferGeometry) => {
+    if (mesh.geometry === geometry) return
+    geometry.setAttribute('seasonTint', mesh.geometry.getAttribute('seasonTint'))
+    mesh.geometry = geometry
+  }
+  for (const sp of SPECIES) {
+    apply(meshes.base[sp], variant.base[sp])
+    const crownMesh = meshes.crown[sp]
+    const crownGeometry = variant.crown[sp]
+    if (crownMesh && crownGeometry) apply(crownMesh, crownGeometry)
+  }
 }
 
 // --- Amortised, double-buffered flora fill (docs/perf-driving-hitches.md) ----
@@ -1570,7 +1598,9 @@ function swapFloraFill(fill: FloraFill, meshes: VegetationMeshes): void {
 
 function Vegetation() {
   const seed = useGame((s) => s.seed)
-  const meshes = getVegetationMeshes()
+  const meshScale = useUi(effectiveFloraMeshScale)
+  const meshes = getVegetationMeshes(meshScale)
+  useLayoutEffect(() => applyVegetationGeometry(meshes, meshScale), [meshes, meshScale])
   const lastBuild = useRef<{ x: number; z: number; fogFar: number } | null>(null)
   const hiddenRef = useRef(false)
   // Counts actual streaming rebuilds (point 171): a real rebuild signal for the

@@ -14,14 +14,18 @@
 
 import { worldToLatLon } from '../../world/geo'
 import { elevationAt, landFractionAt } from '../../world/geodata'
+import { lakeContains } from '../../world/hydro'
+import { lakeDistance, riverDistance } from '../../world/geoIndex'
+import { RIVER_WIDTH_DEG } from '../../world/riverWidth'
 
 /** Chunk edge length in world units — must match TravelScene.tsx (and
  *  Wildlife.tsx, which duplicates it the same way). */
 const CHUNK_SIZE = 24
 
 /** Base mesh resolution per chunk by Chebyshev ring distance. */
-export function lodSegments(ring: number): number {
-  return ring <= 2 ? 56 : ring <= 4 ? 28 : 20
+export function lodSegments(ring: number, baseScale = 1): number {
+  const full = ring <= 2 ? 56 : ring <= 4 ? 28 : 20
+  return Math.round(full * baseScale)
 }
 
 /** Ring limit and cap for the near-ring quality doubling (coastal and
@@ -66,8 +70,8 @@ export function resetTerrainRefine(): void {
  * OR of the per-chunk gates (coast-crossing, mountainous); either doubles
  * the base resolution once — never twice — and only inside the near rings.
  */
-export function refinedSegments(ring: number, refine: boolean): number {
-  const base = lodSegments(ring)
+export function refinedSegments(ring: number, refine: boolean, baseScale = 1): number {
+  const base = lodSegments(ring, baseScale)
   if (!refineEnabled || !refine || ring > REFINE_RING_MAX) return base
   // A cap below the base resolution would COARSEN the chunk instead of
   // refining it — the refinement never makes a chunk cheaper than its ring.
@@ -149,4 +153,43 @@ export function chunkNeedsRefine(cx: number, cz: number): boolean {
   if (refineCache.size >= REFINE_CACHE_MAX) refineCache.clear()
   refineCache.set(key, refine)
   return refine
+}
+
+// The ribbon and lake sheets follow the continuous terrain field. Coarsening
+// across their carved banks can connect dry vertices over the water. Keep the
+// existing grid anywhere water can reach, with a pad for the full grid's
+// largest triangle (1.2 wu per side, 0.17 degrees along the diagonal).
+const WATER_PROBE_STEPS = 6
+const WATER_PROBE_REACH = Math.SQRT2 * CHUNK_SIZE / (10 * 2 * WATER_PROBE_STEPS)
+const WATER_MESH_PAD = 0.17
+const waterChunkCache = new Map<string, boolean>()
+
+function probeInlandWater(cx: number, cz: number): boolean {
+  const centre = worldToLatLon((cx + 0.5) * CHUNK_SIZE, (cz + 0.5) * CHUNK_SIZE)
+  if (lakeContains(centre.lat, centre.lon)) return true
+  const shoreReach = WATER_MESH_PAD + WATER_PROBE_REACH
+  const riverReach = RIVER_WIDTH_DEG + shoreReach
+  for (let iz = 0; iz <= WATER_PROBE_STEPS; iz++) {
+    for (let ix = 0; ix <= WATER_PROBE_STEPS; ix++) {
+      const { lat, lon } = worldToLatLon(
+        (cx + ix / WATER_PROBE_STEPS) * CHUNK_SIZE,
+        (cz + iz / WATER_PROBE_STEPS) * CHUNK_SIZE,
+      )
+      if (riverDistance(lat, lon, riverReach, 2) < riverReach ||
+          lakeDistance(lat, lon, shoreReach, 2) < shoreReach) return true
+    }
+  }
+  return false
+}
+
+export function chunkBaseScale(cx: number, cz: number, scale: number): number {
+  if (scale === 1) return 1
+  const key = `${cx},${cz}`
+  let wet = waterChunkCache.get(key)
+  if (wet === undefined) {
+    wet = probeInlandWater(cx, cz)
+    if (waterChunkCache.size >= REFINE_CACHE_MAX) waterChunkCache.clear()
+    waterChunkCache.set(key, wet)
+  }
+  return wet ? 1 : scale
 }

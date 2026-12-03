@@ -13,7 +13,7 @@ let frames: FrameRequestCallback[] = []
 /** The panorama capture's target allocation, a signature lever outside the stores. */
 let panoramaAllocated = false
 
-async function harness(webgpu = true) {
+async function harness(webgpu = true, initialMode: 'travel' | 'place' = 'travel') {
   vi.resetModules()
   vi.doMock('../scenes/travel/panoramaCapture', async (original) => ({
     ...(await original<typeof import('../scenes/travel/panoramaCapture')>()),
@@ -31,7 +31,7 @@ async function harness(webgpu = true) {
     backend: { isWebGPUBackend: webgpu },
   }
   setRenderContext({ gl, scene: null, camera: null, clock: null } as never)
-  useGame.setState({ mode: 'travel', placeId: null })
+  useGame.setState({ mode: initialMode, placeId: initialMode === 'place' ? 'cairo' : null })
   leak.armRenderLeakWatch()
   const tick = (n = 80, each?: () => void) => {
     for (let i = 0; i < n; i++) {
@@ -111,6 +111,46 @@ describe('render leak watch, live', () => {
     h.tick()
     expect(h.state().textureReturn.history).toHaveLength(0)
     expect(h.asserts()).not.toContain('render-texture-return-leak')
+  })
+
+  it('does not charge a cold travel pipeline build to the first place visit', async () => {
+    const h = await harness(true, 'place')
+    h.go('travel')
+    h.gl._pipelines!.caches.size = 12
+    let pending = 1
+    ;(window as unknown as Record<string, unknown>).__shaderPipelines = () => ({ pending, queued: 0 })
+    h.tick(30) // targets stand while the first travel shaders are still building
+    h.go('place', 'boma')
+    pending = 0
+    h.tick()
+    h.go('travel')
+    h.gl._pipelines!.caches.size = 76
+    h.tick()
+    expect(h.state().pipelines.history).toHaveLength(0)
+    expect(h.asserts()).not.toContain('render-pipeline-leak')
+
+    h.go('place', 'cairo')
+    h.tick()
+    h.go('travel')
+    h.gl._pipelines!.caches.size = 101
+    h.tick()
+    expect(h.state().pipelines.history.at(-1)).toMatchObject({ entry: 76, back: 101, verdict: 'leak' })
+    expect(h.asserts()).toContain('render-pipeline-leak')
+  })
+
+  it('takes a settled pipeline entry while travel textures stream', async () => {
+    const h = await harness()
+    h.go('place', 'a')
+    h.tick()
+    h.go('travel')
+    h.tick(40, () => { h.gl.info.memory.textures++ })
+    h.go('place', 'b')
+    h.tick()
+    h.go('travel')
+    h.gl._pipelines!.caches.size = 85
+    h.tick()
+    expect(h.state().pipelines.history.at(-1)).toMatchObject({ entry: 60, back: 85, verdict: 'leak' })
+    expect(h.state().textureReturn.history).toHaveLength(0)
   })
 
   it('takes the texture entry from the settled bird\'s-eye count when it reads back unchanged at departure', async () => {

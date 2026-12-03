@@ -2541,8 +2541,8 @@ if (section('streaming-despawn')) {
 // --- LOW-preset performance levers (point 310) --------------------------------
 // The LOW level's levers, read live at the savanna perf-bench anchor: the
 // renderer runs at the sub-1 dpr cap, the flora density thins only the
-// non-collidable dressing (collidable trees draw in full), off-screen ambient
-// animals hold a throttled pose, and the picture at LOW is captured for the
+// non-collidable dressing (collidable trees keep their placement), off-screen
+// animals hold a throttled pose, and both LOW biomes are captured for the
 // owner's both-backend judgement. The drama sections stay the deadline proof;
 // run them with this one at LOW by the same level switch.
 if (section('low-preset-levers')) {
@@ -2601,10 +2601,13 @@ if (section('low-preset-levers')) {
   check('LOW: collidable trees draw in full under the density lever',
     collidable.every((sp) => res.missing[sp] === 0 && res.thinned[sp] === res.full[sp]) && sum(res.full, collidable) > 0,
     JSON.stringify({ thinned: res.thinned, full: res.full, missing: res.missing, fills: res.fills }))
+  const retained = sum(res.thinned, thin) / sum(res.full, thin)
   check('LOW: the small dressing is thinned, not removed (savanna still dressed)',
-    sum(res.thinned, thin) < sum(res.full, thin) && sum(res.thinned, thin) > 0.4 * sum(res.full, thin), JSON.stringify(res))
+    retained > 0 && retained < 1 && Math.abs(retained - res.fills.thinned?.density) < 0.12, JSON.stringify(res))
   check('LOW: off-screen ambient animals hold a throttled pose', res.live > 0 && res.held > 0, `${res.held}/${res.live}`)
-  if (await jumpBeside(page, B.lat, B.lon, '310-low-savanna')) await shot('310-low-savanna', { world: B, label: '310-low-savanna' })
+  for (const [name, world] of [['310-low-savanna', B], ['1622-low-desert', { lat: 23, lon: 15 }]]) {
+    if (await jumpBeside(page, world.lat, world.lon, name)) await shot(name, { world, label: name })
+  }
   await page.evaluate(() => window.__ui.getState().setDetailLevel('medium'))
 }
 
