@@ -10,7 +10,7 @@
 // verification reads — `figure-head`, `hand-left`, `hand-right` — sit on the
 // bones, so they report where the drawn body really is.
 
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { ScenePortal } from './scenePortal'
 import * as THREE from 'three/webgpu'
@@ -63,16 +63,39 @@ import { applyClipLayers, applyHandShapes, clipLayers, gazeHead, gripShaft, hand
 
 // ---- geometry caches: one build per distinct body and layer -----------------
 
-const bodyCache = new Map<string, THREE.BufferGeometry>()
-const layerCache = new Map<string, THREE.BufferGeometry | null>()
-const figureCache = new Map<string, THREE.BufferGeometry>()
+function newFigureCache() {
+  return {
+    body: new Map<string, THREE.BufferGeometry>(),
+    layer: new Map<string, THREE.BufferGeometry | null>(),
+    figure: new Map<string, THREE.BufferGeometry>(),
+    gltfFigure: new Map<string, THREE.BufferGeometry>(),
+    gltfLayer: new Map<string, THREE.BufferGeometry | null>(),
+  }
+}
 
-function cachedBody(p: BodyProportions, key: string, skin: string, paint: string | null, radial: number) {
+type FigureCache = ReturnType<typeof newFigureCache>
+const transientCache = newFigureCache()
+export const FigureCacheContext = createContext<FigureCache>(transientCache)
+
+let lastPlaceCache: { key: string; cache: FigureCache } | undefined
+
+/** Keep the last visit's CPU geometry. The place release tracker still
+ * releases its renderer resources on every leave. Publish only a committed
+ * visit so an abandoned render cannot evict the cache. */
+export function usePlaceFigureCache(key: string): FigureCache {
+  const cache = useMemo(() => lastPlaceCache?.key === key ? lastPlaceCache.cache : newFigureCache(), [key])
+  useLayoutEffect(() => {
+    lastPlaceCache = { key, cache }
+  }, [key, cache])
+  return cache
+}
+
+function cachedBody(cache: FigureCache, p: BodyProportions, key: string, skin: string, paint: string | null, radial: number) {
   const k = `${key}|${skin}|${paint}|${radial}`
-  let g = bodyCache.get(k)
+  let g = cache.body.get(k)
   if (!g) {
     g = buildBodyGeometry(p, { skin, paint }, radial)
-    bodyCache.set(k, g)
+    cache.body.set(k, g)
   }
   return g
 }
@@ -80,25 +103,25 @@ function cachedBody(p: BodyProportions, key: string, skin: string, paint: string
 const layerKey = (l: DressLayer, key: string, radial: number) =>
   `${key}|${radial}|${l.form}|${l.wear}|${l.material}|${l.colour}|${l.colour2}|${l.pattern}`
 
-function cachedLayer(l: DressLayer, p: BodyProportions, key: string, radial: number) {
+function cachedLayer(cache: FigureCache, l: DressLayer, p: BodyProportions, key: string, radial: number) {
   const k = layerKey(l, key, radial)
-  if (!layerCache.has(k)) layerCache.set(k, buildLayerGeometry(l, p, radial))
-  return layerCache.get(k) ?? null
+  if (!cache.layer.has(k)) cache.layer.set(k, buildLayerGeometry(l, p, radial))
+  return cache.layer.get(k) ?? null
 }
 
 /** Body and every dress layer as ONE geometry: a villager is one draw. */
-function cachedFigure(p: BodyProportions, layers: DressLayer[], key: string, skin: string, paint: string | null, radial: number) {
+function cachedFigure(cache: FigureCache, p: BodyProportions, layers: DressLayer[], key: string, skin: string, paint: string | null, radial: number) {
   const k = `${key}|${skin}|${paint}|${radial}|${layers.map((l) => layerKey(l, '', radial)).join('/')}`
-  let g = figureCache.get(k)
+  let g = cache.figure.get(k)
   if (!g) {
-    const parts = [cachedBody(p, key, skin, paint, radial)]
+    const parts = [cachedBody(cache, p, key, skin, paint, radial)]
     for (const l of layers) {
-      const lg = cachedLayer(l, p, key, radial)
+      const lg = cachedLayer(cache, l, p, key, radial)
       if (lg) parts.push(lg)
     }
     g = parts.length === 1 ? parts[0] : mergeGeometries(parts, false)
     g.computeBoundingSphere()
-    figureCache.set(k, g)
+    cache.figure.set(k, g)
   }
   return g
 }
@@ -106,10 +129,9 @@ function cachedFigure(p: BodyProportions, layers: DressLayer[], key: string, ski
 // ---- the glTF body (work-order "glTF villager body"; medium and high) --------
 
 // Figure identities use two sexes, four ages and three builds. Keep those
-// asset-specific body templates across visits; dressed geometries still leave
-// with their settlement. The templates are cloned before dressing or upload.
+// asset-specific body templates across visits. The templates are cloned before
+// dressing or upload.
 const personTemplates = new WeakMap<VillagerAsset, Map<string, GltfPerson>>()
-const gltfFigureCache = new Map<string, THREE.BufferGeometry>()
 
 function cachedPerson(asset: VillagerAsset, id: FigureIdentity): GltfPerson {
   let personCache = personTemplates.get(asset)
@@ -129,38 +151,33 @@ function cachedPerson(asset: VillagerAsset, id: FigureIdentity): GltfPerson {
   return person
 }
 
-const gltfLayerCache = new Map<string, THREE.BufferGeometry | null>()
-
 /** One dress layer on a person's glTF body: the pipeline's garment
  *  (render/villagerFigureBody.ts gltfLayerGeometry), shared, never mutated. */
-function cachedGltfLayer(asset: VillagerAsset, person: GltfPerson, l: DressLayer, key: string, radial: number) {
-  const k = layerKey(l, `gltf|${key}`, radial)
-  if (!gltfLayerCache.has(k)) gltfLayerCache.set(k, gltfLayerGeometry(asset, person, l))
-  return gltfLayerCache.get(k) ?? null
+function cachedGltfLayer(cache: FigureCache, asset: VillagerAsset, person: GltfPerson, l: DressLayer, key: string, radial: number) {
+  const k = layerKey(l, `${person.geometry.id}|${key}`, radial)
+  if (!cache.gltfLayer.has(k)) cache.gltfLayer.set(k, gltfLayerGeometry(asset, person, l))
+  return cache.gltfLayer.get(k) ?? null
 }
 
 /** The glTF body painted (skin, scalp) with every dress layer, as ONE geometry
  *  skinned to the asset's bones. The layers are the pipeline's garments,
  *  fitted to every clip and measured (scripts/villager/, penetration report),
  *  with the cover mask of the worn ones; no code-built layer. */
-function cachedGltfFigure(asset: VillagerAsset, person: GltfPerson, layers: DressLayer[], key: string, skin: string, paint: string | null, radial: number) {
-  const k = `gltf|${key}|${skin}|${paint}|${radial}|${layers.map((l) => layerKey(l, '', radial)).join('/')}`
-  let g = gltfFigureCache.get(k)
+function cachedGltfFigure(cache: FigureCache, asset: VillagerAsset, person: GltfPerson, layers: DressLayer[], key: string, skin: string, paint: string | null, radial: number) {
+  const k = `${person.geometry.id}|${key}|${skin}|${paint}|${radial}|${layers.map((l) => layerKey(l, '', radial)).join('/')}`
+  let g = cache.gltfFigure.get(k)
   if (!g) {
     const t0 = performance.now()
-    g = gltfFigureGeometry(asset, person, layers, skin, paint, radial, (l) => cachedGltfLayer(asset, person, l, key, radial))
-    gltfFigureCache.set(k, g)
+    g = gltfFigureGeometry(asset, person, layers, skin, paint, radial, (l) => cachedGltfLayer(cache, asset, person, l, key, radial))
+    cache.gltfFigure.set(k, g)
     performance.measure?.('villager-gltf-figure', { start: t0, end: performance.now() })
   }
   return g
 }
 
 // ---- GPU release of the shared geometries ------------------------------------
-// The caches above keep the CPU geometry for the session; its GPU side (vertex
-// buffers and, for the glTF body's live hand morphs, three's per-geometry morph
-// DataArrayTexture) is freed when the last mounted figure drawing it goes, so
-// leaving a settlement releases what its villagers held instead of keeping every
-// distinct figure ever drawn resident. A geometry drawn again re-uploads.
+// The place sweep frees vertex buffers and morph textures on leave. The last
+// place cache keeps CPU geometry, which uploads again when drawn on re-entry.
 
 const geometryUsers = new Map<THREE.BufferGeometry, number>()
 /** Geometries the caches dropped while a figure still drew them: no later
@@ -200,14 +217,11 @@ function releaseGeometry(g: THREE.BufferGeometry): void {
   if (orphaned.has(g)) disposeAfterCommit(g)
 }
 
-/** Forget the cached dressed and drawable geometries (point 1447). These are
- *  keyed per person, dress layer and village palette, so across a journey they
- *  only grew (~120 MB of heap per village). Called when a settlement scene
- *  unmounts: a dropped geometry no figure draws is disposed (a second dispose
- *  after the place sweep is a no-op); one still drawn is freed on its last
- *  release. Returns the entries dropped. */
+/** Drop the standalone figure cache on place leave. The settlement has its
+ * own one-visit cache. A standalone geometry still in use is disposed on its
+ * last release. Returns the entries dropped. */
 export function releaseFigureCaches(): number {
-  const maps: Map<string, unknown>[] = [bodyCache, layerCache, figureCache, gltfFigureCache, gltfLayerCache]
+  const maps = Object.values(transientCache)
   let n = 0
   for (const m of maps) {
     n += m.size
@@ -225,7 +239,7 @@ export function releaseFigureCaches(): number {
 
 /** Entries held by the figure caches (verification and tests). */
 export function figureCacheSize(): number {
-  return bodyCache.size + layerCache.size + figureCache.size + gltfFigureCache.size + gltfLayerCache.size
+  return Object.values(transientCache).reduce((size, map) => size + map.size, 0)
 }
 
 /** The figure's whole scene graph, built once per identity and look. */
@@ -243,7 +257,7 @@ interface Rig {
   driver: ColumnDriver | null
 }
 
-function buildRig(id: FigureIdentity, look: FigureLook, cloth: string, skin: string, office?: 'chief', dress?: readonly DressLayer[]): Rig {
+function buildRig(cache: FigureCache, id: FigureIdentity, look: FigureLook, cloth: string, skin: string, office?: 'chief', dress?: readonly DressLayer[]): Rig {
   const asset = look.villager
   const person = asset ? cachedPerson(asset, id) : null
   const p = person ? person.p : bodyProportions(id.sex, id.age, id.build)
@@ -275,8 +289,8 @@ function buildRig(id: FigureIdentity, look: FigureLook, cloth: string, skin: str
   }
   const geo =
     asset && person
-      ? cachedGltfFigure(asset, person, layers, key, skin, paint === skin ? null : paint, look.radial)
-      : cachedFigure(p, layers, key, skin, paint === skin ? null : paint, look.radial)
+      ? cachedGltfFigure(cache, asset, person, layers, key, skin, paint === skin ? null : paint, look.radial)
+      : cachedFigure(cache, p, layers, key, skin, paint === skin ? null : paint, look.radial)
   if (!geo.boundingBox) restBounds(geo)
   const body = mesh(geo, figureMaterial(!!(asset && person)), 'figure-body')
   body.add(bones.hips)
@@ -461,7 +475,8 @@ export function SkinnedFigure({
     const own = figureIdentity(key, scale, sex, age)
     return build === undefined ? own : { ...own, build }
   }, [key, scale, sex, age, build])
-  const rig = useMemo(() => buildRig(id, look, cloth, skin, office, dress), [id, look, cloth, skin, office, dress])
+  const cache = useContext(FigureCacheContext)
+  const rig = useMemo(() => buildRig(cache, id, look, cloth, skin, office, dress), [cache, id, look, cloth, skin, office, dress])
   // The skeleton (and its bone texture) is this figure's own; the geometry is
   // shared through the caches, its GPU side held while any figure draws it.
   // A layout effect: the hold lands in the commit that mounts the figure, so a

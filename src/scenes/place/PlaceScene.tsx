@@ -21,7 +21,7 @@ import {
 import { FLORA_COLOR_LIFT, SEASON_TINT_U, seasonFoliagePosition, seasonTintNode, setGroundWetness, setSeasonCollapse, setSeasonTint } from '../../render/seasonTint'
 import { useGame } from '../../state/store'
 import { PlaceReleaseTracker, pruneDeadBindGroups, releaseRenderLists } from './placeRelease'
-import { releaseFigureCaches } from './skinnedFigure'
+import { FigureCacheContext, releaseFigureCaches, usePlaceFigureCache } from './skinnedFigure'
 import {
   useUi,
   effectiveShadows,
@@ -2569,6 +2569,9 @@ export function PlaceScene() {
   }, [release, gl])
   const placeId = useGame((s) => s.placeId)
   const seed = useGame((s) => s.seed)
+  const [dressDay] = useState(() => useGame.getState().day)
+  const detail = useUi((s) => s.detailLevel)
+  const figureCache = usePlaceFigureCache(JSON.stringify([placeId, seed, dressDay, detail]))
   const orientationGiven = useGame((s) => s.orientationGiven)
   const chiefOutside = useGame((s) => s.chiefOutside)
   const setPrompt = useUi((s) => s.setPrompt)
@@ -3439,7 +3442,7 @@ export function PlaceScene() {
   const sky = sandy ? PORT_SKY : VILLAGE_SKY
 
   return (
-    <PlaceGroundContext.Provider value={ground}>
+    <FigureCacheContext value={figureCache}><PlaceGroundContext.Provider value={ground}>
       <SkyDome preset={sky} sunDirection={sun.disc} radius={400} />
       <PlaceRain wetness={placeWetness} />
       <hemisphereLight ref={hemiRef} args={[sandy ? '#cfe2ee' : '#d8e2c2', '#8f7a55', PLACE_HEMI_INTENSITY]} />
@@ -3616,6 +3619,6 @@ export function PlaceScene() {
       {/* Names the inhabitants, their animals and the usable objects while Ctrl
           is held (design.md §17.8). */}
       <ActorLabels />
-    </PlaceGroundContext.Provider>
+    </PlaceGroundContext.Provider></FigureCacheContext>
   )
 }
