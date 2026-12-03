@@ -22,7 +22,7 @@
 // forgives a ring inside a collider or out on un-free ground. It is
 // pure data: no three.js, no scene, and every rule below is pinned in Vitest.
 
-import { standingClear, type Collider } from './collision'
+import { colliderOverlaps, type Collider } from './collision'
 import { insidePlace, maxBoundaryRadius, type PlaceBounds } from './boundary'
 
 /**
@@ -31,8 +31,7 @@ import { insidePlace, maxBoundaryRadius, type PlaceBounds } from './boundary'
  * straight leg between them is ground the figure fits through, give or take a
  * clip of a collider the movement slides along (the colliders get no slack,
  * see `buildPlaceNavGrid`); finer
- * still costs a settlement entry real milliseconds, because every cell is tested
- * against every collider in the place.
+ * still costs a settlement entry real milliseconds in the occupancy grid.
  */
 export const NAV_CELL = 0.55
 
@@ -83,6 +82,41 @@ function worldOf(grid: PlaceNavGrid, i: number): number {
   return grid.min + i * grid.cell
 }
 
+/** Sample only cells a collider could reach, using the movement overlap test
+ * for each candidate. The box bound encloses it at any yaw. */
+function markNavCollider(grid: PlaceNavGrid, collider: Collider, moverRadius: number): void {
+  let minX: number
+  let maxX: number
+  let minZ: number
+  let maxZ: number
+  if (collider.kind === 'segment') {
+    const extent = collider.r + moverRadius
+    minX = Math.min(collider.x1, collider.x2) - extent
+    maxX = Math.max(collider.x1, collider.x2) + extent
+    minZ = Math.min(collider.z1, collider.z2) - extent
+    maxZ = Math.max(collider.z1, collider.z2) + extent
+  } else {
+    const extent = (collider.kind === 'box' ? collider.hx + collider.hz : collider.r) + moverRadius
+    minX = collider.x - extent
+    maxX = collider.x + extent
+    minZ = collider.z - extent
+    maxZ = collider.z + extent
+  }
+  const i0 = Math.max(0, Math.floor((minX - grid.min) / grid.cell))
+  const i1 = Math.min(grid.n - 1, Math.ceil((maxX - grid.min) / grid.cell))
+  const j0 = Math.max(0, Math.floor((minZ - grid.min) / grid.cell))
+  const j1 = Math.min(grid.n - 1, Math.ceil((maxZ - grid.min) / grid.cell))
+  for (let i = i0; i <= i1; i++) {
+    const x = worldOf(grid, i)
+    for (let j = j0; j <= j1; j++) {
+      const index = i * grid.n + j
+      if (!grid.solid[index] && colliderOverlaps(collider, x, worldOf(grid, j), moverRadius)) {
+        grid.solid[index] = 1
+      }
+    }
+  }
+}
+
 /**
  * Samples the settlement's free ground. `margin` is the clearance the mover
  * keeps to the walkable boundary — the same one it moves with, so the route
@@ -118,16 +152,15 @@ export function buildPlaceNavGrid(
     parent: new Int32Array(n * n),
     queue: new Int32Array(n * n),
   }
+  for (const collider of colliders) markNavCollider(grid, collider, moverRadius)
   for (let i = 0; i < n; i++) {
     const x = worldOf(grid, i)
     for (let j = 0; j < n; j++) {
       const z = worldOf(grid, j)
-      const clear = standingClear(colliders, x, z, moverRadius)
-      if (!clear) grid.solid[i * n + j] = 1
       if (!insidePlace(bounds, x, z, margin + slack)) continue
-      grid.ground[i * n + j] = 1
-      if (!clear) continue
-      grid.free[i * n + j] = 1
+      const index = i * n + j
+      grid.ground[index] = 1
+      if (!grid.solid[index]) grid.free[index] = 1
     }
   }
   return grid
