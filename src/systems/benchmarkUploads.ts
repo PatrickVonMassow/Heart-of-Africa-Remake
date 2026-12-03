@@ -13,6 +13,7 @@ interface BenchUploadCapture {
 interface SceneObject {
   name?: string
   parent?: SceneObject | null
+  instanceMatrix?: { array: ArrayBufferView }
 }
 
 type Method = (this: unknown, ...args: unknown[]) => unknown
@@ -38,19 +39,21 @@ function sourceBytes(source: BufferSourceSize, offset = 0, length?: number): num
 
 /**
  * Count actual buffer writes while three r185 is updating a rendered object's
- * geometry attributes. This sees new buffers, widened indices, interleaved
- * buffers and partial updates at the backend, without walking the scene or
- * counting attributes that three leaves resident. Each shared buffer upload
- * is attributed to the object that triggered it.
+ * geometry attributes or binding its instance matrices as uniforms. This
+ * sees new buffers, widened indices, interleaved buffers and partial updates
+ * at the backend. Each shared buffer upload belongs to the object that
+ * triggered it.
  */
 export function captureBenchmarkUploads(renderer: unknown): BenchUploadCapture | null {
-  const { _geometries, backend } = renderer as {
+  const { _geometries, _bindings, backend } = renderer as {
     _geometries?: object
+    _bindings?: object
     backend?: { isWebGPUBackend?: boolean; device?: GPUDevice; gl?: WebGL2RenderingContext }
   }
   const undo: Array<() => void> = []
   let bytes: BenchUploadBytes | null = null
   let group: keyof BenchUploadBytes | null = null
+  let matrixSource: ArrayBufferView | null = null
 
   const restore = (): void => {
     bytes = null
@@ -67,37 +70,50 @@ export function captureBenchmarkUploads(renderer: unknown): BenchUploadCapture |
       else Reflect.deleteProperty(owner, key)
     })
   }
-  const count = (owner: object | undefined, key: string, byteCount: (args: unknown[]) => number): void => {
+  const count = (
+    owner: object | undefined,
+    key: string,
+    sourceIndex: number | null,
+    byteCount: (args: unknown[]) => number,
+  ): void => {
     patch(owner, key, (original) => function (...args) {
       const result = original.apply(this, args)
-      if (bytes && group) bytes[group] += byteCount(args)
+      if (bytes && group && (matrixSource === null || (sourceIndex !== null && args[sourceIndex] === matrixSource))) {
+        bytes[group] += byteCount(args)
+      }
       return result
     })
   }
+  const scopeObject = (matricesOnly: boolean) => (original: Method): Method => function (...args) {
+    if (!bytes) return original.apply(this, args)
+    const { object } = args[0] as { object: SceneObject }
+    const previousGroup = group
+    const previousSource = matrixSource
+    matrixSource = matricesOnly ? object.instanceMatrix?.array ?? null : null
+    group = matricesOnly && matrixSource === null ? null : uploadGroup(object)
+    try {
+      return original.apply(this, args)
+    } finally {
+      group = previousGroup
+      matrixSource = previousSource
+    }
+  }
   try {
-    patch(_geometries, 'updateAttributes', (original) => function (...args) {
-      if (!bytes) return original.apply(this, args)
-      const previousGroup = group
-      group = uploadGroup((args[0] as { object: SceneObject }).object)
-      try {
-        return original.apply(this, args)
-      } finally {
-        group = previousGroup
-      }
-    })
+    patch(_geometries, 'updateAttributes', scopeObject(false))
+    patch(_bindings, 'updateForRender', scopeObject(true))
     if (backend?.isWebGPUBackend === true) {
-      count(backend.device, 'createBuffer', ([desc]) => {
+      count(backend.device, 'createBuffer', null, ([desc]) => {
         const { mappedAtCreation, size } = desc as GPUBufferDescriptor
         return mappedAtCreation ? size : 0
       })
-      count(backend.device?.queue, 'writeBuffer', ([, , source, offset, length]) =>
+      count(backend.device?.queue, 'writeBuffer', 2, ([, , source, offset, length]) =>
         sourceBytes(source as BufferSourceSize, offset as number | undefined, length as number | undefined))
     } else {
-      count(backend?.gl, 'bufferData', ([, source, , offset, length]) =>
+      count(backend?.gl, 'bufferData', 1, ([, source, , offset, length]) =>
         typeof source === 'object' && source !== null
           ? sourceBytes(source as BufferSourceSize, offset as number | undefined, (length as number) || undefined)
           : 0)
-      count(backend?.gl, 'bufferSubData', ([, , source, offset, length]) =>
+      count(backend?.gl, 'bufferSubData', 2, ([, , source, offset, length]) =>
         sourceBytes(source as BufferSourceSize, offset as number | undefined, (length as number) || undefined))
     }
   } catch {

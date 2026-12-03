@@ -186,6 +186,7 @@ it('joins delayed GPU batches, CPU phases and the next frame interval by sampled
   const dressing = { parent: { name: 'travel-dressing' } }
   const output = { name: 'output' }
   const gl = Object.assign(fakeContext(42), {
+    _bindings: { updateForRender() {} },
     _geometries: {
       updateAttributes: ({ object }: { object: typeof terrain }) => {
         if (object === terrain) device.createBuffer({ size: 32, mappedAtCreation: true })
