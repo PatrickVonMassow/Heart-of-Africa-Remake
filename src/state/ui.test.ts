@@ -138,6 +138,13 @@ describe('touch layer + mobile quality preset (design.md §17.5, point 84)', () 
     expect(u().fireShadowsEnabled).toBe(false) // touch suppresses campfire shadows
   })
 
+  it('keeps low terrain and flora geometry when the touch flags activate', () => {
+    u().setDetailLevel('low')
+    u().activateTouch()
+    expect(effectiveTerrainBaseScale(u())).toBe(QUALITY_PRESETS.low.terrainBaseScale)
+    expect(effectiveFloraMeshScale(u())).toBe(QUALITY_PRESETS.low.floraMeshScale)
+  })
+
   it('is idempotent — a later touch does not clobber a debug re-enable', () => {
     u().activateTouch()
     // The player re-enables SSAO in the debug menu.

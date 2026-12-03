@@ -54,6 +54,7 @@ const BEFORE = await page.evaluate(() => {
   ui.setWheelZoomEnabled(true)
   ui.setTravelZoom(1.5)
   ui.setJournalDnd(false)
+  window.__ui.setState({ terrainBaseScaleOverride: 0.8 })
   window.__balance.travelSpeed = 7.25
   window.__origRandom = Math.random
   const s = window.__ui.getState()
@@ -63,6 +64,7 @@ const BEFORE = await page.evaluate(() => {
     traaEnabled: s.traaEnabled,
     shadowsEnabled: s.shadowsEnabled,
     shadowMapHalf: s.shadowMapHalf,
+    terrainBaseScaleOverride: s.terrainBaseScaleOverride,
     travelZoom: s.travelZoom,
     journalDnd: s.journalDnd,
     travelSpeed: window.__balance.travelSpeed,
@@ -393,6 +395,28 @@ check(
   lowRows.length === phases.length,
   `${lowRows.length} low-preset rows`,
 )
+// Reference: e503fac, local/sehrLangsamerPC2.json, full WebGPU run. The
+// named groups are the scene inventory, so the geometry budget can also be
+// checked in the short route and on WebGL without a timing comparison.
+const oldLowTerrain = 352832
+const oldLowDressing = {
+  'savanna-standing': 460432,
+  'desert-standing': 49992,
+  'savanna-driving': 464074,
+}
+const savannaBudget = (oldLowTerrain + oldLowDressing['savanna-standing']) / 2
+for (const [phase, oldDressing] of Object.entries(oldLowDressing)) {
+  const groups = lowRows.find((row) => row.phase === phase)?.sceneTriangles
+  const terrain = groups?.['travel-terrain']?.tris
+  const dressing = groups?.['travel-dressing']?.tris
+  const budget = Math.min(savannaBudget, (oldLowTerrain + oldDressing) / 2)
+  check(
+    `LOW ${phase}: terrain and dressing each drop by at least 25% and together fit the half-geometry budget`,
+    terrain > 0 && dressing > 0 && terrain <= oldLowTerrain * 0.75 && dressing <= oldDressing * 0.75 &&
+      terrain + dressing <= budget,
+    `terrain ${oldLowTerrain} -> ${terrain}; dressing ${oldDressing} -> ${dressing}; total ${terrain + dressing} / ${budget}`,
+  )
+}
 check(
   'the report carries a low-preset cost profile with a ranked phase for every low row',
   !!low && Array.isArray(low.phases) && low.phases.length === lowRows.length && typeof low.headlinePhase === 'string',
@@ -458,6 +482,7 @@ const after = await page.evaluate(() => {
     traaEnabled: s.traaEnabled,
     shadowsEnabled: s.shadowsEnabled,
     shadowMapHalf: s.shadowMapHalf,
+    terrainBaseScaleOverride: s.terrainBaseScaleOverride,
     travelZoom: s.travelZoom,
     journalDnd: s.journalDnd,
     travelSpeed: window.__balance.travelSpeed,

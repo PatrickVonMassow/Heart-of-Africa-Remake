@@ -81,6 +81,29 @@ absolute rows. The collidable trees (jungle 216, acacia 130, baobab 174 tris
 each) carry most of the savanna flora and stay; thinning them is an open design
 decision because the collider must not depend on the graphics level.
 
+### Later low terrain and dressing calibration
+
+The low preset scales dry chunk grids from 56/28/20 to 21/11/8 segments.
+Chunks around inland water keep the full base grid to preserve the bed and
+banks. These counts include the skirts and use the benchmark seed and standing
+anchors. The driving column uses the next chunk north of the savanna anchor.
+
+| Travel terrain | Savanna standing | Desert standing | Savanna next driving chunk |
+| --- | ---: | ---: | ---: |
+| Full base grid | 352,832 | 352,832 | 352,832 |
+| Low base grid | 221,360 | 87,442 | 223,190 |
+| Removed | 131,472 | 265,390 | 129,642 |
+
+At the standing anchors, a count of the placed flora inside each preset's
+streaming circle projects 322,202 → 41,374 flora triangles in savanna and
+40,872 → 2,800 in desert. This counts the base and crown geometry with the
+benchmark seed and the region's fog distance. The benchmark's
+`travel-dressing` row also includes wildlife and the communication rock.
+The live benchmark checks its named terrain and dressing groups against the
+e503fac slow-PC rows. Run the enrichments `rivers` and `water-stability`
+sections with `?quality=low`, and use `low-preset-levers` for the savanna and
+desert pictures on each backend.
+
 ## 5. The S25 is a different case (stated separately)
 
 The S25 is NOT pixel-bound: its dpr ablation cut the pixels 6.89x but the GPU

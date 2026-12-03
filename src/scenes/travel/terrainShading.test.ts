@@ -25,7 +25,9 @@ import {
 } from './terrainLod'
 import { BENCH_CONFIGS, BENCH_PHASES, BENCH_SEED } from '../../systems/benchmark'
 import { QUALITY_PRESETS } from '../../config/quality'
-import { latLonToWorld } from '../../world/geo'
+import { latLonToWorld, RIVERS } from '../../world/geo'
+import { densifyRiverAxis } from '../../world/riverProfile'
+import { RIVER_WIDTH_DEG } from '../../world/riverWidth'
 import { planChunkWindow } from './terrainQueue'
 import { buildChunkGeometry, stitchedEdgeHeights } from './TravelScene'
 import { setupGeodata } from '../../test/geodata'
@@ -307,7 +309,24 @@ describe('low travel terrain base mesh', () => {
     }
   })
 
-  it.each(BENCH_PHASES.filter((phase) => !phase.placeId))('reduces the projected terrain for $name', ({ lat, lon }) => {
+  it('keeps the full grid on both banks of every authored river', () => {
+    const offsets = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]
+    for (const river of RIVERS) {
+      for (const { lat, lon } of densifyRiverAxis(river.points)) {
+        for (const [dLat, dLon] of offsets) {
+          const { x, z } = latLonToWorld(lat + dLat * RIVER_WIDTH_DEG, lon + dLon * RIVER_WIDTH_DEG)
+          expect(chunkBaseScale(Math.floor(x / 24), Math.floor(z / 24), scale), river.id).toBe(1)
+        }
+      }
+    }
+  })
+
+  it.each([
+    ...BENCH_PHASES.filter((phase) => !phase.placeId && !phase.drive),
+    // A northbound drive starting just south of this chunk boundary crosses
+    // into the next window. Price that window as well as the starting one.
+    { name: 'savanna-driving next chunk', lat: -2.3, lon: 34 },
+  ])('reduces the projected terrain for $name', ({ lat, lon }) => {
     const { x, z } = latLonToWorld(lat, lon)
     const cx = Math.floor(x / 24)
     const cz = Math.floor(z / 24)
