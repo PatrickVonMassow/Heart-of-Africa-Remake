@@ -27,6 +27,7 @@ import { QUALITY_PRESETS, type DetailLevel } from '../config/quality'
 import { getStrings } from '../i18n'
 import { asyncPipelineHandle, type PipelineBackend } from '../render/asyncPipelines'
 import { describeBackend } from '../render/backendInfo'
+import { observeBenchmarkCpuFrame, type BenchCpuBoundaries } from '../render/benchmarkFrame'
 import { getRenderContext } from '../render/renderContext'
 import { gpuHealthSnapshot, isDeviceLost } from '../render/gpuHealth'
 import { getTerrainRefine, resetTerrainRefine, setTerrainRefine } from '../scenes/travel/terrainLod'
@@ -45,6 +46,7 @@ import {
   BENCH_TRAVEL_SPEED,
   BENCH_ZOOM,
   BENCH_PRESET_LEVELS,
+  LOW_CONFIG_NAME,
   benchNativePixelRatio,
   PRESET_CONFIG_NAMES,
   benchFilename,
@@ -65,6 +67,7 @@ import {
   sceneTriangleBreakdown,
   vsyncLikely,
   type BenchConfig,
+  type BenchFrameDiagnostic,
   type BenchPhase,
   type BenchReport,
   type BenchRow,
@@ -77,13 +80,20 @@ import {
   type BenchPassTarget,
   type BenchTimestampPool,
 } from './benchmarkPasses'
+import { captureBenchmarkUploads } from './benchmarkUploads'
 
-/** One rendered frame's two measurements. */
 interface FrameSample {
-  /** Wall-clock interval to the previous frame (ms) — vsync-capped. */
-  frameMs: number
-  /** CPU time inside the frame (ms): useFrame work plus render submission. */
+  startedAt: number
   cpuMs: number
+  cpuPhases: BenchFrameDiagnostic['cpuPhases']
+  uploadBytes: BenchFrameDiagnostic['uploadBytes']
+}
+
+/** Measure phases at the renderer's boundaries using the same clock as cpuMs. */
+function cpuPhases(start: number, end: number, boundaries: BenchCpuBoundaries | null): FrameSample['cpuPhases'] {
+  const { sceneStartedAt, postStartedAt } = boundaries ?? {}
+  if (sceneStartedAt === undefined || postStartedAt === undefined) return null
+  return { updateMs: sceneStartedAt - start, sceneMs: postStartedAt - sceneStartedAt, postMs: end - postStartedAt }
 }
 
 /** Monotonic page-clock timestamps for the verifier, including an active phase. */
@@ -163,7 +173,7 @@ interface TimestampRenderer {
 /** Where a resolve delivers: the frame totals and, per frame, its passes. */
 interface GpuSink {
   totals: number[]
-  passes: BenchPassSample[][]
+  passesByFrame: Map<number, BenchPassSample[]>
 }
 
 interface GpuTimer {
@@ -271,6 +281,7 @@ function createGpuTimer(gl: unknown): GpuTimer {
     passesReason = ''
   }
 
+  let restored = false
   const timer: GpuTimer = {
     available: true,
     reason: '',
@@ -279,6 +290,7 @@ function createGpuTimer(gl: unknown): GpuTimer {
     poll: () => {},
     flush: () => Promise.resolve(),
     restore: () => {
+      restored = true
       backend.trackTimestamp = originalTrack
       for (const undo of hooks.splice(0)) undo()
     },
@@ -290,6 +302,7 @@ function createGpuTimer(gl: unknown): GpuTimer {
     if (inFlight) return inFlight
     inFlight = (renderer.resolveTimestampsAsync as (type?: string) => Promise<number | undefined>)('render')
       .then((ms) => {
+        if (restored) return
         if (!timer.passesAvailable) {
           if (typeof ms === 'number' && ms > 0 && sink !== null) sink.totals.push(ms)
           return
@@ -305,9 +318,10 @@ function createGpuTimer(gl: unknown): GpuTimer {
           }
           return
         }
-        if (typeof ms === 'number' && ms > 0 && sink !== null) {
-          sink.totals.push(ms)
-          sink.passes.push(take.passes)
+        if (sink) {
+          for (const { frame, passes } of take.frames) {
+            if (passes !== null && passes.length > 0) sink.passesByFrame.set(frame, passes)
+          }
         }
       })
       .catch(() => {
@@ -348,23 +362,27 @@ function runFrames(
   onFrame: () => void,
   until?: () => boolean,
   acceptFrame?: () => boolean,
+  diagnostics?: { uploads: ReturnType<typeof captureBenchmarkUploads> },
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     let seen = 0
-    let previous = 0
     let cpuStart = 0
-    let frameMs = 0
+    let boundaries: BenchCpuBoundaries | null = null
     let lastFrameAt = performance.now()
     let done = false
     const offBefore = addEffect(() => {
-      const now = performance.now()
-      frameMs = previous === 0 ? 0 : now - previous
-      previous = now
-      cpuStart = now
+      cpuStart = performance.now()
+      if (diagnostics) {
+        boundaries = {}
+        observeBenchmarkCpuFrame(boundaries)
+        diagnostics.uploads?.beginFrame()
+      }
     })
     const offAfter = addAfterEffect(() => {
       if (done) return
       const now = performance.now()
+      if (diagnostics) observeBenchmarkCpuFrame(null)
+      const uploadBytes = diagnostics?.uploads?.endFrame() ?? null
       // Still check for abort or device loss while the outgoing scene draws.
       const lost = deviceLostReason()
       if (lost !== null) return finish(new BenchInvalid(lost))
@@ -372,8 +390,12 @@ function runFrames(
       if (acceptFrame && !acceptFrame()) return
       lastFrameAt = now
       seen++
-      // The first frame has no interval to measure against.
-      if (collect !== null && seen > 1) collect.push({ frameMs, cpuMs: now - cpuStart })
+      collect?.push({
+        startedAt: cpuStart,
+        cpuMs: now - cpuStart,
+        cpuPhases: cpuPhases(cpuStart, now, boundaries),
+        uploadBytes,
+      })
       onFrame()
       if (seen >= count || (until !== undefined && until())) finish(null)
     })
@@ -383,6 +405,7 @@ function runFrames(
     function finish(error: Error | null): void {
       if (done) return
       done = true
+      if (diagnostics) observeBenchmarkCpuFrame(null)
       offBefore()
       offAfter()
       window.clearInterval(watchdog)
@@ -555,7 +578,7 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
     let sinceUpdate = 0
     // GPU durations of the measured frames. During the settle the queries are
     // still resolved but DISCARDED (an unresolved pool overflows at 2048).
-    const gpuSamples: GpuSink = { totals: [], passes: [] }
+    const gpuSamples: GpuSink = { totals: [], passesByFrame: new Map() }
     let gpuSink: GpuSink | null = null
     const tick = (): void => {
       framesDone++
@@ -618,15 +641,26 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
       // The render counters of the LAST sampled frame: the flush below can let
       // later frames draw, so the live counters are read before it.
       let render: { drawCalls?: number; triangles?: number } = {}
+      const rendererFrames: Array<number | null> = []
+      const diagnoseFrames = measured && config.name === LOW_CONFIG_NAME && phase.placeId === undefined
+      const uploads = diagnoseFrames ? captureBenchmarkUploads(ctx.gl) : null
       if (timing) timing.sampleStartedAt = performance.now()
-      await runFrames(counts.sample, samples, () => {
-        tick()
-        render = { ...renderInfo() }
-      })
+      try {
+        await runFrames(counts.sample, samples, () => {
+          tick()
+          render = { ...renderInfo() }
+          // This is the f<number> field of three’s render-pass timestamp UIDs.
+          const frame = ctx.gl.info.frame
+          rendererFrames.push(Number.isSafeInteger(frame) ? frame : null)
+        }, undefined, undefined, diagnoseFrames ? { uploads } : undefined)
+      } finally {
+        uploads?.restore()
+      }
+      const intervals = samples.slice(1).map((sample, i) => sample.startedAt - samples[i].startedAt)
       if (timing) {
         timing.sampleEndedAt = performance.now()
         if (measured && (render.drawCalls ?? 0) > 0) {
-          timing.sampleIntervals = { count: samples.length, ms: samples.reduce((ms, frame) => ms + frame.frameMs, 0) }
+          timing.sampleIntervals = { count: intervals.length, ms: intervals.reduce((total, ms) => total + ms, 0) }
         }
       }
       // Drain the last in-flight resolve so the phase's GPU sample is complete.
@@ -637,17 +671,41 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
         drawCalls: render.drawCalls ?? 0,
       })
       if (invalid !== null) throw new BenchInvalid(invalid)
-      const frame = frameStats(samples.map((s) => s.frameMs))
+      const frame = frameStats(intervals)
+      const gpuPasses = [...new Set(rendererFrames)]
+        .flatMap((id) => {
+          const passes = id === null ? undefined : gpuSamples.passesByFrame.get(id)
+          return passes === undefined ? [] : [passes]
+        })
+      // With per-pass timing, each GPU total sums the passes for one sampled frame.
+      const gpuTotals = gpu.passesAvailable
+        ? gpuPasses.map((passes) => passes.reduce((total, pass) => total + pass.ms, 0))
+        : gpuSamples.totals
       const game = useGame.getState()
       rows.push({
         config: config.name,
         phase: phase.name,
         frame,
-        cpu: frameStats(samples.map((s) => s.cpuMs)),
+        cpu: frameStats(samples.slice(1).map((s) => s.cpuMs)),
         // Never fabricated: no timestamps, no number.
-        gpu: gpu.available && gpuSamples.totals.length > 0 ? frameStats(gpuSamples.totals) : null,
+        gpu: gpu.available && gpuTotals.length > 0 ? frameStats(gpuTotals) : null,
         // The per-pass split of those same frames (point 1549).
-        gpuPasses: gpu.available && gpu.passesAvailable ? passBreakdown(gpuSamples.passes) : null,
+        gpuPasses: gpu.available && gpu.passesAvailable ? passBreakdown(gpuPasses) : null,
+        ...(diagnoseFrames ? {
+          frameDiagnostics: samples.map((sample, i): BenchFrameDiagnostic => {
+            const id = rendererFrames[i]
+            return {
+              frame: i + 1,
+              frameMs: intervals[i] ?? null,
+              cpuMs: sample.cpuMs,
+              cpuPhases: sample.cpuPhases,
+              uploadBytes: sample.uploadBytes,
+              gpuPasses: id !== null && gpu.available && gpu.passesAvailable
+                ? gpuSamples.passesByFrame.get(id) ?? null
+                : null,
+            }
+          }),
+        } : {}),
         vsyncLikely: vsyncLikely(frame),
         drawCalls: render.drawCalls ?? 0,
         pixelRatio: ctx.gl.getPixelRatio(),

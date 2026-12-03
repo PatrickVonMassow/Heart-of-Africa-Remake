@@ -32,6 +32,7 @@ import { useSceneSun } from './sceneSun'
 import { markFrameWork } from '../systems/longFrame'
 import { createScenePass } from './scenePass'
 import { createSceneFrame } from './sceneFrame'
+import { markBenchmarkSceneStart } from './benchmarkFrame'
 import { useUi, effectiveSsao, effectiveTraa, effectiveBloom, effectiveEyeAdaptation, effectiveSunGlare } from '../state/ui'
 import { useGame } from '../state/store'
 import { balance } from '../config/balance'
@@ -311,6 +312,7 @@ export function Effects() {
 
   // Priority render: replaces R3F's default render with the post pipeline.
   useFrame((_, delta) => {
+    markBenchmarkSceneStart()
     post.render(delta)
   }, POST_RENDER_PRIORITY)
 
