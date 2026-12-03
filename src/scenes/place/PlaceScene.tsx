@@ -21,7 +21,7 @@ import {
 import { FLORA_COLOR_LIFT, SEASON_TINT_U, seasonFoliagePosition, seasonTintNode, setGroundWetness, setSeasonCollapse, setSeasonTint } from '../../render/seasonTint'
 import { useGame } from '../../state/store'
 import { PlaceReleaseTracker, pruneDeadBindGroups, releaseRenderLists } from './placeRelease'
-import { FigureCacheContext, releaseFigureCaches, usePlaceFigureCache } from './skinnedFigure'
+import { FigureCacheContext, releaseFigureCaches, usePlaceFigureCache } from './figureCache'
 import {
   useUi,
   effectiveShadows,
@@ -2569,9 +2569,8 @@ export function PlaceScene() {
   }, [release, gl])
   const placeId = useGame((s) => s.placeId)
   const seed = useGame((s) => s.seed)
-  const [dressDay] = useState(() => useGame.getState().day)
   const detail = useUi((s) => s.detailLevel)
-  const figureCache = usePlaceFigureCache(JSON.stringify([placeId, seed, dressDay, detail]))
+  const figureCache = usePlaceFigureCache(JSON.stringify([placeId, seed, detail]))
   const orientationGiven = useGame((s) => s.orientationGiven)
   const chiefOutside = useGame((s) => s.chiefOutside)
   const setPrompt = useUi((s) => s.setPrompt)

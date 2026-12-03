@@ -8,10 +8,12 @@ import { resolve } from 'node:path'
 import { act } from 'react'
 import * as THREE from 'three/webgpu'
 import { createRoot, extend } from '@react-three/fiber'
+import Info from 'three/src/renderers/common/Info.js'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { parseVillager, type VillagerAsset } from '../../render/villagerAsset'
 import type { FigureLook } from './placeFigureContext'
-import { FigureCacheContext, SkinnedFigure, figureCacheSize, releaseFigureCaches, usePlaceFigureCache } from './skinnedFigure'
+import { FigureCacheContext, figureCacheSize, releaseFigureCaches, usePlaceFigureCache } from './figureCache'
+import { SkinnedFigure } from './skinnedFigure'
 import { PlaceReleaseTracker } from './placeRelease'
 
 extend(THREE as unknown as Parameters<typeof extend>[0])
@@ -35,7 +37,13 @@ function CachedPlace({ cacheKey, children }: { cacheKey: string; children: React
   return <FigureCacheContext value={cache}>{children}</FigureCacheContext>
 }
 
-async function visit(v: (typeof VILLAGES)[number], i: number, villager = asset, cacheKey?: string) {
+type GeometryTracker = {
+  has(renderObject: { geometry: THREE.BufferGeometry }): boolean
+  initGeometry(renderObject: { geometry: THREE.BufferGeometry; getAttributes(): unknown[] }): void
+  delete(geometry: THREE.BufferGeometry): void
+}
+
+async function visit(v: (typeof VILLAGES)[number], i: number, villager = asset, cacheKey?: string, tracker?: { info: Info; geometries: GeometryTracker }) {
   const look: FigureLook = {
     peopleId: v.peopleId,
     drivers: { coldness: 0, harmattan: 0, karif: 0 },
@@ -58,15 +66,22 @@ async function visit(v: (typeof VILLAGES)[number], i: number, villager = asset, 
   await act(async () => root.render(cacheKey ? <CachedPlace cacheKey={cacheKey}>{figures}</CachedPlace> : figures))
   const bodies: THREE.SkinnedMesh[] = []
   scene.traverse((o) => o.name === 'figure-body' && bodies.push(o as THREE.SkinnedMesh))
-  const release = new PlaceReleaseTracker(() => scene)
-  let geometryDisposals = 0
-  for (const body of bodies) body.geometry.addEventListener('dispose', onDispose)
-  function onDispose() { geometryDisposals++ }
-  release.frame()
-  release.leave()
-  for (const body of bodies) body.geometry.removeEventListener('dispose', onDispose)
+  let memory: number[] | undefined
+  if (tracker) {
+    const { info, geometries } = tracker
+    const release = new PlaceReleaseTracker(() => scene)
+    release.attach({ _geometries: geometries })
+    for (const { geometry } of bodies) {
+      const renderObject = { geometry, getAttributes: () => Object.values(geometry.attributes) }
+      if (!geometries.has(renderObject)) geometries.initGeometry(renderObject)
+    }
+    memory = [info.memory.geometries]
+    release.frame()
+    release.leave()
+    memory.push(info.memory.geometries)
+  }
   await act(async () => root.unmount())
-  return { bodies, geometryDisposals }
+  return { bodies, memory }
 }
 
 describe('figure caches across village visits', () => {
@@ -89,10 +104,16 @@ describe('figure caches across village visits', () => {
   })
 
   it('reuses dressed geometry for a repeat entry while releasing its GPU resources on each leave', async () => {
-    const first = await visit(VILLAGES[0], 0, asset, 'first-high')
-    const repeat = await visit(VILLAGES[0], 0, asset, 'first-high')
-    expect(first.geometryDisposals).toBe(2)
-    expect(repeat.geometryDisposals).toBe(2)
+    const geometryModule = 'three/src/renderers/common/Geometries.js'
+    const { default: Geometries } = await import(/* @vite-ignore */ geometryModule) as {
+      default: new (attributes: { delete(): void }, info: Info) => GeometryTracker
+    }
+    const info = new Info()
+    const tracker = { info, geometries: new Geometries({ delete() {} }, info) }
+    const first = await visit(VILLAGES[0], 0, asset, 'first-high', tracker)
+    const repeat = await visit(VILLAGES[0], 0, asset, 'first-high', tracker)
+    expect(first.memory).toEqual([2, 0])
+    expect(repeat.memory).toEqual([2, 0])
     for (const [i, body] of repeat.bodies.entries()) {
       expect(body.geometry).toBe(first.bodies[i].geometry)
       expect(body.skeleton).not.toBe(first.bodies[i].skeleton)
