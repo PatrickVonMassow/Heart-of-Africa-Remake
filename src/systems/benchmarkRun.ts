@@ -677,6 +677,7 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
           const passes = id === null ? undefined : gpuSamples.passesByFrame.get(id)
           return passes === undefined ? [] : [passes]
         })
+      // With per-pass timing, each GPU total sums the passes for one sampled frame.
       const gpuTotals = gpu.passesAvailable
         ? gpuPasses.map((passes) => passes.reduce((total, pass) => total + pass.ms, 0))
         : gpuSamples.totals
