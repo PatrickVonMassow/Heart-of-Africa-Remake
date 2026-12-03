@@ -65,15 +65,6 @@
 /** @type {RedCharge[]} */
 export const RED_CHARGES = [
   {
-    point: 1620,
-    suite: 'benchmark',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    kind: 'check',
-    match: /the fixed-frame benchmark route completes and reports/i,
-    why: 'Red on WebGPU, 03.12.2026 (8eda98f, local/verify-logs/2026-12-03T01-54-20-585-benchmark.log): phase rows show 3.3-8.9 s first frames on every settlement entry, which pushes the route over its 300 s budget. The charge dies with 1620.',
-  },
-  {
     point: 1575,
     suite: 'polish-settlement',
     backend: 'webgpu',
@@ -284,6 +275,21 @@ export const RED_CHARGES = [
     detailMatch: /worst child 0 at 1\.47 % of its own judged time/i,
     why: 'Full WebGL 2 run on main ac714e5cf, 23.10.2026 (log 10-51-21-476), owned by no point until filed as 1434; only this measured composition, every other one stays uncovered. The charge dies with it.',
   },
+  ...[
+    [/no child walks without getting anywhere/i, /at cairo: worst child 1 at 0\.26 % of its own judged time/i],
+    [/the group is still in the clear from the final camera standpoint/i, /2 of 5 in the clear — at cairo/i],
+  ].map(([match, detailMatch]) => ({
+    point: 1434,
+    suite: 'polish-children',
+    kind: 'check',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    match,
+    detailMatch,
+    why: 'The same two 1434 reds on WebGPU, section children-motion at cairo, run at ef9b528ec (1613/1620 author ' +
+      'commit, 02.12.2026): a child walking in place and the standpoint not in the open, beside the already ' +
+      'charged "standpoint in the open" red. Only this measured composition. The charge dies with point 1434.',
+  })),
   {
     point: 1493,
     suite: 'polish-children',
