@@ -42,6 +42,7 @@ import { isSectionName, sectionTag } from '../section-tag-core.mjs'
 import { readFileSync } from 'node:fs'
 import { EXIT_NOT_HELD, formatOwnershipVerdict, wantsBaseline } from './red-ownership-core.mjs'
 import { laneSkips } from './load-proof-core.mjs'
+import { benchmarkTimingLines } from './benchmark-route.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const chargedPoints = new Set()
@@ -294,6 +295,7 @@ function runSuite(name, baseUrl) {
   const consoleErrors = countedConsoleErrors(out)
   const ok = res.status === 0 && fail === 0 && consoleErrors === 0
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(12)} ${pass} pass, ${fail} fail, ${consoleErrors} console-errors (exit ${res.status})`)
+  if (name === 'benchmark') for (const line of benchmarkTimingLines(out)) console.log(line)
   // A NON-PREDICTIVE PASS MUST BE SEEN (point 1086). Only the summary above
   // leaves this child, so a marker sitting on a passing line would die here —
   // and a green that does not mean what it looks like is exactly the thing a

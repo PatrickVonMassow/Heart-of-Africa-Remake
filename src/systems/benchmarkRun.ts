@@ -86,6 +86,37 @@ interface FrameSample {
   cpuMs: number
 }
 
+/** Monotonic page-clock timestamps for the verifier, including an active phase. */
+interface BenchPhaseTiming {
+  config: string
+  phase: string
+  warmup: boolean
+  startedAt: number
+  resetEndedAt?: number
+  settleStartedAt?: number
+  firstSettleFrameAt?: number
+  settledAt?: number
+  settleFrames?: number
+  sampleStartedAt?: number
+  sampleEndedAt?: number
+  sampleIntervals?: { count: number; ms: number }
+  endedAt?: number
+}
+
+let phaseTimings: BenchPhaseTiming[] | null = null
+
+export function captureBenchmarkPhaseTimings(): { phases: readonly Readonly<BenchPhaseTiming>[]; stop: () => void } {
+  if (!import.meta.env.DEV || phaseTimings !== null) throw new Error('benchmark phase capture is unavailable')
+  const phases: BenchPhaseTiming[] = []
+  phaseTimings = phases
+  return {
+    phases,
+    stop: () => {
+      if (phaseTimings === phases) phaseTimings = null
+    },
+  }
+}
+
 /** Raised when Esc aborts the run; unwinds to the restore block. */
 class BenchAborted extends Error {}
 
@@ -493,6 +524,7 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
   const startedAt = new Date()
   const t0 = performance.now()
   const rows: BenchRow[] = []
+  const timings = import.meta.env.DEV ? phaseTimings : null
   let framesDone = 0
   let aborted = false
   let invalidReason: string | null = null
@@ -516,8 +548,6 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
     phase: BenchPhase,
     measured: boolean,
   ): Promise<void> => {
-    const entryCost = resetWorld(phase)
-    publish(measured ? config.name : null, configIndex, phase.name)
     let sinceUpdate = 0
     // GPU durations of the measured frames. During the settle the queries are
     // still resolved but DISCARDED (an unresolved pool overflows at 2048).
@@ -531,9 +561,24 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
         publish(measured ? config.name : null, configIndex, phase.name)
       }
     }
-    if (phase.drive) pressKey('KeyW', true)
+    const timing: BenchPhaseTiming | null = timings === null ? null : {
+      config: config.name, phase: phase.name, warmup: !measured, startedAt: performance.now(),
+    }
+    if (timing) timings?.push(timing)
     try {
-      await runFrames(counts.settle, null, tick)
+      const entryCost = resetWorld(phase)
+      if (timing) timing.resetEndedAt = performance.now()
+      publish(measured ? config.name : null, configIndex, phase.name)
+      if (phase.drive) pressKey('KeyW', true)
+      if (timing) timing.settleStartedAt = performance.now()
+      await runFrames(counts.settle, null, timing === null ? tick : () => {
+        timing.firstSettleFrameAt ??= performance.now()
+        tick()
+      })
+      if (timing) {
+        timing.settledAt = performance.now()
+        timing.settleFrames = counts.settle
+      }
       // A settlement is sampled only once its scene stands (unmeasured,
       // uncounted frames; the GPU pool is drained, its samples discarded).
       let readyTimeout: boolean | undefined
@@ -566,10 +611,17 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
       // The render counters of the LAST sampled frame: the flush below can let
       // later frames draw, so the live counters are read before it.
       let render: { drawCalls?: number; triangles?: number } = {}
+      if (timing) timing.sampleStartedAt = performance.now()
       await runFrames(counts.sample, samples, () => {
         tick()
         render = { ...renderInfo() }
       })
+      if (timing) {
+        timing.sampleEndedAt = performance.now()
+        if (measured && (render.drawCalls ?? 0) > 0) {
+          timing.sampleIntervals = { count: samples.length, ms: samples.reduce((ms, frame) => ms + frame.frameMs, 0) }
+        }
+      }
       // Drain the last in-flight resolve so the phase's GPU sample is complete.
       await gpu.flush(gpuSink)
       if (!measured) return
@@ -602,6 +654,7 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
       // The forward key is released whatever happens — an abort must never
       // leave the traveller walking.
       if (phase.drive) pressKey('KeyW', false)
+      if (timing) timing.endedAt = performance.now()
     }
   }
 
