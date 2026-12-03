@@ -49,12 +49,13 @@ describe('staged WebGPU float array uploads', () => {
     expect(state.version).toBe(texture.version)
   })
 
-  it.each(['unaligned', 'partial', 'flipped', 'webgl', 'oversized'] as const)('uses the original upload for %s data', (kind) => {
+  it.each(['unaligned', 'partial', 'flipped', 'webgl', 'oversized', 'unsupported'] as const)('uses the original upload for %s data', (kind) => {
     const { texture, device, original, backend } = setup(kind === 'unaligned' ? 17 : 16)
     if (kind === 'partial') texture.addLayerUpdate(1)
     if (kind === 'flipped') texture.flipY = true
     if (kind === 'webgl') backend.isWebGPUBackend = false
     if (kind === 'oversized') device.limits.maxBufferSize = 1
+    if (kind === 'unsupported') vi.stubGlobal('GPUBufferUsage', undefined)
     enableStagedTextureUpload(backend)
     const options = { image: texture.image }
     backend.updateTexture(texture, options)

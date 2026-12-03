@@ -15,19 +15,48 @@ interface TextureOptions {
   image?: FloatArrayImage
 }
 
+// Three's public renderer types omit these WebGPU handles.
+interface CopyTexture {
+  format: string
+  dimension: string
+  width: number
+  height: number
+  depthOrArrayLayers: number
+}
+
+interface StagingBuffer {
+  getMappedRange(): ArrayBuffer
+  unmap(): void
+  destroy(): void
+}
+
+interface CopyDevice {
+  limits: { maxBufferSize: number }
+  createBuffer(descriptor: { size: number; usage: number; mappedAtCreation: boolean }): StagingBuffer
+  createCommandEncoder(): {
+    copyBufferToTexture(
+      source: { buffer: StagingBuffer; bytesPerRow: number; rowsPerImage: number },
+      destination: { texture: CopyTexture },
+      size: { width: number; height: number; depthOrArrayLayers: number },
+    ): void
+    finish(): unknown
+  }
+  queue: { submit(commands: unknown[]): void }
+}
+
 type ArrayTexture = Texture & {
   isDataArrayTexture?: boolean
   layerUpdates?: Set<number>
 }
 
 interface TextureState {
-  texture?: GPUTexture
+  texture?: CopyTexture
   version?: number
 }
 
 interface TextureBackend {
   isWebGPUBackend?: boolean
-  device?: GPUDevice
+  device?: CopyDevice
   get?(key: Texture): TextureState
   updateTexture?(texture: Texture, options: TextureOptions): void
 }
@@ -35,9 +64,9 @@ interface TextureBackend {
 const COPY_ROW_ALIGNMENT = 256
 const RGBA_FLOAT_BYTES = 16
 
-function stageFloatArray(device: GPUDevice, target: GPUTexture, image: FloatArrayImage): void {
+function stageFloatArray(device: CopyDevice, target: CopyTexture, image: FloatArrayImage, usage: number): void {
   const { data, width, height, depth } = image
-  const buffer = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.COPY_SRC, mappedAtCreation: true })
+  const buffer = device.createBuffer({ size: data.byteLength, usage, mappedAtCreation: true })
   try {
     new Float32Array(buffer.getMappedRange()).set(data)
     buffer.unmap()
@@ -58,7 +87,8 @@ function stageFloatArray(device: GPUDevice, target: GPUTexture, image: FloatArra
  * destination, partial updates, and resource disposal. */
 export function enableStagedTextureUpload(backend: unknown): void {
   const candidate = backend as TextureBackend | undefined
-  if (!candidate?.isWebGPUBackend || !candidate.device || !candidate.get || !candidate.updateTexture) return
+  const copySrc = (globalThis as { GPUBufferUsage?: { COPY_SRC: number } }).GPUBufferUsage?.COPY_SRC
+  if (!candidate?.isWebGPUBackend || !candidate.device || !candidate.get || !candidate.updateTexture || copySrc === undefined) return
   const { device, updateTexture } = candidate
   candidate.updateTexture = function (this: TextureBackend, texture: ArrayTexture, options: TextureOptions) {
     const image = options.image
@@ -73,7 +103,7 @@ export function enableStagedTextureUpload(backend: unknown): void {
       const target = state?.texture
       if (state && target?.format === 'rgba32float' && target.dimension === '2d' &&
         target.width === image.width && target.height === image.height && target.depthOrArrayLayers === image.depth) {
-        stageFloatArray(device, target, image)
+        stageFloatArray(device, target, image, copySrc)
         // Match WebGPUTextureUtils.updateTexture's backend cache bookkeeping.
         state.version = texture.version
         return
