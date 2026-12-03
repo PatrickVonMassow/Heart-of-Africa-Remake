@@ -25,7 +25,8 @@ const deps = {
   ...Object.fromEntries(components.map(name => [name, name])),
   ...Object.fromEntries(contexts.map(name => [name, { Provider: name }])),
   useMemo: (fn: () => unknown) => fn(), useRef: (current: unknown) => ({ current }),
-  useEffect: () => {}, useFrame: () => {}, useColdCloaks: () => false,
+  usePlaceVisitScope: () => ({ visit: 0 }), usePlaceVisitMemo: (fn: () => unknown) => fn(),
+  useLayoutEffect: () => {}, usePlaceVisitEffect: () => {}, useFrame: () => {}, useColdCloaks: () => false,
   useUi: () => 1, effectiveFigureLimbSegments: () => 1, useFigureLook: () => null,
   useGame: () => 0, placeById: () => null, createInhabitantSet: () => ({}),
   SpeechFloor: class {}, placePlayerPosition: {}, useUnplacedInhabitantWatch: () => {},
@@ -56,9 +57,9 @@ function render(id: string, kind: 'port' | 'village', seed = 7) {
 }
 
 // Run exactly the initialization used by Kids, not a copy of its branch rule.
-const start = source.indexOf('  const round = useMemo(() => {')
+const start = source.indexOf('  const round = usePlaceVisitMemo(() => {')
 const end = source.indexOf('\n  const game = round.game', start)
-const roundDeps = { useMemo: (fn: () => unknown) => fn(), mulberry32, balance, createTagGame, createBankGame, openVisitAtBank }
+const roundDeps = { usePlaceVisitMemo: (fn: () => unknown) => fn(), mulberry32, balance, createTagGame, createBankGame, openVisitAtBank }
 const makeRound = new Function(...Object.keys(roundDeps), 'props', `
   const { x, z, count, seed, stage } = props;
   const world = { nudge: (x, z) => ({ x, z }), blocked: () => false };
