@@ -48160,3 +48160,23 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Placement: directly before point 1613 (03.12.2026): 1613's required benchmark evidence cannot be
   produced while this route overruns; re-measured red on a quiet host at 1613's head ac74ea8 (299999 ms).
   Bundle: unbundled (verification only).
+
+- [x] 1620. Remove the multi-second stall when entering a settlement
+  Source: finding 03.12.2026 from point 1619's phase attribution (WebGPU, 8eda98f,
+  `local/verify-logs/2026-12-03T01-54-20-585-benchmark.log`): every settlement-standing phase spends
+  3.3-8.9 s on the first frame after the jump into Cairo (102 s summed over 14 entries; a second entry
+  with the same config still 7.3 s, so not a one-time compile), then ~0.5 s per frame for the next
+  7 frames before a steady 15 fps. Savanna, desert and driving first frames take 0.08-0.9 s.
+  Player impact: entering a settlement freezes the game for seconds; it also drives the fixed-frame
+  benchmark route over its 300 s budget (the route's FAIL after point 1619 is charged here).
+  Final state (narrowed 03.12.2026 by split; the few-frame target moved to point 1621): the systems
+  behind the entry stall are named from timing marks (`docs/perf-settlement-entry-findings.md`), and
+  the CPU-side entry work is cached or bounded across entries: navigation grid, villager body
+  templates and last-place dressed geometry, WebGPU pipeline handles; the benchmark's
+  firstSettleFrameMs times the first frame that draws the incoming scene.
+  Verifiable: Vitest for the changed caching and benchmark logic; measured repeat Cairo entry
+  shorter than before in the findings doc; picture check of a settlement right after entry on both
+  backends (no missing or popping buildings, no ghosting across the cut).
+  Criticality: medium - a player-visible freeze on every settlement entry.
+  Placement: directly after point 1619 and before point 1621 (03.12.2026).
+  Bundle: Steuerung & Performance.
