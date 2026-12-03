@@ -281,6 +281,7 @@ function createGpuTimer(gl: unknown): GpuTimer {
     passesReason = ''
   }
 
+  let restored = false
   const timer: GpuTimer = {
     available: true,
     reason: '',
@@ -289,6 +290,7 @@ function createGpuTimer(gl: unknown): GpuTimer {
     poll: () => {},
     flush: () => Promise.resolve(),
     restore: () => {
+      restored = true
       backend.trackTimestamp = originalTrack
       for (const undo of hooks.splice(0)) undo()
     },
@@ -300,6 +302,7 @@ function createGpuTimer(gl: unknown): GpuTimer {
     if (inFlight) return inFlight
     inFlight = (renderer.resolveTimestampsAsync as (type?: string) => Promise<number | undefined>)('render')
       .then((ms) => {
+        if (restored) return
         if (!timer.passesAvailable) {
           if (typeof ms === 'number' && ms > 0 && sink !== null) sink.totals.push(ms)
           return
@@ -315,7 +318,11 @@ function createGpuTimer(gl: unknown): GpuTimer {
           }
           return
         }
-        for (const frame of take.frames) sink?.passesByFrame.set(frame.frame, frame.passes)
+        if (sink) {
+          for (const { frame, passes } of take.frames) {
+            if (passes !== null && passes.length > 0) sink.passesByFrame.set(frame, passes)
+          }
+        }
       })
       .catch(() => {
         timer.available = false
@@ -642,6 +649,7 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
         await runFrames(counts.sample, samples, () => {
           tick()
           render = { ...renderInfo() }
+          // This is the f<number> field of three’s render-pass timestamp UIDs.
           const frame = ctx.gl.info.frame
           rendererFrames.push(Number.isSafeInteger(frame) ? frame : null)
         }, undefined, undefined, diagnoseFrames ? { uploads } : undefined)
@@ -670,7 +678,7 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
           return passes === undefined ? [] : [passes]
         })
       const gpuTotals = gpu.passesAvailable
-        ? gpuPasses.map((passes) => passes.reduce((total, pass) => total + pass.ms, 0)).filter((ms) => ms > 0)
+        ? gpuPasses.map((passes) => passes.reduce((total, pass) => total + pass.ms, 0))
         : gpuSamples.totals
       const game = useGame.getState()
       rows.push({

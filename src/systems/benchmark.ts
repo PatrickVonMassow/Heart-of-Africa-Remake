@@ -177,8 +177,8 @@ interface BenchFrameCounts {
   /** Frames run and DISCARDED after a jump/config change (pipeline rebuild,
    *  chunk and flora streaming settle here). */
   settle: number
-  /** Frames run after the settle — the fixed step count; the first has no
-   *  interval to measure, so sample − 1 frame times are collected. */
+  /** Frames run after the settle. There are sample − 1 intervals between
+   *  their start times. */
   sample: number
 }
 
@@ -718,6 +718,9 @@ export function benchSummaryLines(report: BenchReport): string[] {
   }
   lines.push(...gpuPassSummaryLines(report.gpuPassTiming, report.rows))
   if (report.lowProfile) lines.push(...lowProfileSummaryLines(report.lowProfile))
+  if (report.rows.some((row) => row.frameDiagnostics)) {
+    lines.push('', 'LOW PRESET FRAME DIAGNOSTICS — frameMs spans this frame start to the next. CPU and GPU timings are in ms. Null fields have no measurement.')
+  }
   return lines
 }
 

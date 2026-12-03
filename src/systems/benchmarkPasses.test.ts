@@ -287,7 +287,7 @@ describe('pass recorder (the live capture, without three)', () => {
     const t2 = frame(rec, 2, [[fire, 1.2]], 9)
     const b = rec.take({ timestamps: t2, frames: [2] })
     if (!a.fresh || !b.fresh) throw new Error('expected fresh takes')
-    const passes = aggregatePasses([...a.frames, ...b.frames].map((f) => f.passes))
+    const passes = aggregatePasses([...a.frames, ...b.frames].map((f) => f.passes!))
     const fireRow = passes.find((p) => p.pass === 'ShadowMap#2')
     const sunRow = passes.find((p) => p.pass === 'ShadowMap')
     expect(fireRow?.frames).toBe(2)
@@ -307,6 +307,16 @@ describe('pass recorder (the live capture, without three)', () => {
         { frame: 10, passes: [{ pass: 'ShadowMap', call: 1, ms: 2 }, { pass: 'output', call: 2, ms: 9 }] },
         { frame: 11, passes: [{ pass: 'output', call: 1, ms: 18 }] },
       ],
+    })
+  })
+
+  it('marks partial readback unavailable even when one pass had a timestamp', () => {
+    const rec = createPassRecorder()
+    const timestamps = frame(rec, 1, [[sun, 2]], 9)
+    timestamps.delete('r:1:3:f1')
+    expect(rec.take({ timestamps, frames: [1] })).toEqual({
+      fresh: true,
+      frames: [{ frame: 1, passes: null }],
     })
   })
 

@@ -395,6 +395,42 @@ check(
   lowRows.length === phases.length,
   `${lowRows.length} low-preset rows`,
 )
+const diagnosticRows = report.rows.filter((row) => Array.isArray(row.frameDiagnostics))
+check(
+  'frame diagnostics cover exactly the three low-preset travel rows',
+  diagnosticRows.length === 3 && diagnosticRows.every((row) => row.config === 'low-preset' && row.place === null),
+  diagnosticRows.map((row) => `${row.config}/${row.phase}`).join(', '),
+)
+for (const row of diagnosticRows) {
+  const frames = row.frameDiagnostics
+  const intervals = frames.slice(0, -1).map((frame) => frame.frameMs)
+  const isTime = (ms) => Number.isFinite(ms) && ms >= 0
+  check(
+    `LOW ${row.phase}: frame diagnostics preserve sample order, wall intervals, CPU phases and upload bytes`,
+    frames.length === report.frames.sample && frames.at(-1)?.frameMs === null &&
+      intervals.length === row.frame.n && intervals.every((ms) => isTime(ms) && ms > 0) &&
+      Math.max(...intervals) === row.frame.max &&
+      frames.every((frame, i) => {
+        const { updateMs, sceneMs, postMs } = frame.cpuPhases ?? {}
+        const { terrain, dressing } = frame.uploadBytes ?? {}
+        return frame.frame === i + 1 && [updateMs, sceneMs, postMs].every(isTime) &&
+          Math.abs(updateMs + sceneMs + postMs - frame.cpuMs) < 0.001 &&
+          [terrain, dressing].every((bytes) => Number.isSafeInteger(bytes) && bytes >= 0)
+      }),
+    `${frames.length} frames, longest interval ${Math.max(...intervals)} ms`,
+  )
+  const resolved = frames.filter((frame) => Array.isArray(frame.gpuPasses))
+  check(
+    `LOW ${row.phase}: GPU pass samples are aligned with the diagnostic frames`,
+    report.env.backend === 'webgl2'
+      ? frames.every((frame) => frame.gpuPasses === null)
+      : resolved.length === frames.length && resolved.length === row.gpuPasses?.frames &&
+        resolved.every(({ gpuPasses }) => gpuPasses.some(({ pass }) => pass === 'output') &&
+          gpuPasses.every(({ call, ms }, i) => call === i + 1 && isTime(ms))),
+    `${resolved.length}/${frames.length} frames with pass timings`,
+  )
+}
+
 // Reference: e503fac, local/sehrLangsamerPC2.json, full WebGPU run. The
 // named groups are the scene inventory, so the geometry budget can also be
 // checked in the short route and on WebGL without a timing comparison.

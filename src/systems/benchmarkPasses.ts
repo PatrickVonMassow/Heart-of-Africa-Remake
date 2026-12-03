@@ -151,7 +151,7 @@ export interface BenchTimestampPool {
 
 /** One resolve's outcome: FRESH only when the pool resolved a new frame. */
 export type BenchPassTake =
-  | { fresh: true; frames: Array<{ frame: number; passes: BenchPassSample[] }> }
+  | { fresh: true; frames: Array<{ frame: number; passes: BenchPassSample[] | null }> }
   | { fresh: false; reason: 'no-pool' | 'stale' }
 
 /** The capture the runner drives from three's hooks (testable without three). */
@@ -161,7 +161,8 @@ export interface BenchPassRecorder {
   /** A pass was submitted (backend.finishRender): remember its position. */
   submit(uid: string): void
   /** Read every frame in the resolved batch, then clear the pool's map.
-   *  Three leaves its previous frame IDs in place on an empty resolve. */
+   *  Three leaves its previous frame IDs in place on an empty resolve.
+   *  A frame with missing submitted passes has a null breakdown. */
   take(pool: BenchTimestampPool | null | undefined): BenchPassTake
 }
 
@@ -197,9 +198,17 @@ export function createPassRecorder(): BenchPassRecorder {
         entries.push([uid, ms])
         byFrame.set(parsed.frame, entries)
       }
+      const incomplete = new Set<number>()
+      for (const uid of submitted.keys()) {
+        const parsed = parseRenderUid(uid)
+        if (parsed && !Number.isFinite(timestamps.get(uid))) incomplete.add(parsed.frame)
+      }
       const frames = pool.frames
         .filter((frame) => lastFrame === null || frame > lastFrame)
-        .map((frame) => ({ frame, passes: orderedPasses(byFrame.get(frame) ?? [], labels, submitted) }))
+        .map((frame) => ({
+          frame,
+          passes: incomplete.has(frame) ? null : orderedPasses(byFrame.get(frame) ?? [], labels, submitted),
+        }))
       lastFrame = latest
       timestamps.clear()
       prune(labels, latest)
