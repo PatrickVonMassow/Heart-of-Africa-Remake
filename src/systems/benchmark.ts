@@ -21,6 +21,7 @@
 import { QUALITY_PRESETS, type DetailLevel, type QualityPreset } from '../config/quality'
 import { placeById } from '../world/geo'
 import { gpuPassSummaryLines, type BenchGpuPassBreakdown, type BenchGpuPassTiming, type BenchPassSample } from './benchmarkPasses'
+import type { BenchUploadBytes } from './benchmarkUploads'
 
 /** Simulation timestep every benchmark frame is stepped with (seconds). */
 export const BENCH_DT = 1 / 60
@@ -453,6 +454,9 @@ export interface BenchFrameDiagnostic {
   /** Resolved render passes in submission order, null without a readback for
    *  this frame. See gpuPassTiming for backend support. */
   gpuPasses: BenchPassSample[] | null
+  /** Geometry buffer bytes submitted on the CPU in this frame, including
+   *  backend padding of new mapped buffers. Null when hooks are unavailable. */
+  uploadBytes: BenchUploadBytes | null
 }
 
 export interface BenchRow {

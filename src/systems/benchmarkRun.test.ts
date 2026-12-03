@@ -180,11 +180,23 @@ it('joins delayed GPU batches, CPU phases and the next frame interval by sampled
   const pending: Array<[number, string]> = []
   let deliver: (() => void) | undefined
   let batched = false
+  const queue = { writeBuffer: (_target: object, _offset: number, _data: Float32Array, _start: number, _size: number) => {} }
+  const device = { queue, createBuffer: (_descriptor: { size: number; mappedAtCreation: boolean }) => ({}) }
+  const terrain = { parent: { name: 'travel-terrain' } }
+  const dressing = { parent: { name: 'travel-dressing' } }
+  const output = { name: 'output' }
   const gl = Object.assign(fakeContext(42), {
+    _geometries: {
+      updateAttributes: ({ object }: { object: typeof terrain }) => {
+        if (object === terrain) device.createBuffer({ size: 32, mappedAtCreation: true })
+        else queue.writeBuffer({}, 0, new Float32Array(10), 0, 3)
+      },
+    },
     inspector: { beginRender: (_uid: string, _scene: unknown, _camera: unknown, _target: object) => {} },
     backend: {
       isWebGPUBackend: true,
       trackTimestamp: false,
+      device,
       timestampQueryPool: { render: pool },
       getTimestampUID: (uid: string) => uid,
       finishRender: (_uid: string) => {},
@@ -208,6 +220,7 @@ it('joins delayed GPU batches, CPU phases and the next frame interval by sampled
   const missing = first + 1
   const clock = vi.spyOn(performance, 'now')
   const originalFinish = gl.backend.finishRender
+  const originalWrite = queue.writeBuffer
   try {
     await pump(startBenchmark({ short: true }), (n) => {
       if (n % 3 === 0 && deliver) {
@@ -223,7 +236,9 @@ it('joins delayed GPU batches, CPU phases and the next frame interval by sampled
       const uid = `r:1:1:f${n}`
       clock.mockReturnValue(start + 2)
       markBenchmarkSceneStart()
-      gl.inspector.beginRender(uid, null, null, { name: 'output' })
+      gl.inspector.beginRender(uid, null, null, output)
+      if (n === first) gl._geometries.updateAttributes({ object: terrain })
+      if (n === missing) gl._geometries.updateAttributes({ object: dressing })
       clock.mockReturnValue(start + 7)
       markBenchmarkPostStart()
       gl.backend.finishRender(uid)
@@ -243,9 +258,11 @@ it('joins delayed GPU batches, CPU phases and the next frame interval by sampled
     frameMs: 3100,
     cpuMs: 10,
     cpuPhases: { updateMs: 2, sceneMs: 5, postMs: 3 },
+    uploadBytes: { terrain: 32, dressing: 0 },
     gpuPasses: [{ pass: 'output', call: 1, ms: first }],
   })
-  expect(frames[1].gpuPasses).toBeNull()
+  expect(frames[1]).toMatchObject({ gpuPasses: null, uploadBytes: { terrain: 0, dressing: 12 } })
+  expect(frames[2].uploadBytes).toEqual({ terrain: 0, dressing: 0 })
   expect(frames[2].gpuPasses).toEqual([{ pass: 'output', call: 1, ms: first + 2 }])
   expect(frames.at(-1)).toMatchObject({
     frame: sample,
@@ -257,6 +274,7 @@ it('joins delayed GPU batches, CPU phases and the next frame interval by sampled
   expect(row.gpuPasses?.frames).toBe(sample - 1)
   expect(gl.backend.finishRender).toBe(originalFinish)
   expect(gl.backend.trackTimestamp).toBe(false)
+  expect(queue.writeBuffer).toBe(originalWrite)
 })
 
 it('starts the settlement frame count only when the settlement is mounted', async ({ onTestFinished }) => {

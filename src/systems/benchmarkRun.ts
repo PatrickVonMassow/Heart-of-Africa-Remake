@@ -80,11 +80,13 @@ import {
   type BenchPassTarget,
   type BenchTimestampPool,
 } from './benchmarkPasses'
+import { captureBenchmarkUploads } from './benchmarkUploads'
 
 interface FrameSample {
   startedAt: number
   cpuMs: number
   cpuPhases: BenchFrameDiagnostic['cpuPhases']
+  uploadBytes: BenchFrameDiagnostic['uploadBytes']
 }
 
 /** Measure phases at the renderer's boundaries using the same clock as cpuMs. */
@@ -353,7 +355,7 @@ function runFrames(
   onFrame: () => void,
   until?: () => boolean,
   acceptFrame?: () => boolean,
-  observeCpuPhases = false,
+  diagnostics?: { uploads: ReturnType<typeof captureBenchmarkUploads> },
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     let seen = 0
@@ -363,15 +365,17 @@ function runFrames(
     let done = false
     const offBefore = addEffect(() => {
       cpuStart = performance.now()
-      if (observeCpuPhases) {
+      if (diagnostics) {
         boundaries = {}
         observeBenchmarkCpuFrame(boundaries)
+        diagnostics.uploads?.beginFrame()
       }
     })
     const offAfter = addAfterEffect(() => {
       if (done) return
       const now = performance.now()
-      if (observeCpuPhases) observeBenchmarkCpuFrame(null)
+      if (diagnostics) observeBenchmarkCpuFrame(null)
+      const uploadBytes = diagnostics?.uploads?.endFrame() ?? null
       // Still check for abort or device loss while the outgoing scene draws.
       const lost = deviceLostReason()
       if (lost !== null) return finish(new BenchInvalid(lost))
@@ -379,7 +383,12 @@ function runFrames(
       if (acceptFrame && !acceptFrame()) return
       lastFrameAt = now
       seen++
-      collect?.push({ startedAt: cpuStart, cpuMs: now - cpuStart, cpuPhases: cpuPhases(cpuStart, now, boundaries) })
+      collect?.push({
+        startedAt: cpuStart,
+        cpuMs: now - cpuStart,
+        cpuPhases: cpuPhases(cpuStart, now, boundaries),
+        uploadBytes,
+      })
       onFrame()
       if (seen >= count || (until !== undefined && until())) finish(null)
     })
@@ -389,7 +398,7 @@ function runFrames(
     function finish(error: Error | null): void {
       if (done) return
       done = true
-      if (observeCpuPhases) observeBenchmarkCpuFrame(null)
+      if (diagnostics) observeBenchmarkCpuFrame(null)
       offBefore()
       offAfter()
       window.clearInterval(watchdog)
@@ -627,13 +636,18 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
       let render: { drawCalls?: number; triangles?: number } = {}
       const rendererFrames: Array<number | null> = []
       const diagnoseFrames = measured && config.name === LOW_CONFIG_NAME && phase.placeId === undefined
+      const uploads = diagnoseFrames ? captureBenchmarkUploads(ctx.gl) : null
       if (timing) timing.sampleStartedAt = performance.now()
-      await runFrames(counts.sample, samples, () => {
-        tick()
-        render = { ...renderInfo() }
-        const frame = ctx.gl.info.frame
-        rendererFrames.push(Number.isSafeInteger(frame) ? frame : null)
-      }, undefined, undefined, diagnoseFrames)
+      try {
+        await runFrames(counts.sample, samples, () => {
+          tick()
+          render = { ...renderInfo() }
+          const frame = ctx.gl.info.frame
+          rendererFrames.push(Number.isSafeInteger(frame) ? frame : null)
+        }, undefined, undefined, diagnoseFrames ? { uploads } : undefined)
+      } finally {
+        uploads?.restore()
+      }
       const intervals = samples.slice(1).map((sample, i) => sample.startedAt - samples[i].startedAt)
       if (timing) {
         timing.sampleEndedAt = performance.now()
@@ -676,6 +690,7 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
               frameMs: intervals[i] ?? null,
               cpuMs: sample.cpuMs,
               cpuPhases: sample.cpuPhases,
+              uploadBytes: sample.uploadBytes,
               gpuPasses: id !== null && gpu.available && gpu.passesAvailable
                 ? gpuSamples.passesByFrame.get(id) ?? null
                 : null,
