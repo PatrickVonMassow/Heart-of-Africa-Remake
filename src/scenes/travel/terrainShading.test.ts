@@ -11,6 +11,7 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
+  chunkBaseScale,
   chunkIsCoastal,
   chunkIsMountainous,
   chunkNeedsRefine,
@@ -22,7 +23,10 @@ import {
   REFINE_RING_MAX,
   REFINE_SEGMENT_CAP,
 } from './terrainLod'
-import { BENCH_CONFIGS } from '../../systems/benchmark'
+import { BENCH_CONFIGS, BENCH_PHASES, BENCH_SEED } from '../../systems/benchmark'
+import { QUALITY_PRESETS } from '../../config/quality'
+import { latLonToWorld } from '../../world/geo'
+import { planChunkWindow } from './terrainQueue'
 import { buildChunkGeometry, stitchedEdgeHeights } from './TravelScene'
 import { setupGeodata } from '../../test/geodata'
 
@@ -67,7 +71,7 @@ describe('travel terrain shading (source witness on the unexported chunk builder
     // OR of the coastal and mountain gates, cached per chunk so a crossing
     // never re-probes known ground (docs/perf-driving-hitches.md).
     expect(src).toMatch(/chunkNeedsRefine\(ccx \+ dx, ccz \+ dz\)/)
-    expect(src).toMatch(/refinedSegments\(ring, refine\)/)
+    expect(src).toMatch(/refinedSegments\(ring, refine, chunkBaseScale\(ccx \+ dx, ccz \+ dz, terrainBaseScale\)\)/)
   })
 })
 
@@ -287,5 +291,58 @@ describe('seam stitch: shared-edge height morph (no T-junction crack, point 220)
     expect(maxOddGap).toBeGreaterThan(1e-3)
     A.dispose()
     B.dispose()
+  })
+})
+
+describe('low travel terrain base mesh', () => {
+  const scale = QUALITY_PRESETS.low.terrainBaseScale
+
+  it('reduces the dry grids and keeps full grids beside the Nile and Lake Victoria', () => {
+    expect([0, 3, 5].map((ring) => lodSegments(ring, scale))).toEqual([21, 11, 8])
+    expect(QUALITY_PRESETS.medium.terrainBaseScale).toBe(1)
+    expect(QUALITY_PRESETS.high.terrainBaseScale).toBe(1)
+    for (const [lat, lon, expected] of [[30.04, 31.23, 1], [-1, 33, 1], [23, 15, scale]]) {
+      const { x, z } = latLonToWorld(lat, lon)
+      expect(chunkBaseScale(Math.floor(x / 24), Math.floor(z / 24), scale)).toBe(expected)
+    }
+  })
+
+  it.each(BENCH_PHASES.filter((phase) => !phase.placeId))('reduces the projected terrain for $name', ({ lat, lon }) => {
+    const { x, z } = latLonToWorld(lat, lon)
+    const cx = Math.floor(x / 24)
+    const cz = Math.floor(z / 24)
+    const plan = (factor: number) => planChunkWindow(cx, cz, 6, (dx, dz) =>
+      lodSegments(Math.max(Math.abs(dx), Math.abs(dz)), chunkBaseScale(cx + dx, cz + dz, factor)),
+    )
+    // Two triangles per grid cell and eight per segment around the four skirts.
+    const triangles = (factor: number) => plan(factor).reduce(
+      (sum, { segments }) => sum + 2 * segments ** 2 + 8 * segments, 0,
+    )
+    expect(triangles(1)).toBe(352832)
+    expect(triangles(scale)).toBeLessThan(230000)
+    const job = plan(scale).find((candidate) => candidate.cx === cx && candidate.cz === cz)!
+    const geometry = buildChunkGeometry(cx, cz, BENCH_SEED, job.segments, job.edgeSegs, job.fitEdgeAnchors)
+    expect(geometry.index!.count / 3).toBe(2 * job.segments ** 2 + 8 * job.segments)
+    geometry.dispose()
+  })
+
+  it('fits a non-nested 28-segment edge onto every chord of its 10-segment neighbour', () => {
+    const fine = buildChunkGeometry(15, 1, BENCH_SEED, 28, [28, 28, 28, 10], true)
+    const coarse = buildChunkGeometry(16, 1, BENCH_SEED, 10)
+    const a = fine.getAttribute('position')
+    const b = coarse.getAttribute('position')
+    for (let j = 0; j < 10; j++) {
+      const first = Math.round(j * 28 / 10)
+      const last = Math.round((j + 1) * 28 / 10)
+      for (let i = first; i <= last; i++) {
+        const vertex = i * 29 + 28
+        const t = (i - first) / (last - first)
+        expect(a.getX(vertex)).toBe(b.getX(j * 11))
+        expect(a.getY(vertex)).toBeCloseTo(b.getY(j * 11) * (1 - t) + b.getY((j + 1) * 11) * t, 5)
+        expect(a.getZ(vertex)).toBeCloseTo(b.getZ(j * 11) * (1 - t) + b.getZ((j + 1) * 11) * t, 5)
+      }
+    }
+    fine.dispose()
+    coarse.dispose()
   })
 })

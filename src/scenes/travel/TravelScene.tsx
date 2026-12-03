@@ -32,6 +32,7 @@ import {
   effectiveShadows,
   effectiveShadowResolution,
   effectiveTerrainRefine,
+  effectiveTerrainBaseScale,
   effectiveFloraFogFactor,
   effectiveFloraDensity,
   effectiveFloraCastShadow,
@@ -57,7 +58,7 @@ import {
 } from './settlementEntry'
 import { bindTravelSpace } from './travelSpace'
 import { isBlocked, sampleTerrain, type TerrainType } from '../../world/terrain'
-import { REFINE_RING_MAX, chunkNeedsRefine, refinedSegments, setTerrainRefine } from './terrainLod'
+import { REFINE_RING_MAX, chunkBaseScale, chunkNeedsRefine, refinedSegments, setTerrainRefine } from './terrainLod'
 import { drainChunkQueue, orderChunkJobs, planChunkWindow, predictedNextCenter, type ChunkJob } from './terrainQueue'
 import { lakeDistance, riverDistance } from '../../world/geoIndex'
 import { communicationRockSite, ROCK_DRESSING_CLEARANCE, ROCK_VILLAGE_ID } from '../../world/communicationRock'
@@ -274,6 +275,7 @@ export function buildChunkGeometry(
   seed: number,
   segments: number,
   edgeSegs: readonly [number, number, number, number] = [segments, segments, segments, segments],
+  fitEdgeAnchors = false,
 ): THREE.BufferGeometry {
   const n = segments + 1
   const step = CHUNK_SIZE / segments
@@ -381,9 +383,32 @@ export function buildChunkGeometry(
       const { lat, lon } = worldToLatLon(x, z)
       anchorH[j] = sampleTerrain(lat, lon, seed).height
     }
-    const stitched = stitchedEdgeHeights(anchorH, segments)
-    for (let i = 0; i <= segments; i++) {
-      positions[edgeIndex(e, i) * 3 + 1] = stitched[i]
+    if (fitEdgeAnchors && segments % edgeSeg !== 0) {
+      // Wet/dry transitions can have non-nested grids. Give each coarse
+      // anchor a fine vertex, then distribute the rest along its chords.
+      // Height-only stitching would cut across any missed coarse anchor.
+      const along = e < 2 ? 0 : 2
+      const origin = e < 2 ? x0 : z0
+      for (let j = 0; j < edgeSeg; j++) {
+        const first = Math.round(j * segments / edgeSeg)
+        const last = Math.round((j + 1) * segments / edgeSeg)
+        for (let i = first; i < last; i++) {
+          const t = (i - first) / (last - first)
+          const vi = edgeIndex(e, i)
+          positions[vi * 3 + along] = origin + (j + t) * CHUNK_SIZE / edgeSeg
+          positions[vi * 3 + 1] = anchorH[j] * (1 - t) + anchorH[j + 1] * t
+          uvs[vi * 2 + along / 2] = positions[vi * 3 + along] * 0.5
+          const { lat, lon } = worldToLatLon(positions[vi * 3], positions[vi * 3 + 2])
+          const [su, sv] = seasonFieldUV(lat, lon)
+          seasonUVs[vi * 2] = su
+          seasonUVs[vi * 2 + 1] = sv
+        }
+      }
+    } else {
+      const stitched = stitchedEdgeHeights(anchorH, segments)
+      for (let i = 0; i <= segments; i++) {
+        positions[edgeIndex(e, i) * 3 + 1] = stitched[i]
+      }
     }
   }
 
@@ -621,6 +646,7 @@ const PREFETCH_LOOKAHEAD = CHUNK_SIZE / 2
 function TerrainChunks() {
   const seed = useGame((s) => s.seed)
   const terrainRefine = useUi(effectiveTerrainRefine)
+  const terrainBaseScale = useUi(effectiveTerrainBaseScale)
   const cache = useRef(chunkGeometryCache)
   const [active, setActive] = useState<string[]>([])
   const activeSig = useRef('')
@@ -675,6 +701,10 @@ function TerrainChunks() {
     }
   }, [terrainRefine])
 
+  useEffect(() => {
+    lastCenter.current = null
+  }, [terrainBaseScale])
+
   // Publish the committed chunk set AFTER the React flush (effects run
   // post-commit): the panorama-capture gate must see exactly the chunks whose
   // meshes the scene actually draws, never the mid-frame planned set.
@@ -708,11 +738,11 @@ function TerrainChunks() {
         if (hit !== undefined) return hit
         const ring = Math.max(Math.abs(dx), Math.abs(dz))
         const refine = ring <= REFINE_RING_MAX && chunkNeedsRefine(ccx + dx, ccz + dz)
-        const s = refinedSegments(ring, refine)
+        const s = refinedSegments(ring, refine, chunkBaseScale(ccx + dx, ccz + dz, terrainBaseScale))
         segsCache.set(k, s)
         return s
       }
-      return planChunkWindow(ccx, ccz, CHUNK_RADIUS, segsAt)
+      return planChunkWindow(ccx, ccz, CHUNK_RADIUS, segsAt, terrainBaseScale < 1)
     }
     const hasStandIn = (chunk: string): boolean => {
       const k = chunkLatestKey.get(chunk)
@@ -720,7 +750,7 @@ function TerrainChunks() {
     }
     const buildJob = (job: ChunkJob): void => {
       if (cache.current.has(job.key)) return
-      cache.current.set(job.key, buildChunkGeometry(job.cx, job.cz, seed, job.segments, job.edgeSegs))
+      cache.current.set(job.key, buildChunkGeometry(job.cx, job.cz, seed, job.segments, job.edgeSegs, job.fitEdgeAnchors))
       chunkLatestKey.set(job.chunk, job.key)
     }
 

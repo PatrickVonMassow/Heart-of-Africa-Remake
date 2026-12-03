@@ -196,6 +196,8 @@ interface UiState {
    *  fill-rate lever): off clamps the cap back to 1, for A/B tuning within the
    *  level. Default ON. */
   subOneDprEnabled: boolean
+  /** Runtime terrain calibration via the development UI store. Null uses the preset. */
+  terrainBaseScaleOverride: number | null
   /** Allow-flag for a level's flora density cut (floraDensity < 1): off draws
    *  the full dressing within the level, for A/B tuning. Default ON. */
   floraThinningEnabled: boolean
@@ -327,6 +329,7 @@ export const useUi = create<UiState>()((set) => ({
   shadowsEnabled: true,
   fireShadowsEnabled: true,
   subOneDprEnabled: true,
+  terrainBaseScaleOverride: null,
   floraThinningEnabled: true,
   offscreenThrottleEnabled: true,
   groundDebugFlat: false,
@@ -469,6 +472,11 @@ export const effectiveFireShadowResolution = (s: UiState): number => currentQual
 export const effectiveFireShadowSoft = (s: UiState): boolean => currentQuality(s).fireShadowSoft
 /** Near-ring terrain refinement (point 209) for the current level. */
 export const effectiveTerrainRefine = (s: UiState): boolean => currentQuality(s).terrainRefine
+/** Base terrain segment scale for the current level or its development override. */
+export const effectiveTerrainBaseScale = (s: UiState): number => {
+  const scale = s.terrainBaseScaleOverride
+  return scale !== null && Number.isFinite(scale) ? Math.min(1, Math.max(0.25, scale)) : currentQuality(s).terrainBaseScale
+}
 /** Flora fog-radius factor for the current level (<1 tightens the spawn circle). */
 export const effectiveFloraFogFactor = (s: UiState): number => currentQuality(s).floraFogFactor
 /** Flora/dressing density factor for the current level (1 = full); the

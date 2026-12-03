@@ -47,6 +47,8 @@ export interface QualityPreset {
   /** Near-ring terrain refinement (point 209); off on low for weak, geometry-
    *  bound GPUs. */
   terrainRefine: boolean
+  /** Base terrain segments per ring, as a fraction of the full grid on dry chunks. */
+  terrainBaseScale: number
   /** Flora fog-radius factor; <1 tightens the spawn circle so the instance
    *  count falls quadratically (floraStreaming.ts). */
   floraFogFactor: number
@@ -207,6 +209,7 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     fireShadowResolution: 0,
     fireShadowSoft: false,
     terrainRefine: false,
+    terrainBaseScale: 0.375, // calibratable: fewer segments per side on dry chunks
     floraFogFactor: 0.55,
     floraDensity: 0.6, // calibratable: 40 % fewer small-dressing instances (docs/bench/310-projection.md)
     floraCastShadow: false,
@@ -253,6 +256,7 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     fireShadowResolution: 256, // the point-289 variant
     fireShadowSoft: false,
     terrainRefine: true,
+    terrainBaseScale: 1,
     floraFogFactor: 1,
     floraDensity: 1,
     floraCastShadow: true,
@@ -298,6 +302,7 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     fireShadowResolution: 512, // the costlier variant
     fireShadowSoft: true,
     terrainRefine: true,
+    terrainBaseScale: 1,
     floraFogFactor: 1,
     floraDensity: 1,
     floraCastShadow: true,
