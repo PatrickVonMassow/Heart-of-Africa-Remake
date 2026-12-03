@@ -868,6 +868,12 @@
       "why": "split from 1623 (user order 03.12.2026, ganz vorne)",
       "origin": "machine",
       "place": "ahead"
+    },
+    "1625": {
+      "at": "2026-12-03T21:14:46.271Z",
+      "why": "user order 03.12.2026 without placement (1627/1628 after 1623/1624); last is right",
+      "origin": "machine",
+      "place": "last"
     }
   },
   "settled": {
