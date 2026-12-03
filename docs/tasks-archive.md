@@ -48143,3 +48143,20 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   No new runtime dependency.
   Bundle: Steuerung & Performance.
   Source: user request of 02.12.2026 19:39 ("Beide Punkte ganz vorne in der Queue einreihen"), proposed 19:36 as "Benchmark auf schwacher Hardware auswertbar machen".
+
+- [x] 1619. Benchmark fixed-frame route overruns its 300 s budget on a lane that meets the rate
+  Source: finding 02.12.2026 on point 1613's head ac74ea8 (`local/1613-benchmark-red.log`): FAIL
+  "the fixed-frame benchmark route completes and reports — 299999 ms of a 300000 ms budget". The same
+  check was red without 1613's change on point 1614's head c7a7a0cf8 (02.12.2026 20:48, 300051 ms)
+  and UNMEASURED on its rerun (lane 4.3 fps < 6), so the route sits at the budget edge on this host;
+  the steady-state fps probe before the route reads above the settlement phases' rate.
+  Final state: the route's time is attributed per phase from a recorded run; either the probe judges
+  the lane on the route's own slowest phase, or a measured product slowdown is fixed. No budget raise
+  without that attribution.
+  Verifiable: `npm test -- benchmark` green or honestly UNMEASURED on WebGPU twice in a row; or,
+  after the split of 03.12.2026, RED twice with the FAIL naming the measured product stall it is
+  charged to (point 1620: settlement entry first-frame waits, 104.6 s / 105.3 s of 300 s on 3572ae8).
+  Criticality: low - a test-lane verdict; the player-visible stall it uncovered is point 1620.
+  Placement: directly before point 1613 (03.12.2026): 1613's required benchmark evidence cannot be
+  produced while this route overruns; re-measured red on a quiet host at 1613's head ac74ea8 (299999 ms).
+  Bundle: unbundled (verification only).
