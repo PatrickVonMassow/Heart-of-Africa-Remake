@@ -87,8 +87,10 @@ put it is the mistake this line exists to stop.
   Final state: the route's time is attributed per phase from a recorded run; either the probe judges
   the lane on the route's own slowest phase, or a measured product slowdown is fixed. No budget raise
   without that attribution.
-  Verifiable: `npm test -- benchmark` green or honestly UNMEASURED on WebGPU twice in a row.
-  Criticality: low - a test-lane verdict; no player-visible defect is shown.
+  Verifiable: `npm test -- benchmark` green or honestly UNMEASURED on WebGPU twice in a row; or,
+  after the split of 03.12.2026, RED twice with the FAIL naming the measured product stall it is
+  charged to (point 1620: settlement entry first-frame waits, 104.6 s / 105.3 s of 300 s on 3572ae8).
+  Criticality: low - a test-lane verdict; the player-visible stall it uncovered is point 1620.
   Placement: directly before point 1613 (03.12.2026): 1613's required benchmark evidence cannot be
   produced while this route overruns; re-measured red on a quiet host at 1613's head ac74ea8 (299999 ms).
   Bundle: unbundled (verification only).
