@@ -422,7 +422,7 @@ for (const row of diagnosticRows) {
   const resolved = frames.filter((frame) => Array.isArray(frame.gpuPasses))
   check(
     `LOW ${row.phase}: GPU pass samples are aligned with the diagnostic frames`,
-    report.env.backend === 'webgl2'
+    report.env.backend === 'webgl2' || report.gpuTiming.available !== true || report.gpuPassTiming?.available !== true
       ? frames.every((frame) => frame.gpuPasses === null)
       : resolved.length === frames.length && resolved.length === row.gpuPasses?.frames &&
         resolved.every(({ gpuPasses }) => gpuPasses.some(({ pass }) => pass === 'output') &&
