@@ -862,16 +862,17 @@
       "why": "waits for a recorded trace from 1473's assert; nothing earlier depends on it",
       "origin": "machine",
       "place": "last"
-    },
-    "1619": {
-      "at": "2026-12-03T00:53:12.401Z",
-      "why": "1613's required benchmark evidence is blocked by this route overrun (re-measured red on a quiet host 03.12.2026)",
-      "origin": "machine",
-      "place": "ahead"
     }
   },
+  "boundary": {
+    "at": "2026-08-21T00:55:14.962Z",
+    "points": [
+      733
+    ],
+    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
+  },
   "settled": {
-    "at": "2026-12-03T00:19:35.146Z",
+    "at": "2026-12-03T03:15:39.544Z",
     "points": [
       184,
       200,
@@ -1069,14 +1070,7 @@
       1616,
       1617,
       1618,
-      1619
+      1620
     ]
-  },
-  "boundary": {
-    "at": "2026-08-21T00:55:14.962Z",
-    "points": [
-      733
-    ],
-    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   }
 }
