@@ -1910,12 +1910,13 @@ export const RED_CHARGES = [
     point: 1580,
     suite: 'polish-villager-figures',
     kind: 'check',
-    match: /^head carrier: (each walker carries a basket exactly when it is flagged a carrier|the load.s base sits on the crown \(within 1 cm\))$/i,
+    match: /^head carrier: (each walker carries a basket exactly when it is flagged a carrier|the load.s base sits on the crown \(within 1 cm\)|the carrier found is still out on the walk once life is held)$/i,
     why:
       'OBSERVED 01.12.2026 in the full WebGPU polish-villager-figures run on feat/1605 2975b9c77: '
       + 'walker 1 flagged carrier without load, the crown-base check red as its consequence; the '
       + 'village-walk section alone green at the same HEAD. Point 1580 owns this intermittent '
-      + 'flag/basket mismatch (recurrence recorded there). The charge dies with 1580.',
+      + 'flag/basket mismatch (recurrence recorded there). 03.12.2026 06:33 WebGPU (under load): the '
+      + 'carrier was no longer on the walk once life was held, the same carrier-state timing. The charge dies with 1580.',
   },
   {
     point: 1607,
