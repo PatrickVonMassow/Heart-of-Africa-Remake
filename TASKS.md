@@ -5252,3 +5252,16 @@ put it is the mistake this line exists to stop.
   Green in a whole communication run on both backends.
   Criticality: medium - a villager stuck on an errand is player-visible.
   Bundle: Dorfleben.
+
+- [ ] 1619. Benchmark fixed-frame route overruns its 300 s budget on a lane that meets the rate
+  Source: finding 02.12.2026 on point 1613's head ac74ea8 (`local/1613-benchmark-red.log`): FAIL
+  "the fixed-frame benchmark route completes and reports — 299999 ms of a 300000 ms budget". The same
+  check was red without 1613's change on point 1614's head c7a7a0cf8 (02.12.2026 20:48, 300051 ms)
+  and UNMEASURED on its rerun (lane 4.3 fps < 6), so the route sits at the budget edge on this host;
+  the steady-state fps probe before the route reads above the settlement phases' rate.
+  Final state: the route's time is attributed per phase from a recorded run; either the probe judges
+  the lane on the route's own slowest phase, or a measured product slowdown is fixed. No budget raise
+  without that attribution.
+  Verifiable: `npm test -- benchmark` green or honestly UNMEASURED on WebGPU twice in a row.
+  Criticality: low - a test-lane verdict; no player-visible defect is shown.
+  Bundle: unbundled (verification only).
