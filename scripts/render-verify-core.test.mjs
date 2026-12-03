@@ -3006,6 +3006,12 @@ describe('the shipped charge ledger', () => {
         '151.4 judged child-seconds). Least judgeable child 4 at 96.9 %, group 96.9 % of 156.3 ' +
         'traced. In 0.5s bursts: worst child -1 at 0.00 %, group 0.00 % of 153.8 judged ' +
         'child-seconds, least judgeable child 4 at 98.5 %. Bad = over 1 m walked inside 0.35 m',
+      // The real WebGPU text, from local/verify-logs/2026-12-02T06-48-52-300-polish-children.log.
+      '1434/polish-children/webgpu':
+        'at cairo: worst child 1 at 0.26 % of its own judged time; group 0.05 % (4 of 5925 1s windows, ' +
+        '375.0 judged child-seconds). Least judgeable child 4 at 98.7 %, group 98.7 % of 379.7 traced. ' +
+        'In 0.5s bursts: worst child -1 at 0.00 %, group 0.00 % of 377.3 judged child-seconds, least ' +
+        'judgeable child 4 at 99.4 %. Bad = over 1 m walked inside 0.35 m',
       // The real text, from local/verify-logs/2026-10-26T06-39-00-663-polish-villagers.log.
       '1435/polish-villager-figures/undefined':
         'order at frame 47, off the stand at 84, walking checked to 114; 27 take frames; jar lifted ' +

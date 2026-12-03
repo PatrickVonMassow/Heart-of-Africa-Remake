@@ -78,7 +78,7 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1622. Low preset reaches the frame-rate target on the very slow PC
+- [ ] 1622. Low preset draws far fewer terrain and dressing triangles
   Source: user order 03.12.2026 ("Ja, als Auftrag einreihen, ganz vorne in der Queue"), from the
   user benchmark `local/sehrLangsamerPC2.json` (03.12.2026, WebGPU, adapter "intel gen-8", Chrome 140,
   1536x864 @ dpr 1.25, build e503fac; low-preset rows complete, run aborted after 197 s).
@@ -91,22 +91,50 @@ put it is the mistake this line exists to stop.
   Player impact: on the user's very slow PC the game is unplayable on the lowest preset; no open point
   owns the low-preset target on weak hardware (1543's final state checks only schnellerPC).
   User target: on low mostly above 30 fps, rarely below 20.
-  Final state: on the user's very slow PC the low preset reaches that target in savanna-standing,
-  desert-standing and savanna-driving of a full F8 benchmark run.
-  Work (in order; split the point if it does not converge):
-  1. Profile and fix the cause of the 4x GPU cost while driving (suspected per-frame buffer uploads
-     of dressing/terrain while moving; unconfirmed).
-  2. Give the terrain a low-preset lever and cut the low dressing triangle count substantially;
-     values in `src/config/quality.ts`, marked calibratable. No noticeable loss on medium/high.
-  3. Attribute and remove the 51 ms CPU median in savanna-standing on low (driving shows 26 ms).
-  4. Attribute the multi-second frame stalls (CPU time small; suspected shader/pipeline compilation
-     or GPU memory pressure; unconfirmed) and remove them or move them out of play.
+  Split 03.12.2026 (cross-lane author round 0 stopped at step 1 without a commit, log
+  `local/1622-cross-author.log`: the driving increase sits in the `output` pass, median 27.5 -> 112.3 ms,
+  with rendered triangles rising 450k -> 632k, but the report has no frame-aligned evidence to tell draw
+  workload from uploads or queue delay). Attribution of the driving 4x, the 51 ms CPU median and the
+  multi-second stalls moved to point 1623; this point keeps the triangle cut, which lowers the measured
+  `output` pass cost whatever 1623 finds.
+  Decision (03.12.2026, recorded for veto): the terrain lever lowers the BASE travel-terrain mesh
+  resolution on low (`terrainRefine` is already off there), per point 1497's spec and projection
+  (`docs/bench/310-projection.md`); 1497 closes with this point. Veto effect: low keeps the base mesh
+  and only dressing is cut.
+  Final state: on low the travel terrain and the travel dressing each draw substantially fewer
+  triangles than at e503fac (benchmark rows `travel-terrain`, `travel-dressing`; together at most half
+  of today's ~813k), with no noticeable loss on medium/high; the frame-rate target is 1623's.
+  Work:
+  1. Terrain base-mesh resolution lever for low, values in `src/config/quality.ts`, marked calibratable.
+  2. Cut the low dressing triangle count substantially (density, LOD distance or model detail), values
+     in `src/config/quality.ts`, marked calibratable.
   Verifiable: Vitest for changed logic and preset values; Playwright benchmark suite on WebGPU;
   picture check of low-preset savanna/desert frames on both backends. Evidence: the user's re-run
   of the benchmark on the very slow PC.
   Criticality: high - the game is unplayable on the user's weakest machine.
   Placement: FIRST in the work order, ahead of every open point (user order 03.12.2026); point 1620,
   already in its landing run when this was filed, finishes first.
+  Bundle: Steuerung & Performance.
+
+- [ ] 1623. Low preset reaches the frame-rate target on the very slow PC
+  Source: split from point 1622 on 03.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
+  vorne in der Queue", benchmark `local/sehrLangsamerPC2.json`, WebGPU, Intel Gen-8, build e503fac).
+  Observed on low: savanna-driving 3.8 fps with the `output` pass median 27.5 -> 112.3 ms against
+  standing; savanna-standing CPU median 50.9 ms (driving 26 ms); desert-standing frame p99 3.4 s, max
+  9.5 s with CPU max 69 ms. The cross-lane author could not attribute these from the report alone.
+  User target: on low mostly above 30 fps, rarely below 20.
+  Final state: on the user's very slow PC the low preset reaches that target in savanna-standing,
+  desert-standing and savanna-driving of a full F8 benchmark run.
+  Work (in order; split again if it does not converge):
+  1. Make the F8 report frame-aligned for the slow rows: per-frame interval, CPU phases, GPU pass
+     times and terrain/dressing upload bytes, so one user re-run attributes the costs below.
+  2. Ask the user for that re-run on the very slow PC (after 1622 landed).
+  3. Fix the cause of the driving `output`-pass increase, the 51 ms standing CPU median and the
+     multi-second stalls (remove them or move them out of play).
+  Verifiable: Vitest for the report fields and fixes; Playwright benchmark suite on WebGPU; picture
+  check of low-preset frames on both backends. Evidence: the user's re-run on the very slow PC.
+  Criticality: high - the game is unplayable on the user's weakest machine.
+  Placement: directly after 1622, ahead of every other open point (user order 03.12.2026).
   Bundle: Steuerung & Performance.
 
 - [ ] 1621. Keep the last settlement's node programs resident so a repeat entry takes a few frames
