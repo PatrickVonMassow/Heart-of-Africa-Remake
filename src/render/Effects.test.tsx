@@ -209,7 +209,7 @@ describe('post chain ownership', () => {
   it.each(['medium', 'high'] as const)('seeds TRAA from the new scene before resolving a cut at %s', (detailLevel) => {
     useGame.setState({ mode: 'travel' })
     useUi.setState({ detailLevel, traaEnabled: true, ssaoEnabled: true })
-    const temporalPrototype = TRAANode.prototype as TRAANode & {
+    const temporalPrototype = TRAANode.prototype as unknown as {
       setSize(width: number, height: number): void
       updateBefore(frame: NodeFrame): void
       beautyNode: { renderTarget: { setSize(width: number, height: number): void; texture: Texture } }
