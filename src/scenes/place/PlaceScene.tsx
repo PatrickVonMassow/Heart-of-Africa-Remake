@@ -22,8 +22,8 @@ import { FLORA_COLOR_LIFT, SEASON_TINT_U, seasonFoliagePosition, seasonTintNode,
 import { useGame } from '../../state/store'
 import { PlaceReleaseTracker, pruneDeadBindGroups, releaseRenderLists } from './placeRelease'
 import { registerDetachedPlace } from '../../render/residentPlaceResources'
-import { usePlaceRenderGroup } from './placeRenderScope'
-import { usePlaceVisitEffect, usePlaceVisitScope } from './placeVisitScope'
+import { usePlaceAtmosphere } from './placeAtmosphere'
+import { usePlaceRenderGroup, usePlaceVisitEffect, usePlaceVisitMemo, usePlaceVisitScope } from './placeVisitScope'
 import { FigureCacheContext, releaseFigureCaches, usePlaceFigureCache } from './figureCache'
 import {
   useUi,
@@ -271,12 +271,13 @@ const placeFogColor = new THREE.Color()
 const placeRainColor = new THREE.Color(RAIN_GRAY)
 const placeHazeColor = new THREE.Color()
 
-/** Display label of an interactive in the current language. */
-function Html(props: React.ComponentProps<typeof DreiHtml>) {
+/** DOM labels leave with the active view. */
+function PlaceHtml(props: React.ComponentProps<typeof DreiHtml>) {
   const { active } = usePlaceVisitScope()
   return active ? <DreiHtml {...props} /> : null
 }
 
+/** Display label of an interactive in the current language. */
 function interactiveLabel(strings: ReturnType<typeof getStrings>, type: Interactive['type']): string {
   return strings.buildings[type]
 }
@@ -420,9 +421,9 @@ function PortBuilding({ item, mats, variant }: { item: Interactive; mats: PlaceM
         <cylinderGeometry args={[0.32, 0.36, 0.75, 10]} />
         <meshStandardMaterial color="#6e4f2a" roughness={0.85} />
       </mesh>
-      <Html center position={[0, 4.4, 0]} distanceFactor={18}>
+      <PlaceHtml center position={[0, 4.4, 0]} distanceFactor={18}>
         <div className="map-label">{interactiveLabel(t, item.type)}</div>
-      </Html>
+      </PlaceHtml>
     </group>
   )
 }
@@ -553,7 +554,7 @@ function VillageHut({
       {label && (
         // Sit the label just above the actual roof peak (dome/flat roofs are
         // much lower than the tall cone the old flat offset was sized for).
-        <Html
+        <PlaceHtml
           center
           position={[
             0,
@@ -569,7 +570,7 @@ function VillageHut({
           distanceFactor={18}
         >
           <div className="map-label">{label}</div>
-        </Html>
+        </PlaceHtml>
       )}
     </group>
   )
@@ -750,9 +751,9 @@ function Chief({
           </FigureLookContext.Provider>
         </ColdCloaksContext.Provider>
       </LimbDetailContext.Provider>
-      <Html center position={[0, FIGURE_STATURE + 0.5, 0]} distanceFactor={14}>
+      <PlaceHtml center position={[0, FIGURE_STATURE + 0.5, 0]} distanceFactor={14}>
         <div className="map-label">{t.labels.chief}</div>
-      </Html>
+      </PlaceHtml>
     </group>
   )
 }
@@ -1227,7 +1228,6 @@ function FirePit({
   }))
   // The fire's crackle (point 357) rises as the traveller nears the ring; an
   // out fire, or one the traveller is not standing beside, is silent.
-  useEffect(() => () => setAmbienceFire(Infinity), [])
   useFrame(({ clock }) => {
     const t = clock.elapsedTime
     setAmbienceFire(
@@ -1522,11 +1522,11 @@ const PANORAMA_FAUNA: Record<RegionId, PanoramaSpecies[]> = {
  * the trigger's completeness gate passed, so its presence carries that half.
  */
 function useFreshPanoramaCapture(placeId: string, seed: number) {
-  const enteredFromTravel = useGame((s) => s.enteredFromTravel)
-  return useMemo(() => {
+  return usePlaceVisitMemo(() => {
+    const { enteredFromTravel } = useGame.getState()
     const capture = getPanoramaCapture(placeId, seed)
     return panoramaBandShown(placeById(placeId).kind, enteredFromTravel, capture !== null) ? capture : null
-  }, [enteredFromTravel, placeId, seed])
+  }, [placeId, seed])
 }
 
 /**
@@ -1679,7 +1679,7 @@ function PanoramaWildlife({
   // Scratch vector for the DEV foot probe — never allocated per frame.
   const footProbe = useMemo(() => new THREE.Vector3(), [])
 
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placePanoramaWildlife = items.length
@@ -1890,7 +1890,7 @@ function TableMountainSkyline({ placeId }: { placeId: string }) {
   const material = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), [])
   useEffect(() => () => geometry?.dispose(), [geometry])
   useEffect(() => () => material.dispose(), [material])
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV || !show) return
     const w = window as unknown as Record<string, unknown>
     w.__placeSkyline = 'table-mountain'
@@ -1912,9 +1912,8 @@ function TableMountainSkyline({ placeId }: { placeId: string }) {
  * Its radius lives in ./backdrop — the walkable disc is sized against it
  * (point 390), so the two must read from one constant.
  */
-function TravelPanorama({ placeId }: { placeId: string }) {
-  const seed = useGame((s) => s.seed)
-  const capture = useFreshPanoramaCapture(placeId, seed)
+function TravelPanorama({ placeId, seed }: { placeId: string; seed: number }) {
+  const capture = useFreshPanoramaCapture(placeId, seed)?.texture
   const material = useMemo(() => {
     if (!capture) return null
     const m = new THREE.MeshBasicNodeMaterial()
@@ -1939,7 +1938,7 @@ function TravelPanorama({ placeId }: { placeId: string }) {
     const v = positionWorld.y.sub(EYE_HEIGHT - H / 2).div(H)
     // The render-target texture reads with v flipped on this pipeline (the
     // near-field Nile appeared as a blue dome overhead until inverted).
-    const band = textureNode(capture.texture, vec2(u, v.oneMinus()))
+    const band = textureNode(capture, vec2(u, v.oneMinus()))
     m.colorNode = band.rgb
     // Blend: the band's own alpha carves the sky out (alpha-0 capture clear);
     // the bottom fades into the backdrop ground, a soft top guard remains.
@@ -1956,7 +1955,7 @@ function TravelPanorama({ placeId }: { placeId: string }) {
   }, [capture])
   useEffect(() => () => geometry?.dispose(), [geometry])
   useEffect(() => () => material?.dispose(), [material])
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placePanoramaActive = !!capture
@@ -2080,7 +2079,7 @@ function LandscapeBackdrop({
   // Dev hook for the headless verification (CLAUDE.md §7.2). Reports the vertex
   // count and the steepest elevation angle any backdrop vertex subtends from the
   // eye-height camera at the centre — bounded so mountains never loom overhead.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const pos = geometry.attributes.position
     let maxElevationDeg = 0
@@ -2227,7 +2226,7 @@ function PlaceRiver({
   // Dev hook for the headless verification (CLAUDE.md §7.2): where the water
   // is, which way it runs, where its flotsam (foam, leaves, grass, twigs)
   // floats right now, and the drift phase that carries it.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placeRiver = () => ({
@@ -2312,7 +2311,7 @@ function GizaSphinx() {
   const material = useMemo(() => createSphinxSiteMaterial(), [])
   useEffect(() => () => geometry.dispose(), [geometry])
   useEffect(() => () => material.dispose(), [material])
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     geometry.computeBoundingBox()
@@ -2385,24 +2384,22 @@ function Donkey() {
  * the cameleer leads and tends his camel, the donkey-boy walks his donkey. The
  * villagers' Figure strides from its own movement (figureWalk); no mechanics.
  */
-function GizaAmbient({ anchors }: { anchors: Array<{ x: number; z: number; role: GizaAmbientRole; sex?: 'female' | 'male'; dragoman?: boolean }> }) {
+function GizaAmbient({ anchors, placeId }: { placeId: string; anchors: Array<{ x: number; z: number; role: GizaAmbientRole; sex?: 'female' | 'male'; dragoman?: boolean }> }) {
   const groundHeight = usePlaceGround()
   const refs = useRef<Array<THREE.Group | null>>([])
-  const activity = useRef<GizaActivity | null>(null)
-  activity.current ??= startGizaActivity()
-  useEffect(() => {
+  const activity = usePlaceVisitMemo<GizaActivity>(startGizaActivity, [])
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     // Dev: the live poses, for the proof frames that stage the figures.
     const w = window as unknown as Record<string, unknown>
-    w.__gizaActivity = () => activity.current?.poses.map((p, i) => ({ ...p, role: GIZA_AMBIENT[i]?.role }))
+    w.__gizaActivity = () => activity.poses.map((p, i) => ({ ...p, role: GIZA_AMBIENT[i]?.role }))
     return () => {
       delete w.__gizaActivity
     }
-  }, [])
+  }, [activity])
   // The plateau's people wear their cast's dress on the villagers' body
   // (docs/giza-1890.md §4.1); null on the low preset, which keeps the
   // primitive figure. One look per cast, read once per visit.
-  const placeId = useGame((s) => s.placeId)
   const looks = {
     egyptian: useFigureLook(placeId, GIZA_PALETTE, 'egyptian'),
     dragoman: useFigureLook(placeId, GIZA_PALETTE, 'dragoman'),
@@ -2412,8 +2409,7 @@ function GizaAmbient({ anchors }: { anchors: Array<{ x: number; z: number; role:
   }
   const limbSegments = useUi(effectiveFigureLimbSegments)
   useFrame((_, delta) => {
-    const state = activity.current
-    if (!state) return
+    const state = activity
     // The dev life freeze holds them like every inhabitant (lifeFreeze.ts).
     // The routine consumes the elapsed time in fixed substeps, bounded like
     // the figure's own stride measure (maxFrame), so a hitch is no sprint.
@@ -2552,7 +2548,7 @@ function chiefPromptLabel(strings: ReturnType<typeof getStrings>, action: ChiefA
 }
 
 export function PlaceScene({ placeId, seed }: { placeId: string; seed: number }) {
-  const { active, visit } = usePlaceVisitScope()
+  const { active, day } = usePlaceVisitScope()
   const sun = useSceneSun()
   const camera = useThree((s) => s.camera)
   const r3fScene = useThree((s) => s.scene)
@@ -2608,6 +2604,10 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
     () => placeId ? layoutForVisit(placeId, seed, balanceVersion) : null,
     [placeId, seed, balanceVersion],
   )
+  const buildings = useMemo(() => layout?.interactives.map((it) => it.pos) ?? [], [layout])
+  const homes = useMemo(() => layout?.dwellings
+    .filter((d) => d.kind === 'hut' || d.kind === 'box')
+    .map((d) => ({ x: d.x, z: d.z, door: d.door })) ?? [], [layout])
   // Neighbours within sight on the horizon (design.md §2.5) and the arcs they
   // keep clear of drifting wildlife.
   const horizonNeighbours = useHorizonNeighbours(place, seed, layout)
@@ -2641,11 +2641,12 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
   // The settlement edge on the ground (design.md §2.6, point 352/488): the band
   // is pointed at the boundary the leave check reads, sampled over the full
   // turn — it never carries a radius of its own.
+  const boundaryLut = useMemo(() => layout && buildBoundaryLut(layout), [layout])
   usePlaceVisitEffect(() => {
-    if (!layout) return
-    setEdgeBandBoundary(buildBoundaryLut(layout))
-    return () => clearEdgeBand()
-  }, [layout])
+    if (!boundaryLut) return
+    setEdgeBandBoundary(boundaryLut)
+    return clearEdgeBand
+  }, [boundaryLut])
   // The drawn ground: the walkable plate, cut off at the top of the river bank
   // where the settlement has one (work-order 482) — read from the same module
   // the boundary comes from, so the ground can never end short of where the
@@ -2671,8 +2672,8 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
   // Sheltered ground stays less wet: the cover of the roofs (eaves included) and
   // tree crowns is baked ONCE per layout into the ground's shelter mask — they
   // never move — and the ground material reads it at one texture lookup.
-  usePlaceVisitEffect(() => {
-    if (!layout || !place) return
+  const shelter = useMemo(() => {
+    if (!layout || !place) return null
     const shelters = placeShelters(
       layout,
       style,
@@ -2680,11 +2681,13 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
       fireHasCookShelter(place.peopleId),
       sandy ? REGION_PLACE_STYLES.north : style,
     )
-    setShelterMask(
-      bakeShelterMask(shelters.roofs, shelters.crowns, layout.radius + GROUND_DISC_OVERHANG, SHELTER_MASK_SIZE, balance.rain),
-    )
-    return () => clearShelterMask()
+    return bakeShelterMask(shelters.roofs, shelters.crowns, layout.radius + GROUND_DISC_OVERHANG, SHELTER_MASK_SIZE, balance.rain)
   }, [layout, place, style, sandy])
+  usePlaceVisitEffect(() => {
+    if (!shelter) return
+    setShelterMask(shelter)
+    return clearShelterMask
+  }, [shelter])
   // The settlement's cold-weather dress (§19.13). Shared with PlaceLife so the
   // chief and the villagers dress for the same season.
   const dress = useColdCloaks(placeId, style.cloth)
@@ -2694,23 +2697,23 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
   const fireBlaze = useMemo(() => {
     if (!placeId) return 1
     const place = placeById(placeId)
-    const day = useGame.getState().day
+    const visitDay = day ?? useGame.getState().day
     const el = elevationAt(place.lat, place.lon)
     const chill = Math.max(
-      coldnessAt(day, place.lat, place.lon, START_YEAR, el),
-      harmattanAt(day, place.lat, place.lon, START_YEAR),
-      karifAt(day, place.lat, place.lon, START_YEAR, el),
+      coldnessAt(visitDay, place.lat, place.lon, START_YEAR, el),
+      harmattanAt(visitDay, place.lat, place.lon, START_YEAR),
+      karifAt(visitDay, place.lat, place.lon, START_YEAR, el),
     )
     return 1 + 0.5 * Math.min(1, chill)
-  }, [placeId, visit])
+  }, [placeId, day])
   // The market's season (point 142, §3.1): the stalls' food goods thin in the
   // hungry season — which for the Sahel farmers is the RAINS.
   const marketPlenty = useMemo(() => {
     if (!placeId) return 1
     const place = placeById(placeId)
     if (!place.peopleId) return 1
-    return marketPlentyAt(place.peopleId, useGame.getState().day, START_YEAR)
-  }, [placeId, visit])
+    return marketPlentyAt(place.peopleId, day ?? useGame.getState().day, START_YEAR)
+  }, [placeId, day])
   const pathTex = usePathTexture(layout?.paths ?? null)
   const mats = usePlaceMaterials(sandy, isMonument, style, pathTex)
   const floraGeos = useMemo<Record<FloraSpecies, THREE.BufferGeometry>>(
@@ -2741,11 +2744,12 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
    *  anywhere raises the hint that names the escape key — it never frees him. */
   const stall = useRef(newStallState(0, 0))
   const sunRef = useRef<THREE.DirectionalLight>(null)
+  const shadowsEnabled = useUi(effectiveShadows)
   // Live check (enrichments --section=solar-sun): the light that casts the
   // settlement's shadows, compared against the dome's sun at eye height.
   usePlaceVisitEffect(() => {
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sunLight = sunRef.current
-  }, [sunRef.current])
+  }, [shadowsEnabled])
   const hemiRef = useRef<THREE.HemisphereLight>(null)
   /** This frame's season wetness at the settlement, for the dev hook. */
   const placeWetness = useRef(0)
@@ -2770,28 +2774,24 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
   }, [])
   /** The rain's eased fog-range multiplier (rainLight.ts), 1 when dry. */
   const placeFogRange = useRef(1)
-  // The place's fog and background are set imperatively: as JSX attachments
-  // they were nulled by the travel Climate's unmount cleanup, which runs after
-  // the place's attach on the travel-to-place switch, so the first village
-  // entered after a journey had no fog to close in under rain.
-  const hasPlaceScene = !!place && !!layout && !!groundPlate
+  const sky = sandy ? PORT_SKY : VILLAGE_SKY
+  usePlaceAtmosphere(r3fScene, sky.horizon, PLACE_FOG_NEAR, PLACE_FOG_FAR)
   usePlaceVisitEffect(() => {
-    if (!hasPlaceScene) return
-    const horizon = (sandy ? PORT_SKY : VILLAGE_SKY).horizon
     placeFogRange.current = 1
-    r3fScene.fog = new THREE.Fog(horizon, PLACE_FOG_NEAR, PLACE_FOG_FAR)
-    r3fScene.background = new THREE.Color(horizon)
-    return () => {
-      r3fScene.fog = null
-      r3fScene.background = null
-    }
-  }, [r3fScene, hasPlaceScene, sandy])
+    placeWetness.current = 0
+    placeGroundWet.current = 0
+    placeFlash.current = 0
+    placeStrike.current = { nextAt: 0, count: 0, lastOpenAt: 0 }
+    placeSunBase.current = PLACE_SUN_INTENSITY
+    placeHemiBase.current = PLACE_HEMI_INTENSITY
+    yardFireOutRef.current = false
+    setYardFireIsOut(false)
+  }, [])
   // The graphics level (point 276) drives the sun shadow-map resolution (low
   // 1024 / medium 2048 / high 4096, and the half override halves it again) and
   // whether shadows cast at all; the campfire shadows (point 289) are likewise
   // level-driven — all read derived so the player's own flags are untouched.
   const shadowSize = useUi(effectiveShadowResolution)
-  const shadowsEnabled = useUi(effectiveShadows)
   const fireShadowsEnabled = useUi(effectiveFireShadows)
   useEffect(() => {
     const map = sunRef.current?.shadow.map
@@ -2801,7 +2801,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
     }
   }, [shadowSize])
 
-  // Reset position when the place changes (just inside the southern edge).
+  // Every entry spawns just inside the southern edge and reloads durable dig progress.
   usePlaceVisitEffect(() => {
     player.current = { x: layout?.spawnX ?? 0, z: layout?.spawnZ ?? PLACE_RADIUS - SPAWN_INSET, yaw: 0, pitch: 0 }
     walk.current = { velF: 0, velS: 0, phase: 0, roll: 0 }
@@ -2818,7 +2818,6 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
     return () => {
       placePlayerPosition.active = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placeId])
 
   // Dev-only hooks for the headless Playwright verification (CLAUDE.md §7.2).
@@ -3063,8 +3062,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
   // only the history of the input it came from; `pressKey` owns that rule.
   const keyPicks = useRef<KeyPicks>(NO_KEY_PICKS)
   // The handler's effect only re-subscribes on setPrompt, so read the CURRENT
-  // layout through a ref. (A placeId change remounts PlaceScene: SceneSwitch
-  // keys it per visit.)
+  // layout through a ref. The handlers are registered for each active visit.
   const layoutRef = useRef(layout)
   layoutRef.current = layout
   // The escape from a wedge (work-order 604): U frees the traveller wherever the
@@ -3452,7 +3450,6 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
   })
 
   if (!place || !layout || !groundPlate) return null
-  const sky = sandy ? PORT_SKY : VILLAGE_SKY
 
   return (
     <FigureCacheContext value={figureCache}><PlaceGroundContext.Provider value={ground}>
@@ -3483,7 +3480,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
 
       {/* Real-surroundings panorama behind the settlement (design.md §2) */}
       <LandscapeBackdrop lat={place.lat} lon={place.lon} seed={seed} innerRadius={layout.radius + BACKDROP_INNER_OFFSET} bank={layout.bank ?? null} bounds={layout} ground={mats.groundOpen} />
-      <TravelPanorama placeId={place.id} />
+      <TravelPanorama placeId={place.id} seed={seed} />
       <TableMountainSkyline placeId={place.id} />
       <HorizonNeighbours items={horizonNeighbours} place={place} seed={seed} layout={layout} />
       <PanoramaWildlife region={place.region} placeId={place.id} seed={seed} innerRadius={layout.radius + BACKDROP_INNER_OFFSET} bounds={layout} lat={place.lat} lon={place.lon} skyHorizon={sky.horizon} neighbourSpans={neighbourSpans} />
@@ -3523,7 +3520,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
       {/* The chief himself, once the use key has brought him out (design.md
           §12): he walks across to his drummer, stays his minute and walks home;
           back in the hut he leaves the scene until the hut is used afresh. */}
-      {isVillage && chiefOutside[place.id] && (
+      {active && isVillage && chiefOutside[place.id] && (
         <PlaceDumpGroup id="chief" kind="chief">
           {layout.interactives
             .filter((it) => it.type === 'chief')
@@ -3535,9 +3532,9 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
           building, the chief's hut included, carries a pulsing marker. */}
       {active && orientationGiven[place.id] &&
         layout.interactives.map((it, i) => (
-          <Html key={`hl-${i}`} center position={[it.pos[0], isPort ? 5.4 : 5.6, it.pos[1]]} distanceFactor={40}>
+          <PlaceHtml key={`hl-${i}`} center position={[it.pos[0], isPort ? 5.4 : 5.6, it.pos[1]]} distanceFactor={40}>
             <div className="building-highlight">▼</div>
-          </Html>
+          </PlaceHtml>
         ))}
 
       {/* Non-enterable dwellings and outbuildings (design.md §2 lively settlements) */}
@@ -3557,6 +3554,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
       {isGiza && (
         <PlaceDumpGroup id="giza-ambient" kind="giza-ambient">
           <GizaAmbient
+            placeId={place.id}
             anchors={layout.errands.map(([x, z], i) => ({ x, z, role: GIZA_AMBIENT[i]?.role ?? 'tourist', sex: GIZA_AMBIENT[i]?.sex, dragoman: GIZA_AMBIENT[i]?.dragoman }))}
           />
         </PlaceDumpGroup>
@@ -3600,16 +3598,14 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
           seed={seed}
           placeId={place.id}
           style={style}
-          buildings={layout.interactives.map((it) => it.pos)}
+          buildings={buildings}
           playRocks={layout.playRocks}
           playGround={layout.playGround}
           loom={layout.loom}
           rocks={layout.rocks}
           climbRock={layout.climbRock}
           firePos={VILLAGE_FIRE}
-          homes={layout.dwellings
-            .filter((d) => d.kind === 'hut' || d.kind === 'box')
-            .map((d) => ({ x: d.x, z: d.z, door: d.door }))}
+          homes={homes}
           errands={layout.errands}
           digSites={layout.digSites}
           bank={layout.bank}

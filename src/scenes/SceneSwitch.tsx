@@ -12,6 +12,7 @@ interface ResidentPlace {
   seed: number
   detail: ReturnType<typeof useUi.getState>['detailLevel']
   visit: number
+  day: number
   key: number
 }
 
@@ -27,11 +28,11 @@ export function SceneSwitch() {
   if (active) {
     if (!resident || resident.placeId !== placeId || resident.seed !== seed ||
       (resident.visit !== visit && resident.detail !== detail)) {
-      setResident({ placeId, seed, detail, visit, key: visit })
+      setResident({ placeId, seed, detail, visit, key: visit, day: useGame.getState().day })
     } else if (resident.visit !== visit || resident.detail !== detail) {
       // A settings change during a visit updates the live place. The slot now
       // represents the latest detail so an unchanged return still reuses it.
-      setResident({ ...resident, visit, detail })
+      setResident({ ...resident, visit, detail, day: resident.visit === visit ? resident.day : useGame.getState().day })
     }
   } else if (resident && (resident.seed !== seed || resident.detail !== detail)) {
     setResident(null)
@@ -41,7 +42,7 @@ export function SceneSwitch() {
     <>
       {resident && (
         <PlaceRenderScope active={active} key={JSON.stringify([resident.placeId, resident.seed, resident.key])}>
-          <PlaceVisitScope.Provider value={{ active, visit: resident.visit }}>
+          <PlaceVisitScope.Provider value={{ active, visit: resident.visit, day: resident.day }}>
             <PlaceScene placeId={resident.placeId} seed={resident.seed} />
           </PlaceVisitScope.Provider>
         </PlaceRenderScope>

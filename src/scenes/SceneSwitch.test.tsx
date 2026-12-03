@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { act, render } from '@testing-library/react'
 import { useEffect } from 'react'
 
-const life = vi.hoisted(() => ({ mounts: [] as string[], unmounts: [] as string[], visits: [] as number[] }))
+const life = vi.hoisted(() => ({ mounts: [] as string[], unmounts: [] as string[], visits: [] as number[], days: [] as Array<number | undefined> }))
 
 vi.mock('./place/placeRenderScope', () => ({
   PlaceRenderScope: ({ children, active }: { children: React.ReactNode; active: boolean }) =>
@@ -14,8 +14,11 @@ vi.mock('./place/PlaceScene', async () => {
   const { usePlaceVisitEffect, usePlaceVisitScope } = await import('./place/placeVisitScope')
   return {
     PlaceScene: ({ placeId }: { placeId: string }) => {
-      const { visit } = usePlaceVisitScope()
-      usePlaceVisitEffect(() => { life.visits.push(visit) }, [visit])
+      const { visit, day } = usePlaceVisitScope()
+      usePlaceVisitEffect(() => {
+        life.visits.push(visit)
+        life.days.push(day)
+      }, [])
       useEffect(() => {
         life.mounts.push(placeId)
         return () => void life.unmounts.push(placeId)
@@ -35,6 +38,7 @@ describe('SceneSwitch', () => {
     freshGame()
     useUi.setState({ detailLevel: 'high' })
     life.visits.length = 0
+    life.days.length = 0
     life.mounts.length = 0
     life.unmounts.length = 0
   })
@@ -77,6 +81,20 @@ describe('SceneSwitch', () => {
     expect(place).toBeVisible()
     view.unmount()
     expect(life.unmounts).toEqual(['cairo'])
+  })
+
+  it('starts fresh visit effects with the new date after travel', () => {
+    useGame.setState({ day: 10 })
+    act(() => g().enterPlace('cairo'))
+    render(<SceneSwitch />)
+    act(() => {
+      g().leavePlace()
+      useGame.setState({ day: 20 })
+    })
+    expect(life.days).toEqual([10])
+    act(() => g().enterPlace('cairo'))
+    expect(life.days).toEqual([10, 20])
+    expect(life.mounts).toEqual(['cairo'])
   })
 
   it.each(['seed', 'graphics detail'])('evicts a detached place when its %s changes', (change) => {

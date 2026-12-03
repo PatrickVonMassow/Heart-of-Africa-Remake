@@ -6,7 +6,7 @@
 // lists both baskets with their holders.
 import { act } from 'react'
 import * as THREE from 'three/webgpu'
-import { advance, createRoot, extend } from '@react-three/fiber'
+import { advance, createRoot, extend, type RootState } from '@react-three/fiber'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { setupGeodata } from '../../test/geodata'
 import { PLACES } from '../../world/geo'
@@ -41,6 +41,8 @@ vi.mock('../../systems/ambience', async (orig) => ({
 const { RiverFishery } = await import('./RiverFishery')
 const { Pounder } = await import('./Pounder')
 const { PlaceDumpGroup } = await import('./PlaceDumpGroup')
+const { PlaceRenderScope } = await import('./placeRenderScope')
+const { PlaceVisitScope } = await import('./placeVisitScope')
 const { Figure } = await import('./placeFigure')
 extend(THREE as unknown as Parameters<typeof extend>[0])
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -224,4 +226,44 @@ describe('the registry', () => {
     act(() => r.unmount())
     expect(placeDumpProviderIds()).not.toContain('transient')
   })
+})
+
+it('restores the fishery visit opening while keeping the canoe and its geometry resident', async () => {
+  const scene = new THREE.Scene()
+  const canvas = createRoot({} as HTMLCanvasElement)
+  const gl = { render() {}, setSize() {}, setPixelRatio() {}, domElement: {} }
+  let state: RootState | undefined
+  await canvas.configure({
+    scene, gl: gl as never, frameloop: 'never', size: { width: 1, height: 1, top: 0, left: 0 },
+    onCreated: (created) => { state = created },
+  })
+  const draw = (active: boolean, visit: number) => canvas.render(
+    <PlaceRenderScope active={active}>
+      <PlaceVisitScope.Provider value={{ active, visit }}>
+        <RiverFishery bank={bank} cloth={CLOTH} seed={7} />
+      </PlaceVisitScope.Provider>
+    </PlaceRenderScope>,
+  )
+
+  try {
+    await act(async () => { draw(true, 1) })
+    const canoe = scene.getObjectByName('village-canoe')!
+    expect(canoe).toBeDefined()
+    const mesh = canoe.children[0] as THREE.Mesh
+    const born = canoe.position.clone()
+    expect(state).toBeDefined()
+    act(() => advance(0.1, false, state))
+    expect(canoe.position.distanceTo(born)).toBeGreaterThan(0)
+    await act(async () => { draw(false, 1) })
+    expect(scene.getObjectByName('village-canoe')).toBeUndefined()
+    expect(placeDumpProviderIds()).not.toContain('fishery')
+    await act(async () => { draw(true, 2) })
+    expect(scene.getObjectByName('village-canoe')).toBe(canoe)
+    expect(canoe.children[0]).toBe(mesh)
+    act(() => advance(0.1, false, state))
+    expect(canoe.position.distanceTo(born)).toBeLessThan(1e-8)
+    expect(placeDumpProviderIds()).toContain('fishery')
+  } finally {
+    await act(async () => { canvas.unmount() })
+  }
 })

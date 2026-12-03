@@ -1,12 +1,8 @@
 import { context, useStore, useThree, type RenderCallback, type RootStore } from '@react-three/fiber'
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { Group } from 'three/webgpu'
 
-const RenderGroup = createContext<RefObject<Group | null> | null>(null)
-
-export function usePlaceRenderGroup() {
-  return useContext(RenderGroup)
-}
+import { PlaceRenderGroup } from './placeVisitScope'
 
 /**
  * Keep the settlement objects on their original R3F root. The renderer sees
@@ -54,7 +50,7 @@ export function PlaceRenderScope({ active, children }: { active: boolean; childr
   return (
     <group ref={group} attach={() => undefined}>
       <context.Provider value={scopedRoot}>
-        <RenderGroup.Provider value={group}>{children}</RenderGroup.Provider>
+        <PlaceRenderGroup.Provider value={group}>{children}</PlaceRenderGroup.Provider>
       </context.Provider>
     </group>
   )

@@ -24,7 +24,8 @@
 // OPEN: a drop still falls THROUGH a roof to the floor (only its impact is
 // withheld there); ending it on the roof needs a roof-height sampler.
 
-import { useContext, useEffect, useMemo, useRef } from 'react'
+import { usePlaceVisitEffect, usePlaceVisitScope } from './placeVisitScope'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three/webgpu'
 import { balance } from '../../config/balance'
@@ -42,6 +43,7 @@ import { createRainSpotState, dropArrival, impactFlag, rainDropCount, stepRainSp
 const ARRIVAL_REFRESH_S = 2
 
 export function PlaceRain({ wetness }: { wetness: React.MutableRefObject<number> }) {
+  const { visit } = usePlaceVisitScope()
   const ground = useContext(PlaceGroundContext)
   const sun = useSceneSun()
   const lit = useUi(effectiveRainLitDrops)
@@ -79,7 +81,7 @@ export function PlaceRain({ wetness }: { wetness: React.MutableRefObject<number>
 
   // Dev-only hook for the headless verification (CLAUDE.md §7.2): the live
   // layer set and each layer's streak length at the current camera velocity.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placeRain = () => {
@@ -101,9 +103,12 @@ export function PlaceRain({ wetness }: { wetness: React.MutableRefObject<number>
 
   // A new ground record (place change, dig layout) or a fresh spot buffer
   // re-samples every arrival.
-  useEffect(() => {
+  useLayoutEffect(() => {
     state.current = createRainSpotState(count)
-  }, [ground, spots, count, periods])
+    entered.current = false
+    camPrev.current = null
+    camVel.current = [0, 0, 0]
+  }, [ground, spots, count, periods, visit])
   const sample = useMemo(
     () => (x: number, z: number) => {
       const arrival = dropArrival(ground, x, z)
