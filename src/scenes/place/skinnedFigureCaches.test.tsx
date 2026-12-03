@@ -29,14 +29,14 @@ const VILLAGES = [
   { peopleId: 'zulu', palette: ['#8a3a3a', '#4a2a8a', '#90b0c2'] },
 ]
 
-async function visit(v: (typeof VILLAGES)[number], i: number) {
+async function visit(v: (typeof VILLAGES)[number], i: number, villager = asset) {
   const look: FigureLook = {
     peopleId: v.peopleId,
     drivers: { coldness: 0, harmattan: 0, karif: 0 },
     year: 1890,
     palette: v.palette,
     radial: 16,
-    villager: asset,
+    villager,
   }
   const scene = new THREE.Group()
   const root = createRoot({} as HTMLCanvasElement)
@@ -55,6 +55,24 @@ async function visit(v: (typeof VILLAGES)[number], i: number) {
 }
 
 describe('figure caches across village visits', () => {
+  it('reuses undressed templates for the same asset after releasing a visit', async () => {
+    const villager = { ...asset }
+    const bodyBuilds = () => performance.getEntriesByName('villager-gltf-person').length
+    const before = bodyBuilds()
+    await visit(VILLAGES[0], 0, villager)
+    expect(bodyBuilds()).toBe(before + 2)
+    releaseFigureCaches()
+    expect(figureCacheSize()).toBe(0)
+
+    await visit(VILLAGES[0], 0, villager)
+    expect(bodyBuilds()).toBe(before + 2)
+    releaseFigureCaches()
+
+    await visit(VILLAGES[0], 0, { ...villager })
+    expect(bodyBuilds()).toBe(before + 4)
+    releaseFigureCaches()
+  })
+
   it('grow with every village while nothing releases them', async () => {
     releaseFigureCaches()
     const sizes: number[] = []

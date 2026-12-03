@@ -105,10 +105,18 @@ function cachedFigure(p: BodyProportions, layers: DressLayer[], key: string, ski
 
 // ---- the glTF body (work-order "glTF villager body"; medium and high) --------
 
-const personCache = new Map<string, GltfPerson>()
+// Figure identities use two sexes, four ages and three builds. Keep those
+// asset-specific body templates across visits; dressed geometries still leave
+// with their settlement. The templates are cloned before dressing or upload.
+const personTemplates = new WeakMap<VillagerAsset, Map<string, GltfPerson>>()
 const gltfFigureCache = new Map<string, THREE.BufferGeometry>()
 
 function cachedPerson(asset: VillagerAsset, id: FigureIdentity): GltfPerson {
+  let personCache = personTemplates.get(asset)
+  if (!personCache) {
+    personCache = new Map()
+    personTemplates.set(asset, personCache)
+  }
   const k = `${id.sex}|${id.age}|${id.build}`
   let person = personCache.get(k)
   if (!person) {
@@ -192,14 +200,14 @@ function releaseGeometry(g: THREE.BufferGeometry): void {
   if (orphaned.has(g)) disposeAfterCommit(g)
 }
 
-/** Forget every cached figure geometry and person (point 1447). The caches are
+/** Forget the cached dressed and drawable geometries (point 1447). These are
  *  keyed per person, dress layer and village palette, so across a journey they
  *  only grew (~120 MB of heap per village). Called when a settlement scene
  *  unmounts: a dropped geometry no figure draws is disposed (a second dispose
  *  after the place sweep is a no-op); one still drawn is freed on its last
  *  release. Returns the entries dropped. */
 export function releaseFigureCaches(): number {
-  const maps: Map<string, unknown>[] = [bodyCache, layerCache, figureCache, personCache, gltfFigureCache, gltfLayerCache]
+  const maps: Map<string, unknown>[] = [bodyCache, layerCache, figureCache, gltfFigureCache, gltfLayerCache]
   let n = 0
   for (const m of maps) {
     n += m.size
@@ -217,7 +225,7 @@ export function releaseFigureCaches(): number {
 
 /** Entries held by the figure caches (verification and tests). */
 export function figureCacheSize(): number {
-  return bodyCache.size + layerCache.size + figureCache.size + personCache.size + gltfFigureCache.size + gltfLayerCache.size
+  return bodyCache.size + layerCache.size + figureCache.size + gltfFigureCache.size + gltfLayerCache.size
 }
 
 /** The figure's whole scene graph, built once per identity and look. */
