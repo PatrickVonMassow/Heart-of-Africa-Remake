@@ -5,8 +5,12 @@
 // reading as savanna, design.md §19.9), and the thinning is deterministic and
 // nested so a level change never shuffles plants.
 import { beforeAll, describe, expect, it } from 'vitest'
-import { placedFloraChunk } from './TravelScene'
-import { floraKeptAtDensity, floraThinningKey } from './floraStreaming'
+import type { BufferGeometry } from 'three'
+import { buildVegetationGeometry, placedFloraChunk } from './TravelScene'
+import { floraInSpawnCircle, floraKeptAtDensity, floraSpawnRadius, floraThinningKey } from './floraStreaming'
+import { FLORA_SPECIES } from './floraSpecies'
+import { BENCH_SEED } from '../../systems/benchmark'
+import { latLonToWorld } from '../../world/geo'
 import { QUALITY_PRESETS } from '../../config/quality'
 import { setupGeodata } from '../../test/geodata'
 
@@ -88,5 +92,58 @@ describe('floraKeptAtDensity on the real savanna placement', () => {
     }
     // Uncorrelated: thinning does not prefer small or large plants.
     expect(Math.abs(corr / plants.length)).toBeLessThan(0.01)
+  })
+})
+
+describe('travel dressing mesh budgets', () => {
+  const full = buildVegetationGeometry(QUALITY_PRESETS.medium.floraMeshScale)
+  const low = buildVegetationGeometry(QUALITY_PRESETS.low.floraMeshScale)
+  const triangles = (geo: BufferGeometry | undefined) =>
+    geo ? (geo.index?.count ?? geo.getAttribute('position').count) / 3 : 0
+  const cost = (geometry: typeof full, species: (typeof FLORA_SPECIES)[number]) =>
+    triangles(geometry.base[species]) + triangles(geometry.crown[species])
+
+  it('cuts every species and keeps the season split and vertex attributes', () => {
+    expect(QUALITY_PRESETS.medium.floraMeshScale).toBe(1)
+    expect(QUALITY_PRESETS.high.floraMeshScale).toBe(1)
+    expect(Object.keys(low.crown)).toEqual(Object.keys(full.crown))
+    for (const species of FLORA_SPECIES) {
+      expect(cost(low, species), species).toBeLessThan(cost(full, species) * 0.75)
+      for (const part of [low.base[species], low.crown[species]]) {
+        if (!part) continue
+        for (const attribute of ['normal', 'color', 'foliage']) {
+          expect(part.getAttribute(attribute).count).toBe(part.getAttribute('position').count)
+        }
+      }
+      const crown = low.crown[species]?.getAttribute('foliage')
+      if (crown) expect(new Set(crown.array)).toEqual(new Set([1]))
+    }
+  })
+
+  it.each([
+    { name: 'savanna', lat: -2.5, lon: 34, fogFar: 330 },
+    { name: 'desert', lat: 23, lon: 15, fogFar: 200 },
+  ])('cuts over 80% of projected $name flora triangles at the benchmark anchor', ({ lat, lon, fogFar }) => {
+    const { x, z } = latLonToWorld(lat, lon)
+    const oldRadius = floraSpawnRadius(fogFar * 0.55)
+    const radius = floraSpawnRadius(fogFar * QUALITY_PRESETS.low.floraFogFactor)
+    let before = 0
+    let after = 0
+    for (let cz = Math.floor((z - oldRadius) / 24); cz <= Math.floor((z + oldRadius) / 24); cz++) {
+      for (let cx = Math.floor((x - oldRadius) / 24); cx <= Math.floor((x + oldRadius) / 24); cx++) {
+        for (const plant of placedFloraChunk(cx, cz, BENCH_SEED)) {
+          const thinnable = !COLLIDABLE.has(plant.species)
+          if (floraInSpawnCircle(plant.x, plant.z, x, z, oldRadius) && floraKeptAtDensity(thinnable, plant.r4, 0.6)) {
+            before += cost(full, plant.species)
+          }
+          if (floraInSpawnCircle(plant.x, plant.z, x, z, radius)
+              && floraKeptAtDensity(thinnable, plant.r4, QUALITY_PRESETS.low.floraDensity)) {
+            after += cost(low, plant.species)
+          }
+        }
+      }
+    }
+    expect(after).toBeGreaterThan(0)
+    expect(after).toBeLessThan(before * 0.2)
   })
 })

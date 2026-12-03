@@ -19,6 +19,7 @@ import {
   effectiveTerrainBaseScale,
   effectiveFloraFogFactor,
   effectiveFloraDensity,
+  effectiveFloraMeshScale,
   effectiveOffscreenBehaviourInterval,
   effectiveFloraCastShadow,
   effectiveWeatherIntensity,
@@ -231,6 +232,14 @@ describe('graphics quality level (design.md §21, F9 / point 276 part B)', () =>
     u().setDetailLevel('high')
     u().setSubOneDprEnabled(false)
     expect(effectiveDprCap(u())).toBeNull()
+  })
+
+  it('reduces flora meshes only on low', () => {
+    expect(effectiveFloraMeshScale(u())).toBe(1)
+    u().setDetailLevel('high')
+    expect(effectiveFloraMeshScale(u())).toBe(1)
+    u().setDetailLevel('low')
+    expect(effectiveFloraMeshScale(u())).toBe(QUALITY_PRESETS.low.floraMeshScale)
   })
 
   it('the flora density reads the level and is debug-tunable within it', () => {

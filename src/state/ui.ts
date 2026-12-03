@@ -483,6 +483,8 @@ export const effectiveFloraFogFactor = (s: UiState): number => currentQuality(s)
  *  allow-flag off draws the full dressing. */
 export const effectiveFloraDensity = (s: UiState): number =>
   s.floraThinningEnabled ? currentQuality(s).floraDensity : 1
+/** Travel flora mesh scale for the current level. */
+export const effectiveFloraMeshScale = (s: UiState): number => currentQuality(s).floraMeshScale
 /** Whether ground flora casts sun shadows at the current level. */
 export const effectiveFloraCastShadow = (s: UiState): boolean => currentQuality(s).floraCastShadow
 /** Atmospheric haze/rain intensity factor for the current level (1 = full). */

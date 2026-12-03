@@ -5,7 +5,7 @@
 import { registerRangedCaster, updateRangedCasters } from '../../render/shadowCasterRange'
 import { CASCADE_SELECT_PRIORITY, updateCascadeSkip } from '../../render/cascadeSkip'
 import { monumentGlyph, villageGlyph, type GlyphPart } from '../../render/placeMarkerGlyphs'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { TalusSocket } from './TalusSocket'
@@ -35,6 +35,7 @@ import {
   effectiveTerrainBaseScale,
   effectiveFloraFogFactor,
   effectiveFloraDensity,
+  effectiveFloraMeshScale,
   effectiveFloraCastShadow,
   effectiveFigureLimbSegments,
   effectiveHorizonMaps,
@@ -1387,21 +1388,48 @@ interface VegetationMeshes {
   base: Record<Species, THREE.InstancedMesh>
   crown: Partial<Record<Species, THREE.InstancedMesh>>
 }
-let vegetationMeshCache: VegetationMeshes | null = null
-function getVegetationMeshes(): VegetationMeshes {
-  if (vegetationMeshCache) return vegetationMeshCache
-  const geometries: Record<Species, THREE.BufferGeometry> = {
-    acacia: buildAcacia(),
-    jungle: buildJungleTree(),
-    palm: buildPalm(false),
-    bush: buildBush(),
-    rock: buildRock(),
-    baobab: buildBaobab(),
-    termite: buildTermiteMound(),
-    deadtree: buildDeadTree(),
-    papyrus: buildPapyrus(),
-    kopje: buildKopje(),
+interface VegetationGeometry {
+  base: Record<Species, THREE.BufferGeometry>
+  crown: Partial<Record<Species, THREE.BufferGeometry>>
+}
+
+export function buildVegetationGeometry(scale: number): VegetationGeometry {
+  const base: Record<Species, THREE.BufferGeometry> = {
+    acacia: buildAcacia(scale),
+    jungle: buildJungleTree(scale),
+    palm: buildPalm(false, scale),
+    bush: buildBush(scale),
+    rock: buildRock(scale),
+    baobab: buildBaobab(scale),
+    termite: buildTermiteMound(scale),
+    deadtree: buildDeadTree(scale),
+    papyrus: buildPapyrus(scale),
+    kopje: buildKopje(scale),
   }
+  const crown: VegetationGeometry['crown'] = {}
+  for (const sp of CROWN_SPECIES) {
+    const merged = base[sp]
+    const parts = splitFoliage(merged)
+    merged.dispose()
+    base[sp] = parts.base
+    crown[sp] = parts.crown
+  }
+  return { base, crown }
+}
+
+const vegetationGeometryCache = new Map<number, VegetationGeometry>()
+function getVegetationGeometry(scale: number): VegetationGeometry {
+  const cached = vegetationGeometryCache.get(scale)
+  if (cached) return cached
+  const geometry = buildVegetationGeometry(scale)
+  vegetationGeometryCache.set(scale, geometry)
+  return geometry
+}
+
+let vegetationMeshCache: VegetationMeshes | null = null
+function getVegetationMeshes(scale: number): VegetationMeshes {
+  if (vegetationMeshCache) return vegetationMeshCache
+  const geometry = getVegetationGeometry(scale)
   // Season tint (design.md §19.13, point 120d): only the FOLIAGE follows the
   // season — a greenness mask keeps rocks, trunks and termite mounds out of
   // it. §19.9's colors sit between the seasons: the rains deepen the green,
@@ -1442,18 +1470,30 @@ function getVegetationMeshes(): VegetationMeshes {
   }
   for (const sp of SPECIES) {
     const cap = MAX_INSTANCES[sp]
-    if (CROWN_SPECIES.has(sp)) {
-      // Trunk stays put; the crown rides its own collapse matrix (point 175).
-      const parts = splitFoliage(geometries[sp])
-      geometries[sp].dispose()
-      base[sp] = makeMesh(parts.base, cap)
-      crown[sp] = makeMesh(parts.crown, cap)
-    } else {
-      base[sp] = makeMesh(geometries[sp], cap)
-    }
+    base[sp] = makeMesh(geometry.base[sp], cap)
+    const crownGeometry = geometry.crown[sp]
+    if (crownGeometry) crown[sp] = makeMesh(crownGeometry, cap)
   }
   vegetationMeshCache = { base, crown }
   return vegetationMeshCache
+}
+
+// Every detail variant shares the current instance matrices, counts and season
+// tints. Swapping the geometry alone avoids a placement rebuild or a new set of
+// per-mesh shader bindings when a level changes.
+function applyVegetationGeometry(meshes: VegetationMeshes, scale: number): void {
+  const variant = getVegetationGeometry(scale)
+  const apply = (mesh: THREE.InstancedMesh, geometry: THREE.BufferGeometry) => {
+    if (mesh.geometry === geometry) return
+    geometry.setAttribute('seasonTint', mesh.geometry.getAttribute('seasonTint'))
+    mesh.geometry = geometry
+  }
+  for (const sp of SPECIES) {
+    apply(meshes.base[sp], variant.base[sp])
+    const crownMesh = meshes.crown[sp]
+    const crownGeometry = variant.crown[sp]
+    if (crownMesh && crownGeometry) apply(crownMesh, crownGeometry)
+  }
 }
 
 // --- Amortised, double-buffered flora fill (docs/perf-driving-hitches.md) ----
@@ -1600,7 +1640,9 @@ function swapFloraFill(fill: FloraFill, meshes: VegetationMeshes): void {
 
 function Vegetation() {
   const seed = useGame((s) => s.seed)
-  const meshes = getVegetationMeshes()
+  const meshScale = useUi(effectiveFloraMeshScale)
+  const meshes = getVegetationMeshes(meshScale)
+  useLayoutEffect(() => applyVegetationGeometry(meshes, meshScale), [meshes, meshScale])
   const lastBuild = useRef<{ x: number; z: number; fogFar: number } | null>(null)
   const hiddenRef = useRef(false)
   // Counts actual streaming rebuilds (point 171): a real rebuild signal for the

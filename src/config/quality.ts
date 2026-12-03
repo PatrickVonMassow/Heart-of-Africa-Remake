@@ -58,6 +58,8 @@ export interface QualityPreset {
    *  trees and kopjes always draw (floraStreaming.ts floraKeptAtDensity).
    *  The land keeps reading as its region (design.md §19.9), only thinner. */
   floraDensity: number
+  /** Primitive tessellation scale for travel vegetation and rocks (1 = full). */
+  floraMeshScale: number
   /** Ground flora (bush/papyrus/rock) casts sun shadows. */
   floraCastShadow: boolean
   /** Atmospheric haze/rain intensity factor (1 = full); low thins the pall so
@@ -210,8 +212,9 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     fireShadowSoft: false,
     terrainRefine: false,
     terrainBaseScale: 0.375, // calibratable: fewer segments per side on dry chunks
-    floraFogFactor: 0.55,
-    floraDensity: 0.6, // calibratable: 40 % fewer small-dressing instances (docs/bench/310-projection.md)
+    floraFogFactor: 0.3, // calibratable: reduce the streamed radius around the low camera
+    floraDensity: 0.35, // calibratable: keep about a third of non-collidable dressing
+    floraMeshScale: 0.5, // calibratable: simplify travel dressing without changing placement
     floraCastShadow: false,
     weatherIntensity: 0.6,
     waterCalm: true,
@@ -259,6 +262,7 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     terrainBaseScale: 1,
     floraFogFactor: 1,
     floraDensity: 1,
+    floraMeshScale: 1,
     floraCastShadow: true,
     weatherIntensity: 1,
     waterCalm: false,
@@ -305,6 +309,7 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     terrainBaseScale: 1,
     floraFogFactor: 1,
     floraDensity: 1,
+    floraMeshScale: 1,
     floraCastShadow: true,
     weatherIntensity: 1,
     waterCalm: false,
