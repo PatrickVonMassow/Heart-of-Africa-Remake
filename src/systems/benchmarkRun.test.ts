@@ -99,7 +99,7 @@ afterEach(() => {
   resetGpuHealth()
 })
 
-it('starts at low and writes all completed rows when Esc interrupts a low phase', async () => {
+it('starts at low and writes all completed rows when Esc interrupts a low phase', async ({ onTestFinished }) => {
   fakeContext(42)
   const { settle, sample } = benchFrameCounts(true)
   const [first, second, third] = BENCH_PHASES
@@ -107,6 +107,7 @@ it('starts at low and writes all completed rows when Esc interrupts a low phase'
   let now = 100
   vi.spyOn(performance, 'now').mockImplementation(() => now)
   const { debugJumpTo } = useGame.getState()
+  onTestFinished(() => useGame.setState({ debugJumpTo }))
   useGame.setState({
     debugJumpTo: (lat, lon) => {
       now += 50
