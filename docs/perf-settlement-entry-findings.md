@@ -52,3 +52,23 @@ costs, with the repeat Cairo settle window falling from 12.15 s to 7.49 s.
 The 1.68 s wait for the first Cairo frame still exceeds the few-frame target.
 The full benchmark route and immediate-entry picture check remain for browser
 review.
+
+## Node program ownership
+
+The node graph rebuild is a confirmed entry cost. In Three r185, retaining a
+`NodeMaterial` across a remount leaves two dependencies unresolved.
+
+- `RenderObjects.createRenderObject` removes the render object's bindings,
+  pipeline, and node state when the material is disposed. `NodeManager.delete`
+  removes the built state from its cache when its last render object releases
+  it. Skipping disposal would also retain the old render objects and their GPU
+  resources, which the place return leak gate measures.
+- `RenderObject.getCacheKey` includes light identities and, for instancing,
+  the mesh UUID. The geometry key includes the morph attribute IDs. The built
+  state contains bindings and update nodes alongside the shader source, so
+  forcing the prior key on a new scene could bind old lights, instance data,
+  or morph textures.
+
+Program retention needs an explicit lifetime for the renderer resources those
+programs reference, including how a bounded resident scene would be counted by
+the travel return leak gate. The material-only cache is blocked on that decision.
