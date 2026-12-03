@@ -6,7 +6,8 @@
 // nested so a level change never shuffles plants.
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { BufferGeometry } from 'three'
-import { buildVegetationGeometry, placedFloraChunk } from './TravelScene'
+import { placedFloraChunk } from './TravelScene'
+import { buildVegetationGeometry } from './floraGeometry'
 import { floraInSpawnCircle, floraKeptAtDensity, floraSpawnRadius, floraThinningKey } from './floraStreaming'
 import { FLORA_SPECIES } from './floraSpecies'
 import { BENCH_SEED } from '../../systems/benchmark'

@@ -110,20 +110,8 @@ import { horizonShadeNode, horizonSkyOcclusionNode, setHorizonMapsWanted, setHor
 import { TRAVEL_SKY } from '../../render/skyPresets'
 import { createWaterMaterial } from '../../render/water'
 import { SEA_PLANE_SEGMENTS, SEA_PLANE_SIZE, seaPlaneOrigin } from '../../render/seaPlaneLattice'
-import {
-  buildAcacia,
-  buildBaobab,
-  buildBush,
-  buildDeadTree,
-  buildJungleTree,
-  buildKopje,
-  buildPalm,
-  buildPapyrus,
-  buildRock,
-  buildErraticBoulder,
-  buildTermiteMound,
-  splitFoliage,
-} from '../../render/flora'
+import { buildErraticBoulder } from '../../render/flora'
+import { buildVegetationGeometry, CROWN_SPECIES, type VegetationGeometry } from './floraGeometry'
 import { buildGraveyardRemains, graveyardLayout, type GraveyardLayout } from '../../render/graveyardRemains'
 import { buildRockTemples } from '../../render/abuSimbel'
 import { buildMeroePyramids, buildGizaPyramids, buildStoneCity, buildRockChurches, buildCoastalRuins,
@@ -1147,7 +1135,6 @@ const CANDIDATES_PER_CHUNK = 22
 // split into a trunk mesh (plain matrix) + a crown mesh whose matrix carries the
 // bare-branch collapse; GROUND species (foliage class 2) fold the sprout scale
 // into their single plant matrix; the rest never deform.
-const CROWN_SPECIES: ReadonlySet<Species> = new Set<Species>(['acacia', 'jungle', 'palm', 'baobab'])
 const GROUND_SPECIES: ReadonlySet<Species> = new Set<Species>(['bush', 'papyrus'])
 // Low Details (point 276, lever 5): the low, dense dressing stops casting shadows
 // — thinning the shadow pass at a barely visible cost. Trees keep their shadows.
@@ -1388,35 +1375,6 @@ interface VegetationMeshes {
   base: Record<Species, THREE.InstancedMesh>
   crown: Partial<Record<Species, THREE.InstancedMesh>>
 }
-interface VegetationGeometry {
-  base: Record<Species, THREE.BufferGeometry>
-  crown: Partial<Record<Species, THREE.BufferGeometry>>
-}
-
-export function buildVegetationGeometry(scale: number): VegetationGeometry {
-  const base: Record<Species, THREE.BufferGeometry> = {
-    acacia: buildAcacia(scale),
-    jungle: buildJungleTree(scale),
-    palm: buildPalm(false, scale),
-    bush: buildBush(scale),
-    rock: buildRock(scale),
-    baobab: buildBaobab(scale),
-    termite: buildTermiteMound(scale),
-    deadtree: buildDeadTree(scale),
-    papyrus: buildPapyrus(scale),
-    kopje: buildKopje(scale),
-  }
-  const crown: VegetationGeometry['crown'] = {}
-  for (const sp of CROWN_SPECIES) {
-    const merged = base[sp]
-    const parts = splitFoliage(merged)
-    merged.dispose()
-    base[sp] = parts.base
-    crown[sp] = parts.crown
-  }
-  return { base, crown }
-}
-
 const vegetationGeometryCache = new Map<number, VegetationGeometry>()
 function getVegetationGeometry(scale: number): VegetationGeometry {
   const cached = vegetationGeometryCache.get(scale)
