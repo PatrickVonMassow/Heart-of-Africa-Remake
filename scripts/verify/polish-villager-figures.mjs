@@ -2036,8 +2036,9 @@ if (section('village-walk')) {
   const carrierOut = (walkOnly) => {
     const w = window.__placeWalkers
     if (!w) return null
+    const loads = w.loads()
     const i = w.states.findIndex((s, k) => {
-      if (!w.carries[k] || s.mode !== 'walk' || s.pause > 0 || s.seg === 0 || s.seg >= s.route.length - 2 || !w.group(k)?.visible) return false
+      if (!loads[k] || s.mode !== 'walk' || s.pause > 0 || s.seg === 0 || s.seg >= s.route.length - 2 || !w.group(k)?.visible) return false
       let gait = null
       w.group(k).traverse((o) => { if (o.userData.gait && !gait) gait = o.userData.gait })
       return !!gait && gait.walk >= walkOnly
@@ -2106,10 +2107,10 @@ if (section('village-walk')) {
       }, out.i)
       check('head carrier: the carrier found is still out on the walk once life is held', !!c, '')
       // Every walker flagged as a carrier draws its basket under ITS crown, and
-      // no other does: carries[k] and group(k) name the same walker.
+      // no other does. Read live ownership after any handovers.
       const crowns = await page.evaluate(() => {
         const w = window.__placeWalkers
-        return w.carries.map((carries, k) => {
+        return w.loads().map((carries, k) => {
           const crown = w.group(k)?.getObjectByName('figure-crown')
           return { k, carries, load: !!crown?.children.some((o) => o.visible) }
         })

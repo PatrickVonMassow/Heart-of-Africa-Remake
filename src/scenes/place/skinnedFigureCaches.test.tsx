@@ -7,12 +7,13 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act } from 'react'
 import * as THREE from 'three/webgpu'
-import { createRoot, extend } from '@react-three/fiber'
+import { advance, createRoot, extend } from '@react-three/fiber'
 import Info from 'three/src/renderers/common/Info.js'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { parseVillager, type VillagerAsset } from '../../render/villagerAsset'
-import type { FigureLook } from './placeFigureContext'
+import { FigureLookContext, type FigureLook } from './placeFigureContext'
 import { FigureCacheContext, figureCacheSize, releaseFigureCaches, usePlaceFigureCache } from './figureCache'
+import { Walkers } from './PlaceLife'
 import { SkinnedFigure } from './skinnedFigure'
 import { PlaceReleaseTracker } from './placeRelease'
 
@@ -126,6 +127,62 @@ describe('figure caches across village visits', () => {
     await visit(VILLAGES[1], 1, asset, 'second-high')
     const afterHop = await visit(VILLAGES[0], 0, asset, 'first-high')
     expect(afterHop.bodies[0].geometry).not.toBe(fresh.bodies[0].geometry)
+  })
+
+  it('keeps the basket with its current owner when walkers are re-dressed from cached geometry', async () => {
+    const root = createRoot({} as HTMLCanvasElement)
+    const gl = { render() {}, setSize() {}, setPixelRatio() {}, domElement: {} }
+    await root.configure({ gl: gl as never, frameloop: 'never', size: { width: 1, height: 1, top: 0, left: 0 } })
+    const homes = [{ x: 0, z: -6, door: [0, -5] as [number, number] }, { x: 1, z: -6, door: [1, -5] as [number, number] }]
+    const render = (radial: number) => act(async () => {
+      root.render(
+        <CachedPlace cacheKey="walker-handover">
+          <FigureLookContext value={{ ...VILLAGES[0], drivers: { coldness: 0, harmattan: 0, karif: 0 }, year: 1890, radial, villager: asset }}>
+            <Walkers seed={1} homes={homes} errands={[]} cloth={VILLAGES[0].palette} count={2} colliders={[]} radius={16} bank={null} />
+          </FigureLookContext>
+        </CachedPlace>,
+      )
+    })
+    const dev = {} as { __placeWalkers: {
+      states: object[]
+      loads: () => boolean[]
+      group: (who: number) => THREE.Group
+    } }
+    vi.stubGlobal('window', dev)
+    try {
+      await render(16)
+      const groups = [dev.__placeWalkers.group(0), dev.__placeWalkers.group(1)]
+      const geometry = () => groups.map((g) => (g.getObjectByName('figure-body') as THREE.SkinnedMesh).geometry)
+      const checkBaskets = (owners: boolean[]) => {
+        expect(dev.__placeWalkers.loads()).toEqual(owners)
+        const baskets = groups.map((g) => g.getObjectByName('figure-crown')?.getObjectByName('head-basket'))
+        expect(baskets.map((basket) => basket?.visible)).toEqual(owners)
+      }
+      const firstDress = geometry()
+      checkBaskets([true, false])
+
+      // Start both walkers on a lane, in meeting range and clear of their doors.
+      dev.__placeWalkers.states.forEach((state, x) => Object.assign(state, {
+        mode: 'walk', x, z: 0, seg: 1, route: [[x, -6], [x, -5], [x, 5], [x, 8], [x, -5]],
+      }))
+      const random = vi.spyOn(Math, 'random').mockReturnValue(0)
+      try {
+        for (let frame = 1; frame <= 24; frame++) act(() => advance(frame / 10))
+      } finally {
+        random.mockRestore()
+      }
+      checkBaskets([false, true])
+
+      await render(12)
+      expect(geometry()[0]).not.toBe(firstDress[0])
+      checkBaskets([false, true])
+      await render(16)
+      geometry().forEach((g, i) => expect(g).toBe(firstDress[i]))
+      checkBaskets([false, true])
+    } finally {
+      await act(async () => root.unmount())
+      vi.unstubAllGlobals()
+    }
   })
 
   it('grow with every village while nothing releases them', async () => {
