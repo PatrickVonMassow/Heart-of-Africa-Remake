@@ -201,6 +201,7 @@ import {
   type KeyPicks,
   type UseCandidate,
 } from './useKeyTarget'
+import { buildPathMaskTexture } from './pathMaskTexture'
 import { layoutForVisit, chiefStandingSpot, interactiveCircleRadius, doorCandidates, fencePanels, isOnLane, PLACE_RADIUS, SPAWN_INSET, VILLAGE_FIRE, type Interactive, type PathDef, type DwellingDef, type FenceDef, type PlaceLayout } from './layout'
 import {
   EYE_HEIGHT,
@@ -274,45 +275,8 @@ function interactiveLabel(strings: ReturnType<typeof getStrings>, type: Interact
 
 // --- Shared procedural materials (created once per mount) --------------------
 
-/** Half-extent (world units) the path mask canvas spans around the origin. */
-const PATH_MASK_EXTENT = 44
-
-/** Renders the path polylines into a soft grayscale mask (canvas texture). */
-function usePathTexture(paths: PathDef[] | null): THREE.CanvasTexture | null {
-  const texture = useMemo(() => {
-    if (!paths || paths.length === 0) return null
-    const size = 512
-    const canvas = document.createElement('canvas')
-    canvas.width = size
-    canvas.height = size
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return null
-    ctx.fillStyle = '#000'
-    ctx.fillRect(0, 0, size, size)
-    ctx.lineCap = 'round'
-    ctx.lineJoin = 'round'
-    const toPx = (v: number) => ((v + PATH_MASK_EXTENT) / (PATH_MASK_EXTENT * 2)) * size
-    // Two passes: wide soft verge, narrow trodden core.
-    for (const pass of [
-      { scale: 2.1, alpha: 0.55, blur: 8 },
-      { scale: 1.05, alpha: 1.0, blur: 1 },
-    ]) {
-      ctx.strokeStyle = `rgba(255,255,255,${pass.alpha})`
-      ctx.shadowColor = '#fff'
-      ctx.shadowBlur = pass.blur
-      for (const p of paths) {
-        ctx.lineWidth = ((p.width * pass.scale) / (PATH_MASK_EXTENT * 2)) * size
-        ctx.beginPath()
-        ctx.moveTo(toPx(p.points[0][0]), toPx(p.points[0][1]))
-        for (const [x, z] of p.points.slice(1)) ctx.lineTo(toPx(x), toPx(z))
-        ctx.stroke()
-      }
-    }
-    const tex = new THREE.CanvasTexture(canvas)
-    tex.flipY = false
-    return tex
-  }, [paths])
-  // Built per settlement: released with it instead of staying resident.
+function usePathTexture(paths: PathDef[] | null): THREE.DataTexture | null {
+  const texture = useMemo(() => paths ? buildPathMaskTexture(paths) : null, [paths])
   useEffect(() => () => texture?.dispose(), [texture])
   return texture
 }
