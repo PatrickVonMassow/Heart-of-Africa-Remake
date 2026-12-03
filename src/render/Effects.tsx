@@ -122,9 +122,9 @@ export function Effects() {
     }
   }, [scenePass])
 
-  const post = useMemo(() => {
-    // RenderPipeline disposes only its quad material. Own every downstream
-    // pass here; the shared scene pass has a separate lifetime above.
+  // AO, TRAA and bloom have the same inputs in both views. Keep their passes
+  // through a scene cut so entering a settlement retains their compiled draws.
+  const commonPost = useMemo(() => {
     const disposables: Array<{ dispose: () => void }> = []
 
     const color = scenePass.getTextureNode('output')
@@ -208,21 +208,32 @@ export function Effects() {
     // Bloom on bright highlights (sun glints, fire, snow). Off in Low Details
     // (point 276): the pass is skipped entirely so it costs nothing on a weak
     // GPU, and the composite passes the plain image straight through.
-    let withBloom = composed
-    let glare: ReturnType<typeof createSunGlare> | null = null
-    if (bloomEnabled) {
-      const bloomNode = bloom(composed, 0.25, 0.35, 0.88)
-      disposables.push(bloomNode)
-      withBloom = composed.add(bloomNode)
-      // Glare: lens-flare ghosts over the bloom plus a glare star, gated by a
-      // depth occlusion test at the projected sun (render/sunGlare.ts).
-      if (glareEnabled) {
-        // r185 has getTextureNode() at runtime; its declaration omits it.
-        const bloomTexture = (bloomNode as unknown as { getTextureNode: () => typeof depth }).getTextureNode()
-        glare = createSunGlare(bloomTexture, depth)
-        disposables.push(glare)
-        withBloom = withBloom.add(glare.node)
+    const bloomNode = bloomEnabled ? bloom(composed, 0.25, 0.35, 0.88) : null
+    if (bloomNode) disposables.push(bloomNode)
+    const dispose = () => {
+      for (const d of disposables) d.dispose()
+      if (temporal) {
+        ;(camera as THREE.PerspectiveCamera).clearViewOffset()
+        velocity.setProjectionMatrix(null)
       }
+    }
+    return { color, depth, composed, bloomNode, temporal, dispose }
+  }, [scenePass, sceneFrame, camera, traaEnabled, ssaoEnabled, bloomEnabled])
+
+  useLayoutEffect(() => () => commonPost.dispose(), [commonPost])
+
+  const post = useMemo(() => {
+    const { color, depth, composed, bloomNode } = commonPost
+    const disposables: Array<{ dispose: () => void }> = []
+    let withBloom = bloomNode ? composed.add(bloomNode) : composed
+    let glare: ReturnType<typeof createSunGlare> | null = null
+    // First-person glare uses the already-owned bloom output.
+    if (bloomNode && glareEnabled) {
+      // r185 has getTextureNode() at runtime; its declaration omits it.
+      const bloomTexture = (bloomNode as unknown as { getTextureNode: () => typeof depth }).getTextureNode()
+      glare = createSunGlare(bloomTexture, depth)
+      disposables.push(glare)
+      withBloom = withBloom.add(glare.node)
     }
 
     // Color grading: gentle saturation lift and a warm tint over the whole image.
@@ -256,13 +267,6 @@ export function Effects() {
     const dispose = () => {
       processing.dispose()
       for (const d of disposables) d.dispose()
-      // A teardown can land between the TRAA jitter set and its per-frame
-      // clear: never leave the shared camera or the module-level velocity
-      // node with a stale jitter/projection.
-      if (traaEnabled) {
-        ;(camera as THREE.PerspectiveCamera).clearViewOffset()
-        velocity.setProjectionMatrix(null)
-      }
     }
     const size = new THREE.Vector2()
     const render = (dt: number) => {
@@ -273,10 +277,10 @@ export function Effects() {
         // Where the glare is centred this frame (live check, pixels measured there).
         if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sunGlare = sun
       }
-      sceneFrame.render(processing, temporal)
+      sceneFrame.render(processing, commonPost.temporal)
     }
     return { processing, dispose, render, features: { eyeAdaptation: eyeEnabled, sunGlare: glareEnabled } }
-  }, [gl, scenePass, sceneFrame, camera, traaEnabled, ssaoEnabled, bloomEnabled, eyeEnabled, glareEnabled])
+  }, [gl, commonPost, sceneFrame, camera, eyeEnabled, glareEnabled])
 
   // useLayoutEffect (not useEffect): free the SUPERSEDED pipeline synchronously
   // at commit, the instant a rebuild replaces it. A passive effect defers the
@@ -285,6 +289,9 @@ export function Effects() {
   // alongside the new one's — a spurious per-toggle spike in the leak gate.
   // Commit-time disposal keeps renderer.info.memory.textures deterministic.
   useLayoutEffect(() => {
+    // A mode cut changes the picture even when the temporal pass is reused.
+    // Its next draw sees the size change and seeds history from the new scene.
+    commonPost.temporal?.setSize(1, 1)
     // A committed rebuild is the condition the browser suite waits on instead
     // of a wall-clock pause: it counts up exactly when the new pipeline is live.
     if (import.meta.env.DEV) {
@@ -296,7 +303,7 @@ export function Effects() {
     return () => {
       post.dispose()
     }
-  }, [post])
+  }, [commonPost, post])
 
   // Priority render: replaces R3F's default render with the post pipeline.
   useFrame((_, delta) => {
