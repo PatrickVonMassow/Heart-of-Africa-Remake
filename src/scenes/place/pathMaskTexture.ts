@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import type { PathDef } from './layout'
 
 /** Half-extent in world units covered by the path mask. */
-const PATH_MASK_EXTENT = 44
+export const PATH_MASK_EXTENT = 44
 
 /** Rasterize the paths on the CPU and upload their pixels directly. WebGPU's
  * external-image copy from a canvas blocked the first Cairo draw for seconds. */

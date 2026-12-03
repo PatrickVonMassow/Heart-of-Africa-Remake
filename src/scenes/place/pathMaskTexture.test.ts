@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { expect, it, vi } from 'vitest'
-import { buildPathMaskTexture } from './pathMaskTexture'
+import { buildPathMaskTexture, PATH_MASK_EXTENT } from './pathMaskTexture'
 
 it('rasterizes both passes on the CPU and uploads their pixels with the original sampling', () => {
   const width = 512
@@ -19,7 +19,7 @@ it('rasterizes both passes on the CPU and uploads their pixels with the original
     expect(buildPathMaskTexture([])).toBeNull()
     expect(getContext).not.toHaveBeenCalled()
 
-    const texture = buildPathMaskTexture([{ width: 2, points: [[-44, 0], [44, 0]] }])!
+    const texture = buildPathMaskTexture([{ width: 2, points: [[-PATH_MASK_EXTENT, 0], [PATH_MASK_EXTENT, 0]] }])!
     expect(getContext).toHaveBeenCalledWith('2d', { willReadFrequently: true })
     expect(ctx.fillRect).toHaveBeenCalledWith(0, 0, width, width)
     expect(ctx.moveTo.mock.calls).toEqual([[0, 256], [0, 256]])

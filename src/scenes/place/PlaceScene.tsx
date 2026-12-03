@@ -201,7 +201,7 @@ import {
   type KeyPicks,
   type UseCandidate,
 } from './useKeyTarget'
-import { buildPathMaskTexture } from './pathMaskTexture'
+import { buildPathMaskTexture, PATH_MASK_EXTENT } from './pathMaskTexture'
 import { layoutForVisit, chiefStandingSpot, interactiveCircleRadius, doorCandidates, fencePanels, isOnLane, PLACE_RADIUS, SPAWN_INSET, VILLAGE_FIRE, type Interactive, type PathDef, type DwellingDef, type FenceDef, type PlaceLayout } from './layout'
 import {
   EYE_HEIGHT,
