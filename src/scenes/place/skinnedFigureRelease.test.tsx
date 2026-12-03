@@ -12,7 +12,8 @@ import { createRoot, extend } from '@react-three/fiber'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { parseVillager, type VillagerAsset } from '../../render/villagerAsset'
 import type { FigureLook } from './placeFigureContext'
-import { releaseFigureCaches, SkinnedFigure } from './skinnedFigure'
+import { releaseFigureCaches } from './figureCache'
+import { SkinnedFigure } from './skinnedFigure'
 
 extend(THREE as unknown as Parameters<typeof extend>[0])
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

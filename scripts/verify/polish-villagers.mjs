@@ -1633,6 +1633,9 @@ if (section('village-stations')) {
       // tests the kept station, so it lays the loom the way the switch would.
       const parked = window.__balance?.villageLife?.loom
       if (parked) parked.placed = true
+      // The settlement plan is cached per balance version: a live balance edit
+      // announces itself, or the last visit's plan (without the loom) returns.
+      window.__game.getState().bumpBalance()
       window.__game.setState({ seed: 1838110026 })
       window.__game.getState().enterPlace('bambara-village')
       window.__game.getState().setJournalOpen(false)

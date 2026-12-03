@@ -21,7 +21,7 @@ import {
 import { FLORA_COLOR_LIFT, SEASON_TINT_U, seasonFoliagePosition, seasonTintNode, setGroundWetness, setSeasonCollapse, setSeasonTint } from '../../render/seasonTint'
 import { useGame } from '../../state/store'
 import { PlaceReleaseTracker, pruneDeadBindGroups, releaseRenderLists } from './placeRelease'
-import { releaseFigureCaches } from './skinnedFigure'
+import { FigureCacheContext, releaseFigureCaches, usePlaceFigureCache } from './figureCache'
 import {
   useUi,
   effectiveShadows,
@@ -201,7 +201,8 @@ import {
   type KeyPicks,
   type UseCandidate,
 } from './useKeyTarget'
-import { buildLayout, chiefStandingSpot, interactiveCircleRadius, doorCandidates, fencePanels, isOnLane, PLACE_RADIUS, SPAWN_INSET, VILLAGE_FIRE, type Interactive, type PathDef, type DwellingDef, type FenceDef, type PlaceLayout } from './layout'
+import { buildPathMaskTexture, PATH_MASK_EXTENT } from './pathMaskTexture'
+import { layoutForVisit, chiefStandingSpot, interactiveCircleRadius, doorCandidates, fencePanels, isOnLane, PLACE_RADIUS, SPAWN_INSET, VILLAGE_FIRE, type Interactive, type PathDef, type DwellingDef, type FenceDef, type PlaceLayout } from './layout'
 import {
   EYE_HEIGHT,
   HUT_CONE,
@@ -274,45 +275,8 @@ function interactiveLabel(strings: ReturnType<typeof getStrings>, type: Interact
 
 // --- Shared procedural materials (created once per mount) --------------------
 
-/** Half-extent (world units) the path mask canvas spans around the origin. */
-const PATH_MASK_EXTENT = 44
-
-/** Renders the path polylines into a soft grayscale mask (canvas texture). */
-function usePathTexture(paths: PathDef[] | null): THREE.CanvasTexture | null {
-  const texture = useMemo(() => {
-    if (!paths || paths.length === 0) return null
-    const size = 512
-    const canvas = document.createElement('canvas')
-    canvas.width = size
-    canvas.height = size
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return null
-    ctx.fillStyle = '#000'
-    ctx.fillRect(0, 0, size, size)
-    ctx.lineCap = 'round'
-    ctx.lineJoin = 'round'
-    const toPx = (v: number) => ((v + PATH_MASK_EXTENT) / (PATH_MASK_EXTENT * 2)) * size
-    // Two passes: wide soft verge, narrow trodden core.
-    for (const pass of [
-      { scale: 2.1, alpha: 0.55, blur: 8 },
-      { scale: 1.05, alpha: 1.0, blur: 1 },
-    ]) {
-      ctx.strokeStyle = `rgba(255,255,255,${pass.alpha})`
-      ctx.shadowColor = '#fff'
-      ctx.shadowBlur = pass.blur
-      for (const p of paths) {
-        ctx.lineWidth = ((p.width * pass.scale) / (PATH_MASK_EXTENT * 2)) * size
-        ctx.beginPath()
-        ctx.moveTo(toPx(p.points[0][0]), toPx(p.points[0][1]))
-        for (const [x, z] of p.points.slice(1)) ctx.lineTo(toPx(x), toPx(z))
-        ctx.stroke()
-      }
-    }
-    const tex = new THREE.CanvasTexture(canvas)
-    tex.flipY = false
-    return tex
-  }, [paths])
-  // Built per settlement: released with it instead of staying resident.
+function usePathTexture(paths: PathDef[] | null): THREE.DataTexture | null {
+  const texture = useMemo(() => paths ? buildPathMaskTexture(paths) : null, [paths])
   useEffect(() => () => texture?.dispose(), [texture])
   return texture
 }
@@ -2605,6 +2569,8 @@ export function PlaceScene() {
   }, [release, gl])
   const placeId = useGame((s) => s.placeId)
   const seed = useGame((s) => s.seed)
+  const detail = useUi((s) => s.detailLevel)
+  const figureCache = usePlaceFigureCache(JSON.stringify([placeId, seed, detail]))
   const orientationGiven = useGame((s) => s.orientationGiven)
   const chiefOutside = useGame((s) => s.chiefOutside)
   const setPrompt = useUi((s) => s.setPrompt)
@@ -2632,10 +2598,10 @@ export function PlaceScene() {
   // while the game runs. The build is pure in (placeId, seed) otherwise, so a
   // rebuild returns the same settlement.
   const balanceVersion = useGame((s) => s.balanceVersion)
-  const layout = useMemo(() => {
-    void balanceVersion // read so the rebuild is the dependency it looks like
-    return placeId ? buildLayout(placeId, seed) : null
-  }, [placeId, seed, balanceVersion])
+  const layout = useMemo(
+    () => placeId ? layoutForVisit(placeId, seed, balanceVersion) : null,
+    [placeId, seed, balanceVersion],
+  )
   // Neighbours within sight on the horizon (design.md §2.5) and the arcs they
   // keep clear of drifting wildlife.
   const horizonNeighbours = useHorizonNeighbours(place, seed, layout)
@@ -3475,7 +3441,7 @@ export function PlaceScene() {
   const sky = sandy ? PORT_SKY : VILLAGE_SKY
 
   return (
-    <PlaceGroundContext.Provider value={ground}>
+    <FigureCacheContext value={figureCache}><PlaceGroundContext.Provider value={ground}>
       <SkyDome preset={sky} sunDirection={sun.disc} radius={400} />
       <PlaceRain wetness={placeWetness} />
       <hemisphereLight ref={hemiRef} args={[sandy ? '#cfe2ee' : '#d8e2c2', '#8f7a55', PLACE_HEMI_INTENSITY]} />
@@ -3652,6 +3618,6 @@ export function PlaceScene() {
       {/* Names the inhabitants, their animals and the usable objects while Ctrl
           is held (design.md §17.8). */}
       <ActorLabels />
-    </PlaceGroundContext.Provider>
+    </PlaceGroundContext.Provider></FigureCacheContext>
   )
 }

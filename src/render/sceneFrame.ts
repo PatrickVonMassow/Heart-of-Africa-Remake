@@ -9,6 +9,7 @@ import type { createScenePass } from './scenePass'
 type TemporalPass = TRAANode & {
   _velocityNode: typeof velocity
   _originalProjectionMatrix: Matrix4
+  setSize(width: number, height: number): void
   setViewOffset(width: number, height: number): void
   clearViewOffset(): void
 }

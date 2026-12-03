@@ -94,7 +94,7 @@ interface BenchPhaseTiming {
   startedAt: number
   resetEndedAt?: number
   settleStartedAt?: number
-  firstSettleFrameAt?: number
+  firstSceneFrameAt?: number
   settledAt?: number
   settleFrames?: number
   sampleStartedAt?: number
@@ -347,6 +347,7 @@ function runFrames(
   collect: FrameSample[] | null,
   onFrame: () => void,
   until?: () => boolean,
+  acceptFrame?: () => boolean,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     let seen = 0
@@ -364,15 +365,16 @@ function runFrames(
     const offAfter = addAfterEffect(() => {
       if (done) return
       const now = performance.now()
+      // Still check for abort or device loss while the outgoing scene draws.
+      const lost = deviceLostReason()
+      if (lost !== null) return finish(new BenchInvalid(lost))
+      if (useUi.getState().benchAbort) return finish(new BenchAborted())
+      if (acceptFrame && !acceptFrame()) return
       lastFrameAt = now
       seen++
       // The first frame has no interval to measure against.
       if (collect !== null && seen > 1) collect.push({ frameMs, cpuMs: now - cpuStart })
       onFrame()
-      // A lost device renders nothing from here on — stop at the loss.
-      const lost = deviceLostReason()
-      if (lost !== null) return finish(new BenchInvalid(lost))
-      if (useUi.getState().benchAbort) return finish(new BenchAborted())
       if (seen >= count || (until !== undefined && until())) finish(null)
     })
     const watchdog = window.setInterval(() => {
@@ -571,10 +573,14 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
       publish(measured ? config.name : null, configIndex, phase.name)
       if (phase.drive) pressKey('KeyW', true)
       if (timing) timing.settleStartedAt = performance.now()
+      // Ground is attached with PlaceScene. An after-frame callback can still
+      // belong to travel while React prepares the settlement commit.
+      const sceneNodes = ctx.scene as unknown as { getObjectByName(name: string): unknown }
+      const settlementMounted = () => sceneNodes.getObjectByName('ground-disc') !== undefined
       await runFrames(counts.settle, null, timing === null ? tick : () => {
-        timing.firstSettleFrameAt ??= performance.now()
+        timing.firstSceneFrameAt ??= performance.now()
         tick()
-      })
+      }, undefined, phase.placeId === undefined ? undefined : settlementMounted)
       if (timing) {
         timing.settledAt = performance.now()
         timing.settleFrames = counts.settle
@@ -586,7 +592,6 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
         const budget = benchReadyBudget(short)
         let tris: number[] = []
         let ready = false
-        const sceneNodes = ctx.scene as unknown as { getObjectByName(name: string): unknown }
         const pipelines = asyncPipelineHandle(
           (ctx.gl as unknown as { backend?: PipelineBackend }).backend,
         )

@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { Canvas, extend, useThree, type ThreeToJSXElements } from '@react-three/fiber'
 import * as THREE from 'three/webgpu'
 import { useUi, effectiveDprCap } from './state/ui'
+import { useGame } from './state/store'
 import { useLocale } from './i18n'
 import { speechAvailable, warmupSpeech } from './journal/speech'
 import { SceneSwitch } from './scenes/SceneSwitch'
@@ -9,6 +10,8 @@ import { Effects } from './render/Effects'
 import { setRenderContext } from './render/renderContext'
 import { describeBackend, startProbeName } from './render/backendInfo'
 import { enableAsyncPipelineCompile, type PipelineBackend } from './render/asyncPipelines'
+import { enableStagedTextureUpload } from './render/stagedTextureUpload'
+import { enableWebgpuPipelineReuse } from './render/webgpuPipelineReuse'
 import { hasWebgpuAdapter, renderSupportNow } from './render/renderSupport'
 import { armGpuHealth } from './render/gpuHealth'
 import { Hud } from './ui/Hud'
@@ -108,6 +111,8 @@ export default function App() {
             // Surface the automatic WebGL 2 fallback to the player (CLAUDE.md §3).
             const backend = (renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend
             useUi.getState().setWebglFallback(backend?.isWebGPUBackend !== true)
+            enableStagedTextureUpload(backend)
+            enableWebgpuPipelineReuse(backend, () => useGame.getState().mode === 'place')
             // Shader pipelines compile OFF the critical path (point 337). Without
             // this the startup frame waits out ~62 program links and the picture
             // stands still for a quarter of a minute; see render/asyncPipelines.ts

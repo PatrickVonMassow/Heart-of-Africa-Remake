@@ -2775,3 +2775,26 @@ export function buildLayout(placeId: string, seed: number): PlaceLayout {
     : []
   return { radius, observed, spawnZ: radius - SPAWN_INSET, interactives, dwellings, fences, paths, flora, rocks, climbRock, digSites, bank, playRocks, waterPath, waterStand, loom, gaveWayToLoom, playGround, wayOut, pen, errands, colliders }
 }
+
+let lastVisitLayout: { placeId: string; seed: number; balanceVersion: number; layout: PlaceLayout } | undefined
+
+/** Freeze a shared layout through its plain objects and nested arrays. */
+export function freezeLayout<T>(value: T, seen = new Set<object>()): T {
+  if (value === null || typeof value !== 'object' || seen.has(value)) return value
+  seen.add(value)
+  for (const child of Object.values(value)) freezeLayout(child, seen)
+  return Object.freeze(value)
+}
+
+/** Reuse the last visit's static plan, including the children's ground search.
+ * The scene keeps visit-specific state separately from this plan. */
+export function layoutForVisit(placeId: string, seed: number, balanceVersion: number): PlaceLayout {
+  const cached = lastVisitLayout
+  if (cached?.placeId === placeId && cached.seed === seed && cached.balanceVersion === balanceVersion) {
+    return cached.layout
+  }
+  const layout = buildLayout(placeId, seed)
+  if (import.meta.env.DEV) freezeLayout(layout)
+  lastVisitLayout = { placeId, seed, balanceVersion, layout }
+  return layout
+}

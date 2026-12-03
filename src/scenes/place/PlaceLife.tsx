@@ -2745,7 +2745,7 @@ interface WalkerState {
  * (home center ↔ door) collision is skipped — the door is the one deliberate
  * opening in the otherwise impenetrable building (design.md §2).
  */
-function Walkers({
+export function Walkers({
   seed,
   homes,
   errands,
@@ -2898,7 +2898,6 @@ function Walkers({
     w.__placeWalkers = {
       states: states.current,
       homes: defs.map((d) => d.home),
-      carries: defs.map((d) => d.carries),
       // Who carries the basket NOW, after any handover (design.md §19.10).
       loads: () => [...loads.current],
       // The meetings in progress, the pair cooldowns and the encounter log

@@ -42,7 +42,7 @@ interface FakeGl {
   setPixelRatio(r: number): void
 }
 
-function fakeContext(drawCalls: number): FakeGl {
+function fakeContext(drawCalls: number, placeMounted = () => useGame.getState().mode === 'place'): FakeGl {
   let pixelRatio = 1
   const gl: FakeGl = {
     info: { render: { drawCalls, triangles: 1200 } },
@@ -54,7 +54,11 @@ function fakeContext(drawCalls: number): FakeGl {
   }
   const travelTerrain = {}
   const scene = {
-    getObjectByName: (name: string) => name === 'travel-terrain' && useGame.getState().mode === 'travel' ? travelTerrain : undefined,
+    getObjectByName: (name: string) => {
+      if (name === 'ground-disc' && placeMounted()) return {}
+      if (name === 'travel-terrain' && !placeMounted()) return travelTerrain
+      return undefined
+    },
     children: [],
   }
   const clock = { elapsedTime: 0, getDelta: () => 0.016, getElapsedTime: () => 0 }
@@ -134,7 +138,7 @@ it('starts at low and writes all completed rows when Esc interrupts a low phase'
     startedAt: 100,
     resetEndedAt: 150,
     settleStartedAt: 150,
-    firstSettleFrameAt: 350,
+    firstSceneFrameAt: 350,
     settledAt: 150 + settle * 200,
     settleFrames: settle,
     sampleStartedAt: 150 + settle * 200,
@@ -156,6 +160,27 @@ it('starts at low and writes all completed rows when Esc interrupts a low phase'
   expect(r.rows.every((row) => row.frame.n === sample - 1 && row.drawCalls === 42 && row.pixelRatio === 0.8)).toBe(true)
   expect(r.lowProfile?.phases.map(({ phase }) => phase)).toEqual([first.name, second.name])
   expect(r.summary[0]).toContain('ABORTED')
+})
+
+it('starts the settlement frame count only when the settlement is mounted', async ({ onTestFinished }) => {
+  let callbacks = 0
+  let now = 100
+  const mounted = () => useGame.getState().mode === 'place' && callbacks > 2
+  fakeContext(42, mounted)
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const capture = captureBenchmarkPhaseTimings()
+  onTestFinished(() => { capture.stop(); clock.mockRestore() })
+  const settle = benchFrameCounts(true).settle
+  await pump(startBenchmark({ short: true }), () => {
+    now += 20
+    if (useGame.getState().mode === 'place' && ++callbacks === settle + 3) {
+      useUi.getState().requestBenchAbort()
+    }
+  })
+  const phase = capture.phases.find((p) => p.phase === 'settlement-standing')!
+  expect(phase.firstSceneFrameAt).toBe(phase.settleStartedAt! + 60)
+  expect(phase.settledAt).toBe(phase.settleStartedAt! + (settle + 2) * 20)
+  expect(phase.settleFrames).toBe(settle)
 })
 
 it('runs the low route, the high warm-up and lever sweep, then the remaining presets', async () => {
