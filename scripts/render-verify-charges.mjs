@@ -65,6 +65,15 @@
 /** @type {RedCharge[]} */
 export const RED_CHARGES = [
   {
+    point: 1620,
+    suite: 'benchmark',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match: /the fixed-frame benchmark route completes and reports/i,
+    why: 'Red on WebGPU, 03.12.2026 (8eda98f, local/verify-logs/2026-12-03T01-54-20-585-benchmark.log): phase rows show 3.3-8.9 s first frames on every settlement entry, which pushes the route over its 300 s budget. The charge dies with 1620.',
+  },
+  {
     point: 1575,
     suite: 'polish-settlement',
     backend: 'webgpu',
