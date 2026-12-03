@@ -117,6 +117,7 @@ put it is the mistake this line exists to stop.
   Bundle: Steuerung & Performance.
 
 - [ ] 1623. Low preset reaches the frame-rate target on the very slow PC
+  Criticality: high
   Source: split from point 1622 on 03.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
   vorne in der Queue", benchmark `local/sehrLangsamerPC2.json`, WebGPU, Intel Gen-8, build e503fac).
   Observed on low: savanna-driving 3.8 fps with the `output` pass median 27.5 -> 112.3 ms against
