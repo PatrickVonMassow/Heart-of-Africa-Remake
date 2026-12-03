@@ -872,7 +872,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-03T03:15:39.544Z",
+    "at": "2026-12-03T05:03:51.484Z",
     "points": [
       184,
       200,
@@ -1070,7 +1070,8 @@
       1616,
       1617,
       1618,
-      1620
+      1620,
+      1621
     ]
   }
 }
