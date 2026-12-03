@@ -216,7 +216,7 @@ describe('post chain ownership', () => {
     }
     const sizes = vi.spyOn(temporalPrototype, 'setSize')
     const view = mountEffects()
-    const temporal = sizes.mock.instances.at(-1)!
+    const temporal = sizes.mock.contexts.at(-1) as typeof temporalPrototype
     const gl = fiber.state.gl as WebGPURenderer
     const copy = vi.spyOn(gl, 'copyTextureToTexture').mockImplementation(() => {})
     vi.spyOn(gl, 'initRenderTarget').mockImplementation(() => {})
