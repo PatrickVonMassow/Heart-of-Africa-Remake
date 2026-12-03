@@ -201,7 +201,7 @@ import {
   type KeyPicks,
   type UseCandidate,
 } from './useKeyTarget'
-import { buildLayout, chiefStandingSpot, interactiveCircleRadius, doorCandidates, fencePanels, isOnLane, PLACE_RADIUS, SPAWN_INSET, VILLAGE_FIRE, type Interactive, type PathDef, type DwellingDef, type FenceDef, type PlaceLayout } from './layout'
+import { layoutForVisit, chiefStandingSpot, interactiveCircleRadius, doorCandidates, fencePanels, isOnLane, PLACE_RADIUS, SPAWN_INSET, VILLAGE_FIRE, type Interactive, type PathDef, type DwellingDef, type FenceDef, type PlaceLayout } from './layout'
 import {
   EYE_HEIGHT,
   HUT_CONE,
@@ -2632,10 +2632,10 @@ export function PlaceScene() {
   // while the game runs. The build is pure in (placeId, seed) otherwise, so a
   // rebuild returns the same settlement.
   const balanceVersion = useGame((s) => s.balanceVersion)
-  const layout = useMemo(() => {
-    void balanceVersion // read so the rebuild is the dependency it looks like
-    return placeId ? buildLayout(placeId, seed) : null
-  }, [placeId, seed, balanceVersion])
+  const layout = useMemo(
+    () => placeId ? layoutForVisit(placeId, seed, balanceVersion) : null,
+    [placeId, seed, balanceVersion],
+  )
   // Neighbours within sight on the horizon (design.md §2.5) and the arcs they
   // keep clear of drifting wildlife.
   const horizonNeighbours = useHorizonNeighbours(place, seed, layout)
