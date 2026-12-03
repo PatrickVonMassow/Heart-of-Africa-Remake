@@ -289,9 +289,13 @@ export function Effects() {
   // alongside the new one's — a spurious per-toggle spike in the leak gate.
   // Commit-time disposal keeps renderer.info.memory.textures deterministic.
   useLayoutEffect(() => {
-    // A mode cut changes the picture even when the temporal pass is reused.
-    // Its next draw sees the size change and seeds history from the new scene.
+    // Three r185 TRAANode.updateBefore compares the history size to the beauty
+    // target. After a resize it copies the current beauty into history before
+    // drawing the resolve quad, so a mode cut starts with the new scene's color.
     commonPost.temporal?.setSize(1, 1)
+  }, [firstPerson, commonPost, post])
+
+  useLayoutEffect(() => {
     // A committed rebuild is the condition the browser suite waits on instead
     // of a wall-clock pause: it counts up exactly when the new pipeline is live.
     if (import.meta.env.DEV) {
