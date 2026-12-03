@@ -6,10 +6,8 @@
 // the travel field's 55-unit radius. So this is its own field, not a reused one.
 //
 // Driven by the place's own wetness (rainAmount), which is 0 in Cairo and every
-// hyper-arid coordinate — so a port in the desert never rains, with no special
-// case. Not a module singleton: the place scene rebuilds its materials each
-// visit anyway (unlike the travel scene, point 96), so a per-mount material is
-// consistent here.
+// hyper-arid coordinate — so a port in the desert never rains. The rain
+// materials belong to the settlement subtree and its graphics detail.
 //
 // The rain touches the world: each drop owns a fixed world x/z (tiled by the
 // column, rainTouch.ts) whose arrival surface the CPU samples ONCE per wrap into
@@ -29,7 +27,6 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three/webgpu'
 import { balance } from '../../config/balance'
-import { useSceneSun } from '../../render/sceneSun'
 import { effectiveRainDrops, effectiveRainImpacts, effectiveRainLayers, effectiveRainLitDrops, useUi } from '../../state/ui'
 import { rainAmount, sunDimFactor } from '../../systems/season'
 import { PlaceGroundContext } from './PlaceGroundContext'
@@ -42,10 +39,12 @@ import { createRainSpotState, dropArrival, impactFlag, rainDropCount, stepRainSp
  *  slowly under the rain); spread over the frames, never one spike. */
 const ARRIVAL_REFRESH_S = 2
 
-export function PlaceRain({ wetness }: { wetness: React.MutableRefObject<number> }) {
+export function PlaceRain({ wetness, sunDirection }: {
+  wetness: React.MutableRefObject<number>
+  sunDirection: Vec3
+}) {
   const { visit } = usePlaceVisitScope()
   const ground = useContext(PlaceGroundContext)
-  const sun = useSceneSun()
   const lit = useUi(effectiveRainLitDrops)
   // The preset's drop count at full rain; fewer are drawn in lighter rain.
   const count = Math.max(1, Math.round(useUi(effectiveRainDrops)))
@@ -137,7 +136,7 @@ export function PlaceRain({ wetness }: { wetness: React.MutableRefObject<number>
     // Off, the sampled arrivals stay valid (a new ground resets them).
     if (!on) return
     uniforms.eye.value.set(camera.position.x, camera.position.z)
-    uniforms.sun.value.set(sun.light[0], sun.light[1], sun.light[2]).normalize()
+    uniforms.sun.value.set(...sunDirection).normalize()
     uniforms.light.value = sunDimFactor(wetness.current, balance.season.weatherStrength)
     if (camera instanceof THREE.PerspectiveCamera) {
       uniforms.tanHalfFov.value = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))

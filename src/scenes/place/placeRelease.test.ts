@@ -390,8 +390,8 @@ it('counts live detached draws and their exclusive GPU resources', () => {
   const renderer = {
     _objects: { get: (object: unknown) => object === mesh ? draw : staleDraw },
     _pipelines: new Map([[draw, { pipeline: owned }], [staleDraw, { pipeline: stale }]]),
-    _textures: new Map<object, { bindGroups?: Set<object> }>([
-      [target, {}],
+    _textures: new Map<object, { bindGroups?: Set<object>; initialized?: boolean; textures?: THREE.Texture[]; depthTexture?: THREE.Texture | null }>([
+      [target, { initialized: true, textures: target.textures, depthTexture: target.depthTexture }],
       [exclusive, { bindGroups: new Set([group]) }],
       [shared, { bindGroups: new Set([group, travel]) }],
       [orphaned, { bindGroups: new Set([orphan]) }],

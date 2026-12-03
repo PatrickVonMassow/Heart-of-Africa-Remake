@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { useGame } from '../state/store'
 import { useUi } from '../state/ui'
-import { currentPlaceVisit, subscribePlaceVisit } from '../state/placeVisit'
+import { currentPlaceResidencyRun, currentPlaceVisit, subscribePlaceVisit } from '../state/placeVisit'
 import { TravelScene } from './travel/TravelScene'
 import { PlaceScene } from './place/PlaceScene'
 import { PlaceRenderScope } from './place/placeRenderScope'
@@ -13,7 +13,7 @@ interface ResidentPlace {
   detail: ReturnType<typeof useUi.getState>['detailLevel']
   visit: number
   day: number
-  key: number
+  run: number
 }
 
 export function SceneSwitch() {
@@ -22,13 +22,14 @@ export function SceneSwitch() {
   const seed = useGame((s) => s.seed)
   const detail = useUi((s) => s.detailLevel)
   const visit = useSyncExternalStore(subscribePlaceVisit, currentPlaceVisit)
+  const run = currentPlaceResidencyRun()
   const [resident, setResident] = useState<ResidentPlace | null>(null)
   const active = mode === 'place' && placeId !== null
 
   if (active) {
-    if (!resident || resident.placeId !== placeId || resident.seed !== seed ||
+    if (!resident || resident.run !== run || resident.placeId !== placeId || resident.seed !== seed ||
       (resident.visit !== visit && resident.detail !== detail)) {
-      setResident({ placeId, seed, detail, visit, key: visit, day: useGame.getState().day })
+      setResident({ placeId, seed, detail, visit, run, day: useGame.getState().day })
     } else if (resident.visit !== visit || resident.detail !== detail) {
       // A settings change during a visit updates the live place. The slot now
       // represents the latest detail so an unchanged return still reuses it.
@@ -41,7 +42,7 @@ export function SceneSwitch() {
   return (
     <>
       {resident && (
-        <PlaceRenderScope active={active} key={JSON.stringify([resident.placeId, resident.seed, resident.key])}>
+        <PlaceRenderScope active={active} key={JSON.stringify([resident.placeId, resident.seed, resident.run])}>
           <PlaceVisitScope.Provider value={{ active, visit: resident.visit, day: resident.day }}>
             <PlaceScene placeId={resident.placeId} seed={resident.seed} />
           </PlaceVisitScope.Provider>

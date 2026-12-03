@@ -16,13 +16,15 @@ export function PlaceRenderScope({ active, children }: { active: boolean; childr
   const group = useRef<Group>(null)
   const drawing = useRef(false)
   const scopedRoot = useMemo(() => {
+    const scope = ((...args: unknown[]) => (root as unknown as (...args: unknown[]) => unknown)(...args)) as RootStore
     const subscribe: ReturnType<RootStore['getState']>['internal']['subscribe'] = (ref, priority, store) => {
       const current: RenderCallback = (state, delta, frame) => {
         if (drawing.current) ref.current(state, delta, frame)
       }
-      return root.getState().internal.subscribe({ current }, priority, store)
+      // The façade only intercepts registration. Frame callbacks get the live
+      // root state, or their portal's state, without copying it per frame.
+      return root.getState().internal.subscribe({ current }, priority, store === scope ? root : store)
     }
-    const scope = ((...args: unknown[]) => (root as unknown as (...args: unknown[]) => unknown)(...args)) as RootStore
     const withScope = (state: ReturnType<RootStore['getState']>) => ({
       ...state,
       internal: { ...state.internal, subscribe },

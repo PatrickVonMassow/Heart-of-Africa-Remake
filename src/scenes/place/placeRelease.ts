@@ -1,4 +1,4 @@
-// Leaving a settlement releases what it drew (point 1447).
+// Evicting a settlement releases what it drew (point 1447).
 //
 // WHY. In three.js r185 a render object — and with it its pipeline's use count,
 // its bindings, its node state and a strong reference to the mesh — is freed
@@ -11,7 +11,7 @@
 // heap per village visited, for the whole session.
 //
 // WHAT. While the place scene runs, every material and geometry reachable from
-// the scene graph is sampled into a set; on leave the whole set is disposed.
+// the scene graph is sampled into a set; on eviction the whole set is disposed.
 // Disposing a shared (cached) material or geometry is safe: three rebuilds the
 // GPU side on the next draw that uses it, so a later visit re-compiles and
 // re-uploads instead of the first visit's set staying resident for ever.
@@ -162,8 +162,8 @@ export function releaseSceneResources(set: ReleaseSet, geometryData?: GeometryDa
 
 /**
  * The scene-side lifecycle as a small state holder, so it is testable without
- * a renderer: `attach(renderer)` on mount, `frame()` on every rendered frame,
- * `leave()` on unmount.
+ * a renderer: `attach(renderer)` while drawn, `frame()` on every rendered frame,
+ * `leave()` when the retained subtree unmounts.
  * Attached, it records every object the renderer requests a render object for
  * in this scene — three's RenderObjects.get(object, material, scene, ...), the
  * one call every draw (shadow passes included) makes — so a mesh drawn and
@@ -247,10 +247,11 @@ export class PlaceReleaseTracker {
     const shadowTextures = new Set<THREE.Texture>()
     group.traverse((object) => {
       const shadow = (object as THREE.DirectionalLight | THREE.PointLight).shadow?.map
-      if (shadow && r._textures?.has?.(shadow)) {
+      const target = shadow && lookup(r._textures, shadow)
+      if (shadow && target?.initialized) {
         targets.add(shadow)
-        for (const texture of shadow.textures) shadowTextures.add(texture)
-        if (shadow.depthTexture) shadowTextures.add(shadow.depthTexture)
+        for (const texture of target.textures ?? []) shadowTextures.add(texture)
+        if (target.depthTexture) shadowTextures.add(target.depthTexture)
       }
       const recorded = this.draws.get(object)
       for (const draw of recorded ?? []) {
@@ -315,10 +316,16 @@ export function releaseRenderLists(renderer: unknown): boolean {
 type DataMapLike<V> = { has?: (o: object) => boolean; get?: (o: object) => V }
 type Usage = { usedTimes: number }
 type TextureGroup = { bindings?: ReadonlyArray<{ texture?: object }> }
+type TextureData = {
+  initialized?: boolean
+  textures?: readonly THREE.Texture[]
+  depthTexture?: THREE.Texture | null
+  bindGroups?: Set<TextureGroup>
+}
 type ResidentRenderer = {
   _pipelines?: DataMapLike<{ pipeline?: Usage }>
   _bindings?: DataMapLike<Usage>
-  _textures?: DataMapLike<{ bindGroups?: Set<TextureGroup> }>
+  _textures?: DataMapLike<TextureData>
   info?: { memoryMap?: Map<object, unknown> }
 }
 

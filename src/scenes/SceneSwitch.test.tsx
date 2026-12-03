@@ -56,6 +56,19 @@ describe('SceneSwitch', () => {
     expect(life.mounts).toEqual(['cairo', 'tuareg-village'])
   })
 
+  it('evicts the first place when a batched trip enters another place and returns', () => {
+    act(() => g().enterPlace('cairo'))
+    render(<SceneSwitch />)
+    act(() => {
+      g().leavePlace()
+      g().enterPlace('tuareg-village')
+      g().leavePlace()
+      g().enterPlace('cairo')
+    })
+    expect(life.unmounts).toEqual(['cairo'])
+    expect(life.mounts).toEqual(['cairo', 'cairo'])
+  })
+
   it('begins a new visit without remounting on a same-place round trip in one tick', () => {
     act(() => g().enterPlace('cairo'))
     render(<SceneSwitch />)

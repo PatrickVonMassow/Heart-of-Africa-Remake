@@ -2549,7 +2549,8 @@ function chiefPromptLabel(strings: ReturnType<typeof getStrings>, action: ChiefA
 
 export function PlaceScene({ placeId, seed }: { placeId: string; seed: number }) {
   const { active, day } = usePlaceVisitScope()
-  const sun = useSceneSun()
+  const place = placeById(placeId)
+  const sun = useSceneSun(place.lat, active ? undefined : day)
   const camera = useThree((s) => s.camera)
   const r3fScene = useThree((s) => s.scene)
   const gl = useThree((s) => s.gl)
@@ -2593,7 +2594,6 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
     }
   }, [camera])
 
-  const place = placeId ? placeById(placeId) : null
   // Rebuilt when a balance value changes too: the river bank's wade limit is
   // calibratable (`balance.bankWadeDepth`, work-order 584), and the debug menu is
   // the tool it is calibrated with — so the walkable region has to follow it
@@ -3454,7 +3454,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
   return (
     <FigureCacheContext value={figureCache}><PlaceGroundContext.Provider value={ground}>
       <SkyDome preset={sky} sunDirection={sun.disc} radius={400} />
-      <PlaceRain wetness={placeWetness} />
+      <PlaceRain wetness={placeWetness} sunDirection={sun.light} />
       <hemisphereLight ref={hemiRef} args={[sandy ? '#cfe2ee' : '#d8e2c2', '#8f7a55', PLACE_HEMI_INTENSITY]} />
       <directionalLight
         // Remount the light when shadows toggle so the shadow map is rebuilt from
