@@ -862,6 +862,12 @@
       "why": "waits for a recorded trace from 1473's assert; nothing earlier depends on it",
       "origin": "machine",
       "place": "last"
+    },
+    "1622": {
+      "at": "2026-12-03T10:29:51.199Z",
+      "why": "User order 03.12.2026: ganz vorne in der Queue",
+      "origin": "user",
+      "place": "ahead"
     }
   },
   "boundary": {
@@ -872,7 +878,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-03T05:03:51.484Z",
+    "at": "2026-12-03T10:29:51.203Z",
     "points": [
       184,
       200,
@@ -1071,7 +1077,8 @@
       1617,
       1618,
       1620,
-      1621
+      1621,
+      1622
     ]
   }
 }
