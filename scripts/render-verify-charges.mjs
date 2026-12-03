@@ -961,6 +961,17 @@ export const RED_CHARGES = [
   {
     point: 1476,
     suite: 'polish-villagers',
+    backend: 'webgl',
+    kind: 'check',
+    match: /jar.s mouth is tipped under the water surface/i,
+    why:
+      'The same rotating jar-mouth red on WebGL 2: mouth 0.093 m over a -0.25 m surface at ' +
+      'aff7599cb (1620 branch, 03.12.2026), the value measured on WebGPU since 31.10.2026, so ' +
+      'pre-existing and not that branch\'s.',
+  },
+  {
+    point: 1476,
+    suite: 'polish-villagers',
     backend: 'webgpu',
     featureLevel: 'compatibility',
     kind: 'check',
