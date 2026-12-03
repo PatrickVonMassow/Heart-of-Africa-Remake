@@ -7,9 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { freshGame, withWorld } from '../test/store'
 import { useUi } from '../state/ui'
 import { useGame } from '../state/store'
+import { markBenchmarkPostStart, markBenchmarkSceneStart } from '../render/benchmarkFrame'
 import { setRenderContext, type RenderContext } from '../render/renderContext'
 import { recordDeviceLost, resetGpuHealth } from '../render/gpuHealth'
 import { resetDevAsserts } from './devAssert'
+import type { BenchTimestampPool } from './benchmarkPasses'
 import { BENCH_CONFIGS, BENCH_PHASES, LOW_CONFIG_NAME, benchFrameCounts, type BenchReport } from './benchmark'
 
 const before = new Set<() => void>()
@@ -36,7 +38,7 @@ withWorld()
 const { captureBenchmarkPhaseTimings, startBenchmark } = await import('./benchmarkRun')
 
 interface FakeGl {
-  info: { render: { drawCalls: number; triangles: number } }
+  info: { frame: number; render: { drawCalls: number; triangles: number } }
   backend: { isWebGPUBackend: boolean }
   getPixelRatio(): number
   setPixelRatio(r: number): void
@@ -45,7 +47,7 @@ interface FakeGl {
 function fakeContext(drawCalls: number, placeMounted = () => useGame.getState().mode === 'place'): FakeGl {
   let pixelRatio = 1
   const gl: FakeGl = {
-    info: { render: { drawCalls, triangles: 1200 } },
+    info: { frame: 0, render: { drawCalls, triangles: 1200 } },
     backend: { isWebGPUBackend: false },
     getPixelRatio: () => pixelRatio,
     setPixelRatio: (ratio) => {
@@ -67,7 +69,11 @@ function fakeContext(drawCalls: number, placeMounted = () => useGame.getState().
 }
 
 /** Drives frames until the run settles; `onFrame(n)` may inject a fault. */
-async function pump(run: Promise<void>, onFrame: (n: number) => void = () => {}): Promise<number> {
+async function pump(
+  run: Promise<void>,
+  onFrame: (n: number) => void = () => {},
+  render: (n: number) => void = () => {},
+): Promise<number> {
   let settled = false
   void run.then(() => (settled = true))
   let n = 0
@@ -75,6 +81,7 @@ async function pump(run: Promise<void>, onFrame: (n: number) => void = () => {})
     n++
     onFrame(n)
     for (const cb of [...before]) cb()
+    render(n)
     for (const cb of [...after]) cb()
     await new Promise((r) => setTimeout(r, 0))
   }
@@ -167,6 +174,91 @@ it('starts at low and writes all completed rows when Esc interrupts a low phase'
   expect(r.summary[0]).toContain('ABORTED')
 })
 
+it('joins delayed GPU batches, CPU phases and the next frame interval by sampled frame', async () => {
+  const { settle, sample } = benchFrameCounts(true)
+  const pool: BenchTimestampPool = { timestamps: new Map(), frames: [] }
+  const pending: Array<[number, string]> = []
+  let deliver: (() => void) | undefined
+  let batched = false
+  const gl = Object.assign(fakeContext(42), {
+    inspector: { beginRender: (_uid: string, _scene: unknown, _camera: unknown, _target: object) => {} },
+    backend: {
+      isWebGPUBackend: true,
+      trackTimestamp: false,
+      timestampQueryPool: { render: pool },
+      getTimestampUID: (uid: string) => uid,
+      finishRender: (_uid: string) => {},
+    },
+    hasFeature: () => true,
+    resolveTimestampsAsync: () => {
+      const batch = pending.splice(0)
+      if (!batch.length) return Promise.resolve(undefined)
+      batched ||= batch.length > 1
+      return new Promise<number>((resolve) => {
+        deliver = () => {
+          pool.frames = batch.map(([id]) => id)
+          for (const [id, uid] of batch) pool.timestamps!.set(uid, id)
+          resolve(batch[batch.length - 1][0])
+        }
+      })
+    },
+  })
+
+  const first = settle + 1
+  const missing = first + 1
+  const clock = vi.spyOn(performance, 'now')
+  const originalFinish = gl.backend.finishRender
+  try {
+    await pump(startBenchmark({ short: true }), (n) => {
+      if (n % 3 === 0 && deliver) {
+        const complete = deliver
+        deliver = undefined
+        complete()
+      }
+      clock.mockReturnValue(n * 100 + (n > first ? 3000 : 0))
+      if (useUi.getState().benchProgress?.phase !== BENCH_PHASES[0].name) useUi.getState().requestBenchAbort()
+    }, (n) => {
+      const start = performance.now()
+      gl.info.frame = n
+      const uid = `r:1:1:f${n}`
+      clock.mockReturnValue(start + 2)
+      markBenchmarkSceneStart()
+      gl.inspector.beginRender(uid, null, null, { name: 'output' })
+      clock.mockReturnValue(start + 7)
+      markBenchmarkPostStart()
+      gl.backend.finishRender(uid)
+      if (n !== missing) pending.push([n, uid])
+      clock.mockReturnValue(start + 10)
+    })
+  } finally {
+    clock.mockRestore()
+  }
+
+  expect(batched).toBe(true)
+  const [row] = report().rows
+  const frames = row.frameDiagnostics!
+  expect(frames).toHaveLength(sample)
+  expect(frames[0]).toEqual({
+    frame: 1,
+    frameMs: 3100,
+    cpuMs: 10,
+    cpuPhases: { updateMs: 2, sceneMs: 5, postMs: 3 },
+    gpuPasses: [{ pass: 'output', call: 1, ms: first }],
+  })
+  expect(frames[1].gpuPasses).toBeNull()
+  expect(frames[2].gpuPasses).toEqual([{ pass: 'output', call: 1, ms: first + 2 }])
+  expect(frames.at(-1)).toMatchObject({
+    frame: sample,
+    frameMs: null,
+    gpuPasses: [{ pass: 'output', call: 1, ms: settle + sample }],
+  })
+  expect(row.frame).toMatchObject({ n: sample - 1, max: 3100 })
+  expect(row.gpu?.n).toBe(sample - 1)
+  expect(row.gpuPasses?.frames).toBe(sample - 1)
+  expect(gl.backend.finishRender).toBe(originalFinish)
+  expect(gl.backend.trackTimestamp).toBe(false)
+})
+
 it('starts the settlement frame count only when the settlement is mounted', async ({ onTestFinished }) => {
   let callbacks = 0
   let now = 100
@@ -217,6 +309,9 @@ it('runs the low route, the high warm-up and lever sweep, then the remaining pre
   )
   expect(r.rows[BENCH_PHASES.length - 1].place).toBe('cairo')
   expect(r.rows[BENCH_PHASES.length].place).toBeNull()
+  expect(r.rows.filter((row) => row.frameDiagnostics).map((row) => row.phase))
+    .toEqual(BENCH_PHASES.slice(0, 3).map((phase) => phase.name))
+  expect(r.rows[0].frameDiagnostics?.every((frame) => frame.gpuPasses === null)).toBe(true)
 })
 
 describe('render benchmark on a lost GPU device (point 507)', () => {
