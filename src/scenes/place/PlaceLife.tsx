@@ -9,6 +9,7 @@
 // hearUtterance, the loom's cloth record) go through the store.
 
 import { usePlaceVisitEffect, usePlaceVisitMemo, usePlaceVisitScope } from './placeVisitScope'
+import { useVisitPresence } from './useVisitPresence'
 import { usePlaceGround } from './PlaceGroundContext'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -57,7 +58,6 @@ import {
 import { effectiveFaunaBodySegments, effectiveFigureLimbSegments, useUi } from '../../state/ui'
 import { useFigureLook } from './useFigureLook'
 import { useColdCloaks } from './useColdCloaks'
-import { presenceAt } from '../../systems/seasonalLife'
 import { devAssert } from '../../systems/devAssert'
 import { markActor } from '../actorLabelSource'
 import { placeById } from '../../world/geo'
@@ -4773,11 +4773,7 @@ export function PlaceLife({
   // calendar, and at one child the game falls back to ordinary idling rather
   // than having a child chase itself. Sedentary peoples never thin. Read once
   // per visit, like the dress: time does not advance inside a settlement.
-  const presence = useMemo(() => {
-    const place = placeById(placeId)
-    if (!place?.peopleId) return 1
-    return presenceAt(place.peopleId, useGame.getState().day, START_YEAR)
-  }, [placeId])
+  const presence = useVisitPresence(placeId)
 
   // How many children play here today. Fixed for the visit, like the presence
   // it scales with, and never below one.
