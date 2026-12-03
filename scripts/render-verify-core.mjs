@@ -92,6 +92,7 @@ export const NON_RENDER_VERIFY = new Set([
   'backend-lane-core.mjs', // WHICH lanes exist and whether a renderer is software; the check drives the browser
   'baseline-classify-core.mjs',
   'baseline-classify.mjs',
+  'benchmark-route.mjs', // phase attribution and verdict from the trace recorded by benchmark.mjs
   'carriedJar.mjs', // the carried-jar projection and pixel verdict; polish-villager-figures.mjs hands it its page
   'device-loss-core.mjs', // the device-loss FAIL rule _browser.mjs arms on every suite page; drives no browser itself
   'childMotionMetric.mjs', // the children's shuffle/rescue verdict over a recorded trace; the polish-* suites and the replay test record it
