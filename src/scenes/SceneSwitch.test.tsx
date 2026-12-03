@@ -1,34 +1,39 @@
-// The village-to-village hop of the villager-dress suite (leavePlace +
-// enterPlace in one tick) must remount the settlement scene, or nothing it drew
-// is ever released (point 1447 measurement: ~30 pipelines per village).
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { act, render } from '@testing-library/react'
 import { useEffect } from 'react'
 
-const life = vi.hoisted(() => ({ mounts: [] as string[], unmounts: [] as string[] }))
+const life = vi.hoisted(() => ({ mounts: [] as string[], unmounts: [] as string[], visits: [] as number[] }))
+
+vi.mock('./place/placeRenderScope', () => ({
+  PlaceRenderScope: ({ children, active }: { children: React.ReactNode; active: boolean }) =>
+    <div hidden={!active}>{children}</div>,
+}))
 
 vi.mock('./travel/TravelScene', () => ({ TravelScene: () => null }))
 vi.mock('./place/PlaceScene', async () => {
-  const { useGame } = await import('../state/store')
+  const { usePlaceVisitEffect, usePlaceVisitScope } = await import('./place/placeVisitScope')
   return {
-    PlaceScene: () => {
-      // mount-scoped on purpose: only a real remount records a new pair
+    PlaceScene: ({ placeId }: { placeId: string }) => {
+      const { visit } = usePlaceVisitScope()
+      usePlaceVisitEffect(() => { life.visits.push(visit) }, [visit])
       useEffect(() => {
-        const id = useGame.getState().placeId ?? '?'
-        life.mounts.push(id)
-        return () => void life.unmounts.push(id)
-      }, [])
-      return null
+        life.mounts.push(placeId)
+        return () => void life.unmounts.push(placeId)
+      }, [placeId])
+      return <div>{placeId}</div>
     },
   }
 })
 
 import { SceneSwitch } from './SceneSwitch'
 import { freshGame, g } from '../test/store'
+import { useUi } from '../state/ui'
 
 describe('SceneSwitch', () => {
   beforeEach(() => {
     freshGame()
+    useUi.setState({ detailLevel: 'high' })
+    life.visits.length = 0
     life.mounts.length = 0
     life.unmounts.length = 0
   })
@@ -46,21 +51,44 @@ describe('SceneSwitch', () => {
     expect(life.mounts).toEqual(['cairo', 'tuareg-village'])
   })
 
-  it('remounts the settlement scene on a leave and re-entry of the same place in one tick', () => {
+  it('begins a new visit without remounting on a same-place round trip in one tick', () => {
     act(() => g().enterPlace('cairo'))
     render(<SceneSwitch />)
     act(() => {
       g().leavePlace()
       g().enterPlace('cairo')
     })
-    expect(life.unmounts).toEqual(['cairo'])
-    expect(life.mounts).toEqual(['cairo', 'cairo'])
+    expect(life.unmounts).toEqual([])
+    expect(life.mounts).toEqual(['cairo'])
+    expect(life.visits).toHaveLength(2)
+    expect(life.visits[1]).toBeGreaterThan(life.visits[0])
   })
 
-  it('unmounts the settlement scene when the player returns to the bird\'s-eye view', () => {
+  it('detaches during travel and reuses the same settlement on re-entry', () => {
     act(() => g().enterPlace('cairo'))
-    render(<SceneSwitch />)
+    const view = render(<SceneSwitch />)
+    const place = view.getByText('cairo')
     act(() => g().leavePlace())
+    expect(place).not.toBeVisible()
+    expect(life.unmounts).toEqual([])
+    act(() => g().enterPlace('cairo'))
+    expect(view.getByText('cairo')).toBe(place)
+    expect(place).toBeVisible()
+    view.unmount()
     expect(life.unmounts).toEqual(['cairo'])
+  })
+
+  it.each(['seed', 'graphics detail'])('evicts a detached place when its %s changes', (change) => {
+    act(() => g().enterPlace('cairo'))
+    const view = render(<SceneSwitch />)
+    act(() => g().leavePlace())
+    act(() => {
+      if (change === 'seed') g().debugSet({ seed: g().seed + 1 })
+      else useUi.setState({ detailLevel: 'medium' })
+    })
+    expect(view.queryByText('cairo')).toBeNull()
+    expect(life.unmounts).toEqual(['cairo'])
+    act(() => g().enterPlace('cairo'))
+    expect(life.mounts).toEqual(['cairo', 'cairo'])
   })
 })

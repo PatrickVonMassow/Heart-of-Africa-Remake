@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Html } from '@react-three/drei'
+import { Html as DreiHtml } from '@react-three/drei'
 import * as THREE from 'three/webgpu'
 import {
   atan,
@@ -21,6 +21,7 @@ import {
 import { FLORA_COLOR_LIFT, SEASON_TINT_U, seasonFoliagePosition, seasonTintNode, setGroundWetness, setSeasonCollapse, setSeasonTint } from '../../render/seasonTint'
 import { useGame } from '../../state/store'
 import { PlaceReleaseTracker, pruneDeadBindGroups, releaseRenderLists } from './placeRelease'
+import { usePlaceVisitEffect, usePlaceVisitScope } from './placeVisitScope'
 import { FigureCacheContext, releaseFigureCaches, usePlaceFigureCache } from './figureCache'
 import {
   useUi,
@@ -269,6 +270,11 @@ const placeRainColor = new THREE.Color(RAIN_GRAY)
 const placeHazeColor = new THREE.Color()
 
 /** Display label of an interactive in the current language. */
+function Html(props: React.ComponentProps<typeof DreiHtml>) {
+  const { active } = usePlaceVisitScope()
+  return active ? <DreiHtml {...props} /> : null
+}
+
 function interactiveLabel(strings: ReturnType<typeof getStrings>, type: Interactive['type']): string {
   return strings.buildings[type]
 }
@@ -2543,32 +2549,25 @@ function chiefPromptLabel(strings: ReturnType<typeof getStrings>, action: ChiefA
   }
 }
 
-export function PlaceScene() {
+export function PlaceScene({ placeId, seed }: { placeId: string; seed: number }) {
+  const { active, visit } = usePlaceVisitScope()
   const sun = useSceneSun()
   const camera = useThree((s) => s.camera)
   const r3fScene = useThree((s) => s.scene)
   const gl = useThree((s) => s.gl)
-  // Leaving the settlement disposes every material and geometry the renderer
-  // drew in it (placeRelease.ts): shared module materials otherwise keep each villager's
-  // render object and pipeline for the session.
   const release = useMemo(() => new PlaceReleaseTracker(() => r3fScene), [r3fScene])
   useFrame(() => release.frame())
-  // A layout effect: attach and leave run in the commit itself, so no frame can
-  // render between a scene switch and this visit's detach and record the
-  // incoming scene's draws through the shared R3F scene.
   useLayoutEffect(() => {
-    const detach = release.attach(gl)
-    return () => {
-      detach()
-      release.leave()
-      releaseFigureCaches()
-      releaseRenderLists(gl)
-      // after the release above destroyed this visit's bind groups
-      pruneDeadBindGroups(gl)
-    }
+    if (active) return release.attach(gl)
+  }, [active, release, gl])
+  // A return to travel suspends draw tracking. Eviction releases everything
+  // this place drew, including draws from earlier visits to the same slot.
+  useLayoutEffect(() => () => {
+    release.leave()
+    releaseFigureCaches()
+    releaseRenderLists(gl)
+    pruneDeadBindGroups(gl)
   }, [release, gl])
-  const placeId = useGame((s) => s.placeId)
-  const seed = useGame((s) => s.seed)
   const detail = useUi((s) => s.detailLevel)
   const figureCache = usePlaceFigureCache(JSON.stringify([placeId, seed, detail]))
   const orientationGiven = useGame((s) => s.orientationGiven)
@@ -2584,7 +2583,7 @@ export function PlaceScene() {
   // approaches. Own the near plane here.
   // The value is shared with `roofClearance`, which sizes the head clearance
   // under a roof from exactly this near plane (work-order 349).
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (camera.near !== PLACE_CAMERA_NEAR) {
       camera.near = PLACE_CAMERA_NEAR
       camera.updateProjectionMatrix()
@@ -2635,7 +2634,7 @@ export function PlaceScene() {
   // The settlement edge on the ground (design.md §2.6, point 352/488): the band
   // is pointed at the boundary the leave check reads, sampled over the full
   // turn — it never carries a radius of its own.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!layout) return
     setEdgeBandBoundary(buildBoundaryLut(layout))
     return () => clearEdgeBand()
@@ -2665,7 +2664,7 @@ export function PlaceScene() {
   // Sheltered ground stays less wet: the cover of the roofs (eaves included) and
   // tree crowns is baked ONCE per layout into the ground's shelter mask — they
   // never move — and the ground material reads it at one texture lookup.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!layout || !place) return
     const shelters = placeShelters(
       layout,
@@ -2696,7 +2695,7 @@ export function PlaceScene() {
       karifAt(day, place.lat, place.lon, START_YEAR, el),
     )
     return 1 + 0.5 * Math.min(1, chill)
-  }, [placeId])
+  }, [placeId, visit])
   // The market's season (point 142, §3.1): the stalls' food goods thin in the
   // hungry season — which for the Sahel farmers is the RAINS.
   const marketPlenty = useMemo(() => {
@@ -2704,7 +2703,7 @@ export function PlaceScene() {
     const place = placeById(placeId)
     if (!place.peopleId) return 1
     return marketPlentyAt(place.peopleId, useGame.getState().day, START_YEAR)
-  }, [placeId])
+  }, [placeId, visit])
   const pathTex = usePathTexture(layout?.paths ?? null)
   const mats = usePlaceMaterials(sandy, isMonument, style, pathTex)
   const floraGeos = useMemo<Record<FloraSpecies, THREE.BufferGeometry>>(
@@ -2737,9 +2736,9 @@ export function PlaceScene() {
   const sunRef = useRef<THREE.DirectionalLight>(null)
   // Live check (enrichments --section=solar-sun): the light that casts the
   // settlement's shadows, compared against the dome's sun at eye height.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sunLight = sunRef.current
-  })
+  }, [sunRef.current])
   const hemiRef = useRef<THREE.HemisphereLight>(null)
   /** This frame's season wetness at the settlement, for the dev hook. */
   const placeWetness = useRef(0)
@@ -2758,7 +2757,10 @@ export function PlaceScene() {
   const placeSunBase = useRef(PLACE_SUN_INTENSITY)
   const placeHemiBase = useRef(PLACE_HEMI_INTENSITY)
   // Leaving the settlement hands the eye adaptation back its dry key.
-  useEffect(() => () => { rainSunDampNow.value = 1 }, [])
+  usePlaceVisitEffect(() => () => {
+    rainSunDampNow.value = 1
+    setAmbienceFire(Infinity)
+  }, [])
   /** The rain's eased fog-range multiplier (rainLight.ts), 1 when dry. */
   const placeFogRange = useRef(1)
   // The place's fog and background are set imperatively: as JSX attachments
@@ -2766,7 +2768,7 @@ export function PlaceScene() {
   // the place's attach on the travel-to-place switch, so the first village
   // entered after a journey had no fog to close in under rain.
   const hasPlaceScene = !!place && !!layout && !!groundPlate
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!hasPlaceScene) return
     const horizon = (sandy ? PORT_SKY : VILLAGE_SKY).horizon
     placeFogRange.current = 1
@@ -2793,10 +2795,15 @@ export function PlaceScene() {
   }, [shadowSize])
 
   // Reset position when the place changes (just inside the southern edge).
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     player.current = { x: layout?.spawnX ?? 0, z: layout?.spawnZ ?? PLACE_RADIUS - SPAWN_INSET, yaw: 0, pitch: 0 }
     walk.current = { velF: 0, velS: 0, phase: 0, roll: 0 }
     stall.current = newStallState(player.current.x, player.current.z)
+    keyPicks.current = NO_KEY_PICKS
+    const savedProgress = useGame.getState().villageDigProgress[placeId] ?? []
+    ground.progress = savedProgress
+    shownProgress.current = savedProgress
+    setDigProgress(savedProgress)
     // Seed the shared position for the town-plan map marker (point 89).
     placePlayerPosition.x = player.current.x
     placePlayerPosition.z = player.current.z
@@ -2808,7 +2815,7 @@ export function PlaceScene() {
   }, [placeId])
 
   // Dev-only hooks for the headless Playwright verification (CLAUDE.md §7.2).
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placePlayer = player.current
@@ -2936,7 +2943,7 @@ export function PlaceScene() {
   // on entry. A dialog releases the lock (so its buttons stay clickable) and
   // Escape releases it too; where a browser refuses the un-clicked request, a
   // deliberate canvas click remains as the fallback.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     const el = gl.domElement
     ;(document.activeElement as HTMLElement | null)?.blur?.()
     // The rules of who owns the cursor — the overlay and dialog exceptions, and
@@ -3057,7 +3064,7 @@ export function PlaceScene() {
   // game takes input in a settlement, needs no prior state — a man who merely
   // FEELS stuck may press it — and costs nothing: no day, no provisions, no
   // health, no journal entry. It repairs a defect of ours.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     const off = onKeyPress(UNSTUCK_KEY_CODE, () => {
       if (useUi.getState().dialog) return
       const l = layoutRef.current
@@ -3102,7 +3109,7 @@ export function PlaceScene() {
     return off
   }, [])
 
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     const off = onKeyPress(USE_KEY_CODE, (e) => {
       if (useUi.getState().dialog) return
       // Select against the LIVE player position, not the last rendered frame's
@@ -3132,7 +3139,7 @@ export function PlaceScene() {
   // The guess key (E, design.md §13.4, work-order point 1139): it means the word
   // over the targeted speaker's head and nothing else, so the hut at the
   // player's feet can no longer take it away from him — nor he from the hut.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     const off = onKeyPress(GUESS_KEY_CODE, (e) => {
       if (useUi.getState().dialog) return
       const p = player.current
@@ -3519,7 +3526,7 @@ export function PlaceScene() {
 
       {/* Orientation after meeting the chief (design.md §17): every interactive
           building, the chief's hut included, carries a pulsing marker. */}
-      {orientationGiven[place.id] &&
+      {active && orientationGiven[place.id] &&
         layout.interactives.map((it, i) => (
           <Html key={`hl-${i}`} center position={[it.pos[0], isPort ? 5.4 : 5.6, it.pos[1]]} distanceFactor={40}>
             <div className="building-highlight">▼</div>
@@ -3613,11 +3620,11 @@ export function PlaceScene() {
 
       {/* The hypothesis over a speaker's head (design.md §13.4): mounted once,
           empty until a figure speaks. */}
-      <SpeechLabels />
+      {active && <SpeechLabels />}
 
       {/* Names the inhabitants, their animals and the usable objects while Ctrl
           is held (design.md §17.8). */}
-      <ActorLabels />
+      {active && <ActorLabels />}
     </PlaceGroundContext.Provider></FigureCacheContext>
   )
 }
