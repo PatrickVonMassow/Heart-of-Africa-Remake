@@ -48218,3 +48218,19 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Placement: FIRST in the work order, ahead of every open point (user order 03.12.2026); point 1620,
   already in its landing run when this was filed, finishes first.
   Bundle: Steuerung & Performance.
+
+- [x] 1623. F8 report attributes the slow low-preset rows frame by frame
+  Source: split from point 1622 on 03.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
+  vorne in der Queue", benchmark `local/sehrLangsamerPC2.json`, WebGPU, Intel Gen-8, build e503fac);
+  narrowed to its first step on 03.12.2026 (split: the fix waits on a user re-run, now point 1624).
+  Observed on low: savanna-driving 3.8 fps with the `output` pass median 27.5 -> 112.3 ms against
+  standing; savanna-standing CPU median 50.9 ms (driving 26 ms); desert-standing frame p99 3.4 s, max
+  9.5 s with CPU max 69 ms. The cross-lane author could not attribute these from the report alone.
+  Final state: the F8 report is frame-aligned for the slow rows: per-frame interval, CPU phases, GPU
+  pass times and terrain/dressing upload bytes, so one user re-run on the very slow PC attributes the
+  driving `output`-pass increase, the 51 ms standing CPU median and the multi-second stalls.
+  Verifiable: Vitest for the report fields; Playwright benchmark suite on WebGPU; picture check of
+  low-preset frames on both backends (the report must not change the picture).
+  Criticality: high - without it the cause on the user's weakest machine cannot be attributed.
+  Placement: directly after 1622, ahead of every other open point (user order 03.12.2026).
+  Bundle: Steuerung & Performance.
