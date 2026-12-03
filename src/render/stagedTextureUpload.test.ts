@@ -66,7 +66,7 @@ describe('staged WebGPU float array uploads', () => {
     if (kind === 'partial') texture.addLayerUpdate(1)
     if (kind === 'flipped') texture.flipY = true
     if (kind === 'format') target.format = 'rgba16float'
-    if (kind === 'mipmaps') texture.mipmaps.push(texture.image)
+    if (kind === 'mipmaps') Object.defineProperty(texture, 'mipmaps', { value: [texture.image] })
     if (kind === 'render target') texture.isRenderTargetTexture = true
     if (kind === 'non-array') Object.defineProperty(texture, 'isDataArrayTexture', { value: false })
     if (kind === 'oversized') device.limits.maxBufferSize = 1
