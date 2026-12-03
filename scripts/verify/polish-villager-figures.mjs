@@ -8,6 +8,7 @@ import { BASE, OUT, section, check, page, frame, nextFrames, stepUntil, goToPlac
 import { ROW_STAGING, restageReason } from './rowStaging.mjs'
 import { overheadCamera, OVERHEAD_PITCH_DEG } from './garmentOverhead.mjs'
 import { probeCarriedJar, showCarriedJarMeshes, castCarriedJarShadow, countChangedPixels, judgeCarriedJar } from './carriedJar.mjs'
+import { findHeadCarrier, holdWalkerFrame } from './walkerShutter.mjs'
 
 // THE WATER CARRIER'S JAR, AS DRAWN, FOR THE WHOLE ERRAND. The user watched a
 // Bambara carrier walk to the river with empty hands, bend into the water,
@@ -2033,25 +2034,12 @@ if (section('village-walk')) {
   // A HEAD CARRIER: the load sits on the crown, no hand above the load. The
   // carrier is one out on the walk gait (as the walker above), and the one
   // found is the one measured and photographed.
-  const carrierOut = (walkOnly) => {
-    const w = window.__placeWalkers
-    if (!w) return null
-    const loads = w.loads()
-    const i = w.states.findIndex((s, k) => {
-      if (!loads[k] || s.mode !== 'walk' || s.pause > 0 || s.seg === 0 || s.seg >= s.route.length - 2 || !w.group(k)?.visible) return false
-      let gait = null
-      w.group(k).traverse((o) => { if (o.userData.gait && !gait) gait = o.userData.gait })
-      return !!gait && gait.walk >= walkOnly
-    })
-    return i < 0 ? null : { i }
-  }
-  const carrierFound = await stepUntil(carrierOut, WALK_ONLY, 3600)
-  check('village walk: a villager carries a load on the head', carrierFound, '')
-  if (carrierFound) {
-    await freezeLife(true)
+  const carrier = await page.evaluate(holdWalkerFrame, { find: findHeadCarrier.toString(), args: { walkOnly: WALK_ONLY }, frames: 3600 })
+  check('village walk: a villager carries a load on the head', carrier !== null, '')
+  if (carrier !== null) {
     try {
-      const out = await page.evaluate(carrierOut, WALK_ONLY)
-      const c = !out ? null : await page.evaluate((i) => {
+      const out = await page.evaluate(findHeadCarrier, { walkOnly: WALK_ONLY, who: carrier })
+      const c = out === null ? null : await page.evaluate((i) => {
         const w = window.__placeWalkers
         const g = w.group(i)
         const V = g.position.constructor
@@ -2104,7 +2092,7 @@ if (section('village-walk')) {
           crownOverDrawnHead: headTop === null ? null : +(-headTop).toFixed(4),
           handsBelowCrown: top ? hands.every((h) => h < top.y + 0.05) : false,
         }
-      }, out.i)
+      }, out)
       check('head carrier: the carrier found is still out on the walk once life is held', !!c, '')
       // Every walker flagged as a carrier draws its basket under ITS crown, and
       // no other does. Read live ownership after any handovers.
