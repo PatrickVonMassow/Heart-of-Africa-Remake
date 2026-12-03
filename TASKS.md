@@ -93,6 +93,25 @@ put it is the mistake this line exists to stop.
   produced while this route overruns; re-measured red on a quiet host at 1613's head ac74ea8 (299999 ms).
   Bundle: unbundled (verification only).
 
+- [ ] 1620. Remove the multi-second stall when entering a settlement
+  Source: finding 03.12.2026 from point 1619's phase attribution (WebGPU, 8eda98f,
+  `local/verify-logs/2026-12-03T01-54-20-585-benchmark.log`): every settlement-standing phase spends
+  3.3-8.9 s on the first frame after the jump into Cairo (102 s summed over 14 entries; a second entry
+  with the same config still 7.3 s, so not a one-time compile), then ~0.5 s per frame for the next
+  7 frames before a steady 15 fps. Savanna, desert and driving first frames take 0.08-0.9 s.
+  Player impact: entering a settlement freezes the game for seconds; it also drives the fixed-frame
+  benchmark route over its 300 s budget (the route's FAIL after point 1619 is charged here).
+  Final state: the system behind the entry stall is named from timing marks or a profile and the work
+  is spread, cached across entries, or pre-warmed; a repeat entry with an unchanged config costs no
+  more than a few frames of normal frame time.
+  Verifiable: benchmark phase rows show settlement firstSettleFrameMs and settle frames close to the
+  savanna phases; `npm test -- benchmark` route green on WebGPU; Vitest for changed scheduling or
+  caching logic; picture check of a settlement right after entry (no missing or popping buildings).
+  Criticality: medium - a player-visible freeze on every settlement entry.
+  Placement: directly after point 1619 and before point 1613 (03.12.2026): 1613's benchmark evidence
+  needs the route inside its budget.
+  Bundle: Steuerung & Performance.
+
 - [ ] 1613. Remove the CPU hitches while standing in a settlement
   Placement: at the very front of the work-order queue (user order 02.12.2026: "Beide Punkte ganz vorne in der Queue einreihen").
   Observed: user benchmark local/schnellerPC.json (webgpu, 2752x1152 @ dpr 1.25, build 693a563): settlement-standing shows recurring CPU hitches in every config, including medium-preset: cpu median ~12 ms, cpu p95 18-40 ms, cpu max 85-96 ms (medium-preset 12.3 / 39.6 / 93.6 ms; frame p99 89 ms). The GPU is not the limit (gpu median <= 5.7 ms). Player impact: a felt hitch roughly every twentieth frame while standing in a settlement, on a fast PC.
