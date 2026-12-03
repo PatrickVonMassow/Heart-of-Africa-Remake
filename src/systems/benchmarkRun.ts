@@ -163,7 +163,7 @@ interface TimestampRenderer {
 /** Where a resolve delivers: the frame totals and, per frame, its passes. */
 interface GpuSink {
   totals: number[]
-  passes: BenchPassSample[][]
+  passesByFrame: Map<number, BenchPassSample[]>
 }
 
 interface GpuTimer {
@@ -305,10 +305,7 @@ function createGpuTimer(gl: unknown): GpuTimer {
           }
           return
         }
-        if (typeof ms === 'number' && ms > 0 && sink !== null) {
-          sink.totals.push(ms)
-          sink.passes.push(take.passes)
-        }
+        for (const frame of take.frames) sink?.passesByFrame.set(frame.frame, frame.passes)
       })
       .catch(() => {
         timer.available = false
@@ -555,7 +552,7 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
     let sinceUpdate = 0
     // GPU durations of the measured frames. During the settle the queries are
     // still resolved but DISCARDED (an unresolved pool overflows at 2048).
-    const gpuSamples: GpuSink = { totals: [], passes: [] }
+    const gpuSamples: GpuSink = { totals: [], passesByFrame: new Map() }
     let gpuSink: GpuSink | null = null
     const tick = (): void => {
       framesDone++
@@ -618,10 +615,13 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
       // The render counters of the LAST sampled frame: the flush below can let
       // later frames draw, so the live counters are read before it.
       let render: { drawCalls?: number; triangles?: number } = {}
+      const rendererFrames: number[] = []
       if (timing) timing.sampleStartedAt = performance.now()
       await runFrames(counts.sample, samples, () => {
         tick()
         render = { ...renderInfo() }
+        const frame = ctx.gl.info.frame
+        if (Number.isSafeInteger(frame)) rendererFrames.push(frame)
       })
       if (timing) {
         timing.sampleEndedAt = performance.now()
@@ -638,6 +638,12 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
       })
       if (invalid !== null) throw new BenchInvalid(invalid)
       const frame = frameStats(samples.map((s) => s.frameMs))
+      const gpuPasses = [...new Set(rendererFrames)]
+        .map((id) => gpuSamples.passesByFrame.get(id))
+        .filter((passes) => passes !== undefined)
+      const gpuTotals = gpu.passesAvailable
+        ? gpuPasses.map((passes) => passes.reduce((total, pass) => total + pass.ms, 0)).filter((ms) => ms > 0)
+        : gpuSamples.totals
       const game = useGame.getState()
       rows.push({
         config: config.name,
@@ -645,9 +651,9 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
         frame,
         cpu: frameStats(samples.map((s) => s.cpuMs)),
         // Never fabricated: no timestamps, no number.
-        gpu: gpu.available && gpuSamples.totals.length > 0 ? frameStats(gpuSamples.totals) : null,
+        gpu: gpu.available && gpuTotals.length > 0 ? frameStats(gpuTotals) : null,
         // The per-pass split of those same frames (point 1549).
-        gpuPasses: gpu.available && gpu.passesAvailable ? passBreakdown(gpuSamples.passes) : null,
+        gpuPasses: gpu.available && gpu.passesAvailable ? passBreakdown(gpuPasses) : null,
         vsyncLikely: vsyncLikely(frame),
         drawCalls: render.drawCalls ?? 0,
         pixelRatio: ctx.gl.getPixelRatio(),

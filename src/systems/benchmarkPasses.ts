@@ -92,10 +92,22 @@ export function framePasses(
   frame: number,
   submitted: ReadonlyMap<string, number> = new Map(),
 ): BenchPassSample[] {
+  return orderedPasses(
+    [...timestamps].filter(([uid]) => parseRenderUid(uid)?.frame === frame),
+    labels,
+    submitted,
+  )
+}
+
+function orderedPasses(
+  timestamps: Iterable<readonly [string, number]>,
+  labels: ReadonlyMap<string, string>,
+  submitted: ReadonlyMap<string, number>,
+): BenchPassSample[] {
   const rows: Array<{ seq: number; call: number; label: string; ms: number }> = []
   for (const [uid, ms] of timestamps) {
     const p = parseRenderUid(uid)
-    if (!p || p.frame !== frame || !Number.isFinite(ms)) continue
+    if (!p || !Number.isFinite(ms)) continue
     rows.push({ seq: submitted.get(uid) ?? Number.POSITIVE_INFINITY, call: p.call, label: labels.get(uid) ?? `pass ${p.call}`, ms })
   }
   rows.sort((a, b) => a.seq - b.seq || a.call - b.call)
@@ -139,7 +151,7 @@ export interface BenchTimestampPool {
 
 /** One resolve's outcome: FRESH only when the pool resolved a new frame. */
 export type BenchPassTake =
-  | { fresh: true; frame: number; passes: BenchPassSample[] }
+  | { fresh: true; frames: Array<{ frame: number; passes: BenchPassSample[] }> }
   | { fresh: false; reason: 'no-pool' | 'stale' }
 
 /** The capture the runner drives from three's hooks (testable without three). */
@@ -148,10 +160,8 @@ export interface BenchPassRecorder {
   begin(uid: string, target: BenchPassTarget | null | undefined): void
   /** A pass was submitted (backend.finishRender): remember its position. */
   submit(uid: string): void
-  /** Read the passes of the frame the last resolve reported, then clear what
-   *  was read. A resolve that reported no NEW frame (three hands back its
-   *  cached last value) is `stale` — the caller then records neither the
-   *  total nor the passes, so both cover the same frames. */
+  /** Read every frame in the resolved batch, then clear the pool's map.
+   *  Three leaves its previous frame IDs in place on an empty resolve. */
   take(pool: BenchTimestampPool | null | undefined): BenchPassTake
 }
 
@@ -177,14 +187,24 @@ export function createPassRecorder(): BenchPassRecorder {
     take(pool) {
       const timestamps = pool?.timestamps
       if (!timestamps || !pool?.frames) return { fresh: false, reason: 'no-pool' }
-      const frame = latestFrame(pool.frames)
-      if (frame === null || frame === lastFrame) return { fresh: false, reason: 'stale' }
-      lastFrame = frame
-      const passes = framePasses(timestamps, labels, frame, submitted)
+      const latest = latestFrame(pool.frames)
+      if (latest === null || latest === lastFrame) return { fresh: false, reason: 'stale' }
+      const byFrame = new Map<number, Array<[string, number]>>()
+      for (const [uid, ms] of timestamps) {
+        const parsed = parseRenderUid(uid)
+        if (!parsed) continue
+        const entries = byFrame.get(parsed.frame) ?? []
+        entries.push([uid, ms])
+        byFrame.set(parsed.frame, entries)
+      }
+      const frames = pool.frames
+        .filter((frame) => lastFrame === null || frame > lastFrame)
+        .map((frame) => ({ frame, passes: orderedPasses(byFrame.get(frame) ?? [], labels, submitted) }))
+      lastFrame = latest
       timestamps.clear()
-      prune(labels, frame)
-      prune(submitted, frame)
-      return { fresh: true, frame, passes }
+      prune(labels, latest)
+      prune(submitted, latest)
+      return { fresh: true, frames }
     },
   }
 }
