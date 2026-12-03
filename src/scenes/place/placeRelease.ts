@@ -45,6 +45,7 @@
 // Leaving the place prunes, from every texture the renderer still holds, the
 // bind groups the renderer has already destroyed.
 
+import type { ResidentPlaceResources } from '../../render/residentPlaceResources'
 import * as THREE from 'three/webgpu'
 
 /** Frames between two samples of the scene graph (the first rendered frame is
@@ -136,6 +137,8 @@ export function collectSceneResources(root: THREE.Object3D, into: ReleaseSet): v
 }
 
 type RenderObjectsLike = { get?: (...args: unknown[]) => unknown }
+type ResidentDraw = { _bindings?: readonly object[] | null }
+
 type GeometryDataLike = { delete?: (o: object) => unknown }
 
 /** Dispose everything in `set` and empty it. Returns what was disposed.
@@ -172,6 +175,7 @@ export function releaseSceneResources(set: ReleaseSet, geometryData?: GeometryDa
  */
 export class PlaceReleaseTracker {
   private readonly set = newReleaseSet()
+  private readonly draws = new WeakMap<THREE.Object3D, Set<ResidentDraw>>()
   private frames = 0
   private attached = false
   private geometryData: GeometryDataLike | null = null
@@ -194,13 +198,23 @@ export class PlaceReleaseTracker {
     if (!objects || typeof original !== 'function') return () => {}
     const set = this.set
     const root = this.root
+    const draws = import.meta.env.DEV ? this.draws : null
     const wrapped = function (this: unknown, ...args: unknown[]): unknown {
       const [object, material, scene] = args as [Drawable | undefined, THREE.Material | undefined, unknown]
+      const draw = original.apply(this, args)
       if (scene && scene === root()) {
         if (material?.isMaterial) addMaterial(material, set)
         if (object?.geometry?.isBufferGeometry && !interleaved(object.geometry)) set.geometries.add(object.geometry)
+        if (draws && object && draw && typeof draw === 'object') {
+          let recorded = draws.get(object)
+          if (!recorded) {
+            recorded = new Set()
+            draws.set(object, recorded)
+          }
+          recorded.add(draw)
+        }
       }
-      return original.apply(this, args)
+      return draw
     }
     objects.get = wrapped
     this.attached = true
@@ -220,6 +234,58 @@ export class PlaceReleaseTracker {
     }
     const r = this.root()
     if (r) collectSceneResources(r, this.set)
+  }
+
+  /** Count live GPU allocations attributable exclusively to draws still in
+   * the detached subtree. Shared pipelines and textures are ordinary travel
+   * resources whenever a travel draw also references them. */
+  residentResources(renderer: unknown, group: THREE.Object3D): ResidentPlaceResources {
+    const r = renderer as ResidentRenderer
+    const pipelines = new Map<Usage, number>()
+    const bindings = new Map<object, number>()
+    const targets = new Set<THREE.RenderTarget>()
+    const shadowTextures = new Set<THREE.Texture>()
+    group.traverse((object) => {
+      const shadow = (object as THREE.DirectionalLight | THREE.PointLight).shadow?.map
+      if (shadow && r._textures?.has?.(shadow)) {
+        targets.add(shadow)
+        for (const texture of shadow.textures) shadowTextures.add(texture)
+        if (shadow.depthTexture) shadowTextures.add(shadow.depthTexture)
+      }
+      const recorded = this.draws.get(object)
+      for (const draw of recorded ?? []) {
+        const data = lookup(r._pipelines, draw)
+        if (!data) {
+          recorded?.delete(draw)
+          continue
+        }
+        if (data.pipeline) countUse(pipelines, data.pipeline)
+        for (const binding of draw._bindings ?? []) countUse(bindings, binding)
+      }
+    })
+    let textureCount = 0
+    for (const texture of r.info?.memoryMap?.keys() ?? []) {
+      if (shadowTextures.has(texture as THREE.Texture)) {
+        textureCount++
+        continue
+      }
+      if (!(texture as THREE.Texture).isTexture) continue
+      const groups = lookup(r._textures, texture)?.bindGroups
+      if (!groups) continue
+      let owned = false
+      for (const group of groups) {
+        const usage = lookup(r._bindings, group)
+        if (!usage || !group.bindings?.some((binding) => binding.texture === texture)) continue
+        owned = bindings.get(group) === usage.usedTimes
+        if (!owned) break
+      }
+      if (owned) textureCount++
+    }
+    return {
+      renderTargets: targets.size,
+      textures: textureCount,
+      pipelines: [...pipelines].filter(([pipeline, uses]) => pipeline.usedTimes === uses).length,
+    }
   }
 
   leave(): ReleaseCounts {
@@ -247,6 +313,23 @@ export function releaseRenderLists(renderer: unknown): boolean {
 }
 
 type DataMapLike<V> = { has?: (o: object) => boolean; get?: (o: object) => V }
+type Usage = { usedTimes: number }
+type TextureGroup = { bindings?: ReadonlyArray<{ texture?: object }> }
+type ResidentRenderer = {
+  _pipelines?: DataMapLike<{ pipeline?: Usage }>
+  _bindings?: DataMapLike<Usage>
+  _textures?: DataMapLike<{ bindGroups?: Set<TextureGroup> }>
+  info?: { memoryMap?: Map<object, unknown> }
+}
+
+function lookup<T>(map: DataMapLike<T> | undefined, key: object): T | undefined {
+  return map?.has?.(key) ? map.get?.(key) : undefined
+}
+
+function countUse<T>(counts: Map<T, number>, key: T): void {
+  counts.set(key, (counts.get(key) ?? 0) + 1)
+}
+
 type PruneRenderer = {
   info?: { memoryMap?: Map<object, unknown> }
   _textures?: DataMapLike<{ bindGroups?: Set<object> }>

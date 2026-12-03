@@ -21,6 +21,8 @@ import {
 import { FLORA_COLOR_LIFT, SEASON_TINT_U, seasonFoliagePosition, seasonTintNode, setGroundWetness, setSeasonCollapse, setSeasonTint } from '../../render/seasonTint'
 import { useGame } from '../../state/store'
 import { PlaceReleaseTracker, pruneDeadBindGroups, releaseRenderLists } from './placeRelease'
+import { registerDetachedPlace } from '../../render/residentPlaceResources'
+import { usePlaceRenderGroup } from './placeRenderScope'
 import { usePlaceVisitEffect, usePlaceVisitScope } from './placeVisitScope'
 import { FigureCacheContext, releaseFigureCaches, usePlaceFigureCache } from './figureCache'
 import {
@@ -2555,11 +2557,16 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
   const camera = useThree((s) => s.camera)
   const r3fScene = useThree((s) => s.scene)
   const gl = useThree((s) => s.gl)
+  const group = usePlaceRenderGroup()
   const release = useMemo(() => new PlaceReleaseTracker(() => r3fScene), [r3fScene])
   useFrame(() => release.frame())
   useLayoutEffect(() => {
     if (active) return release.attach(gl)
-  }, [active, release, gl])
+    const detached = group?.current
+    if (import.meta.env.DEV && detached) {
+      return registerDetachedPlace(gl, () => release.residentResources(gl, detached))
+    }
+  }, [active, group, release, gl])
   // A return to travel suspends draw tracking. Eviction releases everything
   // this place drew, including draws from earlier visits to the same slot.
   useLayoutEffect(() => () => {

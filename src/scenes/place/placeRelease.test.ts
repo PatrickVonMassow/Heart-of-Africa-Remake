@@ -364,3 +364,54 @@ describe('bind groups three never forgets', () => {
     expect(pruneDeadBindGroups({ info: {} })).toBe(0)
   })
 })
+
+it('counts live detached draws and their exclusive GPU resources', () => {
+  const scene = new THREE.Scene()
+  const resident = new THREE.Group()
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardNodeMaterial())
+  const removed = mesh.clone()
+  resident.add(mesh, removed)
+  const light = new THREE.DirectionalLight()
+  const target = new THREE.RenderTarget(4, 4, { depthTexture: new THREE.DepthTexture(4, 4) })
+  light.shadow.map = target
+  resident.add(light)
+  scene.add(resident)
+
+  const exclusive = new THREE.Texture()
+  const shared = new THREE.Texture()
+  const orphaned = new THREE.Texture()
+  const group = { bindings: [{ texture: exclusive }, { texture: shared }] }
+  const travel = { bindings: [{ texture: shared }] }
+  const orphan = { bindings: [{ texture: orphaned }] }
+  const draw = { _bindings: [group] }
+  const staleDraw = { _bindings: [orphan] }
+  const owned = { usedTimes: 1 }
+  const stale = { usedTimes: 1 }
+  const renderer = {
+    _objects: { get: (object: unknown) => object === mesh ? draw : staleDraw },
+    _pipelines: new Map([[draw, { pipeline: owned }], [staleDraw, { pipeline: stale }]]),
+    _textures: new Map<object, { bindGroups?: Set<object> }>([
+      [target, {}],
+      [exclusive, { bindGroups: new Set([group]) }],
+      [shared, { bindGroups: new Set([group, travel]) }],
+      [orphaned, { bindGroups: new Set([orphan]) }],
+    ]),
+    _bindings: new Map([[group, owned], [travel, { usedTimes: 1 }], [orphan, stale]]),
+    info: { memoryMap: new Map([exclusive, shared, orphaned, target.texture, target.depthTexture!].map((t) => [t, 1])) },
+  }
+  const tracker = new PlaceReleaseTracker(() => scene)
+  const detach = tracker.attach(renderer)
+  Reflect.apply(renderer._objects.get, renderer._objects, [mesh, mesh.material, scene])
+  Reflect.apply(renderer._objects.get, renderer._objects, [removed, removed.material, scene])
+  detach()
+  removed.removeFromParent()
+  resident.removeFromParent()
+
+  expect(tracker.residentResources(renderer, resident)).toEqual({ renderTargets: 1, textures: 3, pipelines: 1 })
+  owned.usedTimes++
+  expect(tracker.residentResources(renderer, resident)).toEqual({ renderTargets: 1, textures: 2, pipelines: 0 })
+  renderer._textures.delete(target)
+  renderer.info.memoryMap.delete(target.texture)
+  renderer.info.memoryMap.delete(target.depthTexture!)
+  expect(tracker.residentResources(renderer, resident)).toEqual({ renderTargets: 0, textures: 0, pipelines: 0 })
+})

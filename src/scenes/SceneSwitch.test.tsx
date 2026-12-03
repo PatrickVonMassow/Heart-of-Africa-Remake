@@ -27,6 +27,7 @@ vi.mock('./place/PlaceScene', async () => {
 
 import { SceneSwitch } from './SceneSwitch'
 import { freshGame, g } from '../test/store'
+import { useGame } from '../state/store'
 import { useUi } from '../state/ui'
 
 describe('SceneSwitch', () => {
@@ -83,7 +84,7 @@ describe('SceneSwitch', () => {
     const view = render(<SceneSwitch />)
     act(() => g().leavePlace())
     act(() => {
-      if (change === 'seed') g().debugSet({ seed: g().seed + 1 })
+      if (change === 'seed') useGame.setState({ seed: g().seed + 1 })
       else useUi.setState({ detailLevel: 'medium' })
     })
     expect(view.queryByText('cairo')).toBeNull()
