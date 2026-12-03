@@ -864,18 +864,11 @@
       "place": "last"
     },
     "1619": {
-      "at": "2026-12-03T00:19:35.142Z",
-      "why": "verification-lane edge, no player impact; behind the closing orders and feature points",
+      "at": "2026-12-03T00:53:12.401Z",
+      "why": "1613's required benchmark evidence is blocked by this route overrun (re-measured red on a quiet host 03.12.2026)",
       "origin": "machine",
-      "place": "last"
+      "place": "ahead"
     }
-  },
-  "boundary": {
-    "at": "2026-08-21T00:55:14.962Z",
-    "points": [
-      733
-    ],
-    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
     "at": "2026-12-03T00:19:35.146Z",
@@ -1078,5 +1071,12 @@
       1618,
       1619
     ]
+  },
+  "boundary": {
+    "at": "2026-08-21T00:55:14.962Z",
+    "points": [
+      733
+    ],
+    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   }
 }
