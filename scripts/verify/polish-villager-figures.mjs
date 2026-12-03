@@ -8,7 +8,7 @@ import { BASE, OUT, section, check, page, frame, nextFrames, stepUntil, goToPlac
 import { ROW_STAGING, restageReason } from './rowStaging.mjs'
 import { overheadCamera, OVERHEAD_PITCH_DEG } from './garmentOverhead.mjs'
 import { probeCarriedJar, showCarriedJarMeshes, castCarriedJarShadow, countChangedPixels, judgeCarriedJar } from './carriedJar.mjs'
-import { findHeadCarrier, holdWalkerFrame } from './walkerShutter.mjs'
+import { findHeadCarrier, findMidStride, holdWalkerFrame } from './walkerShutter.mjs'
 
 // THE WATER CARRIER'S JAR, AS DRAWN, FOR THE WHOLE ERRAND. The user watched a
 // Bambara carrier walk to the river with empty hands, bend into the water,
@@ -1984,21 +1984,11 @@ if (section('village-walk')) {
     check('village walk: each arm swings against its own side’s leg (hand forward while that foot is back)', armVsLeg.every((r) => r < -0.5) && armVsOther.every((r) => r > 0.5), detail)
 
     // MID-STRIDE, side-on: the camera stands three metres off his flank.
-    const stride = await stepUntil(({ i, walkOnly }) => {
-      const g = window.__placeWalkers.group(i)
-      let mesh = null
-      let gait = null
-      g?.traverse((o) => {
-        if (o.isSkinnedMesh && !mesh) mesh = o
-        if (o.userData.gait && !gait) gait = o.userData.gait
-      })
-      const t = mesh?.skeleton.bones.find((b) => b.name === 'bone-thigh.L')
-      return !!t && Math.abs(t.rotation.x) > 0.22 && window.__placeWalkers.states[i].mode === 'walk' && !!gait && gait.walk >= walkOnly
-    }, { i: who, walkOnly: WALK_ONLY }, 240)
-    if (stride) {
-      await freezeLife(true)
+    // The first walker may have finished its errand during the gait sampling.
+    const strideWalker = await page.evaluate(holdWalkerFrame, { find: findMidStride.toString(), args: { walkOnly: WALK_ONLY, preferred: who }, frames: 240 })
+    if (strideWalker !== null) {
       try {
-        const at = await sideOn(who, 3, -0.1)
+        const at = await sideOn(strideWalker, 3, -0.1)
         check('village walk: the camera found a free spot side-on to the walker', !!at, '')
         // MEASURED, NOT JUDGED BY EYE: at the shutter no other drawn
         // inhabitant stands inside the walker's striding body. Contact is a
@@ -2016,7 +2006,7 @@ if (section('village-walk')) {
             out.push(+Math.hypot(v.x - me.x, v.z - me.z).toFixed(3))
           })
           return out.sort((p, q) => p - q).slice(0, 3)
-        }, who)
+        }, strideWalker)
         const contact = sepCfg.r * 2 + sepCfg.stride - sepCfg.slop
         report(`  village-walk shutter nearest inhabitants ${JSON.stringify(near)} (contact ${contact.toFixed(2)} m)`)
         check(`village walk: no other inhabitant stands inside the photographed walker at the shutter (≥ ${contact.toFixed(2)} m)`, near.every((d) => d >= contact), JSON.stringify(near))
@@ -2028,7 +2018,7 @@ if (section('village-walk')) {
         await freezeLife(false)
       }
     }
-    check('village walk: a mid-stride moment was caught for the picture', stride, '')
+    check('village walk: a mid-stride moment was caught for the picture', strideWalker !== null, '')
   }
 
   // A HEAD CARRIER: the load sits on the crown, no hand above the load. The

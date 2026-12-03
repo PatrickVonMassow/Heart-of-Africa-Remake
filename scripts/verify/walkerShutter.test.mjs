@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { findHeadCarrier, holdWalkerFrame } from './walkerShutter.mjs'
+import { findHeadCarrier, findMidStride, holdWalkerFrame } from './walkerShutter.mjs'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -36,4 +36,32 @@ it('leaves life running if no qualifying frame arrives by the limit', async () =
   await expect(holdWalkerFrame({ find: findHeadCarrier.toString(), args: { walkOnly: 0.98 }, frames: 2 })).resolves.toBeNull()
   expect(next).toHaveBeenCalledTimes(2)
   expect(freeze).not.toHaveBeenCalled()
+})
+
+it('holds a different walker mid-stride after the preferred walker stops', async () => {
+  const states = [{ mode: 'walk', pause: 1 }, { mode: 'walk', pause: 0 }]
+  const figure = (angle, walk) => ({
+    visible: true,
+    traverse: (visit) => visit({
+      isSkinnedMesh: true,
+      skeleton: { bones: [{ name: 'bone-thigh.L', rotation: { x: angle } }] },
+      userData: { gait: { walk } },
+    }),
+  })
+  const groups = [figure(0.25, 1), figure(0.25, 0.9)]
+  const freeze = vi.fn()
+  vi.stubGlobal('window', {
+    __placeWalkers: { states, group: (who) => groups[who] },
+    __placeFreezeLife: freeze,
+  })
+  vi.stubGlobal('requestAnimationFrame', (tick) => {
+    groups[1] = figure(-0.25, 1)
+    tick()
+  })
+  const args = { walkOnly: 0.98, preferred: 0 }
+  expect(findMidStride(args)).toBeNull()
+  await expect(holdWalkerFrame({ find: findMidStride.toString(), args, frames: 1 })).resolves.toBe(1)
+  expect(freeze).toHaveBeenCalledExactlyOnceWith(true)
+  states[0].pause = 0
+  expect(findMidStride(args)).toBe(0)
 })

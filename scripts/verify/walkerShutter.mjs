@@ -26,3 +26,23 @@ export function findHeadCarrier({ walkOnly, who }) {
   })
   return i < 0 ? null : i
 }
+
+export function findMidStride({ walkOnly, preferred }) {
+  const w = window.__placeWalkers
+  if (!w) return null
+  const midStride = (s, i) => {
+    const g = w.group(i)
+    if (!g?.visible || s.mode !== 'walk' || s.pause > 0) return false
+    let mesh = null
+    let gait = null
+    g.traverse((o) => {
+      if (o.isSkinnedMesh && !mesh) mesh = o
+      if (o.userData.gait && !gait) gait = o.userData.gait
+    })
+    const thigh = mesh?.skeleton.bones.find((b) => b.name === 'bone-thigh.L')
+    return !!thigh && Math.abs(thigh.rotation.x) > 0.22 && !!gait && gait.walk >= walkOnly
+  }
+  if (w.states[preferred] && midStride(w.states[preferred], preferred)) return preferred
+  const i = w.states.findIndex(midStride)
+  return i < 0 ? null : i
+}
