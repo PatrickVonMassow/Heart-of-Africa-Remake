@@ -2778,12 +2778,12 @@ export function buildLayout(placeId: string, seed: number): PlaceLayout {
 
 let lastVisitLayout: { placeId: string; seed: number; balanceVersion: number; layout: PlaceLayout } | undefined
 
-// A visit shares the static plan, including nested tuples used by life and paths.
-function freezeVisitPlan(value: unknown, seen = new WeakSet<object>()): void {
-  if (value === null || typeof value !== 'object' || seen.has(value)) return
+/** Freeze a shared layout through its plain objects and nested arrays. */
+export function freezeLayout<T>(value: T, seen = new Set<object>()): T {
+  if (value === null || typeof value !== 'object' || seen.has(value)) return value
   seen.add(value)
-  Object.freeze(value)
-  for (const child of Object.values(value)) freezeVisitPlan(child, seen)
+  for (const child of Object.values(value)) freezeLayout(child, seen)
+  return Object.freeze(value)
 }
 
 /** Reuse the last visit's static plan, including the children's ground search.
@@ -2794,7 +2794,7 @@ export function layoutForVisit(placeId: string, seed: number, balanceVersion: nu
     return cached.layout
   }
   const layout = buildLayout(placeId, seed)
-  if (import.meta.env.DEV) freezeVisitPlan(layout)
+  if (import.meta.env.DEV) freezeLayout(layout)
   lastVisitLayout = { placeId, seed, balanceVersion, layout }
   return layout
 }
