@@ -92,7 +92,11 @@ interface BenchPhaseTiming {
   phase: string
   warmup: boolean
   startedAt: number
+  resetEndedAt?: number
+  settleStartedAt?: number
+  firstSettleFrameAt?: number
   settledAt?: number
+  settleFrames?: number
   sampleStartedAt?: number
   sampleEndedAt?: number
   sampleIntervals?: { count: number; ms: number }
@@ -544,10 +548,6 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
     phase: BenchPhase,
     measured: boolean,
   ): Promise<void> => {
-    const timing: BenchPhaseTiming | null = timings === null ? null : {
-      config: config.name, phase: phase.name, warmup: !measured, startedAt: performance.now(),
-    }
-    if (timing) timings?.push(timing)
     let sinceUpdate = 0
     // GPU durations of the measured frames. During the settle the queries are
     // still resolved but DISCARDED (an unresolved pool overflows at 2048).
@@ -561,12 +561,24 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
         publish(measured ? config.name : null, configIndex, phase.name)
       }
     }
+    const timing: BenchPhaseTiming | null = timings === null ? null : {
+      config: config.name, phase: phase.name, warmup: !measured, startedAt: performance.now(),
+    }
+    if (timing) timings?.push(timing)
     try {
       const entryCost = resetWorld(phase)
+      if (timing) timing.resetEndedAt = performance.now()
       publish(measured ? config.name : null, configIndex, phase.name)
       if (phase.drive) pressKey('KeyW', true)
-      await runFrames(counts.settle, null, tick)
-      if (timing) timing.settledAt = performance.now()
+      if (timing) timing.settleStartedAt = performance.now()
+      await runFrames(counts.settle, null, timing === null ? tick : () => {
+        timing.firstSettleFrameAt ??= performance.now()
+        tick()
+      })
+      if (timing) {
+        timing.settledAt = performance.now()
+        timing.settleFrames = counts.settle
+      }
       // A settlement is sampled only once its scene stands (unmeasured,
       // uncounted frames; the GPU pool is drained, its samples discarded).
       let readyTimeout: boolean | undefined

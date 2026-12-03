@@ -106,6 +106,13 @@ it('starts at low and writes all completed rows when Esc interrupts a low phase'
   let thirdPhaseFrames = 0
   let now = 100
   vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const { debugJumpTo } = useGame.getState()
+  useGame.setState({
+    debugJumpTo: (lat, lon) => {
+      now += 50
+      debugJumpTo(lat, lon)
+    },
+  })
   const capture = captureBenchmarkPhaseTimings()
   const run = startBenchmark({ short: true })
   const initialProgress = useUi.getState().benchProgress
@@ -124,9 +131,13 @@ it('starts at low and writes all completed rows when Esc interrupts a low phase'
     config: LOW_CONFIG_NAME,
     warmup: false,
     startedAt: 100,
-    settledAt: 100 + settle * 200,
-    sampleStartedAt: 100 + settle * 200,
-    sampleEndedAt: 100 + (settle + sample) * 200,
+    resetEndedAt: 150,
+    settleStartedAt: 150,
+    firstSettleFrameAt: 350,
+    settledAt: 150 + settle * 200,
+    settleFrames: settle,
+    sampleStartedAt: 150 + settle * 200,
+    sampleEndedAt: 150 + (settle + sample) * 200,
     sampleIntervals: { count: sample - 1, ms: (sample - 1) * 200 },
   })
   expect(capture.phases[2].sampleStartedAt).toBeDefined()

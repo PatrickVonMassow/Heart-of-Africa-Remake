@@ -7,7 +7,7 @@ export function formatBenchmarkTimings({ rows, slowest, elapsedMs, outsidePhases
     ...rows.map((row) => `${TIMING_PREFIX}phase ${JSON.stringify(row)}`),
     `${TIMING_PREFIX}route ${JSON.stringify({
       verdict, budgetMs, elapsedMs, outsidePhasesMs, needFps,
-      slowest: slowest && { config: slowest.config, phase: slowest.phase, fps: slowest.fps },
+      slowest,
     })}`,
   ]
 }
@@ -28,7 +28,14 @@ export function judgeBenchmarkRoute({ startedAt, observedAt, reportAt, aborted, 
   for (const phase of phases) {
     if (phase.startedAt >= stop) break
     const end = Math.min(phase.endedAt ?? stop, stop)
+    const resetEnd = Math.min(phase.resetEndedAt ?? end, end)
+    const settleStart = Math.min(phase.settleStartedAt ?? end, end)
     const settled = Math.min(phase.settledAt ?? end, end)
+    const settleMs = settled - settleStart
+    const settleFrames = phase.settledAt !== undefined && phase.settledAt <= end ? phase.settleFrames : null
+    // The first frame's delivery is part of the fixed settle budget. It can
+    // include scene mounting and compilation after the synchronous reset returns.
+    const settleFps = settleFrames > 0 && settleMs > 0 ? 1000 * settleFrames / settleMs : null
     const sampleStart = Math.min(phase.sampleStartedAt ?? end, end)
     const sampleEnd = Math.min(phase.sampleEndedAt ?? end, end)
     const intervals = phase.sampleIntervals
@@ -41,7 +48,14 @@ export function judgeBenchmarkRoute({ startedAt, observedAt, reportAt, aborted, 
       warmup: phase.warmup,
       complete: phase.endedAt !== undefined && phase.endedAt <= stop,
       totalMs: end - phase.startedAt,
-      resetAndSettleMs: settled - phase.startedAt,
+      resetWorldMs: resetEnd - phase.startedAt,
+      setupMs: settleStart - resetEnd,
+      settleMs,
+      firstSettleFrameMs: phase.firstSettleFrameAt !== undefined && phase.firstSettleFrameAt <= end
+        ? phase.firstSettleFrameAt - settleStart
+        : null,
+      settleFrames,
+      settleFps,
       readinessMs: sampleStart - settled,
       sampleMs: sampleEnd - sampleStart,
       finishMs: end - sampleEnd,
@@ -49,11 +63,16 @@ export function judgeBenchmarkRoute({ startedAt, observedAt, reportAt, aborted, 
     }
     phaseMs += row.totalMs
     rows.push(row)
-    if (fps !== null && (slowest === null || fps < slowest.fps)) slowest = row
+    for (const [stage, rate] of [['settle', settleFps], ['sample', fps]]) {
+      if (rate !== null && (slowest === null || rate < slowest.fps)) {
+        slowest = { config: phase.config, phase: phase.phase, stage, fps: rate }
+      }
+    }
   }
   // Keep the existing 20% headroom for work outside the fixed frame count.
   const needFps = Math.max(1, Math.ceil(totalFrames / (budgetMs / 1000 * 0.8)))
   const done = !aborted && reportAt !== null && reportAt <= deadline
   const lane = timingVerdict({ ok: done, needFps, measuredFps: aborted ? null : slowest?.fps ?? null })
-  return { ...lane, done, elapsedMs, outsidePhasesMs: elapsedMs - phaseMs, rows, slowest, needFps }
+  const reason = lane.reason === null ? null : `${lane.reason} (${slowest.config}/${slowest.phase}, ${slowest.stage})`
+  return { ...lane, reason, done, elapsedMs, outsidePhasesMs: elapsedMs - phaseMs, rows, slowest, needFps }
 }
