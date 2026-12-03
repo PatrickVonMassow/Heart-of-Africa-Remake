@@ -275,21 +275,33 @@ export const RED_CHARGES = [
     detailMatch: /worst child 0 at 1\.47 % of its own judged time/i,
     why: 'Full WebGL 2 run on main ac714e5cf, 23.10.2026 (log 10-51-21-476), owned by no point until filed as 1434; only this measured composition, every other one stays uncovered. The charge dies with it.',
   },
-  ...[
-    [/no child walks without getting anywhere/i, /at cairo: worst child 1 at 0\.26 % of its own judged time/i],
-    [/the group is still in the clear from the final camera standpoint/i, /2 of 5 in the clear — at cairo/i],
-  ].map(([match, detailMatch]) => ({
+  {
     point: 1434,
     suite: 'polish-children',
     kind: 'check',
     backend: 'webgpu',
     featureLevel: 'compatibility',
-    match,
-    detailMatch,
-    why: 'The same two 1434 reds on WebGPU, section children-motion at cairo, run at ef9b528ec (1613/1620 author ' +
-      'commit, 02.12.2026): a child walking in place and the standpoint not in the open, beside the already ' +
-      'charged "standpoint in the open" red. Only this measured composition. The charge dies with point 1434.',
-  })),
+    match: /no child walks without getting anywhere/i,
+    detailMatch: /^at cairo: worst child 1 at 0\.26 % of its own judged time/i,
+    detailReadsPrefix: true,
+    why: 'The 1434 walking-in-place red on WebGPU, section children-motion at cairo, run at ef9b528ec ' +
+      '(1613/1620 author commit, 02.12.2026, log 06-48-52-300). detailReadsPrefix: the record keeps the ' +
+      'measurement cut at the 200-character bound; what the bound removes is the burst tail and the ' +
+      '"Bad = …" legend, and the signature ends at character 59, clear of the bound. Only this measured ' +
+      'composition. The charge dies with point 1434.',
+  },
+  {
+    point: 1434,
+    suite: 'polish-children',
+    kind: 'check',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    match: /the group is still in the clear from the final camera standpoint/i,
+    detailMatch: /2 of 5 in the clear — at cairo/i,
+    why: 'The 1434 standpoint red on WebGPU, section children-motion at cairo, run at ef9b528ec (1613/1620 ' +
+      'author commit, 02.12.2026), beside the already charged "standpoint in the open" red. Only this ' +
+      'measured composition. The charge dies with point 1434.',
+  },
   {
     point: 1493,
     suite: 'polish-children',
