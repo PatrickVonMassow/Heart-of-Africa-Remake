@@ -32,9 +32,8 @@ page.on('console', (m) => {
 })
 page.on('pageerror', (e) => errors.push(String(e)))
 
-// `?bench=short` shrinks the sample so the run fits a regression suite; the
-// full sweep is the same code path with the shipped frame counts.
-await page.goto(new URL('?bench=short', BASE).href)
+// Boot without the URL autostart so F8 owns the start and the before snapshot.
+await page.goto(BASE)
 await page.evaluate(() => localStorage.clear())
 await page.reload()
 await page.waitForFunction(() => window.__game && window.__ui && window.__renderer, null, { timeout: 60000 })
@@ -78,7 +77,16 @@ const BEFORE = await page.evaluate(() => {
 })
 
 // --- F8 starts the run, the modal comes up -----------------------------------
-await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F8' })))
+await page.evaluate(() => {
+  const { benchProgress, benchReport } = window.__ui.getState()
+  if (benchProgress !== null || benchReport !== null) throw new Error('benchmark already started before F8')
+  // The HUD reads autostart at mount. The runner reads the short frame counts
+  // at F8, so set the short mode after the game has mounted.
+  const url = new URL(location.href)
+  url.searchParams.set('bench', 'short')
+  history.replaceState(history.state, '', url)
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F8' }))
+})
 await page.waitForFunction(() => window.__ui.getState().benchProgress !== null, null, { timeout: 60000 })
 const modalUp = await page.locator('.bench-progress').count()
 check('the progress modal is up while the benchmark runs', modalUp === 1, `${modalUp} modal(s)`)
