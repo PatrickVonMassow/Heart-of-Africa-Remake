@@ -507,6 +507,8 @@ export interface BenchReport {
   dt: number
   frames: BenchFrameCounts
   env: BenchEnvironment
+  /** Capture mode for same-build observer-effect comparisons. Older reports omit it. */
+  captureMode?: BenchCaptureMode
   /** Whether real GPU timestamps were measured, and why not when they were
    *  not — an unavailable series is FLAGGED, never faked. */
   gpuTiming: { available: boolean; reason: string }
@@ -527,6 +529,14 @@ export interface BenchReport {
    *  a measured phase that drew nothing. Its rows are then dropped — frames
    *  that drew nothing are never published as fps. Absent in older reports. */
   invalidReason?: string
+}
+
+export type BenchCaptureMode = 'full' | 'timestamps-only' | 'off'
+
+/** Applies to F8, the debug menu and the auto-start URL alike. */
+export function benchCaptureMode(search: string): BenchCaptureMode {
+  const value = new URLSearchParams(search).get('benchCapture')
+  return value === 'timestamps-only' || value === 'off' ? value : 'full'
 }
 
 /**
