@@ -75,7 +75,11 @@ Three.js's program cache key, so a warm shared material alone cannot cover all
 figure geometry variants. The same trace found two first-use `walker-dust`
 programs in one 29.3 ms frame, taking 6.9 ms together. The dust pool now enters
 the render list once with zero instances, so its program can build on entry
-before it needs to draw a puff. Subsequent empty frames omit it again.
+before it needs to draw a puff. Subsequent empty frames omit it again. A
+36-second High recapture after the change recorded both dust builds on the
+zero-instance entry frame, at 3.9 and 3.0 ms, and no dust builds in the standing
+sample. The recapture still reached 58.9 ms CPU overall and 41.7 ms on a frame
+with an empty pipeline queue.
 
 Among the slowest frames with an empty pipeline queue, the main recurring
 stacks were Three.js draw submission (`_renderObjectDirect`, including node
@@ -86,5 +90,16 @@ does not rule out a standing hitch. The figure shader and animation costs
 remain open. The timing captures give no basis for excluding either from
 F8's measured window.
 
-The formal WebGPU F8 benchmark, the settlement picture on both backends and
-the schnellerPC re-run are pending.
+## Acceptance evidence pending
+
+- Reviewer lane. Run the full WebGPU F8 sweep and retain its report and backend
+  feature level. Check the `medium-preset` and `high-preset` rows for
+  `settlement-standing` in Cairo, with `readyTimeout: false` and CPU p95 at
+  most twice CPU median in each row. Keep the absolute CPU and frame
+  percentiles alongside the ratio. The repository's short F8 verification
+  checks the browser path but takes only 15 measured frame intervals per row.
+- Reviewer lane. Check the same Cairo view on WebGPU and WebGL 2 across entry
+  and the first visible dust, including the figures and their shadows.
+- User lane. Repeat the full sweep on schnellerPC at the original 2752 × 1152
+  viewport and native DPR 1.25. Verify the absolute Medium frame-time target
+  in addition to the CPU ratio, and check High playability.
