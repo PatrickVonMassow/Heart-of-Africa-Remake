@@ -94,15 +94,6 @@ put it is the mistake this line exists to stop.
   Criticality: high - the game is unplayable on the user's weakest machine.
   Placement: directly after 1623, ahead of every other open point (user order 03.12.2026).
   Bundle: Steuerung & Performance.
-- [ ] 1615. Clarify why the context boundary was not taken while a landing was open
-  Placement: front of the queue, right behind point 1613 which was already being authored (user order 02.12.2026: "Vorne in die Queue"); order among the four closing orders: 1615, 1616, 1617, 1618.
-  Observed: session 0dc4072c (02.12.2026) ran past the ~150k context watermark and handed over only at 190,783 tokens at a point boundary instead of taking `node scripts/batch-boundary.mjs --prepare/--commit --context`.
-  Final state: the session transcript establishes whether (a) the context boundary was attempted and refused (with which refusal, e.g. a merged but not landed point) or (b) the session ran on voluntarily; the result is recorded in the point's closure.
-  Case (a): the one refusal that prevents a handover at "merged, landing open" is lifted through the existing CONTEXT cause, no new boundary type. This relaxation lands only AFTER point 1616 (resumable land-point), so the successor can continue a half-landed state; until 1616 lands this part waits. Test: batch-boundary-core.test.mjs covers the context boundary with a merged, not landed point.
-  Case (b): no code change; the finding becomes a behaviour rule in memory.
-  Measure first (blind four-eyes 02.12.2026, Sol position adopted, U2).
-  Bundle: unbundled (process scripts only).
-  Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
 - [ ] 1616. Make land-point resumable after an aborted step
   Placement: front of the queue, after 1615 (user order 02.12.2026: "Vorne in die Queue").
   Observed (reproducible blockade, freeze exception): on 02.12.2026 (session 0dc4072c, point 1473) two main pushes failed at the gate (red-run ledger, new tar advisories); a re-run refused with "not in TASKS.md", and board, done card and cleanup had to be done by hand while board guards blocked each other. The same gap is documented only as hand-repair text since 11.09.2026 (point 1065).

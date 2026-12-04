@@ -48265,3 +48265,14 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   All preset values stay in src/config/quality.ts (calibratable marked); no new runtime dependency.
   Bundle: Steuerung & Performance.
   Source: user request of 02.12.2026 19:39 ("Beide Punkte ganz vorne in der Queue einreihen"), proposed 19:36 as "Ruckler beim Stehen in Siedlungen auf allen Stufen beseitigen".
+
+- [x] 1615. Clarify why the context boundary was not taken while a landing was open
+  Placement: front of the queue, right behind point 1613 which was already being authored (user order 02.12.2026: "Vorne in die Queue"); order among the four closing orders: 1615, 1616, 1617, 1618.
+  Observed: session 0dc4072c (02.12.2026) ran past the ~150k context watermark and handed over only at 190,783 tokens at a point boundary instead of taking `node scripts/batch-boundary.mjs --prepare/--commit --context`.
+  Final state: the session transcript establishes whether (a) the context boundary was attempted and refused (with which refusal, e.g. a merged but not landed point) or (b) the session ran on voluntarily; the result is recorded in the point's closure.
+  Case (a): the one refusal that prevents a handover at "merged, landing open" is lifted through the existing CONTEXT cause, no new boundary type. This relaxation lands only AFTER point 1616 (resumable land-point), so the successor can continue a half-landed state; until 1616 lands this part waits. Test: batch-boundary-core.test.mjs covers the context boundary with a merged, not landed point.
+  Case (b): no code change; the finding becomes a behaviour rule in memory.
+  Measure first (blind four-eyes 02.12.2026, Sol position adopted, U2).
+  Bundle: unbundled (process scripts only).
+  Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
+  Closing record (04.12.2026, Claude Opus 5.5, main-only, no feat branch): case (b). Transcript 0dc4072c: at 125,160 tokens (past the 122k fence) the session ran only the POINT form `batch-boundary.mjs 1473` twice and was refused "point 1473 is still OPEN in TASKS.md — merge and tick it first"; it then chose to land 1473, whose push gate failed and was retried until main was pushed at ~176k, and handed over at 190,783 tokens. `--prepare/--commit --context` was never attempted; it has no point-state precondition (assessBoundary, CONTEXT cause), so it would have succeeded. No code change; behaviour rule recorded in memory context-boundary-does-not-wait-for-a-landing.
