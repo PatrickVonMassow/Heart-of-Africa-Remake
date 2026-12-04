@@ -64,8 +64,6 @@ import { gatherContainerAskInputs } from './container-ask-guard.mjs'
 import { evaluate as containerAskEvaluate } from './container-ask-guard-core.mjs'
 import { assessBranchHygiene, formatBranchHygiene } from './branch-hygiene-core.mjs'
 
-import { gatherPushArrivalInputs } from './push-arrival-guard.mjs'
-import { evaluatePushArrival } from './push-arrival-core.mjs'
 import { gatherPrepInputs } from './prep-guard.mjs'
 import { evaluatePrep } from './prep-guard-core.mjs'
 import { gatherDashboardConcisenessInputs } from './dashboard-conciseness-guard.mjs'
@@ -74,7 +72,6 @@ import { gatherDashboardCardTopicInputs } from './dashboard-card-topic-guard.mjs
 import { evaluate as cardTopicEvaluate } from './dashboard-card-topic-guard-core.mjs'
 import { gatherDashboardIntegrityInputs } from './dashboard-integrity-guard.mjs'
 import { evaluate as integrityEvaluate } from './dashboard-integrity-guard-core.mjs'
-import { gatherRetroCurrencyInputs, decideRetroCurrency } from './retro-currency-guard.mjs'
 import { gatherGuideBrevityInputs } from './guide-brevity-guard.mjs'
 import { auditGuide, formatViolations as formatGuideViolations } from './guide-brevity-core.mjs'
 import { gatherRuleReviewInputs } from './rule-review-guard.mjs'
@@ -282,14 +279,6 @@ export const GUARDS = [
   // exists to prevent. The registry now covers the whole chain, and the drift is
   // checked rather than remembered (guard-preflight-core.test.mjs).
   {
-    id: 'push-arrival-guard',
-    gather: gatherPushArrivalInputs,
-    decide: (inputs) => {
-      const verdict = evaluatePushArrival(inputs)
-      return { block: Boolean(verdict), reason: verdict ? verdict.reason : '' }
-    },
-  },
-  {
     id: 'prep-guard',
     gather: gatherPrepInputs,
     decide: evaluatePrep,
@@ -308,13 +297,6 @@ export const GUARDS = [
     id: 'dashboard-integrity-guard',
     gather: gatherDashboardIntegrityInputs,
     decide: integrityEvaluate,
-  },
-  {
-    id: 'retro-currency-guard',
-    gather: gatherRetroCurrencyInputs,
-    // Both halves, exactly as the hook joins them — a preflight that predicted
-    // only the currency check would clear a turn the ledger check blocks.
-    decide: (inputs) => decideRetroCurrency(inputs),
   },
   {
     id: 'guide-brevity-guard',

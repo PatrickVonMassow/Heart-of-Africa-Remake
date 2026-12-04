@@ -39,7 +39,14 @@ export const INTENTIONALLY_DORMANT = {
   // bundle-first-guard.mjs left it on 19.08.2026, the last of point 542's four:
   // its precondition was the real work — every open point in a bundle of
   // docs/work-packages.md — and the Stop line was added in the same commit that
-  // deleted this entry. The map is EMPTY again, which is the state it wants.
+  // deleted this entry.
+  // Switched off 04.12.2026 by the Stop-hook simplification (user-approved,
+  // attended session): measured over 14 days they were the two largest sources
+  // of repeated turn-end rework rounds that guard no approval.
+  'push-arrival-guard.mjs':
+    'Switched off 04.12.2026: 299 Stop blocks in 14 days, up to 24 rounds in one turn; the push-after-every-commit rule stays, unenforced at turn end.',
+  'retro-currency-guard.mjs':
+    'Switched off 04.12.2026: 282 Stop blocks in 14 days, up to 38 rounds in one turn, for document bookkeeping only; refresh the retrospective by hand.',
 }
 
 /**
@@ -377,10 +384,8 @@ export const RELATIVE_WIRING_ROLLOUT = {
     'model-guard.mjs',
     'prep-arm-hook.mjs',
     'prep-guard.mjs',
-    'push-arrival-guard.mjs',
     'queue-order-guard.mjs',
     'render-verify-guard.mjs',
-    'retro-currency-guard.mjs',
     // Wired 17.08.2026 as `${CLAUDE_PROJECT_DIR:-.}/scripts/rule-echo-guard.mjs`.
     // The default makes it fire from the repo root when the variable is unset,
     // which is better than the bare form but still not "from ANY cwd" — so it is
