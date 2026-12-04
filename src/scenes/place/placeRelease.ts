@@ -46,14 +46,11 @@
 // bind groups the renderer has already destroyed.
 
 import * as THREE from 'three/webgpu'
+import { PLACE_RELEASE_REFRESH_MS } from '../../config/quality'
 
 /** Minimum frames between texture refresh starts, or between fallback scene
  *  samples where the tracker cannot record the renderer's draws. */
 const PLACE_RELEASE_SAMPLE_FRAMES = 30
-
-/** Calibratable. The texture refresh yields between shader nodes once its
- *  slice reaches this limit. A single Cairo material can exceed it. */
-const PLACE_RELEASE_REFRESH_MS = 2
 
 export interface ReleaseSet {
   materials: Set<THREE.Material>

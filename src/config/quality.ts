@@ -13,6 +13,10 @@
 
 export type DetailLevel = 'low' | 'medium' | 'high'
 
+/** Calibratable texture refresh slice in milliseconds across all presets.
+ *  The scan yields between shader nodes after reaching this target. */
+export const PLACE_RELEASE_REFRESH_MS = 2
+
 /** All three levels, low→high, for enumeration (tests). */
 export const DETAIL_LEVELS: readonly DetailLevel[] = ['low', 'medium', 'high']
 
