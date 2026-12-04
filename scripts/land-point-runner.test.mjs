@@ -1403,20 +1403,34 @@ git(['push', '-q', '--force', 'origin', commit + ':refs/heads/board'])`
     expect(existsSync(f.pointTree)).toBe(true)
   })
 
-  it('reports the confirmed push separately when batch bookkeeping fails', () => {
+  it('reports a bookkeeping lookup failure after a confirmed push', () => {
     const f = landingScene({ worktree: true })
     const tick = f.tick()
     const mergeSha = f.run(['rev-parse', 'HEAD^1'])
-    const { args, store } = prepareBatch(f, { merge: { at: 2, mergeSha, publicationId: 'landing' } })
-    f.write('scripts/audit-check.mjs', `import { unlinkSync } from 'node:fs';
-unlinkSync(${JSON.stringify(join(store.dir, 'landing.json'))})`)
+    const { args, options } = prepareBatch(f, { merge: { at: 2, mergeSha, publicationId: 'landing' } })
+    f.write('bin/git', `#!/bin/sh
+export PATH="${'$'}{PATH#*:}"
+if [ "$1" = log ] && [ "$7" = "${mergeSha}..${tick}" ]; then
+  case "$(git ls-remote --refs origin refs/heads/main)" in
+    "${tick}"[[:space:]]refs/heads/main)
+      printf '%s\\n' 'tick lookup' >> events
+      printf '%s\\n' 'bookkeeping tick lookup failed' >&2
+      exit 1
+      ;;
+  esac
+fi
+exec git "$@"
+`)
+    chmodSync(join(f.work, 'bin', 'git'), 0o755)
 
     const result = f.cli(args)
     expect(result.status, result.output).toBe(1)
     expect(f.originMain()).toBe(tick)
     expect(result.output).toMatch(/OK\s+push /)
-    expect(result.output).toMatch(/FAIL\s+bookkeeping.*landing journal refused bookkeeping evidence/)
-    expect(f.events()).toEqual(['build', 'lint', 'test:unit'])
+    expect(result.output).toMatch(/FAIL\s+bookkeeping.*bookkeeping tick lookup failed/)
+    expect(f.events()).toEqual(['build', 'lint', 'test:unit', 'audit', 'tick lookup'])
+    expect(readLanding(options).stage).toBe('merge')
+    expect(f.run(['rev-parse', '--symbolic-full-name', `refs/heads/${branch}`])).toBe(`refs/heads/${branch}`)
     expect(f.heads()).toEqual([branch, 'main'])
     expect(existsSync(f.pointTree)).toBe(true)
   })
