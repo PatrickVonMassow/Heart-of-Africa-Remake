@@ -1753,7 +1753,7 @@ stand danach als Tatsache im Auftrag, ohne dass die eine Zeile dabeistand, die s
 
 ## Anhang A — Maschinell gepflegte Quellen-Übersicht
 
-Zuletzt aktualisiert: Freitag, 04.12.2026, 08:41 · Quellen-Fingerprint: `154a66ad078a…`
+Zuletzt aktualisiert: Freitag, 04.12.2026, 10:22 · Quellen-Fingerprint: `4a8436cc5bcc…`
 
 Spalten heuristisch aus den Quellen abgeleitet (Anläufe = distinkte Datumsnennungen im Memory;
 Maßnahme = Guard-Skripte mit Namens-Treffer). Die inhaltliche Bewertung gehört der Prosa oben.
@@ -1875,10 +1875,10 @@ Maßnahme = Guard-Skripte mit Namens-Treffer). Die inhaltliche Bewertung gehört
 | A pending batch claim HOLDS THE LAUNCHER BACK — withdraw it whenever the claiming window is left unattended | 2 | mittel | clear-claim-guard.mjs | ✔ Mechanismus |
 | Multi-agent workflows eat the session/weekly limit fast — verify findings INLINE, keep fan-outs small, warn the user with a cost estimate before any big workflow | 3 | mittel | doc-budget-guard.mjs | ✔ Mechanismus |
 
-Erfasste Quellen: 114 Feedback-/Projekt-/User-Memories · 59 Guard-/Hook-Skripte · 11 Revert-/Reapply-Commits · 187 Prozess-/Meta-TASKS-Punkte (davon 13 offen).
+Erfasste Quellen: 114 Feedback-/Projekt-/User-Memories · 59 Guard-/Hook-Skripte · 11 Revert-/Reapply-Commits · 188 Prozess-/Meta-TASKS-Punkte (davon 14 offen).
 
-<!-- RETRO-FINGERPRINT: 154a66ad078aba7458fa5f94f0eebca4d9e9264351775430d7563b1eda2d938c -->
-<!-- RETRO-LAST-REFRESHED: 2026-12-04T07:41:55.005Z -->
+<!-- RETRO-FINGERPRINT: 4a8436cc5bcc7fcf714506e3274ca5689026ed03267516b6932812e269f7fca9 -->
+<!-- RETRO-LAST-REFRESHED: 2026-12-04T09:22:39.024Z -->
 <!-- AUTO-GENERATED:END -->
 
 ### 3.111 Ein Erfolg ist kein Beweis für den Weg, auf dem er zustande kam
