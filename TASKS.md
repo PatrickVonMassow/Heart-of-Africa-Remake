@@ -94,7 +94,7 @@ put it is the mistake this line exists to stop.
   Criticality: high - the game is unplayable on the user's weakest machine.
   Placement: directly after 1623, ahead of every other open point (user order 03.12.2026).
   Bundle: Steuerung & Performance.
-- [ ] 1618. Simplify the Stop hooks
+- [ ] 1618. Simplify the Stop hooks AWAITING-CONFIRMATION(2026-12-04; user-input: Hook-Abschaltungen in .claude/settings.json in betreuter Sitzung freigeben, hand back: Freigabe per Chat, where: Chat-Nachricht, safe prepared state: Punkt unangefangen, kein Branch, main sauber)
   Placement: front of the queue, after 1617 (user order 02.12.2026: "Vorne in die Queue").
   Observed: Stop-hook rounds consumed context in session 0dc4072c (02.12.2026) up to the late boundary at 190k.
   Final state: the "infrastructure simplification" card is approved narrowly and carried out for the Stop hooks: Stop hooks that repeatedly demand rework at turn end and so eat context are merged or switched off.
