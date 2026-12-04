@@ -94,16 +94,6 @@ put it is the mistake this line exists to stop.
   Criticality: high - the game is unplayable on the user's weakest machine.
   Placement: directly after 1623, ahead of every other open point (user order 03.12.2026).
   Bundle: Steuerung & Performance.
-- [ ] 1617. Check the red-run ledger before ticking a landed point
-  Placement: front of the queue, after 1616 (user order 02.12.2026: "Vorne in die Queue").
-  Observed: on 02.12.2026 ticking 1473 orphaned its entry in the red-run ledger; the ledger test went red only on main, the main push failed, and the user had to re-charge the entry to 1612 by hand.
-  Final state: a point that a booking in the red-run ledger (scripts/render-verify-charges.mjs) still points to is not ticked before the booking is re-charged or resolved — checked in the existing merge/landing gate on the branch, not first on main.
-  - land-point (or its existing gate before `tick`) checks whether a ledger booking `point: <N>` of the point being landed would be orphaned by the tick and stops before the tick with a message naming the entry and the needed re-charge.
-  - No new guard/hook and no new ledger field (infrastructure freeze): one check in the existing gate, e.g. the existing ledger test against the state with the point ticked.
-  Evidence: test — "booking on N present" is refused before the tick; without a booking the landing runs unchanged.
-  Blind four-eyes 02.12.2026 (proposal C, U4).
-  Bundle: unbundled (process scripts only).
-  Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
 - [ ] 1618. Simplify the Stop hooks
   Placement: front of the queue, after 1617 (user order 02.12.2026: "Vorne in die Queue").
   Observed: Stop-hook rounds consumed context in session 0dc4072c (02.12.2026) up to the late boundary at 190k.
