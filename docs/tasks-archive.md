@@ -48322,3 +48322,14 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Blind four-eyes 02.12.2026 (U6).
   Bundle: unbundled (process scripts and hooks only).
   Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
+
+- [x] 1624. Very slow PC re-run attributed per low phase USER-ANSWERED(2026-12-04)
+  Source: split from point 1623 on 03.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
+  vorne in der Queue", benchmark `local/sehrLangsamerPC2.json`); narrowed to its attribution step on
+  04.12.2026 (split: the report names no fixable cause, the fix work is now point 1631).
+  Final state: the user's re-run `local/sehrLangsamerPC3.json` and the earlier `sehrLangsamerPC2.json`
+  are attributed per low phase (frame, CPU, GPU pass, upload columns) in
+  `docs/perf-low-preset-findings.md`, with the stalls and the missing driving row stated as such and a
+  diagnostic split proposed.
+  Verifiable: the doc on main; docs-only, no runtime change.
+  Bundle: Steuerung & Performance.

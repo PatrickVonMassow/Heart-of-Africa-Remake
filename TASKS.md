@@ -78,16 +78,6 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1624. Very slow PC re-run attributed per low phase USER-ANSWERED(2026-12-04)
-  Source: split from point 1623 on 03.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
-  vorne in der Queue", benchmark `local/sehrLangsamerPC2.json`); narrowed to its attribution step on
-  04.12.2026 (split: the report names no fixable cause, the fix work is now point 1631).
-  Final state: the user's re-run `local/sehrLangsamerPC3.json` and the earlier `sehrLangsamerPC2.json`
-  are attributed per low phase (frame, CPU, GPU pass, upload columns) in
-  `docs/perf-low-preset-findings.md`, with the stalls and the missing driving row stated as such and a
-  diagnostic split proposed.
-  Verifiable: the doc on main; docs-only, no runtime change.
-  Bundle: Steuerung & Performance.
 - [ ] 1631. Low preset reaches the frame-rate target on the very slow PC
   Source: split from point 1624 on 04.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
   vorne in der Queue"; attribution in `docs/perf-low-preset-findings.md`).
