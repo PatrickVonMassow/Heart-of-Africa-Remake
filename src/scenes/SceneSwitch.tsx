@@ -4,6 +4,7 @@ import { useUi } from '../state/ui'
 import { currentPlaceResidencyRun, currentPlaceVisit, subscribePlaceVisit } from '../state/placeVisit'
 import { TravelScene } from './travel/TravelScene'
 import { PlaceScene } from './place/PlaceScene'
+import { FigureWarmupEnabled } from '../render/figureWarmup'
 import { PlaceRenderScope } from './place/placeRenderScope'
 import { PlaceVisitScope } from './place/placeVisitScope'
 
@@ -44,7 +45,9 @@ export function SceneSwitch() {
       {resident && (
         <PlaceRenderScope active={active} key={JSON.stringify([resident.placeId, resident.seed, resident.run])}>
           <PlaceVisitScope.Provider value={{ active, visit: resident.visit, day: resident.day }}>
-            <PlaceScene placeId={resident.placeId} seed={resident.seed} />
+            <FigureWarmupEnabled.Provider value={true}>
+              <PlaceScene placeId={resident.placeId} seed={resident.seed} />
+            </FigureWarmupEnabled.Provider>
           </PlaceVisitScope.Provider>
         </PlaceRenderScope>
       )}

@@ -175,6 +175,105 @@ describe('PlaceReleaseTracker on the renderer draw path', () => {
     expect(passing.n()).toBe(1)
   })
 
+  it('resumes the texture refresh next frame after the slice runs out', () => {
+    const s = scene()
+    const { gl, objects } = renderer()
+    let ms = 0
+    const scans: number[] = []
+    const tracker = new PlaceReleaseTracker(() => s.root, 4, () => ms)
+    const detach = tracker.attach(gl)
+    const maps = s.mats.map((mat, i) => {
+      const map = track(new THREE.DataTexture(new Uint8Array(4), 1, 1))
+      const mesh = new THREE.Mesh(s.geos[0].o, mat.o)
+      objects.get(mesh, mat.o, s.root, null)
+      Object.defineProperty(mat.o, 'map', {
+        enumerable: true,
+        configurable: true,
+        get: () => {
+          scans.push(i)
+          ms += 1.1
+          return map.o
+        },
+      })
+      return map
+    })
+
+    tracker.frame()
+    expect(scans).toEqual([0, 1])
+    tracker.frame()
+    expect(scans).toEqual([0, 1, 2, 3])
+    for (const mat of s.mats) Object.defineProperty(mat.o, 'map', { value: null })
+    tracker.frame()
+    tracker.frame()
+    expect(scans).toHaveLength(4)
+    detach()
+    expect(tracker.leave().textures).toBe(4)
+    for (const map of maps) expect(map.n()).toBe(1)
+  })
+
+  it('collects current textures even when leaving with a refresh in progress', () => {
+    const s = scene()
+    const { gl, objects } = renderer()
+    let ms = 0
+    const tracker = new PlaceReleaseTracker(() => s.root, 4, () => {
+      ms += 3
+      return ms
+    })
+    const detach = tracker.attach(gl)
+    for (const mat of s.mats) objects.get(new THREE.Mesh(s.geos[0].o, mat.o), mat.o, s.root, null)
+    const late = track(new THREE.DataTexture(new Uint8Array(4), 1, 1))
+    s.mats[3].o.map = late.o
+    tracker.frame() // reached only the first material
+    detach()
+    expect(tracker.leave().textures).toBe(1)
+    expect(late.n()).toBe(1)
+
+    const detachAgain = tracker.attach(gl)
+    const mat = s.mats[3].o
+    mat.map = null
+    objects.get(new THREE.Mesh(s.geos[0].o, mat), mat, s.root, null)
+    const next = track(new THREE.DataTexture(new Uint8Array(4), 1, 1))
+    mat.map = next.o
+    tracker.frame()
+    mat.map = null
+    detachAgain()
+    expect(tracker.leave().textures).toBe(1)
+    expect(next.n()).toBe(1)
+  })
+
+  it('can pause within one shader graph and visits a shared node only once', () => {
+    const s = scene()
+    const { gl, objects } = renderer()
+    let ms = 0
+    const scans: string[] = []
+    const tracker = new PlaceReleaseTracker(() => s.root, 30, () => ms)
+    const detach = tracker.attach(gl)
+    const mat = s.mats[0].o
+    objects.get(new THREE.Mesh(s.geos[0].o, mat), mat, s.root, null)
+    const map = track(new THREE.DataTexture(new Uint8Array(4), 1, 1))
+    const children = <T>(name: string, nodes: T[]) => () => {
+      scans.push(name)
+      ms += 1.1
+      return nodes
+    }
+    const leaf = { isNode: true, isTextureNode: true, value: map.o, getChildren: children('map', []) }
+    const left = { isNode: true, getChildren: children('left', [leaf]) }
+    const right = { isNode: true, getChildren: children('right', [leaf]) }
+    const root = { isNode: true, getChildren: children('root', [left, right]) }
+    Object.assign(mat, { colorNode: root })
+
+    tracker.frame()
+    expect(scans).toEqual(['root', 'right'])
+    tracker.frame()
+    expect(scans).toEqual(['root', 'right', 'map', 'left'])
+    tracker.frame()
+    expect(scans).toHaveLength(4)
+    mat.colorNode = null
+    detach()
+    expect(tracker.leave().textures).toBe(1)
+    expect(map.n()).toBe(1)
+  })
+
   it('frees a shared geometry on every leave, not only the first (r185 geometry bookkeeping)', () => {
     const s = scene()
     const { gl, objects } = renderer()
