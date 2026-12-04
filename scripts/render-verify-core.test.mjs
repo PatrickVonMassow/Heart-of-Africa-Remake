@@ -58,6 +58,7 @@ import { checkKey, failedChecks } from './verify/baseline-classify-core.mjs'
 import { DEV_SUITES, POLISH_THEME_SUITES } from './verify/tiers.mjs'
 import { readTasksAll } from './tasks-source.mjs'
 import { pointOfBranch } from './batch-in-flight-core.mjs'
+import { LEDGER_TICK_DIAGNOSTIC } from './land-point-core.mjs'
 import { REPO_ROOT } from './repo-paths.mjs'
 /** The retry marker's bare names — what a message prints. */
 const parseSuspectEnv = (value) => parseSuspectReds(value).map((r) => r.name)
@@ -3122,9 +3123,11 @@ describe('the shipped charge ledger', () => {
     const open = new Set(chargeablePoints(tasks))
     open.delete(landingPoint)
     const orphaned = ledger.filter((charge) => !open.has(charge.point))
-    const entries = orphaned.map(({ point, match, suite, backend }) =>
-      `point ${point}, ${match}${suite ? ` (${suite}${backend ? `/${backend}` : ''})` : ''}`)
-    expect(entries, 'Re-charge these red-run ledger entries to an open point or remove them if resolved before ticking: ' + entries.join('; ')).toEqual([])
+    const entries = orphaned.map(({ point, match, detailMatch, suite, backend, featureLevel, kind }) => {
+      const scope = [suite, backend, featureLevel, kind].filter(Boolean).join('/')
+      return `point ${point}, ${match}${detailMatch ? ` with detail ${detailMatch}` : ''}${scope ? ` (${scope})` : ''}`
+    })
+    expect(entries, `${LEDGER_TICK_DIAGNOSTIC}. In scripts/render-verify-charges.mjs, move each booking to an open point or remove it if resolved. ${entries.join('; ')}`).toEqual([])
   }
 
   it('charges only points still open after the prospective landing tick', () => {

@@ -54,6 +54,7 @@ import { acquireLandingLock, assertLandingReady, readLanding, recordLandingStage
 import { recordMetricEvent } from './batch-metric-events.mjs'
 import {
   GATE_COMMANDS,
+  LEDGER_TICK_DIAGNOSTIC,
   LandingError,
   MERGE_ARGS,
   VERDICT,
@@ -1068,12 +1069,15 @@ function probeMachine() {
  * Exported so that test can reach it: the scheduling is pure and pinned in the
  * core, but "is the runner actually asynchronous" can only be asked of the runner.
  */
-export function runCommand({ cmd, args = [], id = cmd, maxOutputLines = 12, env } = {}) {
+export function runCommand({ cmd, args = [], id = cmd, maxOutputLines = 12, env, outputMarker } = {}) {
   return new Promise((res) => {
     execFile(cmd, args, { cwd: REPO_ROOT, encoding: 'utf8', windowsHide: true, env }, (err, stdout, stderr) => {
       if (!err) return res({ id, ok: true, output: '' })
-      const out = `${stdout || ''}\n${stderr || ''}`.trim()
-      res({ id, ok: false, output: out.split('\n').slice(-maxOutputLines).join('\n') })
+      const lines = `${stdout || ''}\n${stderr || ''}`.trim().split('\n')
+      const tail = lines.slice(-maxOutputLines)
+      const diagnostic = outputMarker && lines.find((line) => line.includes(outputMarker))
+      if (diagnostic && !tail.includes(diagnostic)) tail.unshift(diagnostic)
+      res({ id, ok: false, output: tail.join('\n') })
     })
   })
 }
@@ -1085,8 +1089,11 @@ const runGate = (ids, mode, number) =>
     mode,
     run: (id) => {
       const [cmd, ...args] = GATE_COMMANDS[id]
-      const env = id === 'unit' ? { ...process.env, HOA_LANDING_POINT: String(number) } : undefined
-      return runCommand({ cmd, args, id, env })
+      const unitOptions = id === 'unit' ? {
+        env: { ...process.env, HOA_LANDING_POINT: String(number) },
+        outputMarker: LEDGER_TICK_DIAGNOSTIC,
+      } : {}
+      return runCommand({ cmd, args, id, ...unitOptions })
     },
   })
 

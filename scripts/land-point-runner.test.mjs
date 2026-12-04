@@ -42,7 +42,7 @@ import {
   settleActiveWork,
   resolveMergeTip,
 } from './land-point.mjs'
-import { childWords, tickAndArchive } from './land-point-core.mjs'
+import { childWords, LEDGER_TICK_DIAGNOSTIC, tickAndArchive } from './land-point-core.mjs'
 import { MAIN } from './model-lanes.mjs'
 import { toClosingWork, toDone } from './board-core.mjs'
 import { openStateStore } from './batch-state.mjs'
@@ -1360,9 +1360,12 @@ git(['push', '-q', '--force', 'origin', commit + ':refs/heads/board'])`
 
   it('stops before the tick when the unit gate refuses the landing point', () => {
     const f = landingScene()
+    const diagnostic = `${LEDGER_TICK_DIAGNOSTIC}. Point 47, /failing check/`
     f.write('bin/npm', `#!/bin/sh
 printf '%s\\n' "$2" >> events
 if [ "$2" = test:unit ] && [ "$HOA_LANDING_POINT" = "$BOOKED_POINT" ]; then
+  printf '%s\\n' '${diagnostic}' >&2
+  printf '%s\\n' ${Array(16).fill('stack').join(' ')} >&2
   exit 1
 fi
 `)
@@ -1370,6 +1373,7 @@ fi
     const blocked = f.cli(args, { BOOKED_POINT: '47' })
     expect(blocked.status, blocked.output).toBe(1)
     expect(blocked.output).toMatch(/FAIL\s+gate.*unit red/)
+    expect(blocked.output).toContain(diagnostic)
     expect(f.events()).toEqual(['build', 'lint', 'test:unit'])
     expect(readFileSync(join(f.work, 'TASKS.md'), 'utf8')).toBe(tasksText)
     expect(readFileSync(join(f.work, 'docs/tasks-archive.md'), 'utf8')).toBe(archiveText)
