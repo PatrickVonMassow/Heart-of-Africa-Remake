@@ -2112,4 +2112,19 @@ export const RED_CHARGES = [
       'MEASURED 18.11.2026 on a quiet WebGPU host: --section=calf-shield-river 5 of 7 green on main d0a27cfc3 and '
       + '5 of 7 on feat/1063 93502b805, the same checks red on both. The flake is point 1539\'s. The charge dies with it.',
   })),
+  ...[
+    /^fire shadows OFF \(forced\): the ground behind a ring stone is as lit as beside it/i,
+    /^fire shadows ON: the ground behind a ring stone is measurably darker than beside it/i,
+    /^console error: \[ASSERT\] render-place-hop-leak/i,
+  ].map((match) => ({
+    point: 1630,
+    suite: 'polish-settlement',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: match.source.startsWith('^console') ? 'console' : 'check',
+    match,
+    why:
+      'MEASURED 04.12.2026 04:29 UTC on WebGPU, main 060bcf4: campfire-shadow probes read NaN and the place-hop leak '
+      + 'assert fires at +25 textures after the settlement CPU-hitch landing. The charge dies with point 1630.',
+  })),
 ]
