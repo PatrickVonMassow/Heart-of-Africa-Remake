@@ -49,6 +49,7 @@ import {
   LOW_CONFIG_NAME,
   benchNativePixelRatio,
   PRESET_CONFIG_NAMES,
+  benchCaptureMode,
   benchFilename,
   benchInvalidReason,
   benchFrameCounts,
@@ -208,7 +209,7 @@ interface GpuTimer {
  * defensive: a missing feature or a throwing resolve marks the series
  * unavailable and the run continues on the other two.
  */
-function createGpuTimer(gl: unknown): GpuTimer {
+function createGpuTimer(gl: unknown, enabled: boolean): GpuTimer {
   const renderer = gl as TimestampRenderer
   const backend = renderer.backend
   const off: GpuTimer = {
@@ -219,6 +220,14 @@ function createGpuTimer(gl: unknown): GpuTimer {
     poll: () => {},
     flush: () => Promise.resolve(),
     restore: () => {},
+  }
+  if (!enabled) {
+    const reason = 'GPU timestamp capture disabled for comparison'
+    if (backend?.trackTimestamp === true) {
+      backend.trackTimestamp = false
+      off.restore = () => { backend.trackTimestamp = true }
+    }
+    return { ...off, reason, passesReason: reason }
   }
   if (!backend || backend.isWebGPUBackend !== true) {
     return { ...off, reason: 'WebGL 2 backend has no timestamp queries', passesReason: 'WebGL 2 backend has no timestamp queries' }
@@ -514,7 +523,9 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
     return
   }
   running = true
-  const short = options.short ?? benchShortMode(typeof location === 'undefined' ? '' : location.search)
+  const search = typeof location === 'undefined' ? '' : location.search
+  const short = options.short ?? benchShortMode(search)
+  const captureMode = benchCaptureMode(search)
   const counts = benchFrameCounts(short)
   // The sweep configs PLUS the preset passes (low/medium/high), so the progress
   // bar and the estimate cover them; every config runs every phase, the
@@ -541,7 +552,7 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
   const restoreClock = installFixedClock(ctx.clock, BENCH_DT)
   // Real GPU milliseconds where the backend can measure them — the only series
   // that answers the geometry question under vsync.
-  const gpu = createGpuTimer(ctx.gl)
+  const gpu = createGpuTimer(ctx.gl, captureMode !== 'off')
   const renderInfo = (): { drawCalls?: number; triangles?: number } =>
     (ctx.gl.info as { render?: { drawCalls?: number; triangles?: number } }).render ?? {}
   Math.random = mulberry32(BENCH_SEED)
@@ -643,7 +654,7 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
       let render: { drawCalls?: number; triangles?: number } = {}
       const rendererFrames: Array<number | null> = []
       const diagnoseFrames = measured && config.name === LOW_CONFIG_NAME && phase.placeId === undefined
-      const uploads = diagnoseFrames ? captureBenchmarkUploads(ctx.gl) : null
+      const uploads = diagnoseFrames && captureMode === 'full' ? captureBenchmarkUploads(ctx.gl) : null
       if (timing) timing.sampleStartedAt = performance.now()
       try {
         await runFrames(counts.sample, samples, () => {
@@ -841,6 +852,7 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
       commit: import.meta.env.VITE_BUILD_COMMIT ?? 'unknown',
       startedAt: startedAt.toISOString(),
     },
+    captureMode,
     gpuTiming: { available: gpuMeasured, reason: gpuReason },
     gpuPassTiming: { available: passesMeasured, reason: passesReason },
     headline: headlineSeries(gpuMeasured, capped),

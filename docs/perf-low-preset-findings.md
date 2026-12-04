@@ -49,6 +49,36 @@ In PC3, only 24 of 149 savanna-standing intervals and 19 of 149
 desert-standing intervals are faster than 30 fps. Respectively, 124 and 129
 are slower than 20 fps. Driving and the full-run target remain unverified.
 
+## Same-build standing comparison
+
+Both historical builds polled for timestamp readbacks per frame, with one
+resolve in flight at a time. The older build used the last frame in each
+resolved batch. The newer build retains the available pass timings for each
+sampled frame ID and counts buffer uploads during the low travel sample.
+The historical medians therefore describe different sets of GPU frames.
+
+On the Intel Gen 8 PC, open the same build with each query below and run F8
+from a fresh reload, with the tab in the foreground and the same Chrome
+version, viewport and DPR. Download the JSON for each run. Each mode uses
+the same scene, fixed timestep, settle count and sample count.
+
+| Query | GPU timestamps and readback | Upload counting |
+|---|---|---|
+| `?benchCapture=full` | On | On for sampled low travel |
+| `?benchCapture=timestamps-only` | On | Off |
+| `?benchCapture=off` | Off | Off |
+
+The export records `captureMode`. Compare wall frame intervals and CPU time
+for the two standing rows in all three modes. Compare GPU medians and sample
+coverage in the first two modes to check the effect of upload counting.
+The off run has no GPU durations, so its frame cadence measures the practical
+effect of enabling GPU timestamp capture, including query writes and readback.
+Repeat in reverse order if the difference varies across runs. If a sweep
+stops, include the visible phase, the reason if known and the partial report.
+
+The comparison is pending. A confirmed render regression can then be
+bisected over `e503fac..c287381` with a common timing method and capture mode.
+
 ## Proposed split
 
 1. **Low scene GPU cost.** Capture all three low travel phases on the Intel
