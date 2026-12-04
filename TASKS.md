@@ -78,6 +78,22 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
+- [ ] 1624. Low preset reaches the frame-rate target on the very slow PC AWAITING-CONFIRMATION(2026-12-04; user-input: Voller F8-Benchmark auf dem sehr langsamen PC, hand back: die Benchmark-JSON, where: local/sehrLangsamerPC3.json plus Chat-Nachricht, safe prepared state: 1623 gelandet, Bericht bildgenau)
+  Source: split from point 1623 on 03.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
+  vorne in der Queue", benchmark `local/sehrLangsamerPC2.json`).
+  User target: on low mostly above 30 fps, rarely below 20.
+  Final state: on the user's very slow PC the low preset reaches that target in savanna-standing,
+  desert-standing and savanna-driving of a full F8 benchmark run.
+  Work (in order; split again if it does not converge):
+  1. Ask the user for a re-run on the very slow PC with 1623's frame-aligned report.
+  2. Fix the cause of the driving `output`-pass increase, the 51 ms standing CPU median and the
+     multi-second stalls (remove them or move them out of play).
+  Verifiable: Vitest for the fixes; Playwright benchmark suite on WebGPU; picture check of
+  low-preset frames on both backends. Evidence: the user's re-run on the very slow PC.
+  Blocked on: the user's re-run (step 1) after 1623 landed.
+  Criticality: high - the game is unplayable on the user's weakest machine.
+  Placement: directly after 1623, ahead of every other open point (user order 03.12.2026).
+  Bundle: Steuerung & Performance.
 - [ ] 1613. Remove the CPU hitches while standing in a settlement
   Placement: at the very front of the work-order queue (user order 02.12.2026: "Beide Punkte ganz vorne in der Queue einreihen").
   Observed: user benchmark local/schnellerPC.json (webgpu, 2752x1152 @ dpr 1.25, build 693a563): settlement-standing shows recurring CPU hitches in every config, including medium-preset: cpu median ~12 ms, cpu p95 18-40 ms, cpu max 85-96 ms (medium-preset 12.3 / 39.6 / 93.6 ms; frame p99 89 ms). The GPU is not the limit (gpu median <= 5.7 ms). Player impact: a felt hitch roughly every twentieth frame while standing in a settlement, on a fast PC.
@@ -5152,6 +5168,7 @@ put it is the mistake this line exists to stop.
   Source: finding 24.11.2026 09:06 UTC during point 1396 sampling (polish-villagers --section=village-walk, WebGPU, branch feat/1396-villager-separation): the check 'head carrier: each walker carries a basket exactly when it is flagged a carrier' went red once and stayed green in the next six runs. Cause not investigated; a retry covers nothing.
   Recurrence: 30.11.2026 12:29 UTC on WebGL 2 (village-walk section, feat/1591 at cd6be6897): walker k=1 flagged carrier without load, crown-base check red on the same walker as its consequence; WebGPU green at the same HEAD; the 1591 diff touches no carrier/basket attach path. Log local/verify-logs/2026-11-30T12-28-50-161-polish-villagers.log.
   Recurrence: 01.12.2026 in the full WebGPU polish-villager-figures run on feat/1605 2975b9c77 (log 2026-12-01T14-17-37-554): walker 1 carrier without load, walker 4 load without carrier, crown base null; the village-walk section alone at the same HEAD green (log 2026-12-01T15-06-54-215).
+  Recurrence: 03.12.2026 06:33 on WebGPU under load (full polish-villager-figures, log 2026-12-03T06-33-48-380): no carrier left on the walk once life was held — the same carrier-state timing; the check must find its carrier in one consistent frame.
   Final state: the cause is named — a real basket/flag mismatch at some frame (product defect, fixed) or a shutter-timing race in the check (check reads flag and mesh from one consistent frame).
   Verifiable: a Vitest on the carrier flag/basket attach path (or the check's sampling) reproduces the mismatch window and stays green after the fix; the village-walk section green on WebGPU.
   Criticality: low - one red in seven runs; player impact unmeasured (a carrier briefly without its basket).
@@ -5252,3 +5269,62 @@ put it is the mistake this line exists to stop.
   Green in a whole communication run on both backends.
   Criticality: medium - a villager stuck on an errand is player-visible.
   Bundle: Dorfleben.
+
+- [ ] 1625. An aborted calf hunt leaves no blood stain
+  A calf hunt aborted without a kill (swim escape across water, or a crocodile stealing the chase victim) must leave no blood stain.
+
+  Cause: abortChaseIntoLeave (src/scenes/travel/chaseAbort.ts) resets victimHunt to false; in mode 'leave' the scripted-hunt stain gate in src/scenes/travel/Wildlife.tsx (HUNT_STAIN.active = (feeding || s.mode === 'leave') && !s.victimHunt) then lights the kill stain at s.px/s.pz, i.e. under the living calf that escaped.
+
+  Fix: the scripted stain grows only after a kill of the scripted prey; an aborted calf chase walks off without it. Keep the crocodile steal's existing sink behaviour.
+
+  Test (Vitest): after abortChaseIntoLeave on a calf chase the stain stays inactive for the whole leave phase; a generic scripted-prey kill still leaves its stain.
+
+  Evidence: user bug report 03.12.2026, seed 3111111061, pos 196.75/-39.87, leopard vs warthog calf; dump shows hunt mode 'leave', victim null, calf alive at preyAt, 0 carcasses; picture shows the red stain at the bank where parent and calf stand.
+  Source: user request of 03.12.2026 18:59 UTC via the findings carrier (session unknown).
+  Bundle: Tierverhalten.
+
+- [ ] 1626. A predator chase visibly closes on its prey or ends
+  A predator chase must visibly close on its prey, or end.
+
+  Findings (src/scenes/travel/Wildlife.tsx):
+  - In water both the hunter (swimBrakedPace(huntPredatorSpeed(), ...)) and the fleeing calf (chaseFleeMove -> swimBrakedPace(CALF_FLEE_SPEED, ...)) are capped to the same swim pace, so the gap stays constant: the chase reads as two animals walking in step.
+  - An elderly hunter (balance.elderly.speedFactor 0.7) runs 5.6 * 0.7 = 3.92 against the calf's 3.8 on land: it practically never closes.
+
+  Fix:
+  - When the prey takes to the water and the hunter is not already within pounce reach, the hunter gives up into the ordinary walk-off (the water stays a real escape, design.md §19.5) instead of swimming behind at equal pace.
+  - The elderly hunter's chase speed gets a floor clearly above CALF_FLEE_SPEED (calibratable, in src/config/balance.ts), so an old hunter still visibly gains, only more slowly.
+
+  Tests (Vitest): water entry beyond pounce reach aborts into leave; an elderly hunter's chase speed exceeds the calf flee speed by the configured margin.
+
+  Evidence: user bug report 03.12.2026, seed 3111111061 (leopard vs warthog calf at a river bend): "the prey could never be caught because it was as fast as the hunter".
+  Source: user request of 03.12.2026 18:59 UTC via the findings carrier (session unknown).
+  Bundle: Tierverhalten.
+
+- [ ] 1627. Bug report records the last seconds before the trigger without running cost
+  The bug report (src/systems/wildlifeDump.ts and the report builder) carries the last seconds before the trigger, not only the state at the trigger. The player always triggers AFTER noticing something; the report of 03.12.2026 (seed 3111111061, false blood stain under an escaped calf) lost exactly those seconds.
+
+  1. Event log, always on: a fixed-size ring buffer (allocated once, entries overwritten in place — no per-event allocation, so no garbage-collection hitches) of the last ~120 s of sim time across all systems: hunt/drama mode changes with reason (kill / swim escape / crocodile steal / offstage abort), catches, deaths with cause, escapes, stain/burn patch starts, random events, health and affliction changes, place enter/leave, journal entries, player inputs. Each entry: sim time, kind, position, ids.
+  2. Wildlife detail in the dump: hunt elderly flag, startRegion, timer, current hunter speed, last mode-change reason; per animal the drama flags (lame, chaseSwim, inWater, rescued, caughtBy, deathCause, fleeing, parent/child ids).
+  3. Picture history, OFF by default: a debug-menu switch records a small low-resolution frame series of the last 10-15 s (about 2 frames/s) into the report. Never on by default on any preset.
+
+  Budget (binding, the goal of point 1623: playable without hitches on very slow PCs): the report's running cost appears as its own CPU phase in the F8 benchmark report; on the low preset with the picture history off it is not measurable against the baseline.
+
+  Order: after points 1623 and 1624.
+
+  Tests: Vitest — ring buffer wraps without allocation growth; a staged aborted calf chase yields the abort reason and the event sequence in the dump. Playwright benchmark on WebGPU for the running-cost budget.
+  Source: user request of 03.12.2026 19:08 UTC via the findings carrier (session unknown).
+  Bundle: Testinfrastruktur.
+
+- [ ] 1628. Bug report carries what was drawn and what the game noticed
+  The bug report also carries what was DRAWN and what the game itself NOTICED — computed only at the trigger, zero running cost.
+
+  1. Camera: position, target, zoom, view direction, so the screenshot maps to world coordinates.
+  2. Drawn objects near the traveller (bounded radius and caps, omitted counts stated): ground patches (stains, burns) with centre, radius, source and age; markers, effects, instanced animal slots including hidden ones; each with the system that owns it. The false blood stain of 03.12.2026 was render-only and invisible in the state dump.
+  3. Noticed by the game: the last console warnings/errors and every invariant check hit (devAssert, e.g. death-without-visible-cause), recorded also in the production build into a small fixed-size buffer.
+  4. Balance values changed through the debug menu, as a diff against src/config/balance.ts.
+
+  The txt summary names the new parts. Read-only: building the report changes no game state.
+
+  Tests: Vitest for each new section (bounds, omitted counts, devAssert capture in production mode, balance diff).
+  Source: user request of 03.12.2026 19:08 UTC via the findings carrier (session unknown).
+  Bundle: Testinfrastruktur.

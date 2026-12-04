@@ -1753,7 +1753,7 @@ stand danach als Tatsache im Auftrag, ohne dass die eine Zeile dabeistand, die s
 
 ## Anhang A — Maschinell gepflegte Quellen-Übersicht
 
-Zuletzt aktualisiert: Mittwoch, 02.12.2026, 20:32 · Quellen-Fingerprint: `1e534e7dccb7…`
+Zuletzt aktualisiert: Freitag, 04.12.2026, 03:11 · Quellen-Fingerprint: `9f75ea0d877e…`
 
 Spalten heuristisch aus den Quellen abgeleitet (Anläufe = distinkte Datumsnennungen im Memory;
 Maßnahme = Guard-Skripte mit Namens-Treffer). Die inhaltliche Bewertung gehört der Prosa oben.
@@ -1782,6 +1782,7 @@ Maßnahme = Guard-Skripte mit Namens-Treffer). Die inhaltliche Bewertung gehört
 | before starting a point, list worktrees and branches — a live delegated author is invisible to the board and TASKS.md | 2 | mittel | branch-hygiene-guard.mjs | ✔ Mechanismus |
 | A side window that claims the batch only queues the user's point and hands over at once — never propose or do further work after the claim | 2 | mittel | clear-claim-guard.mjs, queue-order-guard.mjs | ✔ Mechanismus |
 | CLAUDE.md §7.1 references design.md instead of retelling it; future doc edits must preserve the verifiable conditions, script mappings, numbering and checked numbers | 1 | niedrig | — (Regel/Memory) | ◐ Regel |
+| OFFENE Diskussion zu den Abschlussproblemen vom 02.12.2026 (Sitzung 0dc4072c) — wartet auf Nutzerentscheidung, nichts einreihen | 4 | hoch | closing-guard.mjs | ✔ Mechanismus |
 | Autonomously insert a full CLOSING cycle (regression + dead-code/stale-doc cleanup + .md audit) when warranted — after extensive rework or many small completed tasks — without waiting for the user to ask | 1 | niedrig | closing-guard.mjs | ✔ Mechanismus |
 | Cloud switch is OFF since the user's order of 23.11.2026; turn it on again only on an explicit user order | 2 | mittel | — (Regel/Memory) | ◐ Regel |
 | hoa commit messages must not reference the TASKS point (\"Point N\") | 1 | niedrig | commit-scope-guard.mjs, point-proof-guard.mjs | ✔ Mechanismus |
@@ -1800,7 +1801,7 @@ Maßnahme = Guard-Skripte mit Namens-Treffer). Die inhaltliche Bewertung gehört
 | Pure read/search delegations (locate or summarize only) use subagent_type Explore, not general-purpose; writing, committing, verifying, authoring, review and suites keep their agent types | 1 | niedrig | — (Regel/Memory) | ◐ Regel |
 | Fable is NOT the default lane because its volume is the scarcest; difficulty is no reason for it either ; the main chain authors, the cross lane reviews; switch: lane-switch --lane scarce | 4 | hoch | — (Regel/Memory) | ◐ Regel |
 | Iterate on the new feature's OWN test first; the full regression runs once at the end, never as the debugging loop | 2 | mittel | — (Regel/Memory) | ◐ Regel |
-| Findings recorded by a session that could not write the work order — carry each into TASKS.md, then mark it drained | 229 | hoch | findings-guard.mjs | ✔ Mechanismus |
+| Findings recorded by a session that could not write the work order — carry each into TASKS.md, then mark it drained | 232 | hoch | findings-guard.mjs | ✔ Mechanismus |
 | A recurring lookup gets a script; never pull raw transcripts, listings, or logs into context to answer it | 1 | niedrig | wait-command-guard.mjs | ✔ Mechanismus |
 | Past the 150k context watermark, FINISH the step and hand over — never start a suite, an agent or a point after it; the user raised the cost twice (13.08. and 17.08.2026) | 3 | mittel | — (Regel/Memory) | ◐ Regel |
 | \"Gib ab\" / \"abgeben\" means hand the batch to a SUCCESSOR session so the context does not overflow — it never means pause or stop the batch | 1 | niedrig | — (Regel/Memory) | ◐ Regel |
@@ -1808,6 +1809,7 @@ Maßnahme = Guard-Skripte mit Namens-Treffer). Die inhaltliche Bewertung gehört
 | Two test layers — Vitest (jsdom) for logic/store/HUD, Playwright for browser-only; add a test per new feature on the right layer | 1 | niedrig | — (Regel/Memory) | ◐ Regel |
 | STANDING RULE: design.md §19.14 (climate) and §19.15 (peoples) — the research→game implementation records — must be updated in the SAME commit whenever the climate or people rendering changes; peoples-1890 §8 / climate-1890 §9 are pointers | 1 | niedrig | — (Regel/Memory) | ◐ Regel |
 | All journal texts (de + en) must carry emotional voice markup; English read-aloud runs via Kokoro TTS | 1 | niedrig | — (Regel/Memory) | ◐ Regel |
+| Ein gemergter Punkt wird gelandet, bevor ein neuer Punkt oder Delegat angestoßen wird | 3 | mittel | point-proof-guard.mjs | ✔ Mechanismus |
 | Immer auf Deutsch mit dem Nutzer kommunizieren, und immer in der Du-Form — nie siezen | 4 | hoch | — (Regel/Memory) | ◐ Regel |
 | After every change, npm run lint (oxlint) and npm audit must be clean — zero lint errors/warnings, zero CVEs. Standing user directive. | 1 | niedrig | — (Regel/Memory) | ◐ Regel |
 | A push to main runs build+lint+audit+unit — never push main while a browser regression is drawing | 3 | mittel | push-arrival-guard.mjs | ✔ Mechanismus |
@@ -1872,10 +1874,10 @@ Maßnahme = Guard-Skripte mit Namens-Treffer). Die inhaltliche Bewertung gehört
 | A pending batch claim HOLDS THE LAUNCHER BACK — withdraw it whenever the claiming window is left unattended | 2 | mittel | clear-claim-guard.mjs | ✔ Mechanismus |
 | Multi-agent workflows eat the session/weekly limit fast — verify findings INLINE, keep fan-outs small, warn the user with a cost estimate before any big workflow | 3 | mittel | doc-budget-guard.mjs | ✔ Mechanismus |
 
-Erfasste Quellen: 111 Feedback-/Projekt-/User-Memories · 59 Guard-/Hook-Skripte · 11 Revert-/Reapply-Commits · 187 Prozess-/Meta-TASKS-Punkte (davon 13 offen).
+Erfasste Quellen: 113 Feedback-/Projekt-/User-Memories · 59 Guard-/Hook-Skripte · 11 Revert-/Reapply-Commits · 187 Prozess-/Meta-TASKS-Punkte (davon 13 offen).
 
-<!-- RETRO-FINGERPRINT: 1e534e7dccb7d674c705a5968c9bb2f99d26bab78d6fe47d36d26482224d77ca -->
-<!-- RETRO-LAST-REFRESHED: 2026-12-02T19:32:19.210Z -->
+<!-- RETRO-FINGERPRINT: 9f75ea0d877e64e7b736a6ed44b413ef815ff7b5d986e8d5e3ae4f242bc9b834 -->
+<!-- RETRO-LAST-REFRESHED: 2026-12-04T02:11:19.465Z -->
 <!-- AUTO-GENERATED:END -->
 
 ### 3.111 Ein Erfolg ist kein Beweis für den Weg, auf dem er zustande kam
@@ -8327,3 +8329,14 @@ zurückgenommen und ins Backlog gelegt. Nur eine Entblößung wird nie zurückge
 
 **Lehre:** Ein Budget wirkt nur auf das, was es zählt. Wer die Zeit begrenzt, muss auch den
 Aufwand pro Schritt begrenzen, sonst frisst die Begleitbuchhaltung den Rahmen.
+
+### 3.310 Der nächste Punkt drängte sich vor die Landung des fertigen
+
+Am 02.12.2026 stand Punkt 1473 merge-reif, und die Sitzung stieß trotzdem zuerst die Punkte 1614
+und 1613 an. Die Landung rutschte dadurch ans Kontextende (190k statt 150k Tokens), zwei
+main-Pushes scheiterten, und Board, Karte und Aufräumen mussten von Hand nachgezogen werden. Der
+Nutzer gab die Empfehlung frei: Ein gemergter oder merge-reifer Punkt wird zuerst vollständig
+gelandet, erst dann wird ein neuer Punkt, Delegat oder Lauf angestoßen.
+
+**Lehre:** Ein fertiger Punkt ist erst dann fertig, wenn er gelandet ist. Neue Arbeit davor
+anzustoßen, verschiebt die Landung in den teuersten Teil der Sitzung.

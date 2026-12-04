@@ -11,7 +11,7 @@ import {
   TEXTURE_RETURN_BOUNDS,
   SETTLE_POLICY,
   currentRenderSignature,
-  departureTextureEntry,
+  departureCount,
   evaluateReading,
   judgePipelineReturn,
   judgePlaceHop,
@@ -623,29 +623,29 @@ describe('place-to-place hop', () => {
   })
 })
 
-describe('departure texture entry', () => {
-  const settled = { signature: 'travel|medium|pano0', textures: 80 }
+describe('departure counter entry', () => {
+  const settled = { signature: 'travel|medium|pano0', count: 80 }
 
   it('takes the settled count under the exact signature when it reads back unchanged at departure', () => {
-    expect(departureTextureEntry('travel|medium|pano0', settled, 80, false)).toBe(80)
+    expect(departureCount('travel|medium|pano0', settled, 80, false)).toBe(80)
   })
 
   it('is unreadable on a dip or an unreadable count at departure', () => {
     // settled 80, streamed to 100, dipped to 79 at departure, back to 100 on
     // return: taking 80 would charge the resumed stream (+20) to the visit
-    expect(departureTextureEntry('travel|medium|pano0', settled, 79, false)).toBeNull()
-    expect(departureTextureEntry('travel|medium|pano0', settled, null, false)).toBeNull()
+    expect(departureCount('travel|medium|pano0', settled, 79, false)).toBeNull()
+    expect(departureCount('travel|medium|pano0', settled, null, false)).toBeNull()
   })
 
   it('is unreadable when a signature lever changed since the settle', () => {
     // the panorama capture's targets allocated after the settle: another resident set
-    expect(departureTextureEntry('travel|medium|pano1', settled, 80, false)).toBeNull()
+    expect(departureCount('travel|medium|pano1', settled, 80, false)).toBeNull()
   })
 
   it('is unreadable when streaming resumed after the settle, while shaders compile, or with no settle', () => {
-    expect(departureTextureEntry('travel|medium|pano0', settled, 81, false)).toBeNull()
-    expect(departureTextureEntry('travel|medium|pano0', settled, 80, true)).toBeNull()
-    expect(departureTextureEntry('travel|medium|pano0', null, 80, false)).toBeNull()
+    expect(departureCount('travel|medium|pano0', settled, 81, false)).toBeNull()
+    expect(departureCount('travel|medium|pano0', settled, 80, true)).toBeNull()
+    expect(departureCount('travel|medium|pano0', null, 80, false)).toBeNull()
   })
 })
 

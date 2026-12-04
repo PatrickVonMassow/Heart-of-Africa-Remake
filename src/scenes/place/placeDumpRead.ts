@@ -8,6 +8,7 @@
 // one without wraps its subtree in `<PlaceDumpGroup>` (PlaceDumpGroup.tsx),
 // which lists every figure and every named load under it.
 
+import { usePlaceVisitEffect } from './placeVisitScope'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three/webgpu'
 import {
@@ -187,7 +188,7 @@ export function usePlaceDumpProvider(id: string, fn: () => PlaceVignetteSnapshot
   useEffect(() => {
     latest.current = fn
   })
-  useEffect(() => registerPlaceDumpProvider(id, () => latest.current()), [id])
+  usePlaceVisitEffect(() => registerPlaceDumpProvider(id, () => latest.current()), [id])
 }
 
 /** Registers a place-life source for the bug report's `placeLife` section
@@ -198,5 +199,5 @@ export function usePlaceLifeSource(id: string, fn: () => PlaceLifeContribution):
   useEffect(() => {
     latest.current = fn
   })
-  useEffect(() => registerPlaceLifeSource(id, () => latest.current()), [id])
+  usePlaceVisitEffect(() => registerPlaceLifeSource(id, () => latest.current()), [id])
 }

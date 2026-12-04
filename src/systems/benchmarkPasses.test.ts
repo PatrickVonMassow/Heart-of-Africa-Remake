@@ -270,11 +270,13 @@ describe('pass recorder (the live capture, without three)', () => {
     const take = rec.take({ timestamps, frames: [1] })
     expect(take).toEqual({
       fresh: true,
-      frame: 1,
-      passes: [
-        { pass: 'ShadowMap', call: 1, ms: 2 },
-        { pass: 'output', call: 2, ms: 9 },
-      ],
+      frames: [{
+        frame: 1,
+        passes: [
+          { pass: 'ShadowMap', call: 1, ms: 2 },
+          { pass: 'output', call: 2, ms: 9 },
+        ],
+      }],
     })
   })
 
@@ -285,13 +287,37 @@ describe('pass recorder (the live capture, without three)', () => {
     const t2 = frame(rec, 2, [[fire, 1.2]], 9)
     const b = rec.take({ timestamps: t2, frames: [2] })
     if (!a.fresh || !b.fresh) throw new Error('expected fresh takes')
-    const passes = aggregatePasses([a.passes, b.passes])
+    const passes = aggregatePasses([...a.frames, ...b.frames].map((f) => f.passes!))
     const fireRow = passes.find((p) => p.pass === 'ShadowMap#2')
     const sunRow = passes.find((p) => p.pass === 'ShadowMap')
     expect(fireRow?.frames).toBe(2)
     expect(sunRow?.frames).toBe(1)
     expect(sunRow?.mean).toBeCloseTo(1)
     expect(fireRow?.mean).toBeCloseTo(1.1)
+  })
+
+  it('keeps every frame in a batched resolve in its own submission order', () => {
+    const rec = createPassRecorder()
+    const first = frame(rec, 10, [[sun, 2]], 9)
+    const second = frame(rec, 11, [], 18)
+    const timestamps = new Map([...first, ...second])
+    expect(rec.take({ timestamps, frames: [10, 11] })).toEqual({
+      fresh: true,
+      frames: [
+        { frame: 10, passes: [{ pass: 'ShadowMap', call: 1, ms: 2 }, { pass: 'output', call: 2, ms: 9 }] },
+        { frame: 11, passes: [{ pass: 'output', call: 1, ms: 18 }] },
+      ],
+    })
+  })
+
+  it('marks partial readback unavailable even when one pass had a timestamp', () => {
+    const rec = createPassRecorder()
+    const timestamps = frame(rec, 1, [[sun, 2]], 9)
+    timestamps.delete('r:1:3:f1')
+    expect(rec.take({ timestamps, frames: [1] })).toEqual({
+      fresh: true,
+      frames: [{ frame: 1, passes: null }],
+    })
   })
 
   it('marks a resolve that reported no new frame stale, so totals and passes stay paired', () => {

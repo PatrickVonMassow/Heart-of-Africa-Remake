@@ -45,6 +45,7 @@
 
 import * as THREE from 'three/webgpu'
 import { devAssert } from '../systems/devAssert'
+import { residentPlaceResources } from './residentPlaceResources'
 import { getRenderContext } from './renderContext'
 import { panoramaCaptureTargetsAllocated } from '../scenes/travel/panoramaCapture'
 import { useGame } from '../state/store'
@@ -79,7 +80,7 @@ export const LEAK_BOUNDS: LeakCounts = { renderTargets: 2, textures: 96 }
 // (three frees a render object, and so its pipeline, only when its material is
 // disposed) was never judged. This half compares the renderer's cached pipeline
 // count (`renderer._pipelines.caches.size`) on RETURNING to the bird's-eye view
-// with the reading taken the moment the player left it for the place.
+// with the settled count confirmed when the player left it for the place.
 
 /** Calibratable dev-only bounds (not gameplay balance values) on the pipelines
  *  a settlement visit may leave behind once the bird's-eye view has settled:
@@ -717,17 +718,18 @@ let lastCensus: ReadonlyMap<string, number> = new Map()
 /** The place and visit the running watch belongs to, captured at its start: a
  *  superseded watch is judged after the store has already moved on. */
 let watchPlace: { placeId: string | null; visit: number } = { placeId: null, visit: 0 }
-/** The signature whose texture count last settled, and that settled count;
- *  cleared by a new watch. The return entry is this count, never a fresh
- *  reading at departure (a transient dip would read as growth on return). */
-let texturesSettledFor: { signature: string; textures: number } | null = null
+type SettledCount = { signature: string; count: number }
+let texturesSettledFor: SettledCount | null = null
+let pipelinesSettledFor: SettledCount | null = null
+let lastTravelPipelineCount: number | null = null
+let stableTravelPipelineFrames = 0
 
 /** `renderer._pipelines.caches.size` — three internals, so read defensively;
  *  null where the renderer or the field is missing (fail soft). */
 function readPipelines(): number | null {
   const gl = getRenderContext()?.gl as unknown as { _pipelines?: { caches?: { size?: number } } } | undefined
   const size = gl?._pipelines?.caches?.size
-  return typeof size === 'number' ? size : null
+  return typeof size === 'number' ? size - residentPlaceResources(gl).pipelines : null
 }
 
 /** True on the WebGPU backend; the hop judge's pipelines leg is calibrated
@@ -834,9 +836,14 @@ export function grownKinds(
 }
 
 function readCounts(): LeakCounts | null {
-  const memory = getRenderContext()?.gl?.info?.memory as LeakCounts | undefined
+  const gl = getRenderContext()?.gl
+  const memory = gl?.info?.memory as LeakCounts | undefined
   if (!memory) return null
-  return { renderTargets: memory.renderTargets ?? 0, textures: memory.textures ?? 0 }
+  const resident = residentPlaceResources(gl)
+  return {
+    renderTargets: (memory.renderTargets ?? 0) - resident.renderTargets,
+    textures: (memory.textures ?? 0) - resident.textures,
+  }
 }
 
 function push(entry: HistoryEntry): void {
@@ -871,9 +878,20 @@ function settleStep(): void {
   const w = watch
   if (!w) return
   const counts = readCounts()
-  const step = stepWatch(w, counts, SETTLE_POLICY, pipelinesCompiling())
+  const compiling = pipelinesCompiling()
+  const step = stepWatch(w, counts, SETTLE_POLICY, compiling)
   const frames = step.watch?.frames ?? w.frames + 1
   watch = step.watch
+  if (w.signature.startsWith('travel|')) {
+    // Sample independently so texture streaming does not hide a pipeline leak.
+    // A cold travel view may still be building its first set when a place opens.
+    const count = counts && !compiling ? readPipelines() : null
+    stableTravelPipelineFrames = count !== null && count === lastTravelPipelineCount
+      ? stableTravelPipelineFrames + 1 : 0
+    lastTravelPipelineCount = count
+    pipelinesSettledFor = count !== null && (w.targetsSettled || step.settled) &&
+      stableTravelPipelineFrames >= SETTLE_POLICY.stableFrames ? { signature: w.signature, count } : null
+  }
   if (step.settled) {
     const { evaluation, baselines: next } = evaluateReading(baselines, w.signature, step.settled)
     baselines = next
@@ -890,7 +908,7 @@ function settleStep(): void {
     devAssert(evaluation.verdict !== 'leak', 'render-resource-leak', () => evaluation.detail)
   }
   if (step.texturesSettled) {
-    texturesSettledFor = { signature: w.signature, textures: step.texturesSettled.textures }
+    texturesSettledFor = { signature: w.signature, count: step.texturesSettled.textures }
     judgePendingReturn(w.signature, step.texturesSettled.textures)
     judgeHop(w.signature, step.texturesSettled.textures)
   }
@@ -940,6 +958,9 @@ function startWatch(signature: string): void {
   watchPlace = { placeId: g.mode === 'place' ? g.placeId : null, visit: currentPlaceVisit() }
   watch = newWatch(signature)
   texturesSettledFor = null
+  pipelinesSettledFor = null
+  lastTravelPipelineCount = null
+  stableTravelPipelineFrames = 0
   schedule()
 }
 
@@ -954,23 +975,23 @@ function judgeStreamingWatch(): void {
 }
 
 /**
- * The texture entry of a place visit, pure: the count settled under EXACTLY the
+ * A return baseline, pure: the count settled under exactly the
  * bird's-eye signature the return is compared under (a lever that changed since
  * the settle, such as the panorama capture's targets, holds another resident
  * set), with no shader compile pending, and read back unchanged at departure.
  * Any other departure count — above it (streaming resumed), below it (a dip
  * that may follow resumed streaming and rise again), or unreadable — no longer
- * proves the settled count is the entry: null, the texture return goes
+ * proves the settled count is the entry: null, that counter goes
  * unjudged rather than charging a later stream to the visit.
  */
-export function departureTextureEntry(
+export function departureCount(
   signature: string,
-  settledFor: { signature: string; textures: number } | null,
+  settledFor: SettledCount | null,
   current: number | null,
   compiling: boolean,
 ): number | null {
   if (!settledFor || settledFor.signature !== signature || compiling) return null
-  return current === settledFor.textures ? settledFor.textures : null
+  return current === settledFor.count ? settledFor.count : null
 }
 
 function onStateChange(): void {
@@ -982,14 +1003,13 @@ function onStateChange(): void {
   const changed = sig !== currentSignature
   if (changed) judgeStreamingWatch()
   if (lastMode === 'travel' && mode === 'place' && pendingVisit === null) {
-    // The texture entry under the return's own gate: a bird's-eye count that
-    // has settled with no shader compile pending. Read mid-stream, uploads
-    // still due at departure would count as left behind on the settled return.
+    // Pending travel builds or uploads would count as place growth on return.
     const signature = currentRenderSignature('travel')
+    const compiling = pipelinesCompiling()
     pendingVisit = {
       signature,
-      pipelines: readPipelines(),
-      textures: departureTextureEntry(signature, texturesSettledFor, readCounts()?.textures ?? null, pipelinesCompiling()),
+      pipelines: departureCount(signature, pipelinesSettledFor, readPipelines(), compiling),
+      textures: departureCount(signature, texturesSettledFor, readCounts()?.textures ?? null, compiling),
     }
   }
   lastMode = mode
@@ -1076,6 +1096,7 @@ export function armRenderLeakWatch(): void {
       history,
       violations,
       forced: forced.length,
+      resident: residentPlaceResources(getRenderContext()?.gl),
       pipelines: {
         current: readPipelines(),
         entry: pendingVisit?.pipelines ?? null,

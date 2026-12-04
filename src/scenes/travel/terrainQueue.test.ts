@@ -66,6 +66,15 @@ describe('planChunkWindow (the synchronous loop expressed as data)', () => {
     expect(jobs.find((j) => j.chunk === '3,5')?.segments).toBe(20)
   })
 
+  it('keys non-nested fitted edges separately from the legacy height-only stitch', () => {
+    const segsAt = (dx: number) => dx === 0 ? 28 : 10
+    const [legacy] = planChunkWindow(0, 0, 0, segsAt)
+    const [fitted] = planChunkWindow(0, 0, 0, segsAt, true)
+    expect(fitted.fitEdgeAnchors).toBe(true)
+    expect(fitted.key).not.toBe(legacy.key)
+    expect(planChunkWindow(0, 0, 0, () => 10, true)[0].fitEdgeAnchors).toBe(false)
+  })
+
   it('is deterministic: two plans of the same window are identical', () => {
     const a = planChunkWindow(5, 7, 3, makeSegsAt(5))
     const b = planChunkWindow(5, 7, 3, makeSegsAt(5))
@@ -75,7 +84,7 @@ describe('planChunkWindow (the synchronous loop expressed as data)', () => {
 
 describe('orderChunkJobs (holes first, then nearest — a hole would be visible)', () => {
   const job = (chunk: string, dist2: number): ChunkJob => ({
-    cx: 0, cz: 0, segments: 56, edgeSegs: [56, 56, 56, 56], key: `${chunk}:56`, chunk, dist2,
+    cx: 0, cz: 0, segments: 56, fitEdgeAnchors: false, edgeSegs: [56, 56, 56, 56], key: `${chunk}:56`, chunk, dist2,
   })
 
   it('puts chunks without a drawable stand-in ahead of covered re-keys, nearest first within each class', () => {

@@ -54,15 +54,19 @@ export function currentSceneSun(): SceneSun | null {
   return current
 }
 
-export function useSceneSun(): SceneSun {
-  const lat = useGame(sceneSunLatitude)
-  const day = useGame((s) => Math.floor(s.day))
+/** A detached scene keeps its last day and never follows the travel position. */
+export function useSceneSun(placeLat?: number, detachedDay?: number): SceneSun {
+  const lat = useGame((s) => placeLat ?? sceneSunLatitude(s))
+  const day = useGame((s) => Math.floor(detachedDay ?? s.day))
   const rev = useGame((s) => s.balanceVersion)
   return useMemo(() => {
-    current = deriveSceneSun(lat, day)
-    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sceneSun = current
-    return current
+    const sun = deriveSceneSun(lat, day)
+    if (detachedDay === undefined) {
+      current = sun
+      if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sceneSun = current
+    }
+    return sun
     // rev: a debug edit of balance.sun re-derives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lat, day, rev])
+  }, [lat, day, rev, detachedDay])
 }

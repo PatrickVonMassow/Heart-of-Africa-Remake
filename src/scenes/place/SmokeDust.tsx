@@ -4,6 +4,7 @@
 // (smokeDust.ts); this file only draws them. Materials and geometry are MODULE
 // singletons (point 96): a fresh material per mount would relink the programs.
 
+import { usePlaceVisitEffect } from './placeVisitScope'
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three/webgpu'
@@ -134,7 +135,7 @@ export function WalkerDust() {
   const pos = useMemo(() => new THREE.Vector3(), [])
   const scl = useMemo(() => new THREE.Vector3(), [])
 
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placeDust = () => ({

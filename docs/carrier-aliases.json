@@ -36,6 +36,10 @@
     "1582": {
       "status": "absorbed",
       "why": "Split in d4b986bc3 (owner decision under the standing split rule, 24.11.2026): 1582 retitled to the clip-timed start lift; its resume and reversal cases moved to points 1583 and 1584. The carrier tick anchors the pre-split title."
+    },
+    "1622": {
+      "status": "absorbed",
+      "why": "Split in 0a536ec0a (owner decision under the standing split rule, 03.12.2026): 1622 retitled to the low-preset triangle cut; the frame-rate target and the attribution of driving cost, CPU median and stalls moved to point 1623. The carrier tick anchors the pre-split title."
     }
   }
 }

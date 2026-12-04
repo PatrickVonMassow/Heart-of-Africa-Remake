@@ -276,6 +276,33 @@ export const RED_CHARGES = [
     why: 'Full WebGL 2 run on main ac714e5cf, 23.10.2026 (log 10-51-21-476), owned by no point until filed as 1434; only this measured composition, every other one stays uncovered. The charge dies with it.',
   },
   {
+    point: 1434,
+    suite: 'polish-children',
+    kind: 'check',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    match: /no child walks without getting anywhere/i,
+    detailMatch: /^at cairo: worst child 1 at 0\.26 % of its own judged time/i,
+    detailReadsPrefix: true,
+    why: 'The 1434 walking-in-place red on WebGPU, section children-motion at cairo, run at ef9b528ec ' +
+      '(1613/1620 author commit, 02.12.2026, log 06-48-52-300). detailReadsPrefix: the record keeps the ' +
+      'measurement cut at the 200-character bound; what the bound removes is the burst tail and the ' +
+      '"Bad = …" legend, and the signature ends at character 59, clear of the bound. Only this measured ' +
+      'composition. The charge dies with point 1434.',
+  },
+  {
+    point: 1434,
+    suite: 'polish-children',
+    kind: 'check',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    match: /the group is still in the clear from the final camera standpoint/i,
+    detailMatch: /2 of 5 in the clear — at cairo/i,
+    why: 'The 1434 standpoint red on WebGPU, section children-motion at cairo, run at ef9b528ec (1613/1620 ' +
+      'author commit, 02.12.2026), beside the already charged "standpoint in the open" red. Only this ' +
+      'measured composition. The charge dies with point 1434.',
+  },
+  {
     point: 1493,
     suite: 'polish-children',
     kind: 'check',
@@ -948,6 +975,17 @@ export const RED_CHARGES = [
       'Charged to 1476 in the work order on 31.10.2026 (mouth 0.097 m over a -0.25 m surface at ' +
       '5f6679479) but never entered here; re-measured 24.11.2026 at f7084f857 on the 1582 branch, ' +
       'mouth 0.098 m, so the same red and not that branch\'s.',
+  },
+  {
+    point: 1476,
+    suite: 'polish-villagers',
+    backend: 'webgl',
+    kind: 'check',
+    match: /jar.s mouth is tipped under the water surface/i,
+    why:
+      'The same rotating jar-mouth red on WebGL 2: mouth 0.093 m over a -0.25 m surface at ' +
+      'aff7599cb (1620 branch, 03.12.2026), the value measured on WebGPU since 31.10.2026, so ' +
+      'pre-existing and not that branch\'s.',
   },
   {
     point: 1476,
@@ -1872,12 +1910,13 @@ export const RED_CHARGES = [
     point: 1580,
     suite: 'polish-villager-figures',
     kind: 'check',
-    match: /^head carrier: (each walker carries a basket exactly when it is flagged a carrier|the load.s base sits on the crown \(within 1 cm\))$/i,
+    match: /^head carrier: (each walker carries a basket exactly when it is flagged a carrier|the load.s base sits on the crown \(within 1 cm\)|the carrier found is still out on the walk once life is held)$/i,
     why:
       'OBSERVED 01.12.2026 in the full WebGPU polish-villager-figures run on feat/1605 2975b9c77: '
       + 'walker 1 flagged carrier without load, the crown-base check red as its consequence; the '
       + 'village-walk section alone green at the same HEAD. Point 1580 owns this intermittent '
-      + 'flag/basket mismatch (recurrence recorded there). The charge dies with 1580.',
+      + 'flag/basket mismatch (recurrence recorded there). 03.12.2026 06:33 WebGPU (under load): the '
+      + 'carrier was no longer on the walk once life was held, the same carrier-state timing. The charge dies with 1580.',
   },
   {
     point: 1607,

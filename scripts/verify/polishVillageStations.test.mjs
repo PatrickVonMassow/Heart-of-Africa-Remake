@@ -22,7 +22,17 @@ const run = new (Object.getPrototypeOf(async function () {}).constructor)(
 afterEach(() => vi.unstubAllGlobals())
 
 async function photograph({ marketX = -5.21, marketRadius = 2.9, radius = 30, failFrame = false } = {}) {
-  const state = { seed: 42, placeId: 'cairo', leavePlace() { this.placeId = null }, enterPlace(id) { this.placeId = id }, setJournalOpen() {} }
+  const state = {
+    seed: 42,
+    placeId: 'cairo',
+    balanceVersion: 0,
+    leavePlace() { this.placeId = null },
+    enterPlace(id) { this.placeId = id },
+    bumpBalance() { this.balanceVersion++ },
+    setJournalOpen() {},
+  }
+  const enterPlace = vi.spyOn(state, 'enterPlace')
+  const bumpBalance = vi.spyOn(state, 'bumpBalance')
   const matrix = (x, z, yaw = 0) => ({
     updateWorldMatrix() {},
     matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, Math.sin(yaw), 0, Math.cos(yaw), 0, x, 0, z, 1] },
@@ -64,12 +74,14 @@ async function photograph({ marketX = -5.21, marketRadius = 2.9, radius = 30, fa
       async () => {}, async () => {},
     )
   } catch (caught) { error = caught }
-  return { state, checks, frames, error, player, body: { x: 0, z: -2.45 }, market: { x: marketX, z: -5.76 } }
+  return { state, checks, frames, error, player, enterPlace, bumpBalance, body: { x: 0, z: -2.45 }, market: { x: marketX, z: -5.76 } }
 }
 
 it('photographs the live figure at the reported seed and restores the original world seed', async () => {
-  const { state, checks, frames, error } = await photograph()
+  const { state, checks, frames, error, enterPlace, bumpBalance } = await photograph()
   expect(error).toBeUndefined()
+  expect(bumpBalance).toHaveBeenCalledExactlyOnceWith()
+  expect(bumpBalance).toHaveBeenCalledBefore(enterPlace)
   expect(checks.map(c => c.pass)).toEqual([true, true, true, true])
   expect(frames).toHaveLength(1)
   expect(frames[0]).toMatchObject({ seed: 1838110026, place: 'bambara-village', subject: { local: { x: 0, y: 0.9, z: -2.45 } } })

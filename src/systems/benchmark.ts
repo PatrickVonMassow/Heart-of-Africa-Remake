@@ -20,7 +20,8 @@
 
 import { QUALITY_PRESETS, type DetailLevel, type QualityPreset } from '../config/quality'
 import { placeById } from '../world/geo'
-import { gpuPassSummaryLines, type BenchGpuPassBreakdown, type BenchGpuPassTiming } from './benchmarkPasses'
+import { gpuPassSummaryLines, type BenchGpuPassBreakdown, type BenchGpuPassTiming, type BenchPassSample } from './benchmarkPasses'
+import type { BenchUploadBytes } from './benchmarkUploads'
 
 /** Simulation timestep every benchmark frame is stepped with (seconds). */
 export const BENCH_DT = 1 / 60
@@ -176,8 +177,8 @@ interface BenchFrameCounts {
   /** Frames run and DISCARDED after a jump/config change (pipeline rebuild,
    *  chunk and flora streaming settle here). */
   settle: number
-  /** Frames run after the settle — the fixed step count; the first has no
-   *  interval to measure, so sample − 1 frame times are collected. */
+  /** Frames run after the settle. There are sample − 1 intervals between
+   *  their start times. */
   sample: number
 }
 
@@ -440,6 +441,24 @@ interface BenchEnvironment {
   startedAt: string
 }
 
+export interface BenchFrameDiagnostic {
+  /** 1-based position in this row's sample. */
+  frame: number
+  /** Start of this frame to start of the next (ms). The last sample has no
+   *  measured successor. A gap after submission belongs to this interval. */
+  frameMs: number | null
+  cpuMs: number
+  /** CPU milliseconds from the same frame. Scene includes render setup;
+   *  post includes render cleanup. Null if the phase hooks were not reached. */
+  cpuPhases: { updateMs: number; sceneMs: number; postMs: number } | null
+  /** Resolved render passes in submission order, null without a readback for
+   *  this frame. See gpuPassTiming for backend support. */
+  gpuPasses: BenchPassSample[] | null
+  /** Geometry buffer bytes submitted on the CPU in this frame, including
+   *  backend padding of new mapped buffers. Null when hooks are unavailable. */
+  uploadBytes: BenchUploadBytes | null
+}
+
 export interface BenchRow {
   config: string
   phase: BenchPhaseName
@@ -456,6 +475,8 @@ export interface BenchRow {
   /** Per-pass split of the measured GPU frames, in pass order (point 1549).
    *  null where the breakdown is unavailable; absent in older reports. */
   gpuPasses?: BenchGpuPassBreakdown | null
+  /** Sampled low-preset travel frames, in chronological order. */
+  frameDiagnostics?: BenchFrameDiagnostic[]
   vsyncLikely: boolean
   drawCalls: number
   triangles: number
@@ -697,6 +718,9 @@ export function benchSummaryLines(report: BenchReport): string[] {
   }
   lines.push(...gpuPassSummaryLines(report.gpuPassTiming, report.rows))
   if (report.lowProfile) lines.push(...lowProfileSummaryLines(report.lowProfile))
+  if (report.rows.some((row) => row.frameDiagnostics)) {
+    lines.push('', 'LOW PRESET FRAME DIAGNOSTICS — frameMs spans this frame start to the next. CPU and GPU timings are in ms. Null fields have no measurement.')
+  }
   return lines
 }
 

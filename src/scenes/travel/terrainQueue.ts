@@ -21,6 +21,8 @@ export interface ChunkJob {
    *  queued build can never run against stale edges: a changed window replans
    *  its jobs (fresh edgeSegs) rather than draining stale ones. */
   edgeSegs: readonly [number, number, number, number]
+  /** Fit non-nested edge grids together when the base grid is reduced. */
+  fitEdgeAnchors: boolean
   /** Geometry cache key — chunk plus its own and its neighbours' resolutions. */
   key: string
   /** Chunk identity `cx,cz` (the stand-in lookup while a re-key is queued). */
@@ -40,6 +42,7 @@ export function planChunkWindow(
   ccz: number,
   radius: number,
   segsAt: (dx: number, dz: number) => number,
+  fitEdgeAnchors = false,
 ): ChunkJob[] {
   const jobs: ChunkJob[] = []
   for (let dz = -radius; dz <= radius; dz++) {
@@ -55,13 +58,15 @@ export function planChunkWindow(
         Math.min(segments, segsAt(dx - 1, dz)),
         Math.min(segments, segsAt(dx + 1, dz)),
       ]
+      const fit = fitEdgeAnchors && edgeSegs.some((edge) => segments % edge !== 0)
       const chunk = `${ccx + dx},${ccz + dz}`
       jobs.push({
         cx: ccx + dx,
         cz: ccz + dz,
         segments,
         edgeSegs,
-        key: `${chunk}:${segments}:${edgeSegs.join(',')}`,
+        fitEdgeAnchors: fit,
+        key: `${chunk}:${segments}:${edgeSegs.join(',')}${fit ? ':fit' : ''}`,
         chunk,
         dist2: dx * dx + dz * dz,
       })

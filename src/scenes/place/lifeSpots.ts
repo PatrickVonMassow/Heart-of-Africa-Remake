@@ -366,10 +366,20 @@ export function childPlayGround(
     return free ? sample(x, z, r, free) : 1
   }
   /** Fraction of the disc with a building centre within reach; 1 when nothing is known. */
+  const nearFabric = (x: number, z: number): boolean => {
+    if (!fabric) return true
+    for (const [bx, bz] of fabric) {
+      const dx = bx - x
+      const dz = bz - z
+      // Reject the surrounding square before testing the exact radial reach.
+      if (Math.abs(dx) <= FABRIC_REACH && Math.abs(dz) <= FABRIC_REACH && Math.hypot(dx, dz) <= FABRIC_REACH) {
+        return true
+      }
+    }
+    return false
+  }
   const fabricAt = (x: number, z: number, r: number): number =>
-    fabric
-      ? sample(x, z, r, (sx, sz) => fabric.some(([bx, bz]) => Math.hypot(bx - sx, bz - sz) <= FABRIC_REACH))
-      : 1
+    fabric ? sample(x, z, r, nearFabric) : 1
   const measure = (x: number, z: number, r: number, clearance: number): PlayGround => ({
     x,
     z,

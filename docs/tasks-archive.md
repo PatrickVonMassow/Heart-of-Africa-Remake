@@ -48143,3 +48143,116 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   No new runtime dependency.
   Bundle: Steuerung & Performance.
   Source: user request of 02.12.2026 19:39 ("Beide Punkte ganz vorne in der Queue einreihen"), proposed 19:36 as "Benchmark auf schwacher Hardware auswertbar machen".
+
+- [x] 1619. Benchmark fixed-frame route overruns its 300 s budget on a lane that meets the rate
+  Source: finding 02.12.2026 on point 1613's head ac74ea8 (`local/1613-benchmark-red.log`): FAIL
+  "the fixed-frame benchmark route completes and reports — 299999 ms of a 300000 ms budget". The same
+  check was red without 1613's change on point 1614's head c7a7a0cf8 (02.12.2026 20:48, 300051 ms)
+  and UNMEASURED on its rerun (lane 4.3 fps < 6), so the route sits at the budget edge on this host;
+  the steady-state fps probe before the route reads above the settlement phases' rate.
+  Final state: the route's time is attributed per phase from a recorded run; either the probe judges
+  the lane on the route's own slowest phase, or a measured product slowdown is fixed. No budget raise
+  without that attribution.
+  Verifiable: `npm test -- benchmark` green or honestly UNMEASURED on WebGPU twice in a row; or,
+  after the split of 03.12.2026, RED twice with the FAIL naming the measured product stall it is
+  charged to (point 1620: settlement entry first-frame waits, 104.6 s / 105.3 s of 300 s on 3572ae8).
+  Criticality: low - a test-lane verdict; the player-visible stall it uncovered is point 1620.
+  Placement: directly before point 1613 (03.12.2026): 1613's required benchmark evidence cannot be
+  produced while this route overruns; re-measured red on a quiet host at 1613's head ac74ea8 (299999 ms).
+  Bundle: unbundled (verification only).
+
+- [x] 1620. Remove the multi-second stall when entering a settlement
+  Source: finding 03.12.2026 from point 1619's phase attribution (WebGPU, 8eda98f,
+  `local/verify-logs/2026-12-03T01-54-20-585-benchmark.log`): every settlement-standing phase spends
+  3.3-8.9 s on the first frame after the jump into Cairo (102 s summed over 14 entries; a second entry
+  with the same config still 7.3 s, so not a one-time compile), then ~0.5 s per frame for the next
+  7 frames before a steady 15 fps. Savanna, desert and driving first frames take 0.08-0.9 s.
+  Player impact: entering a settlement freezes the game for seconds; it also drives the fixed-frame
+  benchmark route over its 300 s budget (the route's FAIL after point 1619 is charged here).
+  Final state (narrowed 03.12.2026 by split; the few-frame target moved to point 1621): the systems
+  behind the entry stall are named from timing marks (`docs/perf-settlement-entry-findings.md`), and
+  the CPU-side entry work is cached or bounded across entries: navigation grid, villager body
+  templates and last-place dressed geometry, WebGPU pipeline handles; the benchmark's
+  firstSettleFrameMs times the first frame that draws the incoming scene.
+  Verifiable: Vitest for the changed caching and benchmark logic; measured repeat Cairo entry
+  shorter than before in the findings doc; picture check of a settlement right after entry on both
+  backends (no missing or popping buildings, no ghosting across the cut).
+  Criticality: medium - a player-visible freeze on every settlement entry.
+  Placement: directly after point 1619 and before point 1621 (03.12.2026).
+  Bundle: Steuerung & Performance.
+
+- [x] 1622. Low preset draws far fewer terrain and dressing triangles
+  Source: user order 03.12.2026 ("Ja, als Auftrag einreihen, ganz vorne in der Queue"), from the
+  user benchmark `local/sehrLangsamerPC2.json` (03.12.2026, WebGPU, adapter "intel gen-8", Chrome 140,
+  1536x864 @ dpr 1.25, build e503fac; low-preset rows complete, run aborted after 197 s).
+  Observed on the low preset (dprCap 0.8, floraDensity 0.6): savanna-standing 17.2 fps (GPU median/p95
+  29.4/36.8 ms, CPU median 50.9 ms, ~950k scene tris, 41 draws); desert-standing 23.3 fps (GPU
+  28.6/114.6 ms, CPU 29.8 ms, frame p99 3.4 s, max 9.5 s with CPU max only 69 ms); savanna-driving
+  3.8 fps (GPU 118.6/219.0 ms, 4x standing at nearly the same triangle count; frame median 262 ms,
+  max 7.8 s). Low profile: travel-dressing 460k tris (48-49 %), travel-terrain 353k tris (37 %,
+  169 meshes, identical in every preset: `src/config/quality.ts` has no terrain lever), travel-sea 65k.
+  Player impact: on the user's very slow PC the game is unplayable on the lowest preset; no open point
+  owns the low-preset target on weak hardware (1543's final state checks only schnellerPC).
+  User target: on low mostly above 30 fps, rarely below 20.
+  Split 03.12.2026 (cross-lane author round 0 stopped at step 1 without a commit, log
+  `local/1622-cross-author.log`: the driving increase sits in the `output` pass, median 27.5 -> 112.3 ms,
+  with rendered triangles rising 450k -> 632k, but the report has no frame-aligned evidence to tell draw
+  workload from uploads or queue delay). Attribution of the driving 4x, the 51 ms CPU median and the
+  multi-second stalls moved to point 1623; this point keeps the triangle cut, which lowers the measured
+  `output` pass cost whatever 1623 finds.
+  Decision (03.12.2026, recorded for veto): the terrain lever lowers the BASE travel-terrain mesh
+  resolution on low (`terrainRefine` is already off there), per point 1497's spec and projection
+  (`docs/bench/310-projection.md`); 1497 closes with this point. Veto effect: low keeps the base mesh
+  and only dressing is cut.
+  Final state: on low the travel terrain and the travel dressing each draw substantially fewer
+  triangles than at e503fac (benchmark rows `travel-terrain`, `travel-dressing`; together at most half
+  of today's ~813k), with no noticeable loss on medium/high; the frame-rate target is 1623's.
+  Work:
+  1. Terrain base-mesh resolution lever for low, values in `src/config/quality.ts`, marked calibratable.
+  2. Cut the low dressing triangle count substantially (density, LOD distance or model detail), values
+     in `src/config/quality.ts`, marked calibratable.
+  Verifiable: Vitest for changed logic and preset values; Playwright benchmark suite on WebGPU;
+  picture check of low-preset savanna/desert frames on both backends. Evidence: the user's re-run
+  of the benchmark on the very slow PC.
+  Criticality: high - the game is unplayable on the user's weakest machine.
+  Placement: FIRST in the work order, ahead of every open point (user order 03.12.2026); point 1620,
+  already in its landing run when this was filed, finishes first.
+  Bundle: Steuerung & Performance.
+
+- [x] 1623. F8 report attributes the slow low-preset rows frame by frame
+  Source: split from point 1622 on 03.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
+  vorne in der Queue", benchmark `local/sehrLangsamerPC2.json`, WebGPU, Intel Gen-8, build e503fac);
+  narrowed to its first step on 03.12.2026 (split: the fix waits on a user re-run, now point 1624).
+  Observed on low: savanna-driving 3.8 fps with the `output` pass median 27.5 -> 112.3 ms against
+  standing; savanna-standing CPU median 50.9 ms (driving 26 ms); desert-standing frame p99 3.4 s, max
+  9.5 s with CPU max 69 ms. The cross-lane author could not attribute these from the report alone.
+  Final state: the F8 report is frame-aligned for the slow rows: per-frame interval, CPU phases, GPU
+  pass times and terrain/dressing upload bytes, so one user re-run on the very slow PC attributes the
+  driving `output`-pass increase, the 51 ms standing CPU median and the multi-second stalls.
+  Verifiable: Vitest for the report fields; Playwright benchmark suite on WebGPU; picture check of
+  low-preset frames on both backends (the report must not change the picture).
+  Criticality: high - without it the cause on the user's weakest machine cannot be attributed.
+  Placement: directly after 1622, ahead of every other open point (user order 03.12.2026).
+  Bundle: Steuerung & Performance.
+
+- [x] 1621. Keep the last settlement's node programs resident so a repeat entry takes a few frames
+  Source: split from point 1620 on 03.12.2026 after three author rounds. Measured remainder: a warmed
+  repeat Cairo entry still waits ~1.7 s for the first settlement frame, owned mainly by Three r185
+  node graph construction (~530 ms, 61 node-builder calls) that reruns on every remount because
+  disposing a NodeMaterial frees its render objects, bindings and node state
+  (`docs/perf-settlement-entry-findings.md`, "Node program ownership").
+  Decision (03.12.2026, recorded for veto): keep the LAST settlement's scene subtree, materials and
+  render objects resident but detached after a leave, bounded to one place and released when a
+  different place, seed or graphics detail is entered; the travel-return leak gate counts that one
+  resident place as an expected, bounded allowance instead of a leak. Veto effect: fall back to
+  pre-warming on approach (compileAsync near a settlement) and spreading villager mounts over frames.
+  Final state: a repeat entry with an unchanged config costs no more than a few frames of normal
+  frame time.
+  Verifiable: benchmark phase rows show settlement firstSettleFrameMs and settle frames close to the
+  savanna phases; `npm test -- benchmark` route green on WebGPU; leak gate green with the bounded
+  allowance; Vitest for the residency lifetime; picture check of a settlement right after re-entry
+  on both backends.
+  Criticality: medium - a player-visible freeze on every settlement entry.
+  Placement: directly after point 1620 and before point 1613 (03.12.2026): 1613's benchmark evidence
+  needs the route inside its budget.
+  Bundle: Steuerung & Performance.

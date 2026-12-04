@@ -1,7 +1,10 @@
 import { act, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PerspectiveCamera, RenderPipeline, Scene, Texture, WebGPURenderer } from 'three/webgpu'
+import { NodeFrame, PerspectiveCamera, RenderPipeline, Scene, Texture, WebGPURenderer } from 'three/webgpu'
 import { velocity } from 'three/tsl'
+import BloomNode from 'three/addons/tsl/display/BloomNode.js'
+import GTAONode from 'three/addons/tsl/display/GTAONode.js'
+import TRAANode from 'three/addons/tsl/display/TRAANode.js'
 import { Effects } from './Effects'
 import { createScenePass } from './scenePass'
 import { useUi } from '../state/ui'
@@ -176,6 +179,69 @@ describe('post chain ownership', () => {
     expect(dispose).toHaveBeenCalledTimes(1)
     view.unmount()
     dispose.mockRestore()
+  })
+
+  it('keeps the common passes on a scene cut and restarts the same temporal history', () => {
+    useGame.setState({ mode: 'travel' })
+    useUi.setState({ detailLevel: 'high', traaEnabled: true, ssaoEnabled: true })
+    const temporalPrototype = TRAANode.prototype as TRAANode & { setSize(width: number, height: number): void }
+    const resetHistory = vi.spyOn(temporalPrototype, 'setSize')
+    const disposals = [vi.spyOn(TRAANode.prototype, 'dispose'), vi.spyOn(BloomNode.prototype, 'dispose'), vi.spyOn(GTAONode.prototype, 'dispose')]
+    const view = mountEffects()
+    try {
+      const temporal = resetHistory.mock.instances.at(-1)
+      expect(temporal).toBeInstanceOf(TRAANode)
+      for (const mode of ['place', 'travel', 'place'] as const) {
+        resetHistory.mockClear()
+        act(() => useGame.setState({ mode }))
+        expect(resetHistory).toHaveBeenCalledExactlyOnceWith(1, 1)
+        expect(resetHistory.mock.instances[0]).toBe(temporal)
+        disposals.forEach((dispose) => expect(dispose).not.toHaveBeenCalled())
+      }
+      view.unmount()
+      disposals.forEach((dispose) => expect(dispose).toHaveBeenCalledTimes(1))
+    } finally {
+      resetHistory.mockRestore()
+      disposals.forEach((dispose) => dispose.mockRestore())
+    }
+  })
+
+  it.each(['medium', 'high'] as const)('seeds TRAA from the new scene before resolving a cut at %s', (detailLevel) => {
+    useGame.setState({ mode: 'travel' })
+    useUi.setState({ detailLevel, traaEnabled: true, ssaoEnabled: true })
+    const temporalPrototype = TRAANode.prototype as unknown as {
+      setSize(width: number, height: number): void
+      updateBefore(frame: NodeFrame): void
+      beautyNode: { renderTarget: { setSize(width: number, height: number): void; texture: Texture } }
+    }
+    const sizes = vi.spyOn(temporalPrototype, 'setSize')
+    const view = mountEffects()
+    const temporal = sizes.mock.contexts.at(-1) as typeof temporalPrototype
+    const gl = fiber.state.gl as WebGPURenderer
+    const copy = vi.spyOn(gl, 'copyTextureToTexture').mockImplementation(() => {})
+    vi.spyOn(gl, 'initRenderTarget').mockImplementation(() => {})
+    vi.spyOn(gl, 'setScissorTest').mockImplementation(() => {})
+    const frame = new NodeFrame()
+    frame.renderer = gl
+    const beauty = temporal.beautyNode.renderTarget
+    beauty.setSize(32, 16)
+
+    // Run r185's real history logic with the renderer's GPU operations mocked.
+    temporal.updateBefore(frame)
+    const history = copy.mock.calls[0][1]
+    copy.mockClear()
+    temporal.updateBefore(frame)
+    expect(copy).toHaveBeenCalledTimes(1)
+    expect(copy.mock.calls[0][0]).not.toBe(beauty.texture)
+
+    act(() => useGame.setState({ mode: 'place' }))
+    const draw = vi.mocked(gl.render)
+    draw.mockClear()
+    copy.mockClear()
+    temporal.updateBefore(frame)
+    expect(copy.mock.calls[0]).toEqual([beauty.texture, history])
+    expect(copy.mock.invocationCallOrder[0]).toBeLessThan(draw.mock.invocationCallOrder[0])
+    view.unmount()
   })
 
   // Point 1520: a replaced environment texture leaks its PMREM render target, so

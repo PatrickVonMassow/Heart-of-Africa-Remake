@@ -92,6 +92,7 @@ export const NON_RENDER_VERIFY = new Set([
   'backend-lane-core.mjs', // WHICH lanes exist and whether a renderer is software; the check drives the browser
   'baseline-classify-core.mjs',
   'baseline-classify.mjs',
+  'benchmark-route.mjs', // phase attribution and verdict from the trace recorded by benchmark.mjs
   'carriedJar.mjs', // the carried-jar projection and pixel verdict; polish-villager-figures.mjs hands it its page
   'device-loss-core.mjs', // the device-loss FAIL rule _browser.mjs arms on every suite page; drives no browser itself
   'childMotionMetric.mjs', // the children's shuffle/rescue verdict over a recorded trace; the polish-* suites and the replay test record it
@@ -110,6 +111,7 @@ export const NON_RENDER_VERIFY = new Set([
   'edgeBandSettle.mjs', // shot-window settle decisions with injected reads/gaps; the polish-* suites drives the browser
   'errandShutter.mjs', // the fill shot's line test over positions; polish-villagers.mjs reads them
   'garmentOverhead.mjs', // the overhead garment camera's geometry; polish-villager-figures.mjs places the camera
+  'walkerShutter.mjs', // the walker frame predicates; polish-villager-figures.mjs evaluates them in its page
   'hop-owners.mjs', // polish-settlement's place-hop report lines; the suite reads the page
   'standOrder.mjs', // the stand-order moment over errand state; polish-villagers.mjs drives the page
   'rimSeam.mjs', // the river-rim band lines on the camera's forward line; polish-villagers.mjs projects them

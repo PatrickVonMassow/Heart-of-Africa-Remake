@@ -12,7 +12,8 @@
 import { launchVerifyBrowser, assertBackend } from './_browser.mjs'
 import { frameShutter } from './frameSubject.mjs'
 import { fileURLToPath } from 'node:url'
-import { timingVerdict, isWallCap, laneFpsProbe, laneHeader, unmeasuredLine } from './load-proof-core.mjs'
+import { isWallCap, unmeasuredLine } from './load-proof-core.mjs'
+import { formatBenchmarkTimings, judgeBenchmarkRoute } from './benchmark-route.mjs'
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
 const OUT = fileURLToPath(new URL('../../verification/', import.meta.url))
@@ -32,18 +33,13 @@ page.on('console', (m) => {
 })
 page.on('pageerror', (e) => errors.push(String(e)))
 
-// `?bench=short` shrinks the sample so the run fits a regression suite; the
-// full sweep is the same code path with the shipped frame counts.
-await page.goto(new URL('?bench=short', BASE).href)
+// Boot without the URL autostart so F8 owns the start and the before snapshot.
+await page.goto(BASE)
 await page.evaluate(() => localStorage.clear())
 await page.reload()
 await page.waitForFunction(() => window.__game && window.__ui && window.__renderer, null, { timeout: 60000 })
 await assertBackend(page)
 await page.waitForTimeout(3000)
-// The lane's delivered rate (point 642): the route below is a fixed frame count
-// inside a wall budget, so it declares the rate it needs.
-const laneFps = await page.evaluate(laneFpsProbe, 2000).catch(() => null)
-console.log(laneHeader(laneFps))
 await page.evaluate(() => {
   window.__game.getState().setJournalOpen(false)
   window.__game.getState().leavePlace()
@@ -58,6 +54,7 @@ const BEFORE = await page.evaluate(() => {
   ui.setWheelZoomEnabled(true)
   ui.setTravelZoom(1.5)
   ui.setJournalDnd(false)
+  window.__ui.setState({ terrainBaseScaleOverride: 0.8 })
   window.__balance.travelSpeed = 7.25
   window.__origRandom = Math.random
   const s = window.__ui.getState()
@@ -67,6 +64,7 @@ const BEFORE = await page.evaluate(() => {
     traaEnabled: s.traaEnabled,
     shadowsEnabled: s.shadowsEnabled,
     shadowMapHalf: s.shadowMapHalf,
+    terrainBaseScaleOverride: s.terrainBaseScaleOverride,
     travelZoom: s.travelZoom,
     journalDnd: s.journalDnd,
     travelSpeed: window.__balance.travelSpeed,
@@ -78,7 +76,37 @@ const BEFORE = await page.evaluate(() => {
 })
 
 // --- F8 starts the run, the modal comes up -----------------------------------
-await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F8' })))
+const ROUTE_BUDGET_MS = 300000
+await page.evaluate(async () => {
+  const { captureBenchmarkPhaseTimings } = await import('/src/systems/benchmarkRun.ts')
+  const { benchProgress, benchReport } = window.__ui.getState()
+  if (benchProgress !== null || benchReport !== null) throw new Error('benchmark already started before F8')
+  const capture = captureBenchmarkPhaseTimings()
+  let reportAt = null
+  let aborted = false
+  const unsubscribe = window.__ui.subscribe((state, previous) => {
+    if (state.benchReport === null || state.benchReport === previous.benchReport) return
+    reportAt = performance.now()
+    aborted = state.benchReport.aborted
+  })
+  window.__readBenchRoute = () => {
+    unsubscribe()
+    capture.stop()
+    delete window.__readBenchRoute
+    return { phases: capture.phases, startedAt, reportAt, aborted, observedAt: performance.now() }
+  }
+  // The HUD reads autostart at mount. The runner reads the short frame counts
+  // at F8, so set the short mode after the game has mounted.
+  const url = new URL(location.href)
+  url.searchParams.set('bench', 'short')
+  history.replaceState(history.state, '', url)
+  const startedAt = performance.now()
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F8' }))
+})
+// The controller bounds the waits. Publication is judged on the page clock,
+// from F8, even if a Playwright poll observes the report later.
+const routeDeadline = performance.now() + ROUTE_BUDGET_MS
+const routeLeft = () => Math.max(1, routeDeadline - performance.now())
 await page.waitForFunction(() => window.__ui.getState().benchProgress !== null, null, { timeout: 60000 })
 const modalUp = await page.locator('.bench-progress').count()
 check('the progress modal is up while the benchmark runs', modalUp === 1, `${modalUp} modal(s)`)
@@ -93,21 +121,6 @@ check(
 )
 
 // --- the sweep finishes with one row per config × phase ----------------------
-// A TIMING check (point 642): a fixed frame count must fit the 300 s budget, so
-// the route needs its total over 80 % of the budget. The route always runs and
-// is judged after it: completing is PASS on any lane; missing the budget on a
-// lane below that rate is UNMEASURED and the run ends without the report checks;
-// missing it on a lane that meets the rate is red.
-const ROUTE_BUDGET_MS = 300000
-const routeNeedFps = Math.max(1, Math.ceil(progressNames.total / ((ROUTE_BUDGET_MS / 1000) * 0.8)))
-// Measured before the route, in the steady state: a boot-time reading can
-// include a multi-second build hitch (collision read 0.2 fps on a hardware lane).
-// A failed probe leaves the rate unmeasured (null), never the boot reading.
-const routeFps = await page.evaluate(laneFpsProbe, 2000).catch(() => null)
-const routeStarted = Date.now()
-// Every wait of the route shares its one deadline, so a slow lane still ends
-// in the UNMEASURED verdict below instead of a throw.
-const routeLeft = () => Math.max(1, routeStarted + ROUTE_BUDGET_MS - Date.now())
 const wallCapToNull = (err) => {
   if (!isWallCap(err)) throw err
   return null
@@ -144,22 +157,25 @@ const hazeBack = hazeOff ? await hazeIn('all-off', true) : null
 if (hazeBack) {
   check('the next config draws the ground haze again in its desert phase', hazeBack.shown === true, JSON.stringify(hazeBack))
 }
-const routeDone =
-  hazeBack !== null &&
-  (await page
-    .waitForFunction(() => window.__ui.getState().benchReport !== null, null, { timeout: routeLeft() })
-    .then(() => true, (err) => wallCapToNull(err) ?? false))
+await page.waitForFunction(() => window.__ui.getState().benchReport !== null, null, { timeout: routeLeft() }).catch(wallCapToNull)
+const trace = await page.evaluate(() => window.__readBenchRoute())
+const route = judgeBenchmarkRoute(trace, ROUTE_BUDGET_MS, progressNames.total)
+for (const line of formatBenchmarkTimings(route, ROUTE_BUDGET_MS)) console.log(line)
 const routeName = 'the fixed-frame benchmark route completes and reports'
-const routeLane = timingVerdict({ ok: routeDone, needFps: routeNeedFps, measuredFps: routeFps })
-if (routeLane.verdict === 'unmeasured') console.log(unmeasuredLine(routeName, routeLane.reason))
-else check(routeName, routeDone, `${Date.now() - routeStarted} ms of a ${ROUTE_BUDGET_MS} ms budget`)
-if (!routeDone) {
+if (route.verdict === 'unmeasured') console.log(unmeasuredLine(routeName, route.reason))
+else {
+  const duration = `${route.elapsedMs.toFixed(0)} ms of a ${ROUTE_BUDGET_MS} ms budget`
+  const detail = trace.aborted ? 'the run reported an abort' : [duration, route.reason].filter(Boolean).join(' — ')
+  check(routeName, route.done, detail)
+}
+if (!route.done) {
   check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '))
   await browser.close()
-  console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECK(S) FAILED`)
-  if (routeLane.verdict === 'unmeasured') console.log('unmeasured checks: 1 (they did not run; not both-backend coverage)')
+  if (failures > 0) console.log(`${failures} CHECK(S) FAILED`)
+  if (route.verdict === 'unmeasured') console.log('unmeasured checks: 1 (report checks did not run; not both-backend coverage)')
   process.exit(failures === 0 ? 0 : 1)
 }
+if (hazeOff === null || hazeBack === null) check('both desert haze observations were captured', false)
 const result = await page.evaluate(() => {
   const file = window.__ui.getState().benchReport
   return { filename: file.filename, aborted: file.aborted, report: JSON.parse(file.json) }
@@ -176,6 +192,9 @@ const sweep = await page.evaluate(async () => {
 })
 const configs = sweep.configs
 const phases = sweep.phases
+const timedPhases = route.rows.filter((row) => row.complete).length
+const expectedTimings = (configs.length + 1) * phases.length
+check('the timing trace covers every phase including warm-up', timedPhases === expectedTimings, `${timedPhases}/${expectedTimings} phases timed`)
 check('the run completed without an abort', result.aborted === false)
 check(
   'one report row per config and phase',
@@ -376,6 +395,66 @@ check(
   lowRows.length === phases.length,
   `${lowRows.length} low-preset rows`,
 )
+const diagnosticRows = report.rows.filter((row) => Array.isArray(row.frameDiagnostics))
+check(
+  'frame diagnostics cover exactly the three low-preset travel rows',
+  diagnosticRows.length === 3 && diagnosticRows.every((row) => row.config === 'low-preset' && row.place === null),
+  diagnosticRows.map((row) => `${row.config}/${row.phase}`).join(', '),
+)
+for (const row of diagnosticRows) {
+  const frames = row.frameDiagnostics
+  const intervals = frames.slice(0, -1).map((frame) => frame.frameMs)
+  const isTime = (ms) => Number.isFinite(ms) && ms >= 0
+  check(
+    `LOW ${row.phase}: frame diagnostics preserve sample order, wall intervals, CPU phases and upload bytes`,
+    frames.length === report.frames.sample && frames.at(-1)?.frameMs === null &&
+      intervals.length === row.frame.n && intervals.every((ms) => isTime(ms) && ms > 0) &&
+      Math.max(...intervals) === row.frame.max &&
+      frames.every((frame, i) => {
+        const { updateMs, sceneMs, postMs } = frame.cpuPhases ?? {}
+        const { terrain, dressing } = frame.uploadBytes ?? {}
+        return frame.frame === i + 1 && [updateMs, sceneMs, postMs].every(isTime) &&
+          Math.abs(updateMs + sceneMs + postMs - frame.cpuMs) < 0.001 &&
+          [terrain, dressing].every((bytes) => Number.isSafeInteger(bytes) && bytes >= 0)
+      }),
+    `${frames.length} frames, longest interval ${Math.max(...intervals)} ms`,
+  )
+  const resolved = frames.filter((frame) => Array.isArray(frame.gpuPasses))
+  check(
+    `LOW ${row.phase}: GPU pass samples are aligned with the diagnostic frames`,
+    report.env.backend === 'webgl2' || report.gpuTiming.available !== true || report.gpuPassTiming?.available !== true
+      ? frames.every((frame) => frame.gpuPasses === null)
+      : resolved.length === frames.length && resolved.length === row.gpuPasses?.frames &&
+        resolved.every(({ gpuPasses }) => gpuPasses.some(({ pass }) => pass === 'output') &&
+          gpuPasses.every(({ call, ms }, i) => call === i + 1 && isTime(ms))),
+    `${resolved.length}/${frames.length} frames with pass timings`,
+  )
+}
+
+// Reference: e503fac, local/sehrLangsamerPC2.json, full WebGPU run. The
+// named groups are the scene inventory, so the geometry budget can also be
+// checked in the short route and on WebGL without a timing comparison.
+const oldLowTerrain = 352832
+const oldLowDressing = {
+  'savanna-standing': 460432,
+  'desert-standing': 49992,
+  'savanna-driving': 464074,
+}
+const savannaBudget = (oldLowTerrain + oldLowDressing['savanna-standing']) / 2
+for (const [phase, oldDressing] of Object.entries(oldLowDressing)) {
+  const groups = lowRows.find((row) => row.phase === phase)?.sceneTriangles
+  const terrain = groups?.['travel-terrain']?.tris
+  const dressing = groups?.['travel-dressing']?.tris
+  const budget = Math.min(savannaBudget, (oldLowTerrain + oldDressing) / 2)
+  check(
+    `LOW ${phase}: terrain and dressing each drop by at least 25% and together fit the half-geometry budget`,
+    groups?.['travel-terrain']?.meshes === 169 && terrain > 0 && dressing > 0 &&
+      terrain <= oldLowTerrain * 0.75 && dressing <= oldDressing * 0.75 &&
+      terrain + dressing <= budget,
+    `terrain ${oldLowTerrain} -> ${terrain} (${groups?.['travel-terrain']?.meshes}/169 chunks); ` +
+      `dressing ${oldDressing} -> ${dressing}; total ${terrain + dressing} / ${budget}`,
+  )
+}
 check(
   'the report carries a low-preset cost profile with a ranked phase for every low row',
   !!low && Array.isArray(low.phases) && low.phases.length === lowRows.length && typeof low.headlinePhase === 'string',
@@ -441,6 +520,7 @@ const after = await page.evaluate(() => {
     traaEnabled: s.traaEnabled,
     shadowsEnabled: s.shadowsEnabled,
     shadowMapHalf: s.shadowMapHalf,
+    terrainBaseScaleOverride: s.terrainBaseScaleOverride,
     travelZoom: s.travelZoom,
     journalDnd: s.journalDnd,
     travelSpeed: window.__balance.travelSpeed,

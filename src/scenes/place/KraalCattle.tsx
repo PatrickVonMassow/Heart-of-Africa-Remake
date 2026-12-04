@@ -8,6 +8,7 @@
 // part ever reaches the fence, and its fore and hind body circles are published
 // for the traveller and the goats to resolve against.
 
+import { usePlaceVisitEffect, usePlaceVisitMemo, usePlaceVisitScope } from './placeVisitScope'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three/webgpu'
@@ -34,7 +35,8 @@ export function KraalCattle({ seed, placeId, pen, colliders }: { seed: number; p
   const groundHeight = usePlaceGround()
   // Read once per visit, like the dress and the seasonal presence: time does
   // not advance inside a settlement.
-  const count = useMemo(() => kraalHerdForPlace(placeId, useGame.getState().day), [placeId])
+  const { day } = usePlaceVisitScope()
+  const count = useMemo(() => kraalHerdForPlace(placeId, day ?? useGame.getState().day), [placeId, day])
   const bodySegments = useUi(effectiveFaunaBodySegments)
   // One rig per coat colour; the herd cycles through them.
   const rigs = useMemo(
@@ -55,7 +57,7 @@ export function KraalCattle({ seed, placeId, pen, colliders }: { seed: number; p
   useEffect(() => () => material.dispose(), [material])
   const reach = useMemo(() => Math.max(...rigs.map(cattleReach)), [rigs])
   const hold = useMemo(() => cattleHoldRadius(pen, colliders, reach), [pen, colliders, reach])
-  const anchors = useMemo(() => (hold > 0 ? cattleAnchors(seed, count, pen, hold, colliders) : []), [seed, count, pen, hold, colliders])
+  const anchors = usePlaceVisitMemo(() => (hold > 0 ? cattleAnchors(seed, count, pen, hold, colliders) : []), [seed, count, pen, hold, colliders])
   // Every beast's fore and hind circles, mutated in place each frame.
   const circles = useMemo(
     () =>
@@ -78,7 +80,7 @@ export function KraalCattle({ seed, placeId, pen, colliders }: { seed: number; p
   const scene = useMemo<Collider[]>(() => [], [])
 
   // Publish the bodies for the traveller and the goats while mounted.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     cattleLiveColliders.length = 0
     for (const pair of circles) cattleLiveColliders.push(pair[0], pair[1])
     return () => {
@@ -138,7 +140,7 @@ export function KraalCattle({ seed, placeId, pen, colliders }: { seed: number; p
       }
     }
   })
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     // Published at mount too, so a capture reads zero cattle without a frame.

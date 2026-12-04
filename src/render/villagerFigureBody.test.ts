@@ -96,6 +96,22 @@ describe('the glTF body hung into the code-built rest', () => {
     }
   })
 
+  it('keeps the measured trunk envelope when visiting the mesh edges in one pass', () => {
+    const { p } = gltfPerson(asset, 'female', 'adult', 0.6)
+    expect(p.chestY).toBeCloseTo(0.889926221411107, 12)
+    expect(p.chestHalfW).toBeCloseTo(0.11810661769541733, 12)
+    expect(p.chestHalfD).toBeCloseTo(0.12667653663700112, 12)
+    expect(p.waistHalfW).toBeCloseTo(0.10771763739182519, 12)
+    expect(p.pelvisHalfW).toBeCloseTo(0.12769689082601568, 12)
+    expect(p.trunkSections).toHaveLength(41)
+    for (const [actual, expected] of [
+      [p.trunkSections![0], [0.5690251178054809, 0.14303556523502314, 0.0896583575467888]],
+      [p.trunkSections![40], [1.0728651178054829, 0.07515199997426117, 0.04361252779713723]],
+    ] as const) {
+      expected.forEach((value, i) => expect(actual[i]).toBeCloseTo(value, 12))
+    }
+  })
+
   it('the child keeps a child’s head: a larger share of its stature than the adult’s', () => {
     for (const sex of SEXES) {
       const child = gltfPerson(asset, sex, 'child').p

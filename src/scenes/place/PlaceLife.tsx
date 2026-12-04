@@ -8,8 +8,10 @@
 // Mostly animation: the few game effects it causes (heard words through
 // hearUtterance, the loom's cloth record) go through the store.
 
+import { usePlaceVisitEffect, usePlaceVisitMemo, usePlaceVisitScope } from './placeVisitScope'
+import { useVisitPresence } from './useVisitPresence'
 import { usePlaceGround } from './PlaceGroundContext'
-import { useCallback, useContext, useEffect, useMemo, useRef, type RefObject } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three/webgpu'
 import { mulberry32 } from '../../world/noise'
@@ -56,13 +58,11 @@ import {
 import { effectiveFaunaBodySegments, effectiveFigureLimbSegments, useUi } from '../../state/ui'
 import { useFigureLook } from './useFigureLook'
 import { useColdCloaks } from './useColdCloaks'
-import { presenceAt } from '../../systems/seasonalLife'
 import { devAssert } from '../../systems/devAssert'
 import { markActor } from '../actorLabelSource'
-import { placeById } from '../../world/geo'
 import { useGame } from '../../state/store'
-import { PORTER_WALK, START_YEAR, TASK_LOAD_HANDLING, VILLAGER_MOTION, VILLAGER_POSE, balance } from '../../config/balance'
-import { planPorterRoutes, reconcilePorters, stepPorter, walkableStep, type PorterCrew, type PorterState } from './porterWalk'
+import { PORTER_WALK, TASK_LOAD_HANDLING, VILLAGER_MOTION, VILLAGER_POSE, balance } from '../../config/balance'
+import { planPorterRoutes, reconcilePorters, stepPorter, walkableStep, type PorterState } from './porterWalk'
 import { climbBoulder } from './looseRocks'
 import type { RegionPlaceStyle } from './regionStyles'
 import {
@@ -331,7 +331,7 @@ function Loom({
   const yaw = Math.atan2(station.fx, station.fz)
   const waterSide = station.ax * station.fz - station.az * station.fx >= 0 ? 1 : -1
 
-  const rand = useMemo(() => mulberry32((Math.round(station.seat.x * 128) ^ Math.round(station.seat.z * 977)) >>> 0), [station])
+  const rand = usePlaceVisitMemo(() => mulberry32((Math.round(station.seat.x * 128) ^ Math.round(station.seat.z * 977)) >>> 0), [station])
   const work = useMemo(() => createLoomWork(cfg, rand), [cfg, rand])
   const pose = useRef<FigurePose | null>(loomPose(loomPicture(work)))
   // His own mutable pose, born at rest: a null here is never written, and the
@@ -767,6 +767,7 @@ function Kids({
    *  the live ones this component moves, so nothing is copied per frame. */
   childBodies: RefObject<readonly InhabitantBody[]>
 }) {
+  const { visit } = usePlaceVisitScope()
   const groundHeight = usePlaceGround()
   const camera = useThree((state) => state.camera)
   const refs = useRef<Array<THREE.Group | null>>([])
@@ -914,7 +915,7 @@ function Kids({
   }, [colliders, radius, x, z, playRadius, bodySet, kidIndex, stage, bank, observed])
 
   // Each visit spawns one game on validated ground inside its own quarter.
-  const round = useMemo(() => {
+  const round = usePlaceVisitMemo(() => {
     const rand = mulberry32((seed + 5171) >>> 0)
     const spots = Array.from({ length: count }, (_, i) => {
       const a = (i / Math.max(1, count)) * Math.PI * 2
@@ -1016,7 +1017,7 @@ function Kids({
   const bodyWeights = useRef<TagBodyWeights[]>([])
   const bodyAims = useRef<Array<GrabAim | null>>([])
   const seenTags = useRef(0)
-  const cryRand = useMemo(() => mulberry32((seed + 9127) >>> 0), [seed])
+  const cryRand = usePlaceVisitMemo(() => mulberry32((seed + 9127) >>> 0), [seed])
   // Dev-only shutter on the catch (work-order 1176): `catch` holds the very
   // frame the hand lands, `beat` a frame late in the caught child's stand.
   const catchCapture = useRef<{ armed: 'catch' | 'beat' | null; held: boolean; pending: boolean }>({
@@ -1026,6 +1027,28 @@ function Kids({
   })
   const catchShot = useRef<TagCatchShot | null>(null)
   const beatShot = useRef<TagBeatShot | null>(null)
+
+  useLayoutEffect(() => {
+    for (const gesture of gestures.current) gesture.current = restGesture()
+    for (const gait of gaits.current) gait.current = 0
+    for (const pose of poses.current) {
+      pose.current = { left: { ...REST_POSE.left }, right: { ...REST_POSE.right }, lean: 0, turn: 0 }
+    }
+    childYaws.current = []
+    childSettling.current = []
+    gaitOffsets.current.fill(0)
+    grabSides.current = []
+    grabTurns.current = []
+    bodyWeights.current = []
+    bodyAims.current = []
+    seenTags.current = 0
+    tapOpening.current = null
+    arrivalOpenings.current = []
+    chargeCapture.current = { armed: false, held: false }
+    catchCapture.current = { armed: null, held: false, pending: false }
+    catchShot.current = null
+    beatShot.current = null
+  }, [visit])
 
   useFrame((_, rawDt) => {
     if (isLifeFrozen()) return
@@ -1387,7 +1410,7 @@ function Kids({
   })
 
   // Dev hook for the headless verification (CLAUDE.md §7.2): the live game.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     const bank = round.bank
@@ -1867,7 +1890,7 @@ function Goats({ seed, count, pen, colliders }: { seed: number; count: number; p
   // DEV hook for the headless capture (point 1419): set goat `i` down at
   // `from` (when given) and walk it toward `to`; `to` null hands it back to
   // its grazing wobble.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placeGoatSteer = (i: number, to: { x: number; z: number } | null, from?: { x: number; z: number }) => {
@@ -1946,10 +1969,9 @@ function Porters({
     [nav, stops, seed, count],
   )
   // Reset whenever the routes are another plan, not only another count.
-  const crew = useRef<PorterCrew | null>(null)
-  crew.current = reconcilePorters(crew.current, routes, seed)
-  const states = useRef<PorterState[]>(crew.current.states)
-  states.current = crew.current.states
+  const crew = usePlaceVisitMemo(() => reconcilePorters(null, routes, seed), [routes, seed])
+  const states = useRef<PorterState[]>(crew.states)
+  states.current = crew.states
   const refs = useRef<Array<THREE.Group | null>>([])
   // The porters for the bug report's `placeLife` section, in every build.
   usePlaceLifeSource('porters', () => ({
@@ -1981,7 +2003,7 @@ function Porters({
     () => ({ blocked: (px: number, pz: number) => !standingClear(colliders, px, pz, NPC_RADIUS) }),
     [colliders],
   )
-  const walkRand = useMemo(() => mulberry32((seed + 4713) >>> 0), [seed])
+  const walkRand = usePlaceVisitMemo(() => mulberry32((seed + 4713) >>> 0), [seed])
   useFrame((_, rawDt) => {
     if (isLifeFrozen()) return
     const dt = Math.min(rawDt, 0.1)
@@ -2145,7 +2167,7 @@ function Talkers({ x, z, cloth }: { x: number; z: number; cloth: string[] }) {
   // state and the pose it draws, plus a way to hold one pose for a screenshot.
   // It is the ONLY thing that poses this pair — in a real run the two stand and
   // talk, and every gesture in the settlement belongs to a figure being heard.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     const read = () =>
@@ -2268,7 +2290,7 @@ function Drummer({ x, z, cloth }: { x: number; z: number; cloth: string }) {
   const voice = useMemo(() => floor ? queuedDrummerVoice(floor, { x, z, register: 'talk' },
     (hut) => speakChiefWord(camera, { x, z, yaw }, hut, group.current, gesture)) : null, [floor, camera, x, z, yaw])
   // His voice, for the use key that is read in PlaceScene (drummerVoice.ts).
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     setDrummerVoice(voice?.voice ?? null)
     return () => { setDrummerVoice(null); voice?.dispose() }
   }, [voice])
@@ -2363,7 +2385,7 @@ function FireGathering({
   )
   // Bodies the passers-by go round (point 578).
   useStandingBodies(slots)
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placeFireGathering = { fire, tender, slots }
@@ -2745,7 +2767,7 @@ interface WalkerState {
  * (home center ↔ door) collision is skipped — the door is the one deliberate
  * opening in the otherwise impenetrable building (design.md §2).
  */
-function Walkers({
+export function Walkers({
   seed,
   homes,
   errands,
@@ -2770,6 +2792,7 @@ function Walkers({
   /** Scene grounds the boundary keeps observer room around (work-order 1252). */
   observed?: readonly ObservedGround[]
 }) {
+  const { visit } = usePlaceVisitScope()
   const groundHeight = usePlaceGround()
   // Used only to place a wedged body; ordinary walker routes stay unchanged.
   const nav = useMemo(
@@ -2789,22 +2812,21 @@ function Walkers({
   }, [seed, homes, cloth, count])
 
   const states = useRef<WalkerState[]>([])
-  if (states.current.length !== defs.length) {
-    states.current = defs.map((d) => ({
-      mode: 'inside' as const,
-      route: [],
-      seg: 0,
-      pause: 0,
-      timer: d.startDelay,
-      x: d.home.x,
-      z: d.home.z,
-      yaw: 0,
-      stuck: 0,
-      pinned: 0,
-      arrivals: 0,
-      pace: 0,
-    }))
-  }
+  const initialStates = useCallback(() => defs.map((d) => ({
+    mode: 'inside' as const,
+    route: [],
+    seg: 0,
+    pause: 0,
+    timer: d.startDelay,
+    x: d.home.x,
+    z: d.home.z,
+    yaw: 0,
+    stuck: 0,
+    pinned: 0,
+    arrivals: 0,
+    pace: 0,
+  })), [defs])
+  if (states.current.length !== defs.length) states.current = initialStates()
   const refs = useRef<Array<THREE.Group | null>>([])
   // THE INHABITANTS TAKE NOTICE OF EACH OTHER (design.md §19.10, encounters.ts):
   // who carries the basket NOW (a meeting may hand it over), the meeting board,
@@ -2892,13 +2914,22 @@ function Walkers({
 
   // Dev hook for the headless verification (CLAUDE.md §7.2).
   const heldWalker = useRef<number | null>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
+    states.current = initialStates()
+    loads.current = defs.map((d) => d.carries)
+    board.current = createEncounterBoard()
+    for (const bow of bows.current) bow.current = null
+    encounterLog.current = []
+    lifeClock.current = 0
+    heldWalker.current = null
+    for (const body of bodies) body.active = false
+  }, [visit, initialStates, defs, bodies])
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placeWalkers = {
       states: states.current,
       homes: defs.map((d) => d.home),
-      carries: defs.map((d) => d.carries),
       // Who carries the basket NOW, after any handover (design.md §19.10).
       loads: () => [...loads.current],
       // The meetings in progress, the pair cooldowns and the encounter log
@@ -3244,6 +3275,7 @@ function ErrandVillagers({
 }) {
   const groundHeight = usePlaceGround()
   const camera = useThree((state) => state.camera)
+  const { visit } = usePlaceVisitScope()
   const refs = useRef<Array<THREE.Group | null>>([])
   /** The jars STANDING at the village water stand (work-order 1087). */
   const standJars = useRef<Array<THREE.Object3D | null>>([])
@@ -3313,7 +3345,7 @@ function ErrandVillagers({
     return out
   }, [geography])
 
-  const { people, spawnAnchors, work, rand } = useMemo(() => {
+  const { people, spawnAnchors, work, rand } = usePlaceVisitMemo(() => {
     const r = mulberry32((seed + 30011) >>> 0)
     const spawn = Array.from({ length: count }, (_, i) => {
       const a = (i / Math.max(1, count)) * Math.PI * 2
@@ -3363,24 +3395,19 @@ function ErrandVillagers({
       pace: number
     }>
   >([])
-  if (idle.current.length !== count) {
-    idle.current = Array.from(
-      { length: count },
-      (_, i) =>
-        idle.current[i] ?? {
-          target: null,
-          pause: 1 + i * 0.7,
-          dug: 0,
-          digHold: 0,
-          digK: 0,
-          stuck: 0,
-          route: null,
-          routeTo: null,
-          replan: 0,
-          pace: 0,
-        },
-    )
-  }
+  const initializeIdle = useCallback(() => Array.from({ length: count }, (_, i) => ({
+    target: null,
+    pause: 1 + i * 0.7,
+    dug: 0,
+    digHold: 0,
+    digK: 0,
+    stuck: 0,
+    route: null,
+    routeTo: null,
+    replan: 0,
+    pace: 0,
+  })), [count])
+  if (idle.current.length !== count) idle.current = initializeIdle()
   const gestures = useRef<Array<RefObject<GestureState>>>([])
   if (gestures.current.length !== count) {
     gestures.current = Array.from(
@@ -3420,6 +3447,23 @@ function ErrandVillagers({
   // module is handed it so the second digger's place beside a dig site is a
   // REAL one; picking his bearing without asking sent him into a hut, where he
   // never arrived while the joined situation counted as shown.
+  useLayoutEffect(() => {
+    idle.current = initializeIdle()
+    for (const gesture of gestures.current) gesture.current = restGesture()
+    for (const pose of poses.current) {
+      pose.current = { left: { ...REST_POSE.left }, right: { ...REST_POSE.right }, lean: 0, turn: 0 }
+    }
+    for (const squat of squats.current) squat.current = 0
+    jarLifts.current = []
+    for (const share of liftShares.current) share.current = 0
+    yaws.current.fill(0)
+    faceTo.current = []
+    drawnYaw.current = []
+    forcedFill.current = null
+    fillRingShown.current = false
+    turnWorst.current = { over: 0, swing: 0, dt: 0, who: -1 }
+  }, [visit, initializeIdle])
+
   const standable = useMemo(
     () => (px: number, pz: number) =>
       insidePlace({ radius, bank, observed }, px, pz, NPC_RADIUS * 2) &&
@@ -4022,7 +4066,7 @@ function ErrandVillagers({
 
   // Dev hook for the headless verification (CLAUDE.md §7.2): what the adults
   // have said this visit, and what each of them is doing about it.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placeErrands = () => ({
@@ -4658,9 +4702,13 @@ export function PlaceLife({
    *  bundle-carrier are inside, at the hearth in the hut, until it is relit. */
   fireOut?: boolean
 }) {
+  const { visit } = usePlaceVisitScope()
   const speechTime = useRef(0)
+  useLayoutEffect(() => {
+    speechTime.current = 0
+  }, [visit])
   useFrame((_, dt) => { speechTime.current += Math.min(dt, 0.1) })
-  const speechFloor = useMemo(() => new SpeechFloor(() => placePlayerPosition, () => speechTime.current, placeId, () => !!useUi.getState().drumPerformance), [placeId])
+  const speechFloor = usePlaceVisitMemo(() => new SpeechFloor(() => placePlayerPosition, () => speechTime.current, placeId, () => !!useUi.getState().drumPerformance), [placeId])
   let hash = 0
   for (const c of placeId) hash = (hash * 31 + c.charCodeAt(0)) | 0
   const localSeed = (seed ^ hash) >>> 0
@@ -4680,7 +4728,7 @@ export function PlaceLife({
   // Dev hook for the headless verification and for diagnosing motion defects
   // (point 657): the whole body registry, so a live trace can say WHAT stood
   // where a figure pressed. Dev-only, like `__placeTag`.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placeBodies = () =>
@@ -4724,11 +4772,7 @@ export function PlaceLife({
   // calendar, and at one child the game falls back to ordinary idling rather
   // than having a child chase itself. Sedentary peoples never thin. Read once
   // per visit, like the dress: time does not advance inside a settlement.
-  const presence = useMemo(() => {
-    const place = placeById(placeId)
-    if (!place?.peopleId) return 1
-    return presenceAt(place.peopleId, useGame.getState().day, START_YEAR)
-  }, [placeId])
+  const presence = useVisitPresence(placeId)
 
   // How many children play here today. Fixed for the visit, like the presence
   // it scales with, and never below one.
@@ -4865,7 +4909,7 @@ export function PlaceLife({
   const gatherDoorways = useMemo(() => homes.map((h) => h.door), [homes])
   // The glance at the traveller (design.md §19.10): one board per settlement,
   // so its cap counts every inhabitant of this place and nobody of the last one.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     placeNoticeBoard.entries.clear()
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>

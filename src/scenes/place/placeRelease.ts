@@ -1,4 +1,4 @@
-// Leaving a settlement releases what it drew (point 1447).
+// Evicting a settlement releases what it drew (point 1447).
 //
 // WHY. In three.js r185 a render object — and with it its pipeline's use count,
 // its bindings, its node state and a strong reference to the mesh — is freed
@@ -10,8 +10,8 @@
 // render objects of every mesh it ever drew: ~40 pipelines and the meshes'
 // heap per village visited, for the whole session.
 //
-// WHAT. While the place scene runs, it records the materials and geometries
-// the renderer draws; on leave the whole set is disposed.
+// WHAT. While the place scene runs, every material and geometry reachable from
+// the scene graph is sampled into a set; on eviction the whole set is disposed.
 // Disposing a shared (cached) material or geometry is safe: three rebuilds the
 // GPU side on the next draw that uses it, so a later visit re-compiles and
 // re-uploads instead of the first visit's set staying resident for ever.
@@ -45,6 +45,7 @@
 // Leaving the place prunes, from every texture the renderer still holds, the
 // bind groups the renderer has already destroyed.
 
+import type { ResidentPlaceResources } from '../../render/residentPlaceResources'
 import * as THREE from 'three/webgpu'
 import { PLACE_RELEASE_REFRESH_MS } from '../../config/quality'
 
@@ -169,6 +170,8 @@ export function collectSceneResources(root: THREE.Object3D, into: ReleaseSet): v
 }
 
 type RenderObjectsLike = { get?: (...args: unknown[]) => unknown }
+type ResidentDraw = { _bindings?: readonly object[] | null }
+
 type GeometryDataLike = { delete?: (o: object) => unknown }
 
 /** Dispose everything in `set` and empty it. Returns what was disposed.
@@ -192,8 +195,8 @@ export function releaseSceneResources(set: ReleaseSet, geometryData?: GeometryDa
 
 /**
  * The scene-side lifecycle as a small state holder, so it is testable without
- * a renderer: `attach(renderer)` on mount, `frame()` on every rendered frame,
- * `leave()` on unmount.
+ * a renderer: `attach(renderer)` while drawn, `frame()` on every rendered frame,
+ * `leave()` when the retained subtree unmounts.
  * Attached, it records every object the renderer requests a render object for
  * in this scene via three's RenderObjects.get(object, material, scene, ...),
  * so a mesh drawn and removed between two frames is released too. Where
@@ -204,6 +207,7 @@ export function releaseSceneResources(set: ReleaseSet, geometryData?: GeometryDa
  */
 export class PlaceReleaseTracker {
   private readonly set = newReleaseSet()
+  private readonly draws = new WeakMap<THREE.Object3D, Set<ResidentDraw>>()
   private frames = 0
   private attached = false
   private geometryData: GeometryDataLike | null = null
@@ -233,13 +237,23 @@ export class PlaceReleaseTracker {
     if (!objects || typeof original !== 'function') return () => {}
     const set = this.set
     const root = this.root
+    const draws = import.meta.env.DEV ? this.draws : null
     const wrapped = function (this: unknown, ...args: unknown[]): unknown {
       const [object, material, scene] = args as [Drawable | undefined, THREE.Material | undefined, unknown]
+      const draw = original.apply(this, args)
       if (scene && scene === root()) {
         if (material?.isMaterial) addMaterial(material, set)
         if (object?.geometry?.isBufferGeometry && !interleaved(object.geometry)) set.geometries.add(object.geometry)
+        if (draws && object && draw && typeof draw === 'object') {
+          let recorded = draws.get(object)
+          if (!recorded) {
+            recorded = new Set()
+            draws.set(object, recorded)
+          }
+          recorded.add(draw)
+        }
       }
-      return original.apply(this, args)
+      return draw
     }
     objects.get = wrapped
     this.attached = true
@@ -279,6 +293,59 @@ export class PlaceReleaseTracker {
     } while (this.now() < deadline)
   }
 
+  /** Count live GPU allocations attributable exclusively to draws still in
+   * the detached subtree. Shared pipelines and textures are ordinary travel
+   * resources whenever a travel draw also references them. */
+  residentResources(renderer: unknown, group: THREE.Object3D): ResidentPlaceResources {
+    const r = renderer as ResidentRenderer
+    const pipelines = new Map<Usage, number>()
+    const bindings = new Map<object, number>()
+    const targets = new Set<THREE.RenderTarget>()
+    const shadowTextures = new Set<THREE.Texture>()
+    group.traverse((object) => {
+      const shadow = (object as THREE.DirectionalLight | THREE.PointLight).shadow?.map
+      const target = shadow && lookup(r._textures, shadow)
+      if (shadow && target?.initialized) {
+        targets.add(shadow)
+        for (const texture of target.textures ?? []) shadowTextures.add(texture)
+        if (target.depthTexture) shadowTextures.add(target.depthTexture)
+      }
+      const recorded = this.draws.get(object)
+      for (const draw of recorded ?? []) {
+        const data = lookup(r._pipelines, draw)
+        if (!data) {
+          recorded?.delete(draw)
+          continue
+        }
+        if (data.pipeline) countUse(pipelines, data.pipeline)
+        for (const binding of draw._bindings ?? []) countUse(bindings, binding)
+      }
+    })
+    let textureCount = 0
+    for (const texture of r.info?.memoryMap?.keys() ?? []) {
+      if (shadowTextures.has(texture as THREE.Texture)) {
+        textureCount++
+        continue
+      }
+      if (!(texture as THREE.Texture).isTexture) continue
+      const groups = lookup(r._textures, texture)?.bindGroups
+      if (!groups) continue
+      let owned = false
+      for (const group of groups) {
+        const usage = lookup(r._bindings, group)
+        if (!usage || !group.bindings?.some((binding) => binding.texture === texture)) continue
+        owned = bindings.get(group) === usage.usedTimes
+        if (!owned) break
+      }
+      if (owned) textureCount++
+    }
+    return {
+      renderTargets: targets.size,
+      textures: textureCount,
+      pipelines: [...pipelines].filter(([pipeline, uses]) => pipeline.usedTimes === uses).length,
+    }
+  }
+
   leave(): ReleaseCounts {
     // No traverse here: the unmount commit may already have attached the next
     // scene's objects, which are not this visit's to release.
@@ -306,6 +373,29 @@ export function releaseRenderLists(renderer: unknown): boolean {
 }
 
 type DataMapLike<V> = { has?: (o: object) => boolean; get?: (o: object) => V }
+type Usage = { usedTimes: number }
+type TextureGroup = { bindings?: ReadonlyArray<{ texture?: object }> }
+type TextureData = {
+  initialized?: boolean
+  textures?: readonly THREE.Texture[]
+  depthTexture?: THREE.Texture | null
+  bindGroups?: Set<TextureGroup>
+}
+type ResidentRenderer = {
+  _pipelines?: DataMapLike<{ pipeline?: Usage }>
+  _bindings?: DataMapLike<Usage>
+  _textures?: DataMapLike<TextureData>
+  info?: { memoryMap?: Map<object, unknown> }
+}
+
+function lookup<T>(map: DataMapLike<T> | undefined, key: object): T | undefined {
+  return map?.has?.(key) ? map.get?.(key) : undefined
+}
+
+function countUse<T>(counts: Map<T, number>, key: T): void {
+  counts.set(key, (counts.get(key) ?? 0) + 1)
+}
+
 type PruneRenderer = {
   info?: { memoryMap?: Map<object, unknown> }
   _textures?: DataMapLike<{ bindGroups?: Set<object> }>

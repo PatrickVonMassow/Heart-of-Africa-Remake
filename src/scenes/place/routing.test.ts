@@ -39,6 +39,31 @@ describe('the free-ground grid', () => {
     expect(navPointFree(grid, 0, 19.8)).toBe(false)
   })
 
+  it('matches the standing test at every cell, including colliders outside walkable ground', () => {
+    const bounds = { radius: 5 }
+    const colliders: Collider[] = [
+      { x: -0.5, z: 0.1, r: 0.4 },
+      { kind: 'box', x: -4.8, z: 2, hx: 0.3, hz: 2, rot: 1.6 },
+      { kind: 'segment', x1: 1, z1: -3, x2: 5.3, z2: 2, r: 0.25 },
+      { kind: 'segment', x1: 2, z1: -1, x2: 2, z2: -1, r: 0.25 },
+      { x: 120, z: 120, r: 0.5 },
+    ]
+    const grid = buildPlaceNavGrid(bounds, colliders, R)
+    const solid = []
+    const free = []
+    for (let i = 0; i < grid.n; i++) {
+      for (let j = 0; j < grid.n; j++) {
+        const x = grid.min + i * grid.cell
+        const z = grid.min + j * grid.cell
+        const clear = standingClear(colliders, x, z, R)
+        solid.push(Number(!clear))
+        free.push(Number(clear && insidePlace(bounds, x, z, R * 2 + grid.cell * Math.SQRT1_2)))
+      }
+    }
+    expect([...grid.solid]).toEqual(solid)
+    expect([...grid.free]).toEqual(free)
+  })
+
   it('sees the wall between two points that face each other across it', () => {
     expect(navClearBetween(grid, 0, -6, 0, 6)).toBe(false)
     expect(navClearBetween(grid, 0, 6, 4, 8)).toBe(true)

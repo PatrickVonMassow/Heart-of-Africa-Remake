@@ -16,8 +16,10 @@ import {
   effectiveFireShadowResolution,
   effectiveFireShadowSoft,
   effectiveTerrainRefine,
+  effectiveTerrainBaseScale,
   effectiveFloraFogFactor,
   effectiveFloraDensity,
+  effectiveFloraMeshScale,
   effectiveOffscreenBehaviourInterval,
   effectiveFloraCastShadow,
   effectiveWeatherIntensity,
@@ -35,7 +37,7 @@ beforeEach(() => {
     wheelZoomEnabled: false, journalDnd: false, travelZoom: DEFAULT_TRAVEL_ZOOM, bazaarBid: null,
     traaEnabled: true, touchActive: false, detailLevel: 'medium', ssaoEnabled: true, shadowMapHalf: false,
     shadowsEnabled: true, fireShadowsEnabled: true, groundDebugFlat: false, seasonCollapseEnabled: true,
-    invertLook: true, subOneDprEnabled: true, floraThinningEnabled: true, offscreenThrottleEnabled: true,
+    invertLook: true, subOneDprEnabled: true, terrainBaseScaleOverride: null, floraThinningEnabled: true, offscreenThrottleEnabled: true,
   })
 })
 
@@ -136,6 +138,13 @@ describe('touch layer + mobile quality preset (design.md §17.5, point 84)', () 
     expect(u().fireShadowsEnabled).toBe(false) // touch suppresses campfire shadows
   })
 
+  it('keeps low terrain and flora geometry when the touch flags activate', () => {
+    u().setDetailLevel('low')
+    u().activateTouch()
+    expect(effectiveTerrainBaseScale(u())).toBe(QUALITY_PRESETS.low.terrainBaseScale)
+    expect(effectiveFloraMeshScale(u())).toBe(QUALITY_PRESETS.low.floraMeshScale)
+  })
+
   it('is idempotent — a later touch does not clobber a debug re-enable', () => {
     u().activateTouch()
     // The player re-enables SSAO in the debug menu.
@@ -204,6 +213,22 @@ describe('graphics quality level (design.md §21, F9 / point 276 part B)', () =>
     expect(effectiveWeatherIntensity(u())).toBeLessThan(1)
   })
 
+  it('uses the preset terrain grids and clamps a numeric debug override', () => {
+    expect(effectiveTerrainBaseScale(u())).toBe(1)
+    u().setDetailLevel('high')
+    expect(effectiveTerrainBaseScale(u())).toBe(1)
+    u().setDetailLevel('low')
+    expect(effectiveTerrainBaseScale(u())).toBe(QUALITY_PRESETS.low.terrainBaseScale)
+    useUi.setState({ terrainBaseScaleOverride: 0.75 })
+    expect(effectiveTerrainBaseScale(u())).toBe(0.75)
+    useUi.setState({ terrainBaseScaleOverride: 0 })
+    expect(effectiveTerrainBaseScale(u())).toBe(0.25)
+    useUi.setState({ terrainBaseScaleOverride: 2 })
+    expect(effectiveTerrainBaseScale(u())).toBe(1)
+    useUi.setState({ terrainBaseScaleOverride: NaN })
+    expect(effectiveTerrainBaseScale(u())).toBe(QUALITY_PRESETS.low.terrainBaseScale)
+  })
+
   it('the sub-1 dpr cap is debug-tunable within LOW: its allow-flag clamps it back to 1', () => {
     u().setDetailLevel('low')
     u().setSubOneDprEnabled(false)
@@ -214,6 +239,14 @@ describe('graphics quality level (design.md §21, F9 / point 276 part B)', () =>
     u().setDetailLevel('high')
     u().setSubOneDprEnabled(false)
     expect(effectiveDprCap(u())).toBeNull()
+  })
+
+  it('reduces flora meshes only on low', () => {
+    expect(effectiveFloraMeshScale(u())).toBe(1)
+    u().setDetailLevel('high')
+    expect(effectiveFloraMeshScale(u())).toBe(1)
+    u().setDetailLevel('low')
+    expect(effectiveFloraMeshScale(u())).toBe(QUALITY_PRESETS.low.floraMeshScale)
   })
 
   it('the flora density reads the level and is debug-tunable within it', () => {

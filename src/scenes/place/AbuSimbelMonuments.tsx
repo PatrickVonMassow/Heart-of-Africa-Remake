@@ -3,6 +3,7 @@
 // drift as one vertex-coloured mesh. The collision comes from abuSimbelSite.ts,
 // derived from the same constants. PlaceScene only mounts this.
 
+import { usePlaceVisitEffect } from './placeVisitScope'
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three/webgpu'
 import { ABU_SIMBEL_SITE } from '../../config/balance'
@@ -14,7 +15,7 @@ export function AbuSimbelMonuments() {
   const material = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), [])
   useEffect(() => () => geometry.dispose(), [geometry])
   useEffect(() => () => material.dispose(), [material])
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     // Probe for the live checks (scripts/verify/polish-settlement.mjs
     // 'abu-simbel-site'): where each colossus and the small temple stand.

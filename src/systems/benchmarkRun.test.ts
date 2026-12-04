@@ -7,9 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { freshGame, withWorld } from '../test/store'
 import { useUi } from '../state/ui'
 import { useGame } from '../state/store'
+import { markBenchmarkPostStart, markBenchmarkSceneStart } from '../render/benchmarkFrame'
 import { setRenderContext, type RenderContext } from '../render/renderContext'
 import { recordDeviceLost, resetGpuHealth } from '../render/gpuHealth'
 import { resetDevAsserts } from './devAssert'
+import type { BenchTimestampPool } from './benchmarkPasses'
 import { BENCH_CONFIGS, BENCH_PHASES, LOW_CONFIG_NAME, benchFrameCounts, type BenchReport } from './benchmark'
 
 const before = new Set<() => void>()
@@ -33,19 +35,19 @@ vi.mock('./benchmarkEntry', () => ({
 
 withWorld()
 
-const { startBenchmark } = await import('./benchmarkRun')
+const { captureBenchmarkPhaseTimings, startBenchmark } = await import('./benchmarkRun')
 
 interface FakeGl {
-  info: { render: { drawCalls: number; triangles: number } }
+  info: { frame: number; render: { drawCalls: number; triangles: number } }
   backend: { isWebGPUBackend: boolean }
   getPixelRatio(): number
   setPixelRatio(r: number): void
 }
 
-function fakeContext(drawCalls: number): FakeGl {
+function fakeContext(drawCalls: number, placeMounted = () => useGame.getState().mode === 'place'): FakeGl {
   let pixelRatio = 1
   const gl: FakeGl = {
-    info: { render: { drawCalls, triangles: 1200 } },
+    info: { frame: 0, render: { drawCalls, triangles: 1200 } },
     backend: { isWebGPUBackend: false },
     getPixelRatio: () => pixelRatio,
     setPixelRatio: (ratio) => {
@@ -54,7 +56,11 @@ function fakeContext(drawCalls: number): FakeGl {
   }
   const travelTerrain = {}
   const scene = {
-    getObjectByName: (name: string) => name === 'travel-terrain' && useGame.getState().mode === 'travel' ? travelTerrain : undefined,
+    getObjectByName: (name: string) => {
+      if (name === 'ground-disc' && placeMounted()) return {}
+      if (name === 'travel-terrain' && !placeMounted()) return travelTerrain
+      return undefined
+    },
     children: [],
   }
   const clock = { elapsedTime: 0, getDelta: () => 0.016, getElapsedTime: () => 0 }
@@ -63,7 +69,11 @@ function fakeContext(drawCalls: number): FakeGl {
 }
 
 /** Drives frames until the run settles; `onFrame(n)` may inject a fault. */
-async function pump(run: Promise<void>, onFrame: (n: number) => void = () => {}): Promise<number> {
+async function pump(
+  run: Promise<void>,
+  onFrame: (n: number) => void = () => {},
+  render: (n: number) => void = () => {},
+): Promise<number> {
   let settled = false
   void run.then(() => (settled = true))
   let n = 0
@@ -71,6 +81,7 @@ async function pump(run: Promise<void>, onFrame: (n: number) => void = () => {})
     n++
     onFrame(n)
     for (const cb of [...before]) cb()
+    render(n)
     for (const cb of [...after]) cb()
     await new Promise((r) => setTimeout(r, 0))
   }
@@ -99,23 +110,58 @@ afterEach(() => {
   resetGpuHealth()
 })
 
-it('starts at low and writes all completed rows when Esc interrupts a low phase', async () => {
+it('starts at low and writes all completed rows when Esc interrupts a low phase', async ({ onTestFinished }) => {
   fakeContext(42)
   const { settle, sample } = benchFrameCounts(true)
   const [first, second, third] = BENCH_PHASES
   let thirdPhaseFrames = 0
+  let now = 100
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const { debugJumpTo } = useGame.getState()
+  onTestFinished(() => useGame.setState({ debugJumpTo }))
+  useGame.setState({
+    debugJumpTo: (lat, lon) => {
+      now += 50
+      debugJumpTo(lat, lon)
+    },
+  })
+  const { terrainBaseScaleOverride } = useUi.getState()
+  useUi.setState({ terrainBaseScaleOverride: 0.8 })
+  onTestFinished(() => useUi.setState({ terrainBaseScaleOverride }))
+  const capture = captureBenchmarkPhaseTimings()
   const run = startBenchmark({ short: true })
+  expect(useUi.getState().terrainBaseScaleOverride).toBeNull()
   const initialProgress = useUi.getState().benchProgress
   const initialLevel = useUi.getState().detailLevel
   await pump(run, () => {
+    now += 200
     const progress = useUi.getState().benchProgress
     if (progress?.configIndex !== 1 || progress.phase !== third.name) return
     if (++thirdPhaseFrames === settle + 3) {
       useUi.getState().requestBenchAbort()
     }
   })
+  capture.stop()
+  expect(capture.phases.map(({ phase }) => phase)).toEqual([first.name, second.name, third.name])
+  expect(capture.phases[0]).toMatchObject({
+    config: LOW_CONFIG_NAME,
+    warmup: false,
+    startedAt: 100,
+    resetEndedAt: 150,
+    settleStartedAt: 150,
+    firstSceneFrameAt: 350,
+    settledAt: 150 + settle * 200,
+    settleFrames: settle,
+    sampleStartedAt: 150 + settle * 200,
+    sampleEndedAt: 150 + (settle + sample) * 200,
+    sampleIntervals: { count: sample - 1, ms: (sample - 1) * 200 },
+  })
+  expect(capture.phases[2].sampleStartedAt).toBeDefined()
+  expect(capture.phases[2].sampleEndedAt).toBeUndefined()
+  expect(capture.phases[2].endedAt).toBeDefined()
   expect(initialProgress).toMatchObject({ config: LOW_CONFIG_NAME, configIndex: 1, phase: first.name })
   expect(initialLevel).toBe('low')
+  expect(useUi.getState().terrainBaseScaleOverride).toBe(0.8)
   const r = report()
   expect(r.aborted).toBe(true)
   expect(r.invalidReason).toBeUndefined()
@@ -126,6 +172,131 @@ it('starts at low and writes all completed rows when Esc interrupts a low phase'
   expect(r.rows.every((row) => row.frame.n === sample - 1 && row.drawCalls === 42 && row.pixelRatio === 0.8)).toBe(true)
   expect(r.lowProfile?.phases.map(({ phase }) => phase)).toEqual([first.name, second.name])
   expect(r.summary[0]).toContain('ABORTED')
+})
+
+it('joins delayed GPU batches, CPU phases and the next frame interval by sampled frame', async () => {
+  const { settle, sample } = benchFrameCounts(true)
+  const pool: BenchTimestampPool = { timestamps: new Map(), frames: [] }
+  const pending: Array<[number, string]> = []
+  let deliver: (() => void) | undefined
+  let batched = false
+  const queue = { writeBuffer: (_target: object, _offset: number, _data: Float32Array, _start: number, _size: number) => {} }
+  const device = { queue, createBuffer: (_descriptor: { size: number; mappedAtCreation: boolean }) => ({}) }
+  const terrain = { parent: { name: 'travel-terrain' } }
+  const dressing = { parent: { name: 'travel-dressing' } }
+  const output = { name: 'output' }
+  const gl = Object.assign(fakeContext(42), {
+    _bindings: { updateForRender() {} },
+    _geometries: {
+      updateAttributes: ({ object }: { object: typeof terrain }) => {
+        if (object === terrain) device.createBuffer({ size: 32, mappedAtCreation: true })
+        else queue.writeBuffer({}, 0, new Float32Array(10), 0, 3)
+      },
+    },
+    inspector: { beginRender: (_uid: string, _scene: unknown, _camera: unknown, _target: object) => {} },
+    backend: {
+      isWebGPUBackend: true,
+      trackTimestamp: false,
+      device,
+      timestampQueryPool: { render: pool },
+      getTimestampUID: (uid: string) => uid,
+      finishRender: (_uid: string) => {},
+    },
+    hasFeature: () => true,
+    resolveTimestampsAsync: () => {
+      const batch = pending.splice(0)
+      if (!batch.length) return Promise.resolve(undefined)
+      batched ||= batch.length > 1
+      return new Promise<number>((resolve) => {
+        deliver = () => {
+          pool.frames = batch.map(([id]) => id)
+          for (const [id, uid] of batch) pool.timestamps!.set(uid, id)
+          resolve(batch[batch.length - 1][0])
+        }
+      })
+    },
+  })
+
+  const first = settle + 1
+  const missing = first + 1
+  const clock = vi.spyOn(performance, 'now')
+  const originalFinish = gl.backend.finishRender
+  const originalWrite = queue.writeBuffer
+  try {
+    await pump(startBenchmark({ short: true }), (n) => {
+      if (n % 3 === 0 && deliver) {
+        const complete = deliver
+        deliver = undefined
+        complete()
+      }
+      clock.mockReturnValue(n * 100 + (n > first ? 3000 : 0))
+      if (useUi.getState().benchProgress?.phase !== BENCH_PHASES[0].name) useUi.getState().requestBenchAbort()
+    }, (n) => {
+      const start = performance.now()
+      gl.info.frame = n
+      const uid = `r:1:1:f${n}`
+      clock.mockReturnValue(start + 2)
+      markBenchmarkSceneStart()
+      gl.inspector.beginRender(uid, null, null, output)
+      if (n === first) gl._geometries.updateAttributes({ object: terrain })
+      if (n === missing) gl._geometries.updateAttributes({ object: dressing })
+      clock.mockReturnValue(start + 7)
+      markBenchmarkPostStart()
+      gl.backend.finishRender(uid)
+      if (n !== missing) pending.push([n, uid])
+      clock.mockReturnValue(start + 10)
+    })
+  } finally {
+    clock.mockRestore()
+  }
+
+  expect(batched).toBe(true)
+  const [row] = report().rows
+  const frames = row.frameDiagnostics!
+  expect(frames).toHaveLength(sample)
+  expect(frames[0]).toEqual({
+    frame: 1,
+    frameMs: 3100,
+    cpuMs: 10,
+    cpuPhases: { updateMs: 2, sceneMs: 5, postMs: 3 },
+    uploadBytes: { terrain: 32, dressing: 0 },
+    gpuPasses: [{ pass: 'output', call: 1, ms: first }],
+  })
+  expect(frames[1]).toMatchObject({ gpuPasses: null, uploadBytes: { terrain: 0, dressing: 12 } })
+  expect(frames[2].uploadBytes).toEqual({ terrain: 0, dressing: 0 })
+  expect(frames[2].gpuPasses).toEqual([{ pass: 'output', call: 1, ms: first + 2 }])
+  expect(frames.at(-1)).toMatchObject({
+    frame: sample,
+    frameMs: null,
+    gpuPasses: [{ pass: 'output', call: 1, ms: settle + sample }],
+  })
+  expect(row.frame).toMatchObject({ n: sample - 1, max: 3100 })
+  expect(row.gpu?.n).toBe(sample - 1)
+  expect(row.gpuPasses?.frames).toBe(sample - 1)
+  expect(gl.backend.finishRender).toBe(originalFinish)
+  expect(gl.backend.trackTimestamp).toBe(false)
+  expect(queue.writeBuffer).toBe(originalWrite)
+})
+
+it('starts the settlement frame count only when the settlement is mounted', async ({ onTestFinished }) => {
+  let callbacks = 0
+  let now = 100
+  const mounted = () => useGame.getState().mode === 'place' && callbacks > 2
+  fakeContext(42, mounted)
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const capture = captureBenchmarkPhaseTimings()
+  onTestFinished(() => { capture.stop(); clock.mockRestore() })
+  const settle = benchFrameCounts(true).settle
+  await pump(startBenchmark({ short: true }), () => {
+    now += 20
+    if (useGame.getState().mode === 'place' && ++callbacks === settle + 3) {
+      useUi.getState().requestBenchAbort()
+    }
+  })
+  const phase = capture.phases.find((p) => p.phase === 'settlement-standing')!
+  expect(phase.firstSceneFrameAt).toBe(phase.settleStartedAt! + 60)
+  expect(phase.settledAt).toBe(phase.settleStartedAt! + (settle + 2) * 20)
+  expect(phase.settleFrames).toBe(settle)
 })
 
 it('runs the low route, the high warm-up and lever sweep, then the remaining presets', async () => {
@@ -157,6 +328,9 @@ it('runs the low route, the high warm-up and lever sweep, then the remaining pre
   )
   expect(r.rows[BENCH_PHASES.length - 1].place).toBe('cairo')
   expect(r.rows[BENCH_PHASES.length].place).toBeNull()
+  expect(r.rows.filter((row) => row.frameDiagnostics).map((row) => row.phase))
+    .toEqual(BENCH_PHASES.slice(0, 3).map((phase) => phase.name))
+  expect(r.rows[0].frameDiagnostics?.every((frame) => frame.gpuPasses === null)).toBe(true)
 })
 
 describe('render benchmark on a lost GPU device (point 507)', () => {
