@@ -94,28 +94,6 @@ put it is the mistake this line exists to stop.
   Criticality: high - the game is unplayable on the user's weakest machine.
   Placement: directly after 1623, ahead of every other open point (user order 03.12.2026).
   Bundle: Steuerung & Performance.
-- [ ] 1621. Keep the last settlement's node programs resident so a repeat entry takes a few frames
-  Source: split from point 1620 on 03.12.2026 after three author rounds. Measured remainder: a warmed
-  repeat Cairo entry still waits ~1.7 s for the first settlement frame, owned mainly by Three r185
-  node graph construction (~530 ms, 61 node-builder calls) that reruns on every remount because
-  disposing a NodeMaterial frees its render objects, bindings and node state
-  (`docs/perf-settlement-entry-findings.md`, "Node program ownership").
-  Decision (03.12.2026, recorded for veto): keep the LAST settlement's scene subtree, materials and
-  render objects resident but detached after a leave, bounded to one place and released when a
-  different place, seed or graphics detail is entered; the travel-return leak gate counts that one
-  resident place as an expected, bounded allowance instead of a leak. Veto effect: fall back to
-  pre-warming on approach (compileAsync near a settlement) and spreading villager mounts over frames.
-  Final state: a repeat entry with an unchanged config costs no more than a few frames of normal
-  frame time.
-  Verifiable: benchmark phase rows show settlement firstSettleFrameMs and settle frames close to the
-  savanna phases; `npm test -- benchmark` route green on WebGPU; leak gate green with the bounded
-  allowance; Vitest for the residency lifetime; picture check of a settlement right after re-entry
-  on both backends.
-  Criticality: medium - a player-visible freeze on every settlement entry.
-  Placement: directly after point 1620 and before point 1613 (03.12.2026): 1613's benchmark evidence
-  needs the route inside its budget.
-  Bundle: Steuerung & Performance.
-
 - [ ] 1613. Remove the CPU hitches while standing in a settlement
   Placement: at the very front of the work-order queue (user order 02.12.2026: "Beide Punkte ganz vorne in der Queue einreihen").
   Observed: user benchmark local/schnellerPC.json (webgpu, 2752x1152 @ dpr 1.25, build 693a563): settlement-standing shows recurring CPU hitches in every config, including medium-preset: cpu median ~12 ms, cpu p95 18-40 ms, cpu max 85-96 ms (medium-preset 12.3 / 39.6 / 93.6 ms; frame p99 89 ms). The GPU is not the limit (gpu median <= 5.7 ms). Player impact: a felt hitch roughly every twentieth frame while standing in a settlement, on a fast PC.
