@@ -104,6 +104,10 @@ put it is the mistake this line exists to stop.
   - The repair texts "re-run dies at the tick ... BY HAND" in land-point.mjs go away or read "run it again".
   - No new journal fields, guards or routers (infrastructure freeze); the existing journal and git state suffice.
   Evidence: land-point-core.test.mjs covers resuming after a failed push and after a failed board step.
+  Clarified 04.12.2026 (owner, after the cross-lane escalation of the first authoring round):
+  - Resume eligibility: a point whose tick already reached origin/main but whose later steps (board, cleanup, synced, closing) did not all finish IS eligible and continues from its first unfinished step. "Fully landed" means every step's end state is measured as reached; only that, and an unknown number, are refused.
+  - Completion evidence comes from MEASURED state, never from the journal alone (the journal exists only with --batch and gains no fields): tick on origin/main; the board carries the card land-point writes for the point and the dashboard guard's synced state is current; no worktree, local branch or remote branch of the point remains. A run without --batch derives everything from that state.
+  - "Done card" in this point means the card land-point writes today (the closing card); the Erledigt card stays with the point boundary, unchanged.
   Blind four-eyes 02.12.2026 (Opus + Sol proposals merged as U3).
   Bundle: unbundled (process scripts only).
   Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
