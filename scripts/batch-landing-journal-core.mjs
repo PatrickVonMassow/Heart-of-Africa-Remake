@@ -53,6 +53,12 @@ export function advanceLanding(transaction, stage, evidence) {
 }
 
 export function landingReadyToMerge({ transaction, branchSha, targetSha, currentFence } = {}) {
+  const recordedMerge = transaction?.stages?.merge
+  if (recordedMerge) return {
+    ok: false,
+    reason: `the landing journal already records merge ${recordedMerge.mergeSha}; refusing to merge again`,
+    repair: 'reconcile the recorded merge with local main and origin/main before retrying',
+  }
   if (transaction?.stage !== 'picture-webgl2') return { ok: false, reason: `landing evidence stops at ${transaction?.stage ?? 'nothing'}; both picture judgments must precede merge` }
   if (transaction.candidateSha !== branchSha) return { ok: false, rework: true, reason: 'the candidate branch moved after review; restart evidence on the new SHA' }
   if (transaction.targetSha !== targetSha || transaction.baseSha !== targetSha) return { ok: false, rework: true, reason: 'the serial landing base is stale; revalidate and repeat affected judgments' }
