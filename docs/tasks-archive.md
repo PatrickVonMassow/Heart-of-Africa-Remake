@@ -48333,3 +48333,15 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   diagnostic split proposed.
   Verifiable: the doc on main; docs-only, no runtime change.
   Bundle: Steuerung & Performance.
+
+- [x] 1631. Same-build capture controls for the slow-PC standing GPU rise
+  Source: split from point 1624 on 04.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
+  vorne in der Queue"; attribution in `docs/perf-low-preset-findings.md`). Cut again on 04.12.2026: the
+  local part of step 1 stays here; everything that needs the user's re-run moved to 1632.
+  Final state: F8 accepts `?benchCapture=full|timestamps-only|off` so the same build can be measured with
+  GPU timestamp readback and upload counting on/off; the export records `captureMode`; the findings doc
+  explains why the historical medians (e503fac vs c287381) used different GPU frame sets and gives the
+  Intel Gen 8 measurement protocol.
+  Verifiable: Vitest for both reduced capture modes (benchmarkRun.test.ts).
+  Criticality: high - prerequisite for the slow-PC fix.
+  Bundle: Steuerung & Performance.
