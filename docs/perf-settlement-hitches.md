@@ -36,5 +36,21 @@ on Medium and 1.93× on High. Rare first-use shader builds still appeared in
 the rendering profile. The compatibility lane, dev build and profiling
 overhead limit comparisons with the production benchmark on schnellerPC.
 
+## Refresh cost in a repeat capture
+
+A second 28-second Medium capture used Cairo on WebGPU compatibility at
+1440 × 900 with a native DPR of 1.25, capped to 1 by the preset. The texture
+refresh was timed separately inside the same R3F CPU span. It registered
+nonzero time in 31 of 252 frames and averaged 0.21 ms per frame. The median
+and p95 were 21.6 and 34.6 ms. Subtracting each frame's own refresh time
+before taking the percentiles gave 21.5 and 34.6 ms.
+
+A scan starts at most once per 30 frames and uses multiple slices only
+until it finishes. The earlier 4.4 ms median increase compares separate
+captures and its full cause is undetermined. The measured refresh cost
+accounts for only 0.1 ms of the median in the repeat capture. A smaller
+slice or a longer pause would delay detecting textures swapped out during
+the visit, so the existing cadence and slice are retained.
+
 The formal WebGPU F8 benchmark, the settlement picture on both backends and
 the schnellerPC re-run are pending.
