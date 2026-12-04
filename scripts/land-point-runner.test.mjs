@@ -1313,7 +1313,7 @@ git(['push', '-q', '--force', 'origin', commit + ':refs/heads/board'])`
     const cli = (extra = [], overrides = {}, point = 47) => {
       const { args, options } = command(extra, overrides, point)
       try {
-        return { status: 0, output: execFileSync(process.execPath, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] }) }
+        return { status: 0, output: execFileSync(process.execPath, args, { ...options, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }) }
       } catch (e) {
         return { status: e.status, output: String(e.stdout) + String(e.stderr) }
       }
@@ -1321,7 +1321,7 @@ git(['push', '-q', '--force', 'origin', commit + ':refs/heads/board'])`
     const cliAsync = (extra) => {
       const { args, options } = command(extra, {}, 47)
       return new Promise((done) => {
-        execFile(process.execPath, args, options, (e, stdout, stderr) => {
+        execFile(process.execPath, args, { ...options, windowsHide: true }, (e, stdout, stderr) => {
           done({ status: e?.code ?? 0, output: stdout + stderr })
         })
       })
@@ -1424,7 +1424,7 @@ git(['push', '-q', '--force', 'origin', commit + ':refs/heads/board'])`
     const tick = f.tick()
     f.run(['push', '-q', 'origin', 'main'])
     f.write('.batch-dashboard.html', toDone(closingBoard, 47, { text: 'Abgeschlossen.', end: '11:15' }))
-    execFileSync(process.execPath, ['scripts/board-publish.mjs'], { cwd: f.work })
+    execFileSync(process.execPath, ['scripts/board-publish.mjs'], { cwd: f.work, windowsHide: true })
     f.run(['branch', '-d', branch])
     const resumed = f.cli()
     expect(resumed.status, resumed.output).toBe(0)
