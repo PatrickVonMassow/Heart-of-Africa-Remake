@@ -1384,6 +1384,25 @@ git(['push', '-q', '--force', 'origin', commit + ':refs/heads/board'])`
     expect(readLanding(batch.options).stages.merge.mergeSha).toBe(acceptedMerge)
   })
 
+  it('refuses to merge again when the journal records a merge that was reset', () => {
+    const f = landingScene({ worktree: true })
+    f.run(['merge', '-q', '--no-ff', '-m', 'Merge feature', branch])
+    const mergeSha = f.run(['rev-parse', 'HEAD'])
+    const { args, options } = prepareBatch(f, { merge: { at: 2, mergeSha, publicationId: 'landing' } })
+    f.run(['reset', '--keep', f.base])
+
+    const result = f.cli([...args, '--model', MAIN.trailerName])
+    expect(result.status, result.output).toBe(1)
+    expect(result.output).toContain(`the landing journal already records merge ${mergeSha}; refusing to merge again`)
+    expect(result.output).toContain('repair: reconcile the recorded merge with local main and origin/main before retrying')
+    expect(f.run(['rev-parse', 'HEAD'])).toBe(f.base)
+    expect(f.originMain()).toBe(f.base)
+    expect(readLanding(options)).toMatchObject({ stage: 'merge', stages: { merge: { mergeSha } } })
+    expect(f.events()).toEqual([])
+    expect(f.heads()).toEqual([branch, 'main'])
+    expect(existsSync(f.pointTree)).toBe(true)
+  })
+
   it('reports the confirmed push separately when batch bookkeeping fails', () => {
     const f = landingScene({ worktree: true })
     const tick = f.tick()

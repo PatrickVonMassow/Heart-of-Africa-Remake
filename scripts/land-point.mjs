@@ -1252,7 +1252,10 @@ async function main(argv) {
       if (!tip.ok) throw new LandingError(tip.reason, { step: 'merge', repair: tip.repair ?? null })
       if (journal) {
         const ready = assertLandingReady({ repoDir: REPO_ROOT, batchId, branchSha: tip.sha, targetSha: head, fence: landingClaimant.fence })
-        if (!ready.ok) throw new LandingError(ready.reason, { step: 'merge', repair: ready.rework ? 'restart review evidence on the current candidate and target' : 'complete the staged landing evidence' })
+        if (!ready.ok) throw new LandingError(ready.reason, {
+          step: 'merge',
+          repair: ready.repair ?? (ready.rework ? 'restart review evidence on the current candidate and target' : 'complete the staged landing evidence'),
+        })
       }
       const changed = git(['diff', '--name-only', `main...${tip.sha}`]).split('\n').filter(Boolean)
       audit = auditNeeded({ changedFiles: changed })
