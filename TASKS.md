@@ -78,21 +78,39 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1624. Low preset reaches the frame-rate target on the very slow PC USER-ANSWERED(2026-12-04)
+- [ ] 1624. Very slow PC re-run attributed per low phase USER-ANSWERED(2026-12-04)
   Source: split from point 1623 on 03.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
-  vorne in der Queue", benchmark `local/sehrLangsamerPC2.json`).
+  vorne in der Queue", benchmark `local/sehrLangsamerPC2.json`); narrowed to its attribution step on
+  04.12.2026 (split: the report names no fixable cause, the fix work is now point 1631).
+  Final state: the user's re-run `local/sehrLangsamerPC3.json` and the earlier `sehrLangsamerPC2.json`
+  are attributed per low phase (frame, CPU, GPU pass, upload columns) in
+  `docs/perf-low-preset-findings.md`, with the stalls and the missing driving row stated as such and a
+  diagnostic split proposed.
+  Verifiable: the doc on main; docs-only, no runtime change.
+  Bundle: Steuerung & Performance.
+- [ ] 1631. Low preset reaches the frame-rate target on the very slow PC
+  Source: split from point 1624 on 04.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
+  vorne in der Queue"; attribution in `docs/perf-low-preset-findings.md`).
   User target: on low mostly above 30 fps, rarely below 20.
-  Final state: on the user's very slow PC the low preset reaches that target in savanna-standing,
-  desert-standing and savanna-driving of a full F8 benchmark run.
+  Final state: on the user's very slow PC (Intel Gen 8, WebGPU) the low preset reaches that target in
+  savanna-standing, desert-standing and savanna-driving of a full F8 benchmark run.
   Work (in order; split again if it does not converge):
-  1. Ask the user for a re-run on the very slow PC with 1623's frame-aligned report.
-  2. Fix the cause of the driving `output`-pass increase, the 51 ms standing CPU median and the
-     multi-second stalls (remove them or move them out of play).
-  Verifiable: Vitest for the fixes; Playwright benchmark suite on WebGPU; picture check of
-  low-preset frames on both backends. Evidence: the user's re-run on the very slow PC.
-  Blocked on: the user's re-run (step 1) after 1623 landed.
+  1. Explain the standing GPU rise between the two re-runs on the same PC: savanna-standing GPU median
+     29 ms (build e503fac) against 165 ms (build c287381), desert 29 against 217 ms, although low was
+     thinned in between. Rule out an observer effect of 1623's per-frame timestamp readback and upload
+     counting (same build, instrumentation on/off) before treating it as a render regression; bisect
+     e503fac..c287381 if it is one.
+  2. Low scene GPU cost: complete the low driving row (record the stop reason if F8 aborts) and
+     attribute the `output`-pass cost with same-build probes (terrain, dressing, other scene costs).
+  3. Low standing CPU: name the systems behind the standing update/scene-submit time.
+  4. Multi-second frame gaps: browser performance trace around the desert stall, then check driving.
+  5. Fix the named causes (remove them or move them out of play); preset values stay in
+     src/config/quality.ts, marked calibratable.
+  Verifiable: Vitest for the fixes; Playwright benchmark suite on WebGPU; picture check of low-preset
+  frames on both backends. Evidence: the user's re-run on the very slow PC.
+  Blocked on: user measurements on the very slow PC for steps 2-4 (step 1 can start locally).
   Criticality: high - the game is unplayable on the user's weakest machine.
-  Placement: directly after 1623, ahead of every other open point (user order 03.12.2026).
+  Placement: directly after 1624, ahead of every other open point (user order 03.12.2026).
   Bundle: Steuerung & Performance.
 - [ ] 1543. Smooth the CPU hitches while driving on medium and high USER-ANSWERED(2026-12-02)
   Observed: The user's notebook benchmark shows CPU p95 of 41 ms (medium) and 52 ms (high) during the drive against medians of 9-12 ms: periodic hitches that the player feels as stutter even when the GPU average would be fine. The user requires medium to be clearly smoother on mid-range notebooks.
