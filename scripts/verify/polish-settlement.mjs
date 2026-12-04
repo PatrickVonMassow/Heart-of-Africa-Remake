@@ -995,10 +995,15 @@ if (section('campfire-shadows')) {
   // contrast (lit twin minus shadow point) makes the gate immune to global
   // frame drift (flame flicker, TRAA settling). Three stone pairs, 2-of-3
   // majority, so one walker crossing a sight line cannot flip the verdict.
-  const firePairs = await page.evaluate(() => {
+  // Projected per reading, never once up front (point 1630): a settlement left
+  // resident from an earlier visit counts as built at once on re-entry, before
+  // the camera has drawn a frame from the new standpoint, and a projection read
+  // then used the previous pose and put every probe off-frame (NaN).
+  const probePairs = () => page.evaluate(() => {
     const FIRE = [-3.5, 2.5]
     const R = 1.2
     const cam = window.__placeCamera
+    cam.updateMatrixWorld(true)
     const proj = (p) => {
       const v = cam.matrixWorldInverse.elements
       const x = v[0] * p[0] + v[4] * p[1] + v[8] * p[2] + v[12]
@@ -1033,9 +1038,22 @@ if (section('campfire-shadows')) {
       }
     return sum / 9
   }
+  // A probe that reads no pixel names its staging in the check detail rather
+  // than a bare NaN (point 1630): where the pairs projected, onto what frame.
+  let probeStaging = ''
   const fireContrasts = async () => {
+    const firePairs = await probePairs()
     const { data, info } = await sharp(await capturePixels(page, 'campfire light contrast')).raw().toBuffer({ resolveWithObject: true })
-    return firePairs.map((p) => +(lumAt(data, info, p.lit) - lumAt(data, info, p.shadow)).toFixed(1))
+    const out = firePairs.map((p) => +(lumAt(data, info, p.lit) - lumAt(data, info, p.shadow)).toFixed(1))
+    if (out.some((c) => !Number.isFinite(c)) && !probeStaging) {
+      const at = await page.evaluate(() => ({
+        place: window.__game.getState().placeId,
+        player: window.__placePlayer ? [window.__placePlayer.x, window.__placePlayer.z, window.__placePlayer.yaw, window.__placePlayer.pitch] : null,
+        camera: window.__placeCamera?.position?.toArray().map((v) => +v.toFixed(2)) ?? null,
+      }))
+      probeStaging = ` — probe staging: frame ${info.width}x${info.height}, pairs ${JSON.stringify(firePairs.map((p) => [p.lit, p.shadow].map((xy) => xy.map((v) => +v.toFixed(3)))))}, ${JSON.stringify(at)}`
+    }
+    return out
   }
 
   // Campfire shadows are now level-driven (point 276): ON at the medium default,
@@ -1091,12 +1109,12 @@ if (section('campfire-shadows')) {
   check(
     'fire shadows OFF (forced): the ground behind a ring stone is as lit as beside it',
     majority(contrastOff, (c) => c < 20),
-    `lit-minus-shadow per stone [${contrastOff.join(', ')}]`,
+    `lit-minus-shadow per stone [${contrastOff.join(', ')}]${probeStaging}`,
   )
   check(
     'fire shadows ON: the ground behind a ring stone is measurably darker than beside it (design.md §19.10)',
     majority(contrastOn, (c) => c >= 25),
-    `lit-minus-shadow per stone [${contrastOn.join(', ')}]`,
+    `lit-minus-shadow per stone [${contrastOn.join(', ')}]${probeStaging}`,
   )
 }
 

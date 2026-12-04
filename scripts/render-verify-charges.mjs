@@ -2112,43 +2112,4 @@ export const RED_CHARGES = [
       'MEASURED 18.11.2026 on a quiet WebGPU host: --section=calf-shield-river 5 of 7 green on main d0a27cfc3 and '
       + '5 of 7 on feat/1063 93502b805, the same checks red on both. The flake is point 1539\'s. The charge dies with it.',
   })),
-  ...[
-    /^fire shadows OFF \(forced\): the ground behind a ring stone is as lit as beside it/i,
-    /^fire shadows ON: the ground behind a ring stone is measurably darker than beside it/i,
-    /^console error: \[ASSERT\] render-place-hop-leak/i,
-  ].map((match) => ({
-    point: 1630,
-    suite: 'polish-settlement',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    kind: match.source.startsWith('^console') ? 'console' : 'check',
-    match,
-    why:
-      'MEASURED 04.12.2026 04:29 UTC on WebGPU, main 060bcf4: campfire-shadow probes read NaN and the place-hop leak '
-      + 'assert fires at +25 textures after the settlement CPU-hitch landing. The charge dies with point 1630.',
-  })),
-  {
-    point: 1630,
-    suite: 'polish-settlement',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    kind: 'check',
-    match: /^the Maasai village thins in the dry season/i,
-    why:
-      'MEASURED 03.12.2026 21:55 on the uncommitted tree of 618268279: walkers July 2 vs April 2. Cause: the seasonal '
-      + 'presence was read from a stale visit day, fixed by 9fce01357; the 04.12. 06:40 run passed it. Point 1630\'s '
-      + 'covering polish-settlement run is the proof. The charge dies with point 1630.',
-  },
-  {
-    point: 1630,
-    suite: 'polish-children',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    kind: 'check',
-    match: /^no child that is walking is held motionless by the settlement/i,
-    why:
-      'RECORDED 03.12.2026 22:47 UTC on the uncommitted tree of 618268279 (run 8deb4404, died before its end), the same '
-      + 'tree as the stale-visit-day Maasai red fixed by 9fce01357; kidCount scales with that presence. Point 1630 '
-      + 'measures polish-children on main for it. The charge dies with point 1630.',
-  },
 ]
