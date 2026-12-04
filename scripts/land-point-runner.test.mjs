@@ -1404,10 +1404,27 @@ unlinkSync(${JSON.stringify(join(store.dir, 'landing.json'))})`)
 
   it('re-gates the committed tick after a rejected push before publishing or cleaning up', () => {
     const f = landingScene({ worktree: true })
+    // Observe the actual Git invocation on the same timeline as audit and board.
+    f.write('bin/git', `#!/bin/sh
+if [ "$1" = push ]; then
+  case "$3" in
+    *:refs/heads/main) printf '%s\\n' push >> events ;;
+  esac
+fi
+export PATH="${'$'}{PATH#*:}"
+exec git "$@"
+`)
+    chmodSync(join(f.work, 'bin', 'git'), 0o755)
+    execFileSync(process.execPath, ['scripts/board-publish.mjs'], { cwd: f.work, windowsHide: true })
+    const boardRef = () => f.run(['ls-remote', '--refs', 'origin', 'refs/heads/board'])
+    const originalBoard = boardRef()
+    expect(originalBoard).toContain('refs/heads/board')
+
     f.run(['config', 'remote.origin.pushurl', join(f.work, 'unreachable')])
     const first = f.cli(['--model', MAIN.trailerName])
+    expect(first.status, first.output).toBe(1)
     expect(first.output).toMatch(/FAIL\s+push/)
-    expect(f.events()).toEqual(['build', 'lint', 'test:unit'])
+    expect(f.events()).toEqual(['build', 'lint', 'test:unit', 'push'])
     const tick = f.run(['rev-parse', 'HEAD'])
     expect(f.run(['show', 'HEAD:docs/tasks-archive.md'])).toContain('- [x] 47.')
     expect(f.originMain()).toBe(f.base)
@@ -1415,20 +1432,27 @@ unlinkSync(${JSON.stringify(join(store.dir, 'landing.json'))})`)
     f.run(['config', '--unset', 'remote.origin.pushurl'])
 
     const redGate = f.cli([], { FAIL_GATE: 'build' })
+    expect(redGate.status, redGate.output).toBe(1)
     expect(redGate.output).toMatch(/FAIL\s+gate/)
+    expect(f.events()).toEqual(['build', 'lint', 'test:unit', 'audit'])
     expect(f.originMain()).toBe(f.base)
+    expect(boardRef()).toBe(originalBoard)
     expect(f.heads()).toContain(branch)
+    expect(f.run(['branch', '--list', branch])).toContain(branch)
+    expect(existsSync(f.pointTree)).toBe(true)
 
     const resumed = f.cli()
     expect(resumed.output).toMatch(/SKIP\s+tick/)
     expect(resumed.status, resumed.output).toBe(0)
-    expect(f.events()).toEqual(['build', 'lint', 'test:unit', 'audit', 'closing', 'board', 'worktree', 'synced'])
+    expect(f.events()).toEqual(['build', 'lint', 'test:unit', 'audit', 'push', 'closing', 'board', 'worktree', 'synced'])
     expect(f.originMain()).toBe(tick)
     expect(f.run(['rev-parse', 'HEAD'])).toBe(tick)
     expect(f.heads()).toEqual(['board', 'main'])
     expect(existsSync(f.pointTree)).toBe(false)
     expect(f.run(['branch', '--list', branch])).toBe('')
-    expect(f.cli().output).toContain('already fully landed')
+    const fullyLanded = f.cli()
+    expect(fullyLanded.status, fullyLanded.output).toBe(1)
+    expect(fullyLanded.output).toContain('already fully landed')
     expect(f.events()).toEqual([])
   })
 
@@ -1437,6 +1461,7 @@ unlinkSync(${JSON.stringify(join(store.dir, 'landing.json'))})`)
     const tick = f.tick()
     f.run(['push', '-q', 'origin', 'main'])
     const first = f.cli([], { FAIL_BOARD: 'yes' })
+    expect(first.status, first.output).toBe(1)
     expect(first.output).toMatch(/FAIL\s+board/)
     expect(f.events()).toEqual(['closing', 'board'])
     expect(f.heads()).toEqual([branch, 'main'])
@@ -1446,7 +1471,9 @@ unlinkSync(${JSON.stringify(join(store.dir, 'landing.json'))})`)
     expect(f.events()).toEqual(['board', 'synced'])
     expect(f.originMain()).toBe(tick)
     expect(f.heads()).toEqual(['board', 'main'])
-    expect(f.cli().output).toContain('already fully landed')
+    const fullyLanded = f.cli()
+    expect(fullyLanded.status, fullyLanded.output).toBe(1)
+    expect(fullyLanded.output).toContain('already fully landed')
   })
 
   it('resumes when only the live main ref still has the tick', () => {
@@ -1472,6 +1499,7 @@ unlinkSync(${JSON.stringify(join(store.dir, 'landing.json'))})`)
     const tick = f.tick()
     f.run(['push', '-q', 'origin', 'main'])
     const first = f.cli([], { FAIL_CLOSING: 'yes' })
+    expect(first.status, first.output).toBe(1)
     expect(first.output).toMatch(/FAIL\s+closing/)
     expect(f.events()).toEqual(['closing', 'board', 'synced'])
     expect(f.heads()).toEqual(['board', 'main'])
@@ -1494,7 +1522,9 @@ unlinkSync(${JSON.stringify(join(store.dir, 'landing.json'))})`)
     expect(f.events()).toEqual(['synced'])
     expect(f.originMain()).toBe(tick)
     expect(f.heads()).toEqual(['board', 'main'])
-    expect(f.cli(['--model', MAIN.trailerName], {}, 470).output).toContain('point 470 is not in TASKS.md')
+    const unknown = f.cli(['--model', MAIN.trailerName], {}, 470)
+    expect(unknown.status, unknown.output).toBe(1)
+    expect(unknown.output).toContain('point 470 is not in TASKS.md')
   })
 
   it('commits an interrupted tick after checking its exact worktree and index state', () => {
@@ -1517,6 +1547,7 @@ unlinkSync(${JSON.stringify(join(store.dir, 'landing.json'))})`)
 
     const { options, store, args } = prepareBatch(f, { merge: { at: 2, mergeSha, publicationId: 'landing' } })
     const failed = f.cli(args, { FAIL_BOARD: 'yes' })
+    expect(failed.status, failed.output).toBe(1)
     expect(failed.output).toMatch(/FAIL\s+board/)
     const bookkeeping = readLanding(options).stages.bookkeeping
     expect(bookkeeping).toMatchObject({ complete: true, commitSha: tick })

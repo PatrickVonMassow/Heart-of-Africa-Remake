@@ -581,6 +581,11 @@ describe('the plan', () => {
       .toEqual(['gate', 'push', 'board', 'cleanup', 'synced'])
   })
 
+  it('skips only merge, tick and archive when the archived point has reached no later step', () => {
+    const completed = completedLandingSteps({ pushed: false, boardReached: false, cleanupReached: false })
+    expect(Object.keys(completed)).toEqual(['merge', 'tick', 'archive'])
+  })
+
   it('resumes a failed board step after a confirmed push, even if cleanup has already finished', () => {
     const completed = completedLandingSteps({ pushed: true, boardReached: false, cleanupReached: true })
     const plan = planLanding({ ...base, completed })
@@ -609,6 +614,14 @@ describe('measured landing progress', () => {
     const archived = { number: '47', tasksText: '- [ ] 470. Open', archiveText: '- [x] 47. Landed' }
     expect(pointArchived(archived)).toBe(true)
     expect(pointArchived({ ...archived, tasksText: '- [x] 47. Still here' })).toBe(false)
+  })
+
+  it('refuses duplicate headings for the point in the archive', () => {
+    expect(pointArchived({
+      number: 47,
+      tasksText: '- [ ] 470. Open',
+      archiveText: '- [x] 47. Landed\n\n- [x] 47. Duplicate',
+    })).toBe(false)
   })
 
   it('recognises the numbered closing card and its Erledigt replacement, including after rotation', () => {

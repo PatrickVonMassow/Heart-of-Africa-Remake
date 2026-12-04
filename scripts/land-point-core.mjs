@@ -530,7 +530,10 @@ export function landingBoardHasCard({ number, board, archive }) {
   return Boolean(board) && closingWorkCards(nowCard(board, number)).length > 0
 }
 
-/** Steps that a retry has already reached, independently of any batch journal. */
+/**
+ * Steps a retry has already reached, independently of any batch journal.
+ * Call only after pointArchived confirms the tick locally or on origin/main.
+ */
 export function completedLandingSteps({ pushed, boardReached, cleanupReached } = {}) {
   if (pushed && boardReached && cleanupReached) {
     throw new LandingError('the point is already fully landed', { step: 'resume' })
