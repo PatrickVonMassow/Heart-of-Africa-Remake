@@ -695,12 +695,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1543": {
-      "at": "2026-11-18T17:48:51.515Z",
-      "why": "User order 18.11.2026: ganz vorne in der Queue, performance orders in this sequence",
-      "origin": "user",
-      "place": "ahead"
-    },
     "1553": {
       "at": "2026-11-19T16:06:51.652Z",
       "why": "Intermittent village-life red, low player impact; behind the ready Dorfleben points",
@@ -893,12 +887,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1631": {
-      "at": "2026-12-04T11:27:50.218Z",
-      "why": "split from 1624 (user order 03.12.2026: ganz vorne in der Queue)",
-      "origin": "machine",
-      "place": "ahead"
-    },
     "1632": {
       "at": "2026-12-04T13:17:19.679Z",
       "why": "split from priority point 1631 (originally 1624, user order 03.12.2026)",
@@ -914,7 +902,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-04T13:17:19.683Z",
+    "at": "2026-12-04T15:38:32.159Z",
     "points": [
       184,
       200,
@@ -1079,7 +1067,6 @@
       1538,
       1539,
       1540,
-      1543,
       1553,
       1563,
       1564,
@@ -1113,7 +1100,6 @@
       1628,
       1629,
       1630,
-      1631,
       1632
     ]
   }

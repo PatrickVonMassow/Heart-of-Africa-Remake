@@ -2127,4 +2127,28 @@ export const RED_CHARGES = [
       'MEASURED 04.12.2026 04:29 UTC on WebGPU, main 060bcf4: campfire-shadow probes read NaN and the place-hop leak '
       + 'assert fires at +25 textures after the settlement CPU-hitch landing. The charge dies with point 1630.',
   })),
+  {
+    point: 1630,
+    suite: 'polish-settlement',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match: /^the Maasai village thins in the dry season/i,
+    why:
+      'MEASURED 03.12.2026 21:55 on the uncommitted tree of 618268279: walkers July 2 vs April 2. Cause: the seasonal '
+      + 'presence was read from a stale visit day, fixed by 9fce01357; the 04.12. 06:40 run passed it. Point 1630\'s '
+      + 'covering polish-settlement run is the proof. The charge dies with point 1630.',
+  },
+  {
+    point: 1630,
+    suite: 'polish-children',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match: /^no child that is walking is held motionless by the settlement/i,
+    why:
+      'RECORDED 03.12.2026 22:47 UTC on the uncommitted tree of 618268279 (run 8deb4404, died before its end), the same '
+      + 'tree as the stale-visit-day Maasai red fixed by 9fce01357; kidCount scales with that presence. Point 1630 '
+      + 'measures polish-children on main for it. The charge dies with point 1630.',
+  },
 ]
