@@ -23,9 +23,10 @@
 // reach: does the cleanup's evidence gathering read a real git checkout the way
 // `land-cleanup-core.mjs` assumes — the lock line, the dirtiness, and above all
 // WITHOUT its own look becoming the evidence (point 629).
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { createServer } from 'node:net'
 import { delimiter, join, resolve } from 'node:path'
 import { afterAll, describe, it, expect } from 'vitest'
 import {
@@ -44,6 +45,8 @@ import {
 import { childWords, tickAndArchive } from './land-point-core.mjs'
 import { MAIN } from './model-lanes.mjs'
 import { toClosingWork, toDone } from './board-core.mjs'
+import { openStateStore } from './batch-state.mjs'
+import { acquireLandingLock, readLanding, recordLandingStage } from './batch-landing-journal.mjs'
 import { gatherActiveWorkSource } from './active-work-source.mjs'
 import { DISPOSITION, branchDeletionBlocker, judgeCleanupTarget } from './land-cleanup-core.mjs'
 
@@ -1301,15 +1304,27 @@ git(['push', '-q', '--force', 'origin', commit + ':refs/heads/board'])`
     write('.batch-dashboard.html', emptyBoard)
     write('.claude/lanes.json', JSON.stringify({ state: 'off', reason: 'test fixture', setBy: 'test', changedAt: Date.now() }))
     write('events', '')
-    const cli = (extra = [], overrides = {}, point = 47) => {
+    const command = (extra, overrides, point) => {
       write('events', '')
       const args = [resolve('scripts/land-point.mjs'), String(point), '--serial', ...extra]
       const options = { cwd: work, encoding: 'utf8', env: { ...process.env, HOA_REPO_ROOT: work, LANE_SWITCH_FILE: join(work, '.claude', 'lanes.json'), PATH: join(work, 'bin') + delimiter + process.env.PATH, ...overrides } }
+      return { args, options }
+    }
+    const cli = (extra = [], overrides = {}, point = 47) => {
+      const { args, options } = command(extra, overrides, point)
       try {
         return { status: 0, output: execFileSync(process.execPath, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] }) }
       } catch (e) {
         return { status: e.status, output: String(e.stdout) + String(e.stderr) }
       }
+    }
+    const cliAsync = (extra) => {
+      const { args, options } = command(extra, {}, 47)
+      return new Promise((done) => {
+        execFile(process.execPath, args, options, (e, stdout, stderr) => {
+          done({ status: e?.code ?? 0, output: stdout + stderr })
+        })
+      })
     }
     const events = () => readFileSync(join(work, 'events'), 'utf8').trim().split('\n').filter(Boolean)
     const heads = () => git(['for-each-ref', '--format=%(refname:short)', 'refs/heads'], remote).trim().split('\n')
@@ -1322,7 +1337,7 @@ git(['push', '-q', '--force', 'origin', commit + ':refs/heads/board'])`
       if (commit) run(['commit', '-qam', 'Archive the point'])
       return run(['rev-parse', 'HEAD'])
     }
-    return { base, cli, events, heads, originMain, pointTree, run, tick, work, write }
+    return { base, cli, cliAsync, events, heads, originMain, pointTree, run, tick, work, write }
   }
 
   it('re-gates the committed tick after a rejected push before publishing or cleaning up', () => {
@@ -1411,5 +1426,51 @@ git(['push', '-q', '--force', 'origin', commit + ':refs/heads/board'])`
     expect(f.events()).toEqual(['build', 'lint', 'test:unit', 'audit', 'closing', 'board', 'synced'])
     expect(f.originMain()).toBe(f.run(['rev-parse', 'HEAD']))
     expect(f.run(['status', '--porcelain'])).toBe('')
+  })
+
+  it('fills missing batch bookkeeping once and verifies the board independently of its journal stage', async () => {
+    const f = landingScene()
+    const tick = f.tick()
+    const mergeSha = f.run(['rev-parse', 'HEAD^'])
+    f.run(['commit', '-q', '--allow-empty', '-m', 'An independent follow-up'])
+    f.run(['push', '-q', 'origin', 'main'])
+
+    const options = { repoDir: f.work, batchId: 'batch' }
+    const store = openStateStore(options)
+    const claimant = { landingId: 'landing', sessionId: 'owner', fence: 1, stage: 'picture-webgl2' }
+    f.write('.claude/batch-lock.json', JSON.stringify({ ...claimant, claimedAt: 1 }))
+    const transaction = {
+      v: 1, batchId: options.batchId, pointId: '47', branch,
+      landingId: claimant.landingId, fence: claimant.fence,
+      stage: 'merge', stages: { candidate: { at: 1 }, merge: { at: 2, mergeSha, publicationId: claimant.landingId } },
+    }
+    writeFileSync(join(store.dir, 'landing.json'), JSON.stringify(transaction))
+    expect(acquireLandingLock({ ...options, claimant }).ok).toBe(true)
+    const args = ['--batch', options.batchId, '--landing-id', claimant.landingId]
+    const failed = f.cli(args, { FAIL_BOARD: 'yes' })
+    expect(failed.output).toMatch(/FAIL\s+board/)
+    const bookkeeping = readLanding(options).stages.bookkeeping
+    expect(bookkeeping).toMatchObject({ complete: true, commitSha: tick })
+    const board = { at: 3, published: true, boardHash: 'a'.repeat(64) }
+    expect(recordLandingStage({ ...options, stage: 'board', evidence: board }).ok).toBe(true)
+
+    const metrics = []
+    const server = createServer((connection) => {
+      connection.once('data', (data) => {
+        metrics.push(JSON.parse(data.toString()))
+        connection.end('{"ok":true}\n')
+      })
+    })
+    await new Promise((ready, fail) => server.once('error', fail).listen(join(store.dir, 'control.sock'), ready))
+    try {
+      const resumed = await f.cliAsync(args)
+      expect(resumed.status, resumed.output).toBe(0)
+      expect(f.events()).toEqual(['board', 'synced'])
+      expect(readLanding(options)).toMatchObject({ stage: 'landed', stages: { bookkeeping, board, landed: { mergeSha } } })
+      expect(metrics).toMatchObject([{ cmd: 'record-metric', payload: { eventId: 'landing-landing' } }])
+      expect(existsSync(join(store.dir, 'landing.lock'))).toBe(false)
+    } finally {
+      await new Promise((closed) => server.close(closed))
+    }
   })
 })
