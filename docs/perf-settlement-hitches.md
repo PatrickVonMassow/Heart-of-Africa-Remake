@@ -117,16 +117,31 @@ include villager animation, gait cache fills and draw submission. The
 reviewer sweep and the faster PC run below are still needed to verify the
 standing frame-time target.
 
+## Reviewer sweep
+
+The main-chain reviewer ran the full F8 sweep (`scripts/perf-f8-bench.mjs`)
+on WebGPU against production builds of `main` 77e7f13b0 and the merged branch
+147475c22, at 2752 × 1152 and DPR 1.25 on the workstation. This host reports
+no GPU timer and runs slower than schnellerPC, so only the shape of the
+distribution compares. Both reports had `readyTimeout: false` and no page
+errors. CPU ms for Cairo `settlement-standing`:
+
+| Preset | Build | Median | p95 | p99 | Max | p95 ÷ median |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Medium | main | 42.8 | 82.1 | 127.9 | 370.0 | 1.92 |
+| Medium | branch | 44.5 | 69.3 | 88.3 | 92.3 | 1.56 |
+| High | main | 44.3 | 80.8 | 469.1 | 518.9 | 1.82 |
+| High | branch | 44.0 | 82.1 | 501.9 | 512.6 | 1.87 |
+
+The half-second High tail also appears in `shadow-half` and, at about
+350 ms, in `shadows-off` and `all-off` on both builds. It follows the
+shadow setting change and predates this work; it is filed as a separate
+finding. The WebGPU and WebGL 2 `walker-dust` and `inhabitants-glance`
+captures show the first dust puff, the figures and their shadows without
+pop-in.
+
 ## Acceptance evidence pending
 
-- Reviewer lane. Run the full WebGPU F8 sweep and retain its report and backend
-  feature level. Check the `medium-preset` and `high-preset` rows for
-  `settlement-standing` in Cairo, with `readyTimeout: false` and CPU p95 at
-  most twice CPU median in each row. Keep the absolute CPU and frame
-  percentiles alongside the ratio. The repository's short F8 verification
-  checks the browser path but takes only 15 measured frame intervals per row.
-- Reviewer lane. Check the same Cairo view on WebGPU and WebGL 2 across entry
-  and the first visible dust, including the figures and their shadows.
 - User lane. Repeat the full sweep on schnellerPC at the original 2752 × 1152
   viewport and native DPR 1.25. Verify the absolute Medium frame-time target
   in addition to the CPU ratio, and check High playability.
