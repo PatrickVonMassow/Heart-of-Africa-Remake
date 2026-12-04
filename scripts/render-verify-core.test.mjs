@@ -6,6 +6,7 @@
 // fail-open depends on the core being total). The regression that motivated the
 // guard — the point-210 coast fix called done after a WebGL2-only check while
 // the WebGPU picture was still stepped — is pinned explicitly.
+import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -56,6 +57,9 @@ import { RED_CHARGES } from './render-verify-charges.mjs'
 import { checkKey, failedChecks } from './verify/baseline-classify-core.mjs'
 import { DEV_SUITES, POLISH_THEME_SUITES } from './verify/tiers.mjs'
 import { readTasksAll } from './tasks-source.mjs'
+import { pointOfBranch } from './batch-in-flight-core.mjs'
+import { LEDGER_TICK_DIAGNOSTIC } from './land-point-core.mjs'
+import { REPO_ROOT } from './repo-paths.mjs'
 /** The retry marker's bare names — what a message prints. */
 const parseSuspectEnv = (value) => parseSuspectReds(value).map((r) => r.name)
 
@@ -3115,9 +3119,41 @@ describe('the shipped charge ledger', () => {
     }
   })
 
-  it('charges only points the work order still holds OPEN (a ticked point expires its entries)', () => {
-    const open = new Set(chargeablePoints(readTasksAll()))
-    expect(RED_CHARGES.filter((c) => !open.has(c.point)).map((c) => c.point)).toEqual([])
+  function expectChargeableLedger(tasks, ledger, landingPoint) {
+    const open = new Set(chargeablePoints(tasks))
+    open.delete(landingPoint)
+    const orphaned = ledger.filter((charge) => !open.has(charge.point))
+    const entries = orphaned.map(({ point, match, detailMatch, suite, backend, featureLevel, kind }) => {
+      const scope = [suite, backend, featureLevel, kind].filter(Boolean).join('/')
+      return `point ${point}, ${match}${detailMatch ? ` with detail ${detailMatch}` : ''}${scope ? ` (${scope})` : ''}`
+    })
+    expect(entries, `${LEDGER_TICK_DIAGNOSTIC}. In scripts/render-verify-charges.mjs, move each booking to an open point or remove it if resolved. ${entries.join('; ')}`).toEqual([])
+  }
+
+  it('charges only points still open after the prospective landing tick', () => {
+    // The branch gate knows the point by its branch. The landing gate runs on
+    // main before the tick and supplies the same point explicitly.
+    const landingPoint = process.env.HOA_LANDING_POINT === undefined
+      ? pointOfBranch(execFileSync('git', ['branch', '--show-current'], {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+        windowsHide: true,
+      }).trim())
+      : Number(process.env.HOA_LANDING_POINT)
+    expectChargeableLedger(readTasksAll(), RED_CHARGES, landingPoint)
+  })
+
+  it('refuses every booking on the landing point until it is re-charged or resolved', () => {
+    const tasks = '- [ ] 47. Landing point\n- [ ] 48. Open point'
+    const ledger = [
+      { point: 47, match: /first failing check/, suite: 'settings', backend: 'webgl' },
+      { point: 47, match: /second failing check/ },
+      { point: 48, match: /unrelated failing check/ },
+    ]
+    expect(() => expectChargeableLedger(tasks, ledger, 47)).toThrow(
+      /Re-charge.*point 47, \/first failing check\/ \(settings\/webgl\).*point 47, \/second failing check\//,
+    )
+    expectChargeableLedger(tasks, [{ ...ledger[0], point: 48 }, ledger[2]], 47)
   })
 
   it.each([

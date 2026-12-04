@@ -264,6 +264,9 @@ export const GATE_COMMANDS = Object.freeze({
   audit: ['node', 'scripts/audit-check.mjs'],
 })
 
+// The unit reporter can print a diff and stack after the actionable message.
+export const LEDGER_TICK_DIAGNOSTIC = 'Re-charge the red-run ledger before ticking'
+
 /**
  * Stray kinds that force the gate SERIAL.
  *
