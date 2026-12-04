@@ -13,6 +13,7 @@ import {
   orderChunkJobs,
   planChunkWindow,
   predictedNextCenter,
+  retainSlicedBuilds,
   type ChunkJob,
 } from './terrainQueue'
 
@@ -215,6 +216,32 @@ describe('drainSlicedQueue (per-frame budget across sliced builds)', () => {
     expect(done).toEqual(['hole', 'lod'])
     // Resumed, not restarted: 6 units of lod in total.
     expect(w.log.filter((k) => k === 'lod').length).toBe(6)
+  })
+
+  it('a crossing drops old prefetch work and resumes a partial build still in the new plan', () => {
+    const w = fakeWorld(1)
+    const state = newSlicedDrainState<Job>()
+    const shared = { key: 'shared-lod', units: 4 }
+    const obsolete = { key: 'old-prefetch', units: 6, hole: true }
+    const obsoleteParked = { key: 'old-lod', units: 6 }
+    const urgent = (job: Job) => job.hole === true
+    const done: string[] = []
+    const complete = (job: Job) => done.push(job.key)
+
+    drainSlicedQueue([shared], state, 2, w.now, w.begin, complete, urgent)
+    drainSlicedQueue([obsolete, shared], state, 1, w.now, w.begin, complete, urgent)
+    expect(state.current?.job).toBe(obsolete)
+    expect(state.parked.has(shared.key)).toBe(true)
+    state.parked.set(obsoleteParked.key, w.begin(obsoleteParked))
+
+    const newHole = { key: 'new-window', units: 1, hole: true }
+    const next = [newHole, shared]
+    retainSlicedBuilds(state, next)
+    drainSlicedQueue(next, state, 3, w.now, w.begin, complete, urgent)
+
+    expect(done).toEqual([newHole.key, shared.key])
+    expect(w.log).toEqual([shared.key, shared.key, obsolete.key, newHole.key, shared.key, shared.key])
+    expect(state.parked.size).toBe(0)
   })
 
   it('an urgent build is not preempted by another urgent job', () => {

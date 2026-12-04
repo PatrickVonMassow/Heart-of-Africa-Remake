@@ -112,6 +112,19 @@ export function newSlicedDrainState<T extends { key: string }>(): SlicedDrainSta
   return { current: null, parked: new Map() }
 }
 
+/** Keep partial builds whose exact geometry is still queued after a replan. */
+export function retainSlicedBuilds<T extends { key: string }>(
+  state: SlicedDrainState<T>,
+  jobs: readonly T[],
+): void {
+  if (state.current === null && state.parked.size === 0) return
+  const keys = new Set(jobs.map((job) => job.key))
+  if (state.current !== null && !keys.has(state.current.job.key)) state.current = null
+  for (const key of state.parked.keys()) {
+    if (!keys.has(key)) state.parked.delete(key)
+  }
+}
+
 /**
  * Drain the queue under a per-frame time budget, slicing each build
  * (docs/perf-1543-driving-hitches.md): an atomic per-job drain let one refined

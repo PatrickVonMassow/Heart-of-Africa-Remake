@@ -68,6 +68,7 @@ import {
   orderChunkJobs,
   planChunkWindow,
   predictedNextCenter,
+  retainSlicedBuilds,
   type ChunkJob,
   type SliceBuild,
 } from './terrainQueue'
@@ -856,13 +857,20 @@ function TerrainChunks() {
       const [pcx, pcz] = prevCenter === null ? [NaN, NaN] : prevCenter.split(',').map(Number)
       const adjacent = prevCenter !== null && Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) === 1
       if (adjacent) {
+        retainSlicedBuilds(sliced.current, missing)
         queueRef.current = orderChunkJobs(missing, hasStandIn)
       } else {
+        sliced.current = newSlicedDrainState<ChunkJob>()
         for (const job of missing) buildJob(job)
         queueRef.current = []
       }
       worked = true
-    } else if (queueRef.current.length === 0 && prevPos.current !== null) {
+    } else if (
+      prevPos.current !== null &&
+      queueRef.current.length === 0 &&
+      // A window build is still pending after the drain shifts it off the queue.
+      (prefetchRef.current !== null || sliced.current.current === null)
+    ) {
       // Idle between crossings: prefetch the predicted next window along the
       // drive heading so the crossing finds its chunks already built.
       const predicted = predictedNextCenter(pos, prevPos.current, CHUNK_SIZE, PREFETCH_LOOKAHEAD)
@@ -870,11 +878,9 @@ function TerrainChunks() {
         const pKey = chunkKey(predicted.cx, predicted.cz)
         if (prefetchRef.current?.center !== pKey) {
           const jobs = planWindow(predicted.cx, predicted.cz)
-          prefetchRef.current = {
-            center: pKey,
-            keys: new Set(jobs.map((j) => j.key)),
-            queue: orderChunkJobs(jobs.filter((j) => !cache.current.has(j.key)), hasStandIn),
-          }
+          const queue = orderChunkJobs(jobs.filter((j) => !cache.current.has(j.key)), hasStandIn)
+          retainSlicedBuilds(sliced.current, queue)
+          prefetchRef.current = { center: pKey, keys: new Set(jobs.map((j) => j.key)), queue }
         }
       }
     }
