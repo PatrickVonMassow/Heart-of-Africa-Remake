@@ -48345,3 +48345,36 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Verifiable: Vitest for both reduced capture modes (benchmarkRun.test.ts).
   Criticality: high - prerequisite for the slow-PC fix.
   Bundle: Steuerung & Performance.
+
+- [x] 1543. Smooth the CPU hitches while driving on medium and high USER-ANSWERED(2026-12-02)
+  Observed: The user's notebook benchmark shows CPU p95 of 41 ms (medium) and 52 ms (high) during the drive against medians of 9-12 ms: periodic hitches that the player feels as stutter even when the GPU average would be fine. The user requires medium to be clearly smoother on mid-range notebooks.
+
+  Final state: while driving (savanna-driving route), the CPU frame time on medium and high has no recurring multi-frame spikes: CPU p95 stays within 2x the CPU median. The responsible systems (streaming of terrain/flora dressing, chunk builds, shader/pipeline compilation, GC — identified by measurement) spread their work across frames, move it off the frame (worker/idle time) or pre-warm it.
+
+  Evidence required:
+  - Per-system attribution of the spikes (profile or timing marks) in the point's evidence.
+  - Benchmark on WebGPU, medium-preset and high-preset savanna-driving: CPU p95 <= 2x median (reference before: medium 8.8 / 41.2 ms, high 12.2 / 52.4 ms on the user's notebook).
+  - Vitest for changed scheduling logic; no visible pop-in regression (picture check of a driving frame).
+
+  Bounds the user named (verbatim):
+  - Queue position: FIRST in the work order, ahead of every open point (user order 18.11.2026: "ganz vorne in der Queue"). The three performance requests of 18.11.2026 run in this order: medium dpr cap, desert pixel cost + shadows-off inversion, driving CPU hitches. A request that does not converge is split (standing rule).
+  - Four eyes (user order 18.11.2026: "als Vier-Augen-Task"): convergent review by a cross-vendor model per scripts/cross-review.mjs before landing; record the reviewer in a Reviewed-By trailer.
+  - Reference measurement: user benchmark "Lenovo GIP-Notebook (neu).json" (2026-11-18, webgpu, AMD RDNA-3 notebook GPU, 1536x960 @ dpr 1.25, build c8f3995). The older "Lenovo GIP-Notebook.json" (without "(neu)") is void by user order and must not be used.
+  - Target for this notebook class: medium below 20 ms GPU median in savanna-standing, desert-standing and savanna-driving (> 50 fps). Low is already playable and must not get worse. High may gain speed only without noticeable loss of picture quality.
+  - All preset values stay in src/config/quality.ts (calibratable marked); no new runtime dependency.
+  User approval 18.11.2026: "Ja, so als drei Aufträge einreihen"
+  Source: user request of 18.11.2026 17:20 (spec cut from b08561942).
+  Bundle: Steuerung & Performance.
+  ADDENDUM 19.11.2026 (user request "Remove the CPU stutter while driving", folded in as a duplicate of this point):
+  Placement: at the very front of the work-order queue, right after the desert-haze point (user order 19.11.2026).
+
+  Observed in the user benchmark "hoa-bench-2026-11-18-webgpu-dritter-Durchlauf.json" (webgpu, AMD RDNA-3 notebook, build f24ce38): in savanna-driving the CPU median stays ~8-10 ms but the CPU p95 jumps sporadically — baseline 10.5 ms, yet high-preset (same settings as baseline) 49.9 ms, terrain-cap-84 36.3, climate-haze-off 38.8, medium-preset 31.4, all-off 20.6 (p99 up to 61 ms). Frame p95/p99 follow (e.g. high-preset 51.5 / 65.2 ms). The spikes do not follow the config, so they are intermittent main-thread work while driving — suspected terrain-chunk / dressing streaming, unconfirmed. Player impact: visible stutter in every preset.
+
+  Final state: the cause of the driving CPU spikes is named from a profile and fixed (work spread over frames or moved off the main thread); savanna-driving CPU p95 <= 2x its median in every config of a full benchmark run on the user's notebook.
+  Test: Vitest for changed logic; Playwright benchmark suite on WebGPU; the user's notebook report.
+  Bundle: Steuerung & Performance.
+  Source: user request of 19.11.2026 19:00 UTC via the findings carrier (session unknown).
+  ADDENDUM 02.12.2026 (user answer to the awaiting-confirmation card): the notebook is no longer available, so the notebook reference and the notebook report are void as evidence. New references in local/:
+  - "schnellerPC.json" (webgpu, 2752x1152 @ dpr 1.25, build 693a563, complete). User target (verbatim intent): medium mostly three-digit fps, below 60 fps only in rare exceptions, no hitches; high may be somewhat slower but stays well playable. Measured: GPU is not the limit (gpu median <= 6.1 ms everywhere). savanna-driving cpu median/p95/max: medium-preset 5.8/6.7/8.1 (meets 2x), high-preset 6.7/38.3/62.9, low-preset 4.4/14.8/21.6, climate-haze-off 6.3/38.8/64.3, terrain-cap-84 6.5/24.8/39.4, all-off 5.1/16.3/33.9 - the spikes still do not follow the config, so the intermittent driving work is unresolved. settlement-standing shows cpu p95 18-40 ms and max 85-96 ms in every config including medium (outside this point; proposed to the user as its own point).
+  - "sehrLangsamerPC.json" (webgpu, adapter "intel gen-8", 1536x864 @ dpr 1.25, build 693a563): ABORTED after 412 s with zero rows - not even the first baseline phase (forced high) finished, so it holds no measurement. User target: on low mostly above 30 fps, rarely below 20.
+  Revised final state: the 2x criterion is shown on schnellerPC for medium-preset and high-preset savanna-driving; a re-run of the full benchmark there is the user's evidence.
