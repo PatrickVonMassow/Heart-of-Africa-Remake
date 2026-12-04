@@ -78,18 +78,28 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1631. Low preset reaches the frame-rate target on the very slow PC
+- [ ] 1631. Same-build capture controls for the slow-PC standing GPU rise
   Source: split from point 1624 on 04.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
-  vorne in der Queue"; attribution in `docs/perf-low-preset-findings.md`).
+  vorne in der Queue"; attribution in `docs/perf-low-preset-findings.md`). Cut again on 04.12.2026: the
+  local part of step 1 stays here; everything that needs the user's re-run moved to 1632.
+  Final state: F8 accepts `?benchCapture=full|timestamps-only|off` so the same build can be measured with
+  GPU timestamp readback and upload counting on/off; the export records `captureMode`; the findings doc
+  explains why the historical medians (e503fac vs c287381) used different GPU frame sets and gives the
+  Intel Gen 8 measurement protocol.
+  Verifiable: Vitest for both reduced capture modes (benchmarkRun.test.ts).
+  Criticality: high - prerequisite for the slow-PC fix.
+  Bundle: Steuerung & Performance.
+- [ ] 1632. Low preset reaches the frame-rate target on the very slow PC
+  Source: split from 1631 on 04.12.2026 (originally 1624; user order 03.12.2026 "Ja, als Auftrag
+  einreihen, ganz vorne in der Queue").
   User target: on low mostly above 30 fps, rarely below 20.
   Final state: on the user's very slow PC (Intel Gen 8, WebGPU) the low preset reaches that target in
   savanna-standing, desert-standing and savanna-driving of a full F8 benchmark run.
   Work (in order; split again if it does not converge):
-  1. Explain the standing GPU rise between the two re-runs on the same PC: savanna-standing GPU median
-     29 ms (build e503fac) against 165 ms (build c287381), desert 29 against 217 ms, although low was
-     thinned in between. Rule out an observer effect of 1623's per-frame timestamp readback and upload
-     counting (same build, instrumentation on/off) before treating it as a render regression; bisect
-     e503fac..c287381 if it is one.
+  1. Evaluate the user's three same-build F8 runs (`?benchCapture=full`, `timestamps-only`, `off`;
+     protocol in `docs/perf-low-preset-findings.md`): an observer effect of the capture explains the
+     standing GPU rise (savanna 29 -> 165 ms, desert 29 -> 217 ms) or it does not; bisect e503fac..c287381
+     with one capture mode if it is a render regression.
   2. Low scene GPU cost: complete the low driving row (record the stop reason if F8 aborts) and
      attribute the `output`-pass cost with same-build probes (terrain, dressing, other scene costs).
   3. Low standing CPU: name the systems behind the standing update/scene-submit time.
@@ -98,9 +108,9 @@ put it is the mistake this line exists to stop.
      src/config/quality.ts, marked calibratable.
   Verifiable: Vitest for the fixes; Playwright benchmark suite on WebGPU; picture check of low-preset
   frames on both backends. Evidence: the user's re-run on the very slow PC.
-  Blocked on: user measurements on the very slow PC for steps 2-4 (step 1 can start locally).
+  Blocked on: the user's three capture-mode runs on the very slow PC (step 1) and later measurements.
   Criticality: high - the game is unplayable on the user's weakest machine.
-  Placement: directly after 1624, ahead of every other open point (user order 03.12.2026).
+  Placement: directly after 1631, ahead of every other open point (user order 03.12.2026).
   Bundle: Steuerung & Performance.
 - [ ] 1543. Smooth the CPU hitches while driving on medium and high USER-ANSWERED(2026-12-02)
   Observed: The user's notebook benchmark shows CPU p95 of 41 ms (medium) and 52 ms (high) during the drive against medians of 9-12 ms: periodic hitches that the player feels as stutter even when the GPU average would be fine. The user requires medium to be clearly smoother on mid-range notebooks.
