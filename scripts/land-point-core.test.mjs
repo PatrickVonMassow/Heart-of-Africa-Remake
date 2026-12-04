@@ -6,6 +6,7 @@
 // not be written, the step that must not report green, the skip that must not
 // happen — rather than towards the happy chain, which is the cheap half.
 import { describe, it, expect } from 'vitest'
+import { toClosingWork, toDone } from './board-core.mjs'
 import { evaluateTasksArchive } from './tasks-archive-guard-core.mjs'
 import { evaluateCommitTrailers, POLICY_NEUTRAL } from './model-guard-core.mjs'
 import { openFingerprintOfTasks } from './board-currency-core.mjs'
@@ -22,13 +23,16 @@ import {
   VERDICT,
   auditNeeded,
   boardPublishNeeded,
+  completedLandingSteps,
   foldResult,
   formatLandingVerdict,
   gateConcurrency,
   landingExit,
+  landingBoardHasCard,
   decideMergeTip,
   markNotReached,
   planLanding,
+  pointArchived,
   resolveBranch,
   runSteps,
   stepLabel,
@@ -568,6 +572,49 @@ describe('the plan', () => {
   it('counts the worktrees the cleanup will remove', () => {
     expect(planLanding(base).steps.find((s) => s.id === 'cleanup').reason).toMatch(/1 worktree/)
     expect(planLanding({ ...base, worktrees: [] }).steps.find((s) => s.id === 'cleanup').reason).toMatch(/no worktree/)
+  })
+
+  it('resumes a failed push by gating the ticked state and leaves the board and cleanup after the push', () => {
+    const completed = completedLandingSteps({ pushed: false, boardReached: true, cleanupReached: true })
+    const plan = planLanding({ ...base, completed })
+    expect(plan.steps.filter((step) => step.run).map((step) => step.id))
+      .toEqual(['gate', 'push', 'board', 'cleanup', 'synced'])
+  })
+
+  it('resumes a failed board step after a confirmed push, even if cleanup has already finished', () => {
+    const completed = completedLandingSteps({ pushed: true, boardReached: false, cleanupReached: true })
+    const plan = planLanding({ ...base, completed })
+    expect(plan.steps.filter((step) => step.run).map((step) => step.id)).toEqual(['board', 'synced'])
+  })
+
+  it('skips a published board and refuses only after push, board and cleanup are all measured', () => {
+    const completed = completedLandingSteps({ pushed: true, boardReached: true, cleanupReached: false })
+    const plan = planLanding({ ...base, completed })
+    expect(plan.steps.filter((step) => step.run).map((step) => step.id)).toEqual(['cleanup', 'synced'])
+    expect(() => completedLandingSteps({ pushed: true, boardReached: true, cleanupReached: true }))
+      .toThrow('already fully landed')
+  })
+})
+
+describe('measured landing progress', () => {
+  it('requires a single ticked archive entry and no remaining heading in the work order', () => {
+    const archived = { number: 47, tasksText: '- [ ] 470. Open', archiveText: '- [x] 47. Landed' }
+    expect(pointArchived(archived)).toBe(true)
+    expect(pointArchived({ ...archived, tasksText: '- [x] 47. Still here' })).toBe(false)
+    expect(pointArchived({ ...archived, archiveText: '- [ ] 47. Unticked' })).toBe(false)
+    expect(pointArchived({ ...archived, archiveText: '' })).toBe(false)
+  })
+
+  it('recognises the numbered closing card and its Erledigt replacement, including after rotation', () => {
+    const bare = ['Woran ich gerade arbeite', 'Von dir zu klären', 'Warteschlange', 'Erledigt']
+      .map((heading) => `<details class="sect">\n<summary><h2>${heading}</h2></summary>\n</details>\n`).join('')
+    const closing = toClosingWork(bare, 47, { subject: 'Betreff', reason: 'Abschlussarbeiten', stamp: '11:00' })
+    const done = toDone(closing, 47, { text: 'Abgeschlossen.', end: '11:15' })
+    expect(landingBoardHasCard({ number: 47, board: closing })).toBe(true)
+    expect(landingBoardHasCard({ number: 47, board: done })).toBe(true)
+    expect(landingBoardHasCard({ number: 47, board: bare, archive: done })).toBe(true)
+    expect(landingBoardHasCard({ number: 4, board: closing })).toBe(false)
+    expect(landingBoardHasCard({ number: 47, board: bare })).toBe(false)
   })
 })
 

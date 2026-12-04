@@ -38,6 +38,8 @@
 //     tolerated — see transitionAccepted).
 
 import { MAIN, trailerAddressFor } from './model-lanes.mjs'
+import { closingWorkCards, doneCard, nowCard, timedCards } from './board-core.mjs'
+import { parsePoints } from './tasks-archive-guard-core.mjs'
 
 /** A landing failure that is the CHAIN's own verdict, not a crash. */
 export class LandingError extends Error {
@@ -161,8 +163,7 @@ export function tickCommitMessage({ number, model } = {}) {
  */
 export function resolveBranch({ branches = [], number } = {}) {
   const n = Number(number)
-  const re = new RegExp(`^feat/${n}(?:-|$)`)
-  const hits = (Array.isArray(branches) ? branches : []).map(String).filter((b) => re.test(b))
+  const hits = pointBranches(branches, n)
   if (hits.length === 1) return hits[0]
   if (hits.length === 0) {
     throw new LandingError(`no branch matches feat/${n}-* — nothing to land`, {
@@ -174,6 +175,11 @@ export function resolveBranch({ branches = [], number } = {}) {
     step: 'merge',
     repair: 'delete the stale one, or pass --branch <name> explicitly',
   })
+}
+
+export function pointBranches(branches, number) {
+  const re = new RegExp(`^feat/${Number(number)}(?:-|$)`)
+  return (Array.isArray(branches) ? branches : []).map(String).filter((branch) => re.test(branch))
 }
 
 // WHICH WORKTREES THE CLEANUP MAY REMOVE lives in scripts/land-cleanup-core.mjs
@@ -488,7 +494,7 @@ export function transitionAccepted({ before = null, after = null, verdict = null
  * shows the plan as known at that moment; the real run re-judges the board and
  * cleanup decisions when it reaches them.
  */
-export function planLanding({ number, branch, audit, board, gate, worktrees = [], tip = null } = {}) {
+export function planLanding({ number, branch, audit, board, gate, worktrees = [], tip = null, completed = {} } = {}) {
   const steps = LANDING_STEPS.map((s) => ({ id: s.id, label: s.label, run: true, reason: '' }))
   const at = (id) => steps.find((s) => s.id === id)
 
@@ -508,7 +514,38 @@ export function planLanding({ number, branch, audit, board, gate, worktrees = []
 
   at('cleanup').reason = worktrees.length ? `branch + ${worktrees.length} worktree(s)` : 'branch (no worktree to remove)'
 
+  for (const [id, reason] of Object.entries(completed)) Object.assign(at(id), { run: false, reason })
   return { number: Number(number), branch, steps, audit, gate, board }
+}
+
+export function pointArchived({ number, tasksText, archiveText }) {
+  const entries = parsePoints(archiveText).filter((point) => point.n === number)
+  return entries.length === 1 && entries[0].done && !parsePoints(tasksText).some((point) => point.n === number)
+}
+
+export function landingBoardHasCard({ number, board, archive }) {
+  if (doneCard(board, number) || timedCards(archive, { archive: true }).some((card) => card.point === String(number))) return true
+  // Match the numbered card in the Now section even when another point has a card.
+  return closingWorkCards(board).length > 0 && closingWorkCards(nowCard(board, number)).length > 0
+}
+
+/** Steps that a retry has already reached, independently of any batch journal. */
+export function completedLandingSteps({ pushed, boardReached, cleanupReached } = {}) {
+  if (pushed && boardReached && cleanupReached) {
+    throw new LandingError('the point is already fully landed', { step: 'tick' })
+  }
+  const completed = {
+    merge: 'the point is already ticked and archived locally',
+    tick: 'already ticked',
+    archive: 'already archived',
+  }
+  if (pushed) {
+    completed.gate = 'no main push to retry'
+    completed.push = 'the tick is already on origin/main'
+    if (boardReached) completed.board = 'the published board already carries the point card'
+    if (cleanupReached) completed.cleanup = 'the worktree and both branches are already gone'
+  }
+  return completed
 }
 
 /**
