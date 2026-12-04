@@ -78,7 +78,7 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1624. Low preset reaches the frame-rate target on the very slow PC AWAITING-CONFIRMATION(2026-12-04; user-input: Voller F8-Benchmark auf dem sehr langsamen PC, hand back: die Benchmark-JSON, where: local/sehrLangsamerPC3.json plus Chat-Nachricht, safe prepared state: 1623 gelandet, Bericht bildgenau)
+- [ ] 1624. Low preset reaches the frame-rate target on the very slow PC USER-ANSWERED(2026-12-04)
   Source: split from point 1623 on 03.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
   vorne in der Queue", benchmark `local/sehrLangsamerPC2.json`).
   User target: on low mostly above 30 fps, rarely below 20.
