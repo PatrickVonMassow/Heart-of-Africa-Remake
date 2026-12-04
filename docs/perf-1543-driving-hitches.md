@@ -3,6 +3,9 @@
 Goal: on the savanna-driving route the CPU frame time on medium and high has no
 recurring multi-frame spikes: CPU p95 <= 2x CPU median. Low must not get worse.
 
+The December hand-over below uses the native faster PC. Earlier notebook
+references and WSL2 render timings are historical.
+
 ## The number
 
 "CPU frame time" is the F8 benchmark's `cpuMs` (src/systems/benchmarkRun.ts
@@ -428,7 +431,7 @@ nothing about rendering either; their main-thread JS numbers stand.
 | Low builds whole chunks under 5 ms (`terrainBuildSliced` false) | kept | Restores low's behaviour from before this point exactly. |
 | DEV instrumentation (probe, render split, F8 detail hook, perf-f8-detail, perf-bench split) | kept | DEV only: `useTimedFrame` returns the bare callback in production, every hook is behind `import.meta.env.DEV`. |
 
-### The deciding measurement — on the USER's notebook
+### Historical notebook command (superseded)
 
 Native Windows Chrome with real D3D12 WebGPU, NOT WSL. In PowerShell, in a
 checkout of this branch:
@@ -486,3 +489,79 @@ Open:
 - Headless WebGPU in this container (SwiftShader) is unusable for render-side
   numbers: the device floods "Instance dropped" errors and never completes work.
 
+
+## December review — native faster PC
+
+`schnellerPC.json` is the replacement reference (native WebGPU, build
+`693a563`, 2752 × 1152 at DPR 1.25). The work order quotes these
+savanna-driving CPU times in milliseconds:
+
+| Configuration | Median | p95 | Max |
+| --- | ---: | ---: | ---: |
+| medium-preset | 5.8 | 6.7 | 8.1 |
+| high-preset | 6.7 | 38.3 | 62.9 |
+| low-preset | 4.4 | 14.8 | 21.6 |
+| climate-haze-off | 6.3 | 38.8 | 64.3 |
+| terrain-cap-84 | 6.5 | 24.8 | 39.4 |
+| all-off | 5.1 | 16.3 | 33.9 |
+
+Medium passed the 2× criterion at 1.16×. High reached 5.72×, and spikes
+appear in several sweep configurations. GPU medians were at most 6.1 ms.
+The quoted native reference gives phase totals. Attribution of its slow
+frames still needs a native trace.
+
+### What the measurements identify
+
+- **Driving onto new ground.** The DEV free-drive split attributed the spikes
+  to `terrain-stream`. The old drain could start an atomic refined
+  `ChunkGeometryBuild` and sample its full 112-segment grid in one frame,
+  taking about 37 ms on average in the headless drive. Medium and high
+  now resume the geometry under their configured per-frame budget.
+  Crossings and changed prefetch targets discard partial jobs whose exact
+  cache keys the replacement plan no longer requests. Work still in the
+  plan resumes. The current window finishes before prefetching starts.
+- **Flora fills while moving.** The 16-world-unit threshold starts a
+  batched dressing fill. The finished fill publishes its instance matrices
+  and season tint together. The swap marks only live ranges for upload
+  where the renderer supports ranges. The split did not identify flora as
+  the owner of the cached-route tail.
+- **Largely cached F8 route on the WSL2 host.** At `c5f2f94`, render submission
+  accounted for 89% of the eight slowest high-preset frames and time in
+  `queue.writeBuffer` accounted for 75%. Those timings overlap. A follow-up
+  found effectively identical write counts and bytes in slow and typical
+  medium frames. This establishes where time was spent on that host. It
+  leaves the buffer or driver mechanism behind the native high-preset spikes
+  unresolved. The DEV split now joins samples by R3F timestamp. The queue
+  completion latency probe was removed because it timed callback delivery.
+
+### Evidence and split
+
+On the faster PC, run the full in-game F8 benchmark from the production build
+of this branch on native WebGPU, matching the reference resolution and DPR.
+Save the complete JSON and compare medium and high savanna-driving CPU p95 with
+twice the corresponding median. The reviewer owns the WebGPU benchmark suite and the driving picture check
+for visible pop-in on both backends.
+
+If either preset misses the target, take a separate DEV split on the same
+machine. With the DEV server running, use native headed Chrome and the
+reference viewport in PowerShell:
+
+```powershell
+$env:BASE_URL = 'http://localhost:5173/'
+$env:VERIFY_GL = 'webgpu'
+$env:BENCH_HEADED = '1'
+$env:BENCH_W = '2752'
+$env:BENCH_H = '1152'
+$env:BENCH_DPR = '1.25'
+node scripts/perf-f8-detail.mjs --json local/f8-detail-schnellerPC.json
+```
+
+Check the reported adapter and GPU timestamp availability. Keep the
+production F8 report for the acceptance ratio and use the DEV split to
+identify what the slow frames are doing.
+
+The native acceptance result is still open. If the rerun still shows a tail,
+split the measured terrain-streaming fix and its visual review from a
+native high-preset F8 follow-up. The follow-up starts with the native
+per-system split and profiles the system it identifies. Settlement CPU
+spikes belong to their own work.
