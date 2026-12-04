@@ -715,6 +715,24 @@ describe('the one summary', () => {
     expect(text).not.toMatch(/LANDED\./)
   })
 
+  it('keeps a failed bookkeeping verdict after a successful push and exits non-zero', () => {
+    const throughPush = green.slice(0, STEP_IDS.indexOf('push') + 1)
+    const failure = { id: 'bookkeeping', verdict: VERDICT.failed, detail: 'the journal write failed' }
+    const results = markNotReached({ plan: { steps: LANDING_STEPS }, results: [...throughPush, failure] })
+
+    expect(results.slice(0, throughPush.length + 1)).toEqual([...throughPush, failure])
+    expect(results.slice(throughPush.length + 1).map(({ id, verdict }) => [id, verdict])).toEqual([
+      ['board', VERDICT.notReached],
+      ['cleanup', VERDICT.notReached],
+      ['synced', VERDICT.notReached],
+    ])
+    const text = formatLandingVerdict({ number: 594, branch: 'feat/594-x', results }).join('\n')
+    expect(text).toMatch(/OK\s+push /)
+    expect(text).toMatch(/FAIL\s+bookkeeping.*the journal write failed/)
+    expect(text).toContain('LANDING FAILED at "bookkeeping"')
+    expect(landingExit(results)).toBe(1)
+  })
+
   it('gives one line per step and nothing else per step', () => {
     const lines = formatLandingVerdict({ number: 594, branch: 'b', results: green })
     // header + one per step + the verdict line
