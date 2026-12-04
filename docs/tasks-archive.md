@@ -48276,3 +48276,25 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Bundle: unbundled (process scripts only).
   Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
   Closing record (04.12.2026, Claude Opus 5.5, main-only, no feat branch): case (b). Transcript 0dc4072c: at 125,160 tokens (past the 122k fence) the session ran only the POINT form `batch-boundary.mjs 1473` twice and was refused "point 1473 is still OPEN in TASKS.md — merge and tick it first"; it then chose to land 1473, whose push gate failed and was retried until main was pushed at ~176k, and handed over at 190,783 tokens. `--prepare/--commit --context` was never attempted; it has no point-state precondition (assessBoundary, CONTEXT cause), so it would have succeeded. No code change; behaviour rule recorded in memory context-boundary-does-not-wait-for-a-landing.
+
+- [x] 1616. Make land-point resumable after an aborted step
+  Placement: front of the queue, after 1615 (user order 02.12.2026: "Vorne in die Queue").
+  Observed (reproducible blockade, freeze exception): on 02.12.2026 (session 0dc4072c, point 1473) two main pushes failed at the gate (red-run ledger, new tar advisories); a re-run refused with "not in TASKS.md", and board, done card and cleanup had to be done by hand while board guards blocked each other. The same gap is documented only as hand-repair text since 11.09.2026 (point 1065).
+  Final state: re-running `node scripts/land-point.mjs <N>` after an abort in any step after `tick` (push, board, cleanup, synced, closing) detects the actual state — point already ticked/archived locally, origin/main, entries in the existing landing journal — and continues from the first open step instead of refusing with "not in TASKS.md".
+  - Before a resumed push the gate (build+lint+audit+unit) runs again on the state to be pushed.
+  - Board publish, done card and cleanup (worktree, local and remote branch) run only after a confirmed push.
+  - A point that is neither open nor locally ticked-unpushed (unknown number, fully landed) is still refused.
+  - The repair texts "re-run dies at the tick ... BY HAND" in land-point.mjs go away or read "run it again".
+  - No new journal fields, guards or routers (infrastructure freeze); the existing journal and git state suffice.
+  Evidence: land-point-core.test.mjs covers resuming after a failed push and after a failed board step.
+  Clarified 04.12.2026 (owner, after the cross-lane escalation of the first authoring round):
+  - Resume eligibility: a point whose tick already reached origin/main but whose later steps (board, cleanup, synced, closing) did not all finish IS eligible and continues from its first unfinished step. "Fully landed" means every step's end state is measured as reached; only that, and an unknown number, are refused.
+  - Completion evidence comes from MEASURED state, never from the journal alone (the journal exists only with --batch and gains no fields): tick on origin/main; the board carries the card land-point writes for the point and the dashboard guard's synced state is current; no worktree, local branch or remote branch of the point remains. A run without --batch derives everything from that state.
+  - "Done card" in this point means the card land-point writes today (the closing card); the Erledigt card stays with the point boundary, unchanged.
+  Clarified 04.12.2026 06:40 (owner, after the second escalation "dashboard-guard --synced refuses erledigt-missing before the boundary"):
+  - `synced` is NOT a completion criterion: it is idempotent and never stops the chain, so every resumed run simply re-runs it last and reports its verdict exactly as a fresh landing does today (an erledigt-missing refusal before the boundary stays the known red last step, unchanged).
+  - Board step reached = the board carries the closing card for the point OR its Erledigt card (the boundary has already replaced the closing card).
+  - Fully landed (refused) = tick on origin/main + that board card + no worktree, local or remote branch of the point. dashboard-guard is not changed by this point.
+  Blind four-eyes 02.12.2026 (Opus + Sol proposals merged as U3).
+  Bundle: unbundled (process scripts only).
+  Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
