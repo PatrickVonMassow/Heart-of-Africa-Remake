@@ -619,8 +619,10 @@ describe('measured landing progress', () => {
     expect(landingBoardHasCard({ number: 47, board: closing })).toBe(true)
     expect(landingBoardHasCard({ number: 47, board: done })).toBe(true)
     expect(landingBoardHasCard({ number: 47, board: bare, archive: done })).toBe(true)
+    expect(landingBoardHasCard({ number: 47, board: '', archive: done })).toBe(true)
     expect(landingBoardHasCard({ number: 4, board: closing })).toBe(false)
     expect(landingBoardHasCard({ number: 47, board: bare })).toBe(false)
+    expect(landingBoardHasCard({ number: 47, board: '' })).toBe(false)
   })
 })
 

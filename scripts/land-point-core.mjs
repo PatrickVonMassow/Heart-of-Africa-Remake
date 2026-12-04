@@ -526,8 +526,8 @@ export function pointArchived({ number, tasksText, archiveText }) {
 
 export function landingBoardHasCard({ number, board, archive }) {
   if (doneCard(board, number) || timedCards(archive, { archive: true }).some((card) => card.point === String(number))) return true
-  // Match the numbered card in the Now section even when another point has a card.
-  return closingWorkCards(board).length > 0 && closingWorkCards(nowCard(board, number)).length > 0
+  // An unpublished board has no Now section to parse.
+  return Boolean(board) && closingWorkCards(nowCard(board, number)).length > 0
 }
 
 /** Steps that a retry has already reached, independently of any batch journal. */
