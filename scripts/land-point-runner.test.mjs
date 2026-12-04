@@ -26,10 +26,9 @@
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { afterAll, describe, it, expect } from 'vitest'
 import {
-  branchRepairHint,
   carryRunRecords,
   cleanupEvidence,
   deleteLandedBranch,
@@ -42,7 +41,9 @@ import {
   settleActiveWork,
   resolveMergeTip,
 } from './land-point.mjs'
-import { childWords } from './land-point-core.mjs'
+import { childWords, tickAndArchive } from './land-point-core.mjs'
+import { MAIN } from './model-lanes.mjs'
+import { toClosingWork, toDone } from './board-core.mjs'
 import { gatherActiveWorkSource } from './active-work-source.mjs'
 import { DISPOSITION, branchDeletionBlocker, judgeCleanupTarget } from './land-cleanup-core.mjs'
 
@@ -314,32 +315,6 @@ describe('the probe must not become its own evidence', () => {
   })
 })
 
-describe('the by-hand repair does not undo the mechanism', () => {
-  // Ninth review, finding 1. The hint prints when a tree was KEPT or a removal
-  // REFUSED — the very state where something may still stand on the branch — and
-  // it used to read `git branch -D <b>; git push origin --delete <b>`: the two
-  // forced deletions this file exists to make conditional, handed to the operator
-  // at the worst possible moment.
-  it('names only CONDITIONAL commands — never -D, never a lease-less remote delete', () => {
-    const hint = branchRepairHint('feat/608-x')
-    expect(hint).not.toMatch(/branch\s+-D\b/)
-    expect(hint).toMatch(/git branch -d feat\/608-x/)
-    // The remote deletion carries the same lease the automated path uses …
-    expect(hint).toMatch(/--force-with-lease=refs\/heads\/feat\/608-x:/)
-    // … and every step is chained with && so none runs after a failure.
-    expect(hint).not.toMatch(/;\s*git (branch|push)/)
-    expect(hint).toMatch(/&& git push origin/)
-  })
-
-  it('asks for the blocker to be cleared first, and says nothing forceful without a branch', () => {
-    expect(branchRepairHint('feat/608-x')).toMatch(/keep-reasons/)
-    for (const empty of ['', '   ', null, undefined]) {
-      const hint = branchRepairHint(empty)
-      expect(hint, String(empty)).not.toMatch(/-D|--delete/)
-    }
-  })
-})
-
 describe('the branch deletion is a SEQUENCE, not two independent commands', () => {
   const SHA = '1234567890abcdef1234567890abcdef12345678'
   /** A git that records every call, answers rev-parse, and fails what it is told to. */
@@ -534,11 +509,11 @@ describe('the remote deletion is a compare-and-swap, against a real remote', () 
   it('retries the remote deletion after the local branch is gone, requiring the remote tip on origin/main', () => {
     const { run, remoteHeads } = remoteScene()
     const branch = 'feat/608-x'
-    const remoteSha = run(['rev-parse', branch])
+    const remoteSha = run(['rev-parse', branch]).trim()
     run(['push', '-q', 'origin', 'main'])
     run(['branch', '-d', branch])
-    const confirmedMain = run(['rev-parse', 'origin/main'])
-    const unmerged = deleteLandedBranch({ branch, confirmedMain: run(['rev-parse', 'HEAD^']), remoteSha, git: run })
+    const confirmedMain = run(['rev-parse', 'origin/main']).trim()
+    const unmerged = deleteLandedBranch({ branch, confirmedMain: run(['rev-parse', 'HEAD^']).trim(), remoteSha, git: run })
     expect(unmerged).toMatchObject({ local: 'skipped', remote: 'skipped' })
     expect(unmerged.note).toMatch(/not proven to be on origin\/main/)
     expect(remoteHeads()).toContain(branch)
@@ -1104,25 +1079,6 @@ describe('the closing card written by the landing', () => {
       expect(published).toContain(closingCardReason(544))
     }
   })
-
-  it('reports the missing card as the LAST step, after the publish and the cleanup ran', () => {
-    const src = readFileSync(join(process.cwd(), 'scripts', 'land-point.mjs'), 'utf8')
-    const write = src.indexOf('const closing = writeClosingCard({ number })')
-    const publish = src.indexOf("sh('node', [join('scripts', 'board-publish.mjs')]", write)
-    const cleanupOk = src.indexOf("      'cleanup',\n      VERDICT.ok,", publish)
-    const red = src.indexOf("step('closing', VERDICT.failed, closing.detail)", cleanupOk)
-    expect(write).toBeGreaterThan(0)
-    expect(publish).toBeGreaterThan(write)
-    expect(cleanupOk).toBeGreaterThan(publish)
-    expect(red).toBeGreaterThan(cleanupOk)
-    expect(src.slice(red, red + 600)).toContain('closingCardCommand(number)')
-  })
-
-  it('re-attests after a card written by hand, even when the landing attested the board', () => {
-    const src = readFileSync(join(process.cwd(), 'scripts', 'land-point.mjs'), 'utf8')
-    const red = src.indexOf("step('closing', VERDICT.failed, closing.detail)")
-    expect(src.slice(red, red + 600)).toContain('repair: closing.ok ? SYNCED_COMMAND : `${closingCardCommand(number)}, then ${SYNCED_COMMAND}`')
-  })
 })
 
 // POINT 1308 (U8): the landing records the board review at the tick commit, so
@@ -1168,18 +1124,6 @@ describe('the board audit run by the landing', () => {
       },
     })
     expect(r.detail).toMatch(/^timed out after 15 s — do it the old way: node scripts\/dashboard-guard\.mjs --synced/)
-  })
-
-  it('runs after the tick push, the publish and the cleanup — the reviewed HEAD is the tick commit', () => {
-    const src = readFileSync(join(process.cwd(), 'scripts', 'land-point.mjs'), 'utf8')
-    const push = src.indexOf("git(['push', 'origin', 'main']")
-    const publish = src.indexOf("sh('node', [join('scripts', 'board-publish.mjs')]")
-    const cleanupOk = src.indexOf("      'cleanup',\n      VERDICT.ok,")
-    const audit = src.indexOf('const attested = attestLandedBoard()')
-    expect(publish).toBeGreaterThan(0)
-    expect(cleanupOk).toBeGreaterThan(publish)
-    expect(audit).toBeGreaterThan(cleanupOk)
-    if (push > 0) expect(audit).toBeGreaterThan(push)
   })
 })
 
@@ -1298,5 +1242,174 @@ describe('resolveMergeTip against a real remote', () => {
   it('keeps the local tip when origin has not moved', () => {
     const { work, localTip } = tipScene()
     expect(resolveMergeTip({ branch: 'feat/1514-x', cwd: work })).toMatchObject({ ok: true, action: 'local', sha: localTip() })
+  })
+})
+
+describe('resuming the landing command against origin', () => {
+  const branch = 'feat/47-resume'
+  const tasksText = '- [ ] 47. Open point.\n\n- [ ] 48. Next point.\n'
+  const archiveText = '# Archive\n'
+  const emptyBoard = ['Woran ich gerade arbeite', 'Von dir zu klären', 'Warteschlange', 'Erledigt']
+    .map((heading) => '<details class="sect">\n<summary><h2>' + heading + '</h2></summary>\n</details>\n').join('')
+  const closingBoard = toClosingWork(emptyBoard, 47, { subject: 'Betreff', reason: 'Abschlussarbeiten', stamp: '11:00' })
+
+  function landingScene({ worktree = false } = {}) {
+    const root = mkdtempSync(join(tmpdir(), 'land-resume-'))
+    roots.push(root)
+    const remote = join(root, 'remote.git')
+    const work = join(root, 'main')
+    git(['init', '-q', '--bare', remote], root)
+    git(['init', '-q', '--initial-branch=main', work], root)
+    const run = (args) => git(args, work).trim()
+    const write = (path, content) => writeFileSync(join(work, path), content)
+    run(['config', 'user.email', 'test@example.com'])
+    run(['config', 'user.name', 'Landing test'])
+    run(['remote', 'add', 'origin', remote])
+    for (const dir of ['bin', 'docs', 'scripts/verify', '.claude/worktrees']) mkdirSync(join(work, dir), { recursive: true })
+    write('.gitignore', '/bin/\n/scripts/\n/.claude/\n/.batch-dashboard*\n/events\n')
+    write('TASKS.md', tasksText)
+    write('docs/tasks-archive.md', archiveText)
+    run(['add', '.'])
+    run(['commit', '-qm', 'Open work order'])
+    run(['push', '-q', 'origin', 'main'])
+    const base = run(['rev-parse', 'HEAD'])
+    run(['checkout', '-qb', branch])
+    write('feature.txt', 'finished work\n')
+    run(['add', 'feature.txt'])
+    run(['commit', '-qm', 'Finish feature'])
+    run(['push', '-q', 'origin', branch])
+    run(['checkout', '-q', 'main'])
+    const pointTree = join(work, '.claude', 'worktrees', 'point-47')
+    if (worktree) run(['worktree', 'add', '-q', pointTree, branch])
+
+    const record = "import { appendFileSync } from 'node:fs'; const log = (event) => appendFileSync('events', event + '\\n');\n"
+    const stub = (path, body) => write('scripts/' + path, record + body)
+    stub('verify/machine-load.mjs', 'console.log(JSON.stringify({ level: "quiet" }))')
+    stub('audit-check.mjs', 'log("audit")')
+    stub('board.mjs', `import { writeFileSync } from 'node:fs'; log("closing"); if (process.env.FAIL_CLOSING) process.exit(1); writeFileSync('.batch-dashboard.html', ${JSON.stringify(closingBoard)})`)
+    const publish = `import { execFileSync } from 'node:child_process';
+const git = (args, input) => execFileSync('git', args, { input, encoding: 'utf8' }).trim()
+const blob = git(['hash-object', '-w', '.batch-dashboard.html'])
+const tree = git(['mktree'], '100644 blob ' + blob + '\\tboard.html\\n')
+const commit = git(['commit-tree', tree, '-m', 'Publish board'])
+git(['push', '-q', '--force', 'origin', commit + ':refs/heads/board'])`
+    stub('board-publish.mjs', `log("board"); if (process.env.FAIL_BOARD) process.exit(1); ${publish}`)
+    stub('dashboard-guard.mjs', 'log("synced"); if (process.env.FAIL_SYNCED) { console.error("erledigt-missing"); process.exit(1) }')
+    stub('worktree-cleanup.mjs', 'import { execFileSync } from "node:child_process"; log("worktree"); execFileSync("git", ["worktree", "remove", process.argv[2]])')
+    write('bin/npm', '#!/bin/sh\nprintf "%s\\n" "$2" >> events\n[ "$2" != "$FAIL_GATE" ]\n')
+    chmodSync(join(work, 'bin', 'npm'), 0o755)
+    write('.batch-dashboard.html', emptyBoard)
+    write('.claude/lanes.json', JSON.stringify({ state: 'off', reason: 'test fixture', setBy: 'test', changedAt: Date.now() }))
+    write('events', '')
+    const cli = (extra = [], overrides = {}, point = 47) => {
+      write('events', '')
+      const args = [resolve('scripts/land-point.mjs'), String(point), '--serial', ...extra]
+      const options = { cwd: work, encoding: 'utf8', env: { ...process.env, HOA_REPO_ROOT: work, LANE_SWITCH_FILE: join(work, '.claude', 'lanes.json'), PATH: join(work, 'bin') + delimiter + process.env.PATH, ...overrides } }
+      try {
+        return { status: 0, output: execFileSync(process.execPath, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] }) }
+      } catch (e) {
+        return { status: e.status, output: String(e.stdout) + String(e.stderr) }
+      }
+    }
+    const events = () => readFileSync(join(work, 'events'), 'utf8').trim().split('\n').filter(Boolean)
+    const heads = () => git(['for-each-ref', '--format=%(refname:short)', 'refs/heads'], remote).trim().split('\n')
+    const originMain = () => git(['rev-parse', 'main'], remote).trim()
+    const tick = ({ commit = true } = {}) => {
+      run(['merge', '-q', '--no-ff', '-m', 'Merge feature', branch])
+      const moved = tickAndArchive({ number: 47, tasksText, archiveText })
+      write('TASKS.md', moved.tasks)
+      write('docs/tasks-archive.md', moved.archive)
+      if (commit) run(['commit', '-qam', 'Archive the point'])
+      return run(['rev-parse', 'HEAD'])
+    }
+    return { base, cli, events, heads, originMain, pointTree, run, tick, work, write }
+  }
+
+  it('re-gates the committed tick after a rejected push before publishing or cleaning up', () => {
+    const f = landingScene({ worktree: true })
+    f.run(['config', 'remote.origin.pushurl', join(f.work, 'unreachable')])
+    const first = f.cli(['--model', MAIN.trailerName])
+    expect(first.output).toMatch(/FAIL\s+push/)
+    expect(f.events()).toEqual(['build', 'lint', 'test:unit'])
+    const tick = f.run(['rev-parse', 'HEAD'])
+    expect(f.run(['show', 'HEAD:docs/tasks-archive.md'])).toContain('- [x] 47.')
+    expect(f.originMain()).toBe(f.base)
+    expect(existsSync(f.pointTree)).toBe(true)
+    f.run(['config', '--unset', 'remote.origin.pushurl'])
+
+    const redGate = f.cli([], { FAIL_GATE: 'build' })
+    expect(redGate.output).toMatch(/FAIL\s+gate/)
+    expect(f.originMain()).toBe(f.base)
+    expect(f.heads()).toContain(branch)
+
+    const resumed = f.cli()
+    expect(resumed.output).toMatch(/SKIP\s+tick/)
+    expect(resumed.status, resumed.output).toBe(0)
+    expect(f.events()).toEqual(['build', 'lint', 'test:unit', 'audit', 'closing', 'board', 'worktree', 'synced'])
+    expect(f.originMain()).toBe(tick)
+    expect(f.run(['rev-parse', 'HEAD'])).toBe(tick)
+    expect(f.heads()).toEqual(['board', 'main'])
+    expect(existsSync(f.pointTree)).toBe(false)
+    expect(f.run(['branch', '--list', branch])).toBe('')
+    expect(f.cli().output).toContain('already fully landed')
+    expect(f.events()).toEqual([])
+  })
+
+  it('retries a failed publish from the standing local card without re-gating or pushing main', () => {
+    const f = landingScene()
+    const tick = f.tick()
+    f.run(['push', '-q', 'origin', 'main'])
+    const first = f.cli([], { FAIL_BOARD: 'yes' })
+    expect(first.output).toMatch(/FAIL\s+board/)
+    expect(f.events()).toEqual(['closing', 'board'])
+    expect(f.heads()).toEqual([branch, 'main'])
+    const resumed = f.cli([], { FAIL_SYNCED: 'yes' })
+    expect(resumed.status).toBe(1)
+    expect(resumed.output).toMatch(/FAIL\s+synced.*erledigt-missing/)
+    expect(f.events()).toEqual(['board', 'synced'])
+    expect(f.originMain()).toBe(tick)
+    expect(f.heads()).toEqual(['board', 'main'])
+    expect(f.cli().output).toContain('already fully landed')
+  })
+
+  it('finishes a closing card after cleanup already removed the feature refs', () => {
+    const f = landingScene()
+    const tick = f.tick()
+    f.run(['push', '-q', 'origin', 'main'])
+    const first = f.cli([], { FAIL_CLOSING: 'yes' })
+    expect(first.output).toMatch(/FAIL\s+closing/)
+    expect(f.events()).toEqual(['closing', 'board', 'synced'])
+    expect(f.heads()).toEqual(['board', 'main'])
+    const resumed = f.cli()
+    expect(resumed.status, resumed.output).toBe(0)
+    expect(f.events()).toEqual(['closing', 'board', 'synced'])
+    expect(f.originMain()).toBe(tick)
+  })
+
+  it('finishes a remote-only cleanup with an Erledigt card already published by the boundary', () => {
+    const f = landingScene()
+    const tick = f.tick()
+    f.run(['push', '-q', 'origin', 'main'])
+    f.write('.batch-dashboard.html', toDone(closingBoard, 47, { text: 'Abgeschlossen.', end: '11:15' }))
+    execFileSync(process.execPath, ['scripts/board-publish.mjs'], { cwd: f.work })
+    f.run(['branch', '-d', branch])
+    const resumed = f.cli()
+    expect(resumed.status, resumed.output).toBe(0)
+    expect(resumed.output).toMatch(/SKIP\s+board/)
+    expect(f.events()).toEqual(['synced'])
+    expect(f.originMain()).toBe(tick)
+    expect(f.heads()).toEqual(['board', 'main'])
+    expect(f.cli(['--model', MAIN.trailerName], {}, 470).output).toContain('point 470 is not in TASKS.md')
+  })
+
+  it('commits an interrupted tick after checking its exact worktree and index state', () => {
+    const f = landingScene()
+    f.tick({ commit: false })
+    f.run(['add', 'TASKS.md'])
+    const resumed = f.cli(['--model', MAIN.trailerName])
+    expect(resumed.status, resumed.output).toBe(0)
+    expect(f.events()).toEqual(['build', 'lint', 'test:unit', 'audit', 'closing', 'board', 'synced'])
+    expect(f.originMain()).toBe(f.run(['rev-parse', 'HEAD']))
+    expect(f.run(['status', '--porcelain'])).toBe('')
   })
 })
