@@ -32,8 +32,7 @@ on exit.
 
 After the change, the refresh peaked at 2.2 ms on Medium and 2.7 ms on High.
 It spent 0 ms in each preset's four slowest frames. CPU p95 was 1.66× median
-on Medium and 1.93× on High. Rare first-use shader builds still appeared in
-the rendering profile. The compatibility lane, dev build and profiling
+on Medium and 1.93× on High. The compatibility lane, dev build and profiling
 overhead limit comparisons with the production benchmark on schnellerPC.
 
 ## Refresh cost in a repeat capture
@@ -51,6 +50,41 @@ captures and its full cause is undetermined. The measured refresh cost
 accounts for only 0.1 ms of the median in the repeat capture. A smaller
 slice or a longer pause would delay detecting textures swapped out during
 the visit, so the existing cadence and slice are retained.
+
+## Residual slow frames
+
+Repeat profiles used the same Cairo entry and frame clock for Medium and High.
+Frames were also grouped by the renderer's pending and queued pipeline counts
+at the end of the frame. The warm subset is a diagnostic of that counter only.
+It does not apply the F8 triangle stability gate or reproduce its sample window.
+
+| Capture | Frames | CPU median (ms) | CPU p95 (ms) | CPU p99 (ms) | CPU max (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Medium, all | 252 | 21.6 | 34.6 | 48.2 | 58.4 |
+| Medium, zero pipelines pending or queued | 226 | 21.7 | 34.3 | 44.5 | 48.2 |
+| High, all | 301 | 19.8 | 33.0 | 48.9 | 60.5 |
+| High, zero pipelines pending or queued | 269 | 19.8 | 31.8 | 48.9 | 60.5 |
+
+Direct timing of `NodeManager._createNodeBuilder`'s synchronous `build()` in
+a subsequent High capture identified the late programs. In a 66.7 ms frame
+with zero texture refresh, Three.js spent 30.6 ms on the `figure-masked`
+color program and 9.8 ms on a `ShadowMaterial` program, both for `figure-body`
+meshes. Three more figure shadow builds took 9.9–13.5 ms each on separate
+frames. The figures' live morph targets contribute their attribute IDs to
+Three.js's program cache key, so a warm shared material alone cannot cover all
+figure geometry variants. The same trace found two first-use `walker-dust`
+programs in one 29.3 ms frame, taking 6.9 ms together. The dust pool now enters
+the render list once with zero instances, so its program can build on entry
+before it needs to draw a puff. Subsequent empty frames omit it again.
+
+Among the slowest frames with an empty pipeline queue, the main recurring
+stacks were Three.js draw submission (`_renderObjectDirect`, including node
+and binding updates) and villager animation (`skinnedFigure` and the gait
+pose solver). Cold `touchLevel` and `groundLevel` gait cache fills accounted
+for 43 profiler samples in Medium's 48.2 ms frame. The empty queue therefore
+does not rule out a standing hitch. The figure shader and animation costs
+remain open. The timing captures give no basis for excluding either from
+F8's measured window.
 
 The formal WebGPU F8 benchmark, the settlement picture on both backends and
 the schnellerPC re-run are pending.
