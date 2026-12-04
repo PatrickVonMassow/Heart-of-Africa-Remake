@@ -995,10 +995,15 @@ if (section('campfire-shadows')) {
   // contrast (lit twin minus shadow point) makes the gate immune to global
   // frame drift (flame flicker, TRAA settling). Three stone pairs, 2-of-3
   // majority, so one walker crossing a sight line cannot flip the verdict.
-  const firePairs = await page.evaluate(() => {
+  // Projected per reading, never once up front (point 1630): a settlement left
+  // resident from an earlier visit counts as built at once on re-entry, before
+  // the camera has drawn a frame from the new standpoint, and a projection read
+  // then used the previous pose and put every probe off-frame (NaN).
+  const probePairs = () => page.evaluate(() => {
     const FIRE = [-3.5, 2.5]
     const R = 1.2
     const cam = window.__placeCamera
+    cam.updateMatrixWorld(true)
     const proj = (p) => {
       const v = cam.matrixWorldInverse.elements
       const x = v[0] * p[0] + v[4] * p[1] + v[8] * p[2] + v[12]
@@ -1037,6 +1042,7 @@ if (section('campfire-shadows')) {
   // than a bare NaN (point 1630): where the pairs projected, onto what frame.
   let probeStaging = ''
   const fireContrasts = async () => {
+    const firePairs = await probePairs()
     const { data, info } = await sharp(await capturePixels(page, 'campfire light contrast')).raw().toBuffer({ resolveWithObject: true })
     const out = firePairs.map((p) => +(lumAt(data, info, p.lit) - lumAt(data, info, p.shadow)).toFixed(1))
     if (out.some((c) => !Number.isFinite(c)) && !probeStaging) {
