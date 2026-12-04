@@ -1468,6 +1468,10 @@ async function main(argv) {
         const commitSha = resume && !needsTickCommit
           ? tickCommitOn({ merge: journal.stages.merge.mergeSha, revision: confirmedMain, number })
           : confirmedMain
+        if (!commitSha) throw new LandingError(`no tick commit for point ${number} was found after the journaled merge`, {
+          step: 'bookkeeping',
+          repair: 'reconcile the work-order tick with the journaled merge before retrying',
+        })
         recordStage('bookkeeping', { complete: true, commitSha })
       } catch (e) {
         if (e instanceof LandingError) throw e

@@ -1421,6 +1421,26 @@ unlinkSync(${JSON.stringify(join(store.dir, 'landing.json'))})`)
     expect(existsSync(f.pointTree)).toBe(true)
   })
 
+  it('refuses bookkeeping when the archive tick has no commit after the journaled merge', () => {
+    const f = landingScene({ worktree: true })
+    f.tick({ commit: false })
+    f.run(['commit', '-qa', '--amend', '--no-edit'])
+    const mergeSha = f.run(['rev-parse', 'HEAD'])
+    f.run(['push', '-q', 'origin', 'main'])
+    const { args, options } = prepareBatch(f, { merge: { at: 2, mergeSha, publicationId: 'landing' } })
+
+    const result = f.cli(args)
+    expect(result.status, result.output).toBe(1)
+    expect(result.output).toMatch(/SKIP\s+push /)
+    expect(result.output).toMatch(/FAIL\s+bookkeeping.*no tick commit for point 47 was found after the journaled merge/)
+    expect(readLanding(options).stage).toBe('merge')
+    expect(readLanding(options).stages.bookkeeping).toBeUndefined()
+    expect(f.originMain()).toBe(mergeSha)
+    expect(f.events()).toEqual([])
+    expect(f.heads()).toEqual([branch, 'main'])
+    expect(existsSync(f.pointTree)).toBe(true)
+  })
+
   it('re-gates the committed tick after a rejected push before publishing or cleaning up', () => {
     const f = landingScene({ worktree: true })
     // Observe the actual Git invocation on the same timeline as audit and board.
