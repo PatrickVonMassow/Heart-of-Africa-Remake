@@ -1033,9 +1033,21 @@ if (section('campfire-shadows')) {
       }
     return sum / 9
   }
+  // A probe that reads no pixel names its staging in the check detail rather
+  // than a bare NaN (point 1630): where the pairs projected, onto what frame.
+  let probeStaging = ''
   const fireContrasts = async () => {
     const { data, info } = await sharp(await capturePixels(page, 'campfire light contrast')).raw().toBuffer({ resolveWithObject: true })
-    return firePairs.map((p) => +(lumAt(data, info, p.lit) - lumAt(data, info, p.shadow)).toFixed(1))
+    const out = firePairs.map((p) => +(lumAt(data, info, p.lit) - lumAt(data, info, p.shadow)).toFixed(1))
+    if (out.some((c) => !Number.isFinite(c)) && !probeStaging) {
+      const at = await page.evaluate(() => ({
+        place: window.__game.getState().placeId,
+        player: window.__placePlayer ? [window.__placePlayer.x, window.__placePlayer.z, window.__placePlayer.yaw, window.__placePlayer.pitch] : null,
+        camera: window.__placeCamera?.position?.toArray().map((v) => +v.toFixed(2)) ?? null,
+      }))
+      probeStaging = ` — probe staging: frame ${info.width}x${info.height}, pairs ${JSON.stringify(firePairs.map((p) => [p.lit, p.shadow].map((xy) => xy.map((v) => +v.toFixed(3)))))}, ${JSON.stringify(at)}`
+    }
+    return out
   }
 
   // Campfire shadows are now level-driven (point 276): ON at the medium default,
@@ -1091,12 +1103,12 @@ if (section('campfire-shadows')) {
   check(
     'fire shadows OFF (forced): the ground behind a ring stone is as lit as beside it',
     majority(contrastOff, (c) => c < 20),
-    `lit-minus-shadow per stone [${contrastOff.join(', ')}]`,
+    `lit-minus-shadow per stone [${contrastOff.join(', ')}]${probeStaging}`,
   )
   check(
     'fire shadows ON: the ground behind a ring stone is measurably darker than beside it (design.md §19.10)',
     majority(contrastOn, (c) => c >= 25),
-    `lit-minus-shadow per stone [${contrastOn.join(', ')}]`,
+    `lit-minus-shadow per stone [${contrastOn.join(', ')}]${probeStaging}`,
   )
 }
 
