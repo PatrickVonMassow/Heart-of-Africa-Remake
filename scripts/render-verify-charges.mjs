@@ -2139,4 +2139,16 @@ export const RED_CHARGES = [
       + 'presence was read from a stale visit day, fixed by 9fce01357; the 04.12. 06:40 run passed it. Point 1630\'s '
       + 'covering polish-settlement run is the proof. The charge dies with point 1630.',
   },
+  {
+    point: 1630,
+    suite: 'polish-children',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match: /^no child that is walking is held motionless by the settlement/i,
+    why:
+      'RECORDED 03.12.2026 22:47 UTC on the uncommitted tree of 618268279 (run 8deb4404, died before its end), the same '
+      + 'tree as the stale-visit-day Maasai red fixed by 9fce01357; kidCount scales with that presence. Point 1630 '
+      + 'measures polish-children on main for it. The charge dies with point 1630.',
+  },
 ]
