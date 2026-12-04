@@ -423,7 +423,8 @@ describe('against a real checkout: worktree invocation, backfill, doctor and lan
     const check = src.indexOf('const verdictAfterMerge = postMergeGate({ preMerge })')
     expect(check).toBeGreaterThan(src.indexOf('// 1. MERGE.'))
     expect(check).toBeLessThan(src.indexOf('// 2. FAST GATE.'))
-    expect(check).toBeLessThan(src.indexOf("git(['push', 'origin', 'main']"))
+    const push = src.indexOf("git(['push', 'origin', `${confirmedMain}:refs/heads/main`]")
+    expect(push).toBeGreaterThan(check)
   })
 })
 
