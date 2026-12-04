@@ -101,6 +101,8 @@
 | `board-heartbeat.mjs` | The I/O half of the IN-TURN BOARD HEARTBEAT (point 848). | — |
 | `board-liveness-core.mjs` | THE BOARD'S OWN LIVENESS AND PROGRESS LINES — pure core. | — |
 | `board-liveness.mjs` | THE READER SIDE OF THE BOARD'S LIVENESS AND PROGRESS LINES. | — |
+| `board-origin-core.mjs` | THE ORIGIN LINE of a board card: when a point was filed and by whom. | — |
+| `board-origin.mjs` | The side-effectful half of the origin line (core: board-origin-core.mjs): one `git log` pass over TASKS.md finds the commit that first added each point. | — |
 | `board-probe-core.mjs` | THE BOARD REACHABILITY PROBE — pure decision core (point 562). | — |
 | `board-publish.mjs` | THE BOARD TRANSPORT (point 400, delta D) — the board goes live from a script, so EVERY session can publish it, and comes back over plain HTTPS, so a check can read the PAGE rather than a record of an attempt. | usage: node scripts/board-publish.mjs [--check \| --url] |
 | `board-queue-core.mjs` | Pure core of the DERIVED QUEUE (point 400, delta C). | — |
@@ -245,7 +247,7 @@
 | `help-core.mjs` | ONE INDEX OVER EVERY TOP-LEVEL scripts/*.mjs COMMAND — the pure half of scripts/help.mjs. | usage:` strings. This module only harvests and<br>usage: |
 | `help.mjs` | FIND A REPOSITORY COMMAND WITHOUT LISTING EVERY SCRIPT — the I/O half. | usage: node scripts/help.mjs <topic> \| --write |
 | `horizonSweep.mjs` | Horizon sweep over a height grid (design.md §2.7 "The land shades itself"). | — |
-| `housekeeping-branches.mjs` | The housekeeping 'branches' step (point 1513): old rescue/doctor-* and claude/* branches, local and on origin, whose content main already holds. | — |
+| `housekeeping-branches.mjs` | The housekeeping 'branches' step for rescue/doctor-* and claude/* branches, local and on origin. | — |
 | `housekeeping-core.mjs` | Housekeeping rules (point 1509) — PURE. | — |
 | `housekeeping.mjs` | Housekeeping run (point 1509, user 12.11.2026): shrink the project's disk footprint, recurring and token-free. | usage: node scripts/housekeeping.mjs [--dry-run] [--git auto\|full\|off] [--budget-entries <n>] [--budget-ms <n>] |
 | `is-main.mjs` | Was this module started directly, or imported? | — |

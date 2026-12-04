@@ -1,4 +1,4 @@
-// When the villager-dress suite stands a row again (polish-villagers.mjs,
+// When the villager-dress suite stands a row again (polish-villager-figures.mjs,
 // `stageClear`). The staging search probes 16 bearings at three distances for
 // a clear view of every figure; a passer-by (a task walker, a playing child)
 // standing a metre from the camera crosses nearly every sight line, so no

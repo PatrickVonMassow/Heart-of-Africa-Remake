@@ -259,7 +259,7 @@ export function planSectionRun({ tier = null, filter = [], section = null, known
  * request is unaffected by an empty list; a named request against one is
  * refused like any unknown name.
  */
-export function makeSectionGate({ sections = [], requested = null, suite = 'the suite' } = {}) {
+export function makeSectionGate({ sections = [], requested = null, suite = 'the suite', onEnter } = {}) {
   const verdict = resolveSelection({ sections, requested, suite })
   if (!verdict.ok) throw new Error(verdict.message)
   currentResultSection = null
@@ -279,7 +279,10 @@ export function makeSectionGate({ sections = [], requested = null, suite = 'the 
       current = name
       currentResultSection = name
       const selected = verdict.requested === null || verdict.requested === name
-      if (selected) ran.push(name)
+      if (selected) {
+        ran.push(name)
+        onEnter?.(name)
+      }
       return selected
     },
     /**
@@ -393,7 +396,7 @@ export const sectionGateWasBuilt = () => gateBuilt
  * (an unusual argv) leaves a whole run unaffected, but then no name is declared,
  * so a `VERIFY_SECTION` request is refused.
  */
-export function sectionGate({ suitePath = process.argv[1], env = process.env } = {}) {
+export function sectionGate({ suitePath = process.argv[1], env = process.env, onEnter } = {}) {
   let source = ''
   try {
     source = readFileSync(suitePath, 'utf8')
@@ -404,6 +407,7 @@ export function sectionGate({ suitePath = process.argv[1], env = process.env } =
     sections: listSections(source),
     requested: env[SECTION_ENV],
     suite: basename(String(suitePath ?? 'suite'), '.mjs'),
+    onEnter,
   })
   gateBuilt = true
   return gate

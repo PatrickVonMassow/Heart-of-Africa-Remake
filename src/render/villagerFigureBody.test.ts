@@ -96,6 +96,22 @@ describe('the glTF body hung into the code-built rest', () => {
     }
   })
 
+  it('keeps the measured trunk envelope when visiting the mesh edges in one pass', () => {
+    const { p } = gltfPerson(asset, 'female', 'adult', 0.6)
+    expect(p.chestY).toBeCloseTo(0.889926221411107, 12)
+    expect(p.chestHalfW).toBeCloseTo(0.11810661769541733, 12)
+    expect(p.chestHalfD).toBeCloseTo(0.12667653663700112, 12)
+    expect(p.waistHalfW).toBeCloseTo(0.10771763739182519, 12)
+    expect(p.pelvisHalfW).toBeCloseTo(0.12769689082601568, 12)
+    expect(p.trunkSections).toHaveLength(41)
+    for (const [actual, expected] of [
+      [p.trunkSections![0], [0.5690251178054809, 0.14303556523502314, 0.0896583575467888]],
+      [p.trunkSections![40], [1.0728651178054829, 0.07515199997426117, 0.04361252779713723]],
+    ] as const) {
+      expected.forEach((value, i) => expect(actual[i]).toBeCloseTo(value, 12))
+    }
+  })
+
   it('the child keeps a child’s head: a larger share of its stature than the adult’s', () => {
     for (const sex of SEXES) {
       const child = gltfPerson(asset, sex, 'child').p
@@ -476,11 +492,19 @@ describe('a head piece faces outward', () => {
 })
 
 describe('the dressed figure', () => {
-  it('every people’s dress of every sex and age merges with the glTF body into one geometry', () => {
+  // One case per people: the full sweep in one case ran past the 20 s wall clock on CI.
+  const bodies = new Map<string, ReturnType<typeof gltfPerson>>()
+  const bodyFor = (sex: Parameters<typeof gltfPerson>[1], age: Parameters<typeof gltfPerson>[2]) => {
+    const key = `${sex}/${age}`
+    if (!bodies.has(key)) bodies.set(key, gltfPerson(asset, sex, age))
+    return bodies.get(key)!
+  }
+  it.each(Object.keys(DRESS_TABLES))('%s dress of every sex and age merges with the glTF body into one geometry', (id) => {
+    const table = DRESS_TABLES[id as keyof typeof DRESS_TABLES]
     for (const { sex, age } of people()) {
-      const person = gltfPerson(asset, sex, age)
+      const person = bodyFor(sex, age)
       const bodyCount = person.geometry.getAttribute('position').count
-      for (const [id, table] of Object.entries(DRESS_TABLES)) {
+      {
         // the table's 'cloth' colour is the figure's own cloth (appearanceFor resolves it)
         const cloth = <T extends string | null>(c: T): T | string => (c === 'cloth' ? '#b08850' : c)
         const layers = table[sex][age].map((l) => ({ ...l, colour: cloth(l.colour), colour2: cloth(l.colour2) }))
@@ -684,7 +708,8 @@ describe('the pipeline garments on the glTF body', () => {
       }
     }
     expect(fails).toEqual([])
-  })
+    // 5.7 s locally, 23.8 s on the CI runner (run 46552515337): own timeout above the 20 s default
+  }, 90_000)
 
   it('an outer garment hides and pushes the inner one it covers; worn alone the inner one is whole', () => {
     const person = gltfPerson(asset, 'male', 'elder')

@@ -120,3 +120,90 @@ wall (zulu/99 at 45°/0.5 s), then the `evadeHeading` flip of section 4.
 - Judge any fix over the 66-pair sweep, not one seed; then replace the
   crowded case's single bambara sample with tag-round villages and re-derive
   or remove `CROWDED_CADENCE_GATE`.
+
+## 7. Rim direction baseline (02.12.2026)
+
+Measured on unmodified main `a93f12268` with `sweepProbe`: 60 s of
+`adultsAmongTheChildren` at 60 fps, resampled with seed 4242. This sweep
+supersedes the work order’s 6 pairs at or above the gate and 3.50 % native
+sum for the rim direction fix. Compare each pair at each cadence against
+this baseline using the unrounded shares. The table displays percentages
+to six decimal places. The gate is `CHILD_MOTION.shareGate` (0.25 %).
+
+| Cadence | Pairs at or above gate | Sum of worst shares |
+|---|---:|---:|
+| native | 7 | 4.12 % |
+| 60 fps | 7 | 4.12 % |
+| 20 fps | 9 | 4.24 % |
+| 7.5 fps | 5 | 4.29 % |
+| 1-8 frames | 8 | 4.46 % |
+| 2-12 frames | 7 | 4.72 % |
+
+| Village | Seed | Native | 60 fps | 20 fps | 7.5 fps | 1–8 frames | 2–12 frames |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| hausa-village | 1 | 0.028249 | 0.028249 | 0 | 0 | 0 | 0 |
+| hausa-village | 2 | 0.423729 | 0.423729 | 0.423729 | 0.451467 | 0.169348 | 0.875212 |
+| hausa-village | 3 | 0 | 0 | 0 | 0 | 0 | 0 |
+| hausa-village | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
+| hausa-village | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
+| hausa-village | 6 | 0.141243 | 0.141243 | 0.169492 | 0.225734 | 0.197517 | 0.113058 |
+| hausa-village | 7 | 0.225989 | 0.225989 | 0.338983 | 0.225734 | 0.282167 | 0.226116 |
+| hausa-village | 8 | 0 | 0 | 0 | 0 | 0 | 0 |
+| hausa-village | 9 | 0.169492 | 0.169492 | 0.254237 | 0.225734 | 0.169300 | 0 |
+| hausa-village | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
+| hausa-village | 99 | 0 | 0 | 0 | 0 | 0 | 0 |
+| maasai-village | 1 | 0.084746 | 0.084746 | 0.084746 | 0 | 0 | 0 |
+| maasai-village | 2 | 0 | 0 | 0 | 0 | 0 | 0 |
+| maasai-village | 3 | 0 | 0 | 0 | 0 | 0 | 0 |
+| maasai-village | 4 | 0.536723 | 0.536723 | 0.508475 | 0.451467 | 0.451467 | 0.395704 |
+| maasai-village | 5 | 0.141243 | 0.141243 | 0.169492 | 0.225734 | 0.169635 | 0.141323 |
+| maasai-village | 6 | 0.028249 | 0.028249 | 0 | 0 | 0.225989 | 0 |
+| maasai-village | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
+| maasai-village | 8 | 0 | 0 | 0 | 0 | 0 | 0 |
+| maasai-village | 9 | 0 | 0 | 0 | 0 | 0 | 0 |
+| maasai-village | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
+| maasai-village | 99 | 0.338983 | 0.338983 | 0.338983 | 0.225734 | 0.253950 | 0.169587 |
+| san-village | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| san-village | 2 | 0 | 0 | 0 | 0 | 0 | 0 |
+| san-village | 3 | 0.112994 | 0.112994 | 0.169492 | 0.225734 | 0.310384 | 0.197796 |
+| san-village | 4 | 0.056497 | 0.056497 | 0 | 0 | 0.169348 | 0 |
+| san-village | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
+| san-village | 6 | 0.423729 | 0.423729 | 0.423729 | 0.451467 | 0.480633 | 0.622348 |
+| san-village | 7 | 0 | 0 | 0 | 0.225734 | 0 | 0 |
+| san-village | 8 | 0 | 0 | 0 | 0 | 0 | 0 |
+| san-village | 9 | 0 | 0 | 0 | 0 | 0 | 0 |
+| san-village | 10 | 0.028249 | 0.028249 | 0 | 0 | 0.197908 | 0 |
+| san-village | 99 | 0 | 0 | 0 | 0 | 0 | 0 |
+| swahili-village | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| swahili-village | 2 | 0 | 0 | 0 | 0 | 0 | 0 |
+| swahili-village | 3 | 0 | 0 | 0 | 0 | 0 | 0 |
+| swahili-village | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
+| swahili-village | 5 | 0.367232 | 0.367232 | 0.423729 | 0.451467 | 0.197573 | 0.423849 |
+| swahili-village | 6 | 0 | 0 | 0 | 0 | 0 | 0.311174 |
+| swahili-village | 7 | 0.028249 | 0.028249 | 0 | 0 | 0 | 0 |
+| swahili-village | 8 | 0 | 0 | 0 | 0 | 0 | 0 |
+| swahili-village | 9 | 0 | 0 | 0 | 0 | 0 | 0 |
+| swahili-village | 10 | 0.028249 | 0.028249 | 0 | 0 | 0 | 0 |
+| swahili-village | 99 | 0.028249 | 0.028249 | 0.084746 | 0 | 0 | 0 |
+| tuareg-village | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| tuareg-village | 2 | 0.028249 | 0.028249 | 0 | 0 | 0.253950 | 0.084794 |
+| tuareg-village | 3 | 0 | 0 | 0 | 0 | 0 | 0 |
+| tuareg-village | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
+| tuareg-village | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
+| tuareg-village | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
+| tuareg-village | 7 | 0.028249 | 0.028249 | 0 | 0 | 0 | 0 |
+| tuareg-village | 8 | 0.423729 | 0.423729 | 0.423729 | 0.451467 | 0.366921 | 0.310822 |
+| tuareg-village | 9 | 0 | 0 | 0 | 0 | 0 | 0 |
+| tuareg-village | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
+| tuareg-village | 99 | 0 | 0 | 0 | 0 | 0 | 0 |
+| zulu-village | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| zulu-village | 2 | 0 | 0 | 0 | 0 | 0 | 0 |
+| zulu-village | 3 | 0 | 0 | 0 | 0 | 0 | 0 |
+| zulu-village | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
+| zulu-village | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
+| zulu-village | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
+| zulu-village | 7 | 0.056497 | 0.056497 | 0 | 0.225734 | 0 | 0 |
+| zulu-village | 8 | 0 | 0 | 0 | 0 | 0 | 0 |
+| zulu-village | 9 | 0.395480 | 0.395480 | 0.423729 | 0.225734 | 0.564334 | 0.847937 |
+| zulu-village | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
+| zulu-village | 99 | 0 | 0 | 0 | 0 | 0 | 0 |

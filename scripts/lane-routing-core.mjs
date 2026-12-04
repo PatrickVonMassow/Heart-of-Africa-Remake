@@ -1,5 +1,5 @@
 // THE SWITCH THAT MOVES WORK BETWEEN THE MAIN CHAIN AND THE CROSS LANE (point 654,
-// widened by 667). rule:model-policy@740d83c2
+// widened by 667). rule:model-policy@0c63d429
 //
 // WHY IT EXISTS: the user pays two vendors whose allowances run out at different times,
 // and wants the load moved BEFORE one of them is nearly spent. It began as a read-only
@@ -155,9 +155,8 @@ export const SETTING_NOTES = Object.freeze({
 
 /** WHAT IS NEVER ROUTED, whatever the setting says. Printed, so nobody has to ask. */
 export const NEVER_ROUTED = Object.freeze([
-  'a point whose VERIFICATION is the work, unless its spec marks it hard or names a lane (scripts/author-routing-core.mjs decides)',
   'REVIEWING what the cross lane itself authored — no model reviews its own work',
-  'driving the browser suites and JUDGING the picture',
+  'driving the browser suites and JUDGING the picture — also for a point the cross lane authored',
   'the landing (scripts/land-point.mjs) and the main session bookkeeping',
 ])
 

@@ -4,6 +4,7 @@
 // (smokeDust.ts); this file only draws them. Materials and geometry are MODULE
 // singletons (point 96): a fresh material per mount would relink the programs.
 
+import { usePlaceVisitEffect } from './placeVisitScope'
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three/webgpu'
@@ -124,6 +125,7 @@ interface DustPuffState {
 export function WalkerDust() {
   const groundHeight = usePlaceGround()
   const mesh = useRef<THREE.InstancedMesh>(null)
+  const submitted = useRef(false)
   const pool = useUi(effectiveWalkerDustPuffs)
   const puffs = useRef<DustPuffState[]>([])
   const next = useRef(0)
@@ -133,7 +135,7 @@ export function WalkerDust() {
   const pos = useMemo(() => new THREE.Vector3(), [])
   const scl = useMemo(() => new THREE.Vector3(), [])
 
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placeDust = () => ({
@@ -194,8 +196,12 @@ export function WalkerDust() {
       dust.fade.setX(n, d.opacity)
       n++
     }
-    m.visible = n > 0
+    // Let the renderer build the dust program on entry, before the first
+    // walker raises a puff. A zero-instance mesh produces no fragments.
+    m.visible = n > 0 || !submitted.current
     m.count = n
+    submitted.current = true
+    if (n === 0) return
     m.instanceMatrix.needsUpdate = true
     dust.fade.needsUpdate = true
   })

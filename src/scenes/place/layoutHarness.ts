@@ -8,7 +8,7 @@
 // the same seeds, the same port/village split and the same body geometry from
 // here, so splitting them changed which worker builds a layout and nothing
 // about what is asserted of it.
-import { buildLayout, type PlaceLayout, type Interactive, type DwellingDef } from './layout'
+import { buildLayout, freezeLayout, type PlaceLayout, type Interactive, type DwellingDef } from './layout'
 import { PLACES } from '../../world/geo'
 
 /**
@@ -59,14 +59,6 @@ import { PLACES } from '../../world/geo'
  */
 const layoutCache = new Map<string, PlaceLayout>()
 
-/** Deep-freeze: plain objects and arrays, which is all a layout holds. */
-function freezeThrough<T>(value: T, seen = new Set<unknown>()): T {
-  if (value === null || typeof value !== 'object' || seen.has(value)) return value
-  seen.add(value)
-  for (const v of Object.values(value as Record<string, unknown>)) freezeThrough(v, seen)
-  return Object.freeze(value)
-}
-
 /**
  * The layout for this (place, seed), built once per file and then shared frozen.
  * Identical to `buildLayout(placeId, seed)` in everything but who pays for it.
@@ -75,7 +67,7 @@ export function sharedLayout(placeId: string, seed: number): PlaceLayout {
   const key = `${placeId}:${seed}`
   let layout = layoutCache.get(key)
   if (!layout) {
-    layout = freezeThrough(buildLayout(placeId, seed))
+    layout = freezeLayout(buildLayout(placeId, seed))
     layoutCache.set(key, layout)
   }
   return layout

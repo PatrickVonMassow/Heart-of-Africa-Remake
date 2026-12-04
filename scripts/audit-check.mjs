@@ -7,8 +7,49 @@
 // allowlist, and exits non-zero for anything else.
 import { execSync } from 'node:child_process'
 
+// tar <8 symlink-escape, extraction-deadlock and archive-parser advisories (01./02.12.2026).
+const TAR7_EXTRACT_REASON =
+  'tar <8 symlink containment escape / extraction deadlock / PAX-GNU header parsing: a TRANSITIVE dep of ' +
+  'kokoro-js (@huggingface/transformers -> onnxruntime-node, which pins tar ^7). ' +
+  'Its only use is the onnxruntime-node install script piping its own download ' +
+  'through tar.t (list) and writing only File entries by basename; tar.x/Unpack ' +
+  'and symlink entries are never reached, and tar is not in the browser bundle. ' +
+  'The parser defects need a hostile archive; the only archive it ever reads is ' +
+  "onnxruntime's own HTTPS release download, fetched at npm install on Linux/x64 for the CUDA EP. " +
+  'The fix is tar 8 (major, outside ^7). Accepted 02.12.2026.'
+const TAR7_EXTRACT_IDS = [
+  'GHSA-mhqm-9wj8-w7r4',
+  'GHSA-jmj2-9c5q-vw73',
+  'GHSA-hqgx-p3r3-2cfg',
+  'GHSA-gvrf-jx37-rjv5',
+  'GHSA-6wwr-g865-f46r',
+  'GHSA-4pf9-5fpx-xmr6',
+  'GHSA-3wwj-8j6r-q339',
+  'GHSA-98v3-7xjr-fg83',
+  'GHSA-wpwg-r92p-fjjh',
+  'GHSA-rgjp-p5j7-w36x',
+  'GHSA-qv2w-fc3h-pm27',
+  'GHSA-p96f-8xj2-g85p',
+  'GHSA-mpg7-vg3p-wc3m',
+  'GHSA-ffhw-4r4q-5cwv',
+  'GHSA-7c32-79xj-j3jp',
+  'GHSA-72fp-85cc-g945',
+  'GHSA-ph3c-p786-j4rp',
+  'GHSA-xm6h-2993-3ch9',
+  'GHSA-9hmx-4f52-v64x',
+]
+
 // KNOWN + ACCEPTED advisories (no upstream fix, or a deferred fix). Re-check periodically.
 const ALLOW = new Map([
+  ...TAR7_EXTRACT_IDS.map((id) => [id, TAR7_EXTRACT_REASON]),
+  [
+    'GHSA-25mm-r35j-6hgm',
+    'tar UnpackSync hang after a failing entry: a TRANSITIVE dep of kokoro-js ' +
+      '(@huggingface/transformers -> onnxruntime-node, which pins tar ^7). Its ' +
+      'only use is the onnxruntime-node install script calling tar.t (list) on ' +
+      'its own download; UnpackSync is never reached and tar is not in the ' +
+      'browser bundle. The fix is tar 8 (major, outside ^7). Accepted 01.12.2026.',
+  ],
   [
     'GHSA-f88m-g3jw-g9cj',
     'sharp/libvips (CVE-2026-33327/33328/35590/35591): a TRANSITIVE Node dep of ' +

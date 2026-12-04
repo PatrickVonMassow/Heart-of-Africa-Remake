@@ -17,8 +17,10 @@ export const DEFAULT_BUDGET_MS = 10 * 60 * 1000
 /** A lock whose content cannot be parsed is treated as held until it is this old. */
 export const UNREADABLE_LOCK_STALE_MS = DAY_MS
 export const PID_START_TOLERANCE_MS = 2000
-/** A rescue/doctor-* or claude/* branch tip younger than this is kept (point 1513, calibratable). */
-export const BRANCH_MAX_AGE_MS = 14 * DAY_MS
+/** Minimum age for rescue branches subject to the containment rule. */
+export const RESCUE_BRANCH_MAX_AGE_MS = 3 * DAY_MS
+/** A claude/* branch tip younger than this is kept (point 1513, calibratable). */
+export const CLOUD_BRANCH_MAX_AGE_MS = 14 * DAY_MS
 
 // ---------------------------------------------------------------------------
 // Work order: which points are closed, which are open, and the open text.
@@ -111,15 +113,54 @@ export function archivedPointNaming(branch, archiveText) {
   return named.size === 1 ? [...named][0] : null
 }
 
+function rankEntries(text) {
+  try {
+    const record = JSON.parse(text)
+    if (!record || typeof record !== 'object' || Array.isArray(record)) return null
+    const entries = Object.hasOwn(record, 'ranked') ? record.ranked : {}
+    if (!entries || typeof entries !== 'object' || Array.isArray(entries)) return null
+    for (const [point, entry] of Object.entries(entries)) {
+      if (!/^[1-9]\d*$/.test(point) || !Number.isSafeInteger(Number(point))) return null
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry) || typeof entry.why !== 'string' || !entry.why.trim()) return null
+      if (['place', 'origin'].some((field) => Object.hasOwn(entry, field) && typeof entry[field] !== 'string')) return null
+    }
+    return entries
+  } catch {
+    return null
+  }
+}
+
+function sameRankEntry(a, b) {
+  return a?.place === b?.place && a?.why === b?.why && a?.origin === b?.origin
+}
+
+function rankRescueVerdict({ base, tip, main }, workOrder) {
+  const before = rankEntries(base)
+  const rescued = rankEntries(tip)
+  const current = rankEntries(main)
+  if (!before || !rescued || !current) return { act: false, reason: 'rank record unreadable' }
+  // Only rank decisions changed by the branch matter. The settlement and
+  // boundary metadata and the timestamps on decisions do not enter the comparison.
+  for (const point of new Set([...Object.keys(before), ...Object.keys(rescued)])) {
+    if (sameRankEntry(before[point], rescued[point]) || sameRankEntry(current[point], rescued[point])) continue
+    if (!workOrder?.ok) return { act: false, reason: 'work order unreadable' }
+    if (!workOrder.closed.has(Number(point))) return { act: false, reason: `rank for point ${point} differs from main` }
+  }
+  return { act: true, rule: 'branch-rescue' }
+}
+
 /**
- * The verdict for one rescue/doctor-* or claude/* branch. Deleted only when its
+ * Rank-only rescues have rank snapshots from the fork, tip and main; all
+ * their changed decisions must be settled. Other branches are deleted when their
  * tip is older than `maxAgeMs`, main contains its content (`contained`, true
  * only when merging the tip into main adds nothing), and — for a claude/*
  * branch — the one archived point naming it is closed. Unknown = keep.
  */
-export function branchVerdict({ name, tipAtMs, now, contained, archiveText, workOrder, maxAgeMs = BRANCH_MAX_AGE_MS }) {
+export function branchVerdict({ name, tipAtMs, now, contained, archiveText, workOrder, maxAgeMs, rankRecords }) {
   const kind = branchKind(name)
   if (!kind) return { act: false, reason: 'not a rescue or cloud branch' }
+  if (kind === 'rescue' && rankRecords) return rankRescueVerdict(rankRecords, workOrder)
+  maxAgeMs ??= kind === 'cloud' ? CLOUD_BRANCH_MAX_AGE_MS : RESCUE_BRANCH_MAX_AGE_MS
   if (!Number.isFinite(tipAtMs) || !Number.isFinite(now)) return { act: false, reason: 'tip date unknown' }
   if (now - tipAtMs <= maxAgeMs) return { act: false, reason: 'young' }
   if (contained !== true) return { act: false, reason: contained === false ? 'content missing from main' : 'containment unknown' }

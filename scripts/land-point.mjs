@@ -11,8 +11,8 @@
 // PUSH MAIN, board publish, worktree cleanup — printing ONE summary with a
 // verdict per step.
 //
-// `--model` names the model running the landing, and is required for any real
-// run: the tick commit's co-author trailer is model-guard's only evidence of who
+// `--model` names the model running the landing, and is required to commit a
+// tick: the co-author trailer is model-guard's only evidence of who
 // authored it, and the script cannot observe which model is running it. It is validated against the allowlist BEFORE the merge, so a wrong one
 // costs nothing.
 //
@@ -35,7 +35,7 @@ import { writeTextAtomic } from './atomic-write.mjs'
 import { evaluateTasksArchive } from './tasks-archive-guard-core.mjs'
 import { lostPoints } from './carrier-reconcile-core.mjs'
 import { ALIASES_PATH, runReconcile, showAtRevision } from './carrier-reconcile.mjs'
-import { openFingerprintOfTasks } from './board-currency-core.mjs'
+import { ARCHIVE_FILE as PUBLISHED_ARCHIVE, BOARD_FILE as PUBLISHED_BOARD, BOARD_REF, openFingerprintOfTasks, readFileHash } from './board-currency-core.mjs'
 import { evaluateCommitTrailers } from './model-guard-core.mjs'
 import { currentLaneState } from './lane-switch.mjs'
 import {
@@ -50,10 +50,11 @@ import { readDeclaration, worktreeActiveAt, writeDeclaration } from './batch-in-
 import { transitionActiveDeclaration } from './active-work-source.mjs'
 import { FOCUS_PATH } from './dashboard-state.mjs'
 import { IN_FLIGHT_PATH, probePid, readOwnerLock } from './batch-singleton.mjs'
-import { acquireLandingLock, assertLandingReady, recordLandingStage, releaseLandingLock } from './batch-landing-journal.mjs'
+import { acquireLandingLock, assertLandingReady, readLanding, recordLandingStage, releaseLandingLock } from './batch-landing-journal.mjs'
 import { recordMetricEvent } from './batch-metric-events.mjs'
 import {
   GATE_COMMANDS,
+  LEDGER_TICK_DIAGNOSTIC,
   LandingError,
   MERGE_ARGS,
   VERDICT,
@@ -61,13 +62,17 @@ import {
   boardPublishNeeded,
   childWords,
   closingRunRecords,
+  completedLandingSteps,
   foldResult,
   formatLandingVerdict,
   gateConcurrency,
+  landingBoardHasCard,
   landingExit,
   decideMergeTip,
   markNotReached,
   planLanding,
+  pointArchived,
+  pointBranches,
   resolveBranch,
   runSteps,
   settlementNeeded,
@@ -79,12 +84,74 @@ import {
 const TASKS = join(REPO_ROOT, 'TASKS.md')
 const ARCHIVE = join(REPO_ROOT, 'docs', 'tasks-archive.md')
 const BOARD_FILE = join(REPO_ROOT, '.batch-dashboard.html')
+const BOARD_ARCHIVE = join(REPO_ROOT, '.batch-dashboard-archive.html')
 const STATE_FILE = join(REPO_ROOT, '.claude', 'dashboard-state.json')
 
 const sh = (cmd, args, opts = {}) =>
   execFileSync(cmd, args, { cwd: REPO_ROOT, encoding: 'utf8', windowsHide: true, ...opts }).trim()
 
 const git = (args, opts = {}) => sh('git', args, opts)
+const WORK_ORDER_FILES = ['TASKS.md', 'docs/tasks-archive.md']
+
+function remoteRefs(...patterns) {
+  const refs = git(['ls-remote', '--refs', 'origin', ...patterns], { stdio: ['ignore', 'pipe', 'pipe'] })
+  return new Map(refs.split('\n').filter(Boolean).map((line) => line.split('\t').reverse()))
+}
+
+function fetchObject(sha) {
+  try {
+    git(['cat-file', '-e', `${sha}^{commit}`], { stdio: ['ignore', 'pipe', 'ignore'] })
+  } catch {
+    // Measure the advertised commit without changing any local ref, including in --dry.
+    git(['fetch', '--quiet', '--no-tags', '--no-write-fetch-head', '--refmap=', 'origin', sha], { stdio: ['ignore', 'pipe', 'pipe'] })
+  }
+}
+
+const gitOutput = (args) =>
+  execFileSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
+
+const readBlob = (object) => gitOutput(['show', object])
+
+const workOrderAt = (revision) => ({
+  tasksText: readBlob(`${revision}:TASKS.md`),
+  archiveText: readBlob(`${revision}:docs/tasks-archive.md`),
+})
+
+function publishedBoard(sha) {
+  if (!sha) return { board: '', archive: '' }
+  fetchObject(sha)
+  return {
+    board: readBlob(`${sha}:${PUBLISHED_BOARD}`),
+    archive: git(['ls-tree', sha, '--', PUBLISHED_ARCHIVE]) ? readBlob(`${sha}:${PUBLISHED_ARCHIVE}`) : '',
+  }
+}
+
+function tickCommitOn({ merge, revision, number }) {
+  // A retry can find newer commits on main. The bookkeeping journal records the
+  // commit that added the tick, even when the previous push's HEAD has moved on.
+  const heading = String.raw`^- \[x\] ${number}\.`
+  const commits = git(['log', '--first-parent', '--reverse', '--format=%H', '-G', heading, `${merge}..${revision}`, '--', 'docs/tasks-archive.md'])
+  return commits.split('\n').filter(Boolean).find((sha) => pointArchived({ number, ...workOrderAt(sha) }))
+}
+
+function pendingTick({ number, head, tasksText, archiveText }) {
+  if (midOperationIn(git(['rev-parse', '--absolute-git-dir'])) !== false) return false
+  const dirtyPaths = gitOutput(['status', '--porcelain', '-z']).split('\0').filter(Boolean)
+  if (dirtyPaths.some((entry) => !WORK_ORDER_FILES.includes(entry.slice(3)))) return false
+  const before = workOrderAt(head)
+  let expected
+  try {
+    expected = tickAndArchive({ ...before, number })
+  } catch (e) {
+    if (e instanceof LandingError) return false
+    throw e
+  }
+  if (tasksText !== expected.tasks || archiveText !== expected.archive) return false
+  return WORK_ORDER_FILES.every((path, i) => {
+    const staged = readBlob(`:${path}`)
+    return i === 0 ? [before.tasksText, tasksText].includes(staged) : [before.archiveText, archiveText].includes(staged)
+  })
+}
 
 const readIf = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : '')
 
@@ -496,29 +563,6 @@ export function reproveOne({ path, expected, since, mergeTarget = null, cwd = RE
 }
 
 /**
- * THE BY-HAND REPAIR, AND WHY IT MUST NOT UNDO THE MECHANISM (ninth review,
- * finding 1). This line prints exactly when a tree was KEPT or a removal REFUSED
- * — i.e. when something may still stand on this branch — and the line that stood
- * here (`git branch -D`, then a bare `git push origin --delete`) told the operator
- * to force through both deletions that `deleteLandedBranch` exists to make
- * conditional. A repair hint is read at the worst moment and pasted, so it repeats
- * the CONDITIONAL commands: clear the named blocker first, then `-d`, which git
- * refuses for a checked-out or unmerged branch, and the remote under the SAME
- * lease, chained with `&&` so it cannot run after a failed local deletion.
- *
- * Exported so a test pins it; the string is the whole mechanism at this step.
- */
-export function branchRepairHint(branch) {
-  const b = String(branch ?? '').trim()
-  if (!b) return 'clear what the keep-reasons above name, then delete the branch by hand'
-  return (
-    `clear what the keep-reasons above name (e.g. node scripts/worktree-cleanup.mjs <path>), then: ` +
-    `SHA=$(git rev-parse ${b}) && git branch -d ${b} && ` +
-    `git push origin --force-with-lease=refs/heads/${b}:"$SHA" --delete ${b}`
-  )
-}
-
-/**
  * DELETE THE LANDED BRANCH — local FIRST, remote ONLY IF THE LOCAL ONE SUCCEEDED.
  *
  * THE SEQUENCE IS THE POINT (second review, finding 3). The two deletions used to
@@ -570,30 +614,47 @@ export function branchRepairHint(branch) {
  * remote one. A recheck that throws blocks too: an unanswerable question is not
  * permission.
  */
-export function deleteLandedBranch({ branch, blocked = '', recheck = null, git: runGit = git } = {}) {
+export function deleteLandedBranch({ branch, blocked = '', recheck = null, confirmedMain = '', remoteSha, git: runGit = git } = {}) {
   if (blocked) return { local: 'skipped', remote: 'skipped', problems: [], note: '', sha: '' }
   // READ FIRST, DELETE SECOND: after `branch -d` the ref is gone and the lease for
   // the remote deletion could no longer be formed.
   let sha = ''
   try {
     sha = String(runGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], { stdio: ['ignore', 'pipe', 'pipe'] }) ?? '').trim()
-  } catch {
-    /* an unreadable ref leaves the lease empty, which SKIPS the remote deletion */
-  }
-  try {
-    runGit(['branch', '-d', branch], { stdio: ['ignore', 'pipe', 'pipe'] })
+    if (!sha) throw new Error('empty local branch tip')
   } catch (e) {
-    return {
-      local: 'failed',
-      remote: 'skipped',
-      note: '',
-      sha,
-      problems: [
-        `local branch: ${(e && (e.stderr || e.message)) || e}`.split('\n')[0],
-        `remote branch: NOT deleted — the local deletion failed, and the usual cause is a worktree still standing on ${branch}`,
-      ],
+    if (e?.status !== 1) {
+      return { local: 'failed', remote: 'skipped', problems: ['the local branch tip could not be established'], note: '', sha }
     }
   }
+
+  const contains = (candidate) => {
+    try {
+      runGit(['merge-base', '--is-ancestor', candidate, confirmedMain], { stdio: ['ignore', 'pipe', 'ignore'] })
+      return true
+    } catch {
+      return false
+    }
+  }
+  if (sha) {
+    try {
+      if (confirmedMain && !contains(sha)) throw new Error(`${sha.slice(0, 8)} is not proven to be on origin/main`)
+      runGit(['branch', '-d', branch], { stdio: ['ignore', 'pipe', 'pipe'] })
+    } catch (e) {
+      return {
+        local: 'failed',
+        remote: 'skipped',
+        note: '',
+        sha,
+        problems: [
+          `local branch: ${(e && (e.stderr || e.message)) || e}`.split('\n')[0],
+          `remote branch: NOT deleted — the local deletion failed, and the usual cause is a worktree still standing on ${branch}`,
+        ],
+      }
+    }
+  }
+  const local = sha ? 'ok' : 'skipped'
+  if (remoteSha === null) return { local, remote: 'skipped', problems: [], note: '', sha }
   let stop = ''
   if (typeof recheck === 'function') {
     try {
@@ -602,12 +663,15 @@ export function deleteLandedBranch({ branch, blocked = '', recheck = null, git: 
       stop = `the state could not be re-read before the remote deletion: ${`${(e && e.message) || e}`.split('\n')[0]}`
     }
   }
-  if (!stop && !sha) {
-    stop = 'the commit that branch stood on could not be read, so the remote deletion could not be made conditional on it'
+  // If the previous attempt deleted the local branch, use the measured remote
+  // tip only after proving that it is reachable on the confirmed main commit.
+  const lease = sha || remoteSha
+  if (!stop && !sha && (!lease || !confirmedMain || !contains(lease))) {
+    stop = 'the remote branch tip is not proven to be on origin/main'
   }
   if (stop) {
     return {
-      local: 'ok',
+      local,
       remote: 'skipped',
       problems: [],
       sha,
@@ -617,25 +681,25 @@ export function deleteLandedBranch({ branch, blocked = '', recheck = null, git: 
   try {
     // COMPARE-AND-SWAP, not a plain delete: the server refuses if origin/<branch>
     // is no longer the commit the landing merged.
-    runGit(['push', 'origin', `--force-with-lease=refs/heads/${branch}:${sha}`, '--delete', branch], {
+    runGit(['push', 'origin', `--force-with-lease=refs/heads/${branch}:${lease}`, '--delete', branch], {
       stdio: ['ignore', 'pipe', 'pipe'],
     })
   } catch (e) {
     const said = `${(e && (e.stderr || e.message)) || e}`
     const stale = /stale info|force-with-lease|rejected/i.test(said)
     return {
-      local: 'ok',
+      local,
       remote: 'failed',
       note: '',
       sha,
       problems: [
         stale
-          ? `remote branch: NOT deleted — origin/${branch} has moved off ${sha.slice(0, 8)} since the landing merged it, so somebody pushed to it; the remote branch is left standing on purpose`
+          ? `remote branch: NOT deleted — origin/${branch} has moved off ${lease.slice(0, 8)} since the landing merged it, so somebody pushed to it; the remote branch is left standing on purpose`
           : `remote branch: ${said}`.split('\n')[0],
       ],
     }
   }
-  return { local: 'ok', remote: 'ok', problems: [], note: '', sha }
+  return { local, remote: 'ok', problems: [], note: '', sha }
 }
 
 /**
@@ -848,7 +912,7 @@ export function writeClosingCard({ number, run = sh } = {}) {
   } catch (e) {
     return {
       ok: false,
-      detail: `closing card NOT written (${childWords(e)}) — write it by hand: ${closingCardCommand(number)}`,
+      detail: `closing card NOT written (${childWords(e)}) — fix the card command, then run land-point again: ${closingCardCommand(number)}`,
     }
   }
 }
@@ -1005,24 +1069,31 @@ function probeMachine() {
  * Exported so that test can reach it: the scheduling is pure and pinned in the
  * core, but "is the runner actually asynchronous" can only be asked of the runner.
  */
-export function runCommand({ cmd, args = [], id = cmd, maxOutputLines = 12 } = {}) {
+export function runCommand({ cmd, args = [], id = cmd, maxOutputLines = 12, env, outputMarker } = {}) {
   return new Promise((res) => {
-    execFile(cmd, args, { cwd: REPO_ROOT, encoding: 'utf8', windowsHide: true }, (err, stdout, stderr) => {
+    execFile(cmd, args, { cwd: REPO_ROOT, encoding: 'utf8', windowsHide: true, env }, (err, stdout, stderr) => {
       if (!err) return res({ id, ok: true, output: '' })
-      const out = `${stdout || ''}\n${stderr || ''}`.trim()
-      res({ id, ok: false, output: out.split('\n').slice(-maxOutputLines).join('\n') })
+      const lines = `${stdout || ''}\n${stderr || ''}`.trim().split('\n')
+      const tail = lines.slice(-maxOutputLines)
+      const diagnostic = outputMarker && lines.find((line) => line.includes(outputMarker))
+      if (diagnostic && !tail.includes(diagnostic)) tail.unshift(diagnostic)
+      res({ id, ok: false, output: tail.join('\n') })
     })
   })
 }
 
 /** The gate, scheduled by the core and run by the async runner above. */
-const runGate = (ids, mode) =>
+const runGate = (ids, mode, number) =>
   runSteps({
     ids,
     mode,
     run: (id) => {
       const [cmd, ...args] = GATE_COMMANDS[id]
-      return runCommand({ cmd, args, id })
+      const unitOptions = id === 'unit' ? {
+        env: { ...process.env, HOA_LANDING_POINT: String(number) },
+        outputMarker: LEDGER_TICK_DIAGNOSTIC,
+      } : {}
+      return runCommand({ cmd, args, id, ...unitOptions })
     },
   })
 
@@ -1046,10 +1117,44 @@ async function main(argv) {
     return 2
   }
 
+  // WHERE IT MAY RUN. The tick is main-only (CLAUDE.md §6) and the merge target is
+  // main, so a chain started anywhere else would either fail late or write the
+  // work order on a feature branch. Refuse up front, by name.
+  if (resolve(process.cwd()) !== resolve(REPO_ROOT)) {
+    console.error(`land-point: run this from the MAIN tree (${REPO_ROOT}), not from a worktree.`)
+    return 2
+  }
+  const checkout = git(['rev-parse', '--abbrev-ref', 'HEAD'])
+  if (checkout !== 'main') {
+    console.error(`land-point: HEAD is on "${checkout}" — check out main first. The tick is main-only.`)
+    return 2
+  }
+  const head = git(['rev-parse', 'HEAD'])
+  const localWorkOrder = { tasksText: readIf(TASKS), archiveText: readIf(ARCHIVE) }
+  const locallyArchived = pointArchived({ number, ...localWorkOrder })
+  const dirty = git(['status', '--porcelain'])
+  const needsTickCommit = Boolean(dirty && locallyArchived && pendingTick({ number, head, ...localWorkOrder }))
+  if (dirty && !needsTickCommit) {
+    console.error('land-point: the working tree is dirty. Commit or stash first.\n' + dirty)
+    return 2
+  }
+
+  const patterns = branchArg ? [`refs/heads/${branchArg}`] : [`refs/heads/feat/${number}`, `refs/heads/feat/${number}-*`]
+  const refs = remoteRefs('refs/heads/main', BOARD_REF, ...patterns)
+  const remoteMain = refs.get('refs/heads/main')
+  if (!remoteMain) {
+    console.error('land-point: origin/main could not be established.')
+    return 1
+  }
+  fetchObject(remoteMain)
+  const remoteWorkOrder = remoteMain === head && !dirty ? localWorkOrder : workOrderAt(remoteMain)
+  const pushed = pointArchived({ number, ...remoteWorkOrder })
+  const resume = locallyArchived || pushed
+
   // THE AUTHORING MODEL, CHECKED BEFORE ANYTHING MOVES. The tick commit carries
   // it, model-guard reads it, and a landing that discovered the problem after the
   // merge would have to be unwound. `--dry` is exempt: it commits nothing.
-  if (!dry) {
+  if (!dry && (!resume || needsTickCommit)) {
     let message = ''
     try {
       message = tickCommitMessage({ number, model })
@@ -1073,75 +1178,105 @@ async function main(argv) {
     }
   }
 
-  // WHERE IT MAY RUN. The tick is main-only (CLAUDE.md §6) and the merge target is
-  // main, so a chain started anywhere else would either fail late or write the
-  // work order on a feature branch. Refuse up front, by name.
-  if (resolve(process.cwd()) !== resolve(REPO_ROOT)) {
-    console.error(`land-point: run this from the MAIN tree (${REPO_ROOT}), not from a worktree.`)
-    return 2
-  }
-  const head = git(['rev-parse', '--abbrev-ref', 'HEAD'])
-  if (head !== 'main') {
-    console.error(`land-point: HEAD is on "${head}" — check out main first. The tick is main-only.`)
-    return 2
-  }
-  const dirty = git(['status', '--porcelain'])
-  if (dirty) {
-    console.error('land-point: the working tree is dirty. Commit or stash first — a merge on top of\n' +
-      'uncommitted work is exactly the half state this command exists to avoid.\n' + dirty)
-    return 2
-  }
-
   let plan
   let branch
   let cleanup
   let gate
   let audit
   let board
-  let landingClaimant = null
   let tip
-  // WHEN THE LANDING BEGAN. A working file written into a worktree AFTER this
-  // instant means somebody is in there right now, whatever else the evidence says.
+  let journal
+  let landingClaimant
+  let published
+  let confirmedMain
+  let fastForward = false
+  let completed = {}
+  // A worktree written into after this instant may still be in use.
   const since = Date.now()
+  const recordStage = (stage, evidence) => {
+    if (journal.stages[stage]) return
+    const recorded = recordLandingStage({ repoDir: REPO_ROOT, batchId, stage, evidence: { at: Date.now(), ...evidence } })
+    if (!recorded.ok) throw new LandingError(`landing journal refused ${stage} evidence: ${recorded.reason}`, {
+      step: stage === 'landed' ? 'board' : stage,
+      repair: `re-run land-point for point ${number} with the same batch and landing IDs`,
+    })
+    journal = recorded.transaction
+  }
+
   try {
+    const preview = resume ? localWorkOrder.tasksText : tickAndArchive({ number, ...localWorkOrder }).tasks
     const branches = git(['for-each-ref', '--format=%(refname:short)', 'refs/heads']).split('\n')
-    branch = branchArg || resolveBranch({ branches, number })
-    tip = resolveMergeTip({ branch, apply: !dry })
-    if (!tip.ok) throw new LandingError(tip.reason, { step: 'merge', repair: tip.repair ?? null })
     if (batchId && !dry) {
       const owner = readOwnerLock()
+      journal = readLanding({ repoDir: REPO_ROOT, batchId })
       if (!landingId || !owner?.sessionId || !Number.isInteger(owner.fence)) {
         throw new LandingError('durable landing requires --landing-id and the live batch-lock owner', { step: 'merge', repair: 'reconcile the batch lock and name the prepared landing transaction' })
       }
+      if (journal?.landingId !== landingId || journal.batchId !== batchId || journal.pointId !== String(number)
+        || journal.fence !== owner.fence || (branchArg && branchArg !== journal.branch)) {
+        throw new LandingError('the landing journal does not match the point, branch, landing ID and owner fence', { step: 'merge' })
+      }
       landingClaimant = { landingId, sessionId: owner.sessionId, fence: owner.fence, stage: 'picture-webgl2' }
+    }
+
+    if (resume) {
+      const branchName = branchArg || journal?.branch
+      if (branchName && !pointBranches([branchName], number).length && !branchArg) {
+        const ref = `refs/heads/${branchName}`
+        const sha = remoteRefs(ref).get(ref)
+        if (sha) refs.set(ref, sha)
+      }
+      if (!pushed && headContainedIn(remoteMain, head) !== true) {
+        throw new LandingError('local main cannot fast-forward origin/main', {
+          step: 'push', repair: 'reconcile main with origin/main, then re-run',
+        })
+      }
+      if (pushed) confirmedMain = remoteMain
+      if (journal && headContainedIn(journal.stages.merge?.mergeSha, confirmedMain || head) !== true) {
+        throw new LandingError('the journaled merge is not present on the main commit that carries this landing', { step: 'merge' })
+      }
+
+      const trees = listWorktrees()
+      const remoteBranches = [...refs.keys()].map((ref) => ref.replace(/^refs\/heads\//, ''))
+      const candidates = [...new Set(pointBranches([...branches, ...remoteBranches, ...trees.map((tree) => tree.branch)], number))]
+      branch = branchName || (candidates.length ? resolveBranch({ branches: candidates, number }) : `feat/${number}`)
+      const hasWorktree = trees.some((tree) => tree.branch === branch || resolve(tree.path) === join(REPO_ROOT, '.claude', 'worktrees', `point-${number}`))
+      const cleanupReached = !hasWorktree && !branches.includes(branch) && !refs.has(`refs/heads/${branch}`)
+      if (pushed) published = publishedBoard(refs.get(BOARD_REF))
+      const boardReached = pushed && landingBoardHasCard({ number, ...published })
+      completed = completedLandingSteps({ pushed, boardReached, cleanupReached })
+      fastForward = pushed && !dirty && remoteMain !== head && headContainedIn(head, remoteMain) === true
+      if (pushed && !fastForward && (!locallyArchived || needsTickCommit || (!boardReached
+        && openFingerprintOfTasks(localWorkOrder.tasksText) !== openFingerprintOfTasks(remoteWorkOrder.tasksText)))) {
+        throw new LandingError('local main and origin/main disagree on the work order for the board', {
+          step: 'board', repair: 'synchronize the local work order with origin/main, then re-run',
+        })
+      }
+      audit = { run: !pushed, reason: 'repeat the full gate on the state to be pushed' }
+      board = { run: !boardReached, reason: 'publish the point card' }
+    } else {
+      branch = branchArg || journal?.branch || resolveBranch({ branches, number })
+      tip = resolveMergeTip({ branch, apply: !dry })
+      if (!tip.ok) throw new LandingError(tip.reason, { step: 'merge', repair: tip.repair ?? null })
+      if (journal) {
+        const ready = assertLandingReady({ repoDir: REPO_ROOT, batchId, branchSha: tip.sha, targetSha: head, fence: landingClaimant.fence })
+        if (!ready.ok) throw new LandingError(ready.reason, {
+          step: 'merge',
+          repair: ready.repair ?? (ready.rework ? 'restart review evidence on the current candidate and target' : 'complete the staged landing evidence'),
+        })
+      }
+      const changed = git(['diff', '--name-only', `main...${tip.sha}`]).split('\n').filter(Boolean)
+      audit = auditNeeded({ changedFiles: changed })
+      board = boardDecision(preview)
+    }
+
+    if (landingClaimant) {
       const held = acquireLandingLock({ repoDir: REPO_ROOT, batchId, claimant: landingClaimant })
       if (!held.ok) throw new LandingError(held.reason, { step: 'merge', repair: 'recover or finish the standing landing transaction before another landing' })
-      const ready = assertLandingReady({ repoDir: REPO_ROOT, batchId, branchSha: git(['rev-parse', branch]), targetSha: git(['rev-parse', 'HEAD']), fence: owner.fence })
-      if (!ready.ok) throw new LandingError(ready.reason, { step: 'merge', repair: ready.rework ? 'restart review evidence on the current candidate and target' : 'complete the staged landing evidence' })
     }
-    // BEFORE the merge the landing has taken nothing yet, so what it is about to
-    // absorb is the BRANCH; afterwards the cleanup step asks against main instead.
-    cleanup = selectCleanup({ branch, since, mergeTarget: branch })
-
-    // What the merge will bring in decides whether the audit runs (rider a).
-    const changed = git(['diff', '--name-only', `main...${tip.sha}`]).split('\n').filter(Boolean)
-    audit = auditNeeded({ changedFiles: changed })
-
-    const probe = probeMachine()
-    gate = gateConcurrency({ ...probe, force })
-
-    // THE TICK IS COMPUTED HERE, BEFORE THE MERGE, for two reasons. It validates
-    // the point (a number that is not in TASKS.md, or already archived, fails
-    // while nothing has moved yet), and it yields the POST-tick work order the
-    // board decision has to be taken against — see `boardDecision` below.
-    const preview = tickAndArchive({
-      tasksText: readIf(TASKS),
-      archiveText: readIf(ARCHIVE),
-      number,
-    })
-    board = boardDecision(preview.tasks)
-
-    plan = planLanding({ number, branch, audit, board, gate, worktrees: cleanup.remove, tip })
+    if (!completed.cleanup) cleanup = selectCleanup({ branch, since, mergeTarget: confirmedMain || tip?.sha || head })
+    if (!completed.gate) gate = gateConcurrency({ ...probeMachine(), force })
+    plan = planLanding({ number, branch, audit, board, gate, worktrees: cleanup?.remove, tip, completed })
   } catch (e) {
     if (e instanceof LandingError) {
       console.error(`land-point: ${e.message}`)
@@ -1153,10 +1288,11 @@ async function main(argv) {
 
   if (dry) {
     console.log(`landing plan for point ${number} (${branch}) — DRY, nothing was touched`)
+    if (fastForward) console.log('  RUN  fast-forward local main to the confirmed origin/main commit')
     for (const s of plan.steps) {
       console.log(`  ${s.run ? 'RUN ' : 'SKIP'} ${s.id.padEnd(8)} ${s.label}${s.reason ? ` — ${s.reason}` : ''}`)
     }
-    for (const line of formatCleanupNotes(cleanup)) console.log(line)
+    if (cleanup) for (const line of formatCleanupNotes(cleanup)) console.log(line)
     return 0
   }
 
@@ -1168,240 +1304,246 @@ async function main(argv) {
     return folded.continue
   }
 
-  // The work order BEFORE the merge: the post-merge reconciliation compares the
-  // merged union of TASKS.md + archive against it (21.10.2026).
-  const preMerge = { tasks: readIf(TASKS), archive: readIf(ARCHIVE), sha: '' }
   try {
-    preMerge.sha = git(['rev-parse', 'HEAD']).trim()
-  } catch {
-    /* reported through the repair text as unknown */
-  }
-  try {
-    // 1. MERGE. --no-ff always (see MERGE_ARGS in the core for why).
-    try {
-      if (git(['rev-parse', `refs/heads/${branch}`]) !== tip.sha) throw new Error(`${branch} moved off the planned ${tip.sha.slice(0, 8)} before the merge`)
-      // The planned sha, not the mutable branch name: what was audited is what lands.
-      const mergeArgs = batchId
-        ? [...MERGE_ARGS.filter((arg) => arg !== '--no-edit'), tip.sha, '-m', `Merge branch '${branch}'\n\nPublication-Id: ${landingId}`]
-        : [...MERGE_ARGS, '-m', `Merge branch '${branch}'`, tip.sha]
-      git(mergeArgs, { stdio: ['ignore', 'pipe', 'pipe'] })
-      if (batchId) {
-        const recorded = recordLandingStage({ repoDir: REPO_ROOT, batchId, stage: 'merge', evidence: { at: Date.now(), mergeSha: git(['rev-parse', 'HEAD']), publicationId: landingId } })
-        if (!recorded.ok) throw new Error(`landing journal refused merge evidence: ${recorded.reason}`)
-      }
-      // The branch's run records outlive its worktree only if they are copied
-      // now — the cleanup step below deletes the tree they live in (point 1134).
-      // It is bookkeeping, so it gets its OWN catch: an exception escaping into
-      // the handler below would abort-and-report a merge that already succeeded.
-      let carried = { copied: [], failed: 0 }
+    if (fastForward) {
       try {
-        carried = carryRunRecords({ branch })
+        if (git(['rev-parse', 'HEAD']) !== head || git(['status', '--porcelain'])) throw new Error('local main changed during planning')
+        git(['merge', '--ff-only', remoteMain], { stdio: ['ignore', 'pipe', 'pipe'] })
+        if (git(['rev-parse', 'HEAD']) !== remoteMain) throw new Error('main did not reach the confirmed commit')
       } catch (e) {
-        carried = { copied: [], failed: 0, error: `${(e && e.message) || e}`.split('\n')[0] }
+        throw new LandingError('local main could not fast-forward to origin/main', { step: 'merge', repair: childWords(e) })
       }
-      const kept = carried.copied.length ? ` · ${carried.copied.length} run record(s) kept` : ''
-      const lost = carried.failed || carried.error ? ` · ${carried.failed || 1} run record(s) NOT kept` : ''
-      step('merge', VERDICT.ok, `${branch} -> main${kept}${lost}`)
-    } catch (e) {
-      // A conflicted merge is ABORTED, not left in the index: a half-merged main
-      // is the worst half state this chain could leave, and the session that has
-      // to resolve it should start from a clean tree.
+    }
+    if (!completed.merge) {
+      const preMerge = { tasks: localWorkOrder.tasksText, archive: localWorkOrder.archiveText, sha: head }
+      // 1. MERGE. --no-ff always (see MERGE_ARGS in the core for why).
       try {
-        git(['merge', '--abort'], { stdio: 'ignore' })
-      } catch {
-        /* nothing to abort */
-      }
-      error = new LandingError('the merge failed', {
-        step: 'merge',
-        repair: 'merge by hand, resolve the conflict CAREFULLY, re-run the relevant regression, then re-run this command',
-      })
-      step('merge', VERDICT.failed, `${(e && (e.stderr || e.message)) || e}`.split('\n')[0])
-      throw error
-    }
-
-    // 1b. POST-MERGE RECONCILIATION (21.10.2026). A stale branch copy of TASKS.md
-    // or a bad conflict resolution can drop points main gained; nothing is pushed
-    // yet, so this is where the loss is still free to stop. The carrier's ticks are
-    // checked too — a red there is printed as a finding, the landing's own loss blocks.
-    const verdictAfterMerge = postMergeGate({ preMerge })
-    if (verdictAfterMerge.blocked) {
-      error = new LandingError(verdictAfterMerge.message, {
-        step: 'gate',
-        repair: verdictAfterMerge.rolledBack
-          ? `nothing was pushed and local main is back on ${preMerge.sha.slice(0, 12)} — bring ${branch} up to date with main WITHOUT deleting those points, then re-run`
-          : `nothing was pushed — reset local main to origin/main (git reset --keep origin/main), bring ${branch} up to date WITHOUT deleting those points, then re-run`,
-      })
-      step('gate', VERDICT.failed, verdictAfterMerge.message)
-      throw error
-    }
-    reportCarrierReconciliation('post-merge')
-
-    // 2. FAST GATE.
-    const gateSteps = ['build', 'lint', 'unit', ...(audit.run ? ['audit'] : [])]
-    const gateResults = await runGate(gateSteps, gate.mode)
-    const red = gateResults.filter((r) => !r.ok)
-    if (red.length) {
-      for (const r of red) console.error(`\n--- ${r.id} ---\n${r.output}`)
-      error = new LandingError('the fast gate is red', {
-        step: 'gate',
-        repair: `fix ${red.map((r) => r.id).join(', ')}, then re-run — main already carries the merge, so the re-run finds it done and reaches the gate again`,
-      })
-      step('gate', VERDICT.failed, `${gate.mode}: ${red.map((r) => r.id).join(', ')} red`)
-      throw error
-    }
-    step('gate', VERDICT.ok, `${gate.mode}: ${gateSteps.join(', ')} green${audit.run ? '' : ` (audit skipped — ${audit.reason})`}`)
-
-    // 3+4. TICK AND ARCHIVE MOVE — ONE transition, two files.
-    const tasksText = readIf(TASKS)
-    const archiveText = readIf(ARCHIVE)
-    const moved = tickAndArchive({ tasksText, archiveText, number })
-
-    // The guard that governs the split judges the RESULT before it is written, so
-    // the chain can never INTRODUCE a state tasks-archive-guard would block. The
-    // before-verdict is taken too: a finding the work order already carried is not
-    // this landing's to answer for, and blocking on it would stall every landing
-    // behind an unrelated repair.
-    const accepted = transitionAccepted({
-      before: evaluateTasksArchive({ tasksText, archiveText }),
-      after: evaluateTasksArchive({ tasksText: moved.tasks, archiveText: moved.archive }),
-      lost: lostPoints({ beforeTasks: tasksText, beforeArchive: archiveText, afterTasks: moved.tasks, afterArchive: moved.archive }),
-    })
-    if (accepted.preexisting?.length) {
-      console.error(
-        `land-point: the work order already carries ${accepted.preexisting.length} archive finding(s) ` +
-          `this landing did not cause: ${accepted.preexisting.map((f) => f.rule).join(', ')}`,
-      )
-    }
-    if (!accepted.ok) {
-      error = new LandingError('the tick would leave a state tasks-archive-guard blocks', {
-        step: 'tick',
-        repair: accepted.findings.map((f) => `${f.rule}: ${f.detail}`).join('; '),
-      })
-      step('tick', VERDICT.failed, accepted.findings.map((f) => f.rule).join(', '))
-      throw error
-    }
-
-    // ARCHIVE FIRST, then the removal. A crash between the two leaves a DUPLICATE
-    // (which tasks-archive-guard names, and whose repair is one deletion) rather
-    // than a LOST point (which nothing would name at all).
-    writeTextAtomic(ARCHIVE, moved.archive)
-    writeTextAtomic(TASKS, moved.tasks)
-    // Recorded in PLAN order, which is not the write order above: the summary is
-    // read by a human against the plan, while the writes are ordered by which
-    // half-state is survivable. Both have happened by the time either is reported.
-    step('tick', VERDICT.ok, `point ${number} ticked and removed from TASKS.md`)
-    step('archive', VERDICT.ok, `${moved.block.split('\n').length} lines moved`)
-
-    // 5. COMMIT THE TICK AND PUSH MAIN. Until this lands, the merge commit exists
-    // only locally and the tick only as an uncommitted edit — the one window in
-    // which a machine loss loses the point outright, and the reason nothing may
-    // be deleted before it. The push runs the pre-push gate, which re-runs the
-    // full gate on main; that duplication is the price of not bypassing a guard,
-    // and it is what the manual chain paid too.
-    try {
-      git(['add', '--', 'TASKS.md', 'docs/tasks-archive.md'])
-      git(['commit', '-m', tickCommitMessage({ number, model })], { stdio: ['ignore', 'pipe', 'pipe'] })
-    } catch (e) {
-      error = new LandingError('the tick could not be committed', {
-        step: 'push',
-        repair: 'commit TASKS.md + docs/tasks-archive.md by hand and push main — the tick is written but NOT durable',
-      })
-      step('push', VERDICT.failed, childWords(e))
-      throw error
-    }
-    try {
-      git(['push', 'origin', 'main'], { stdio: ['ignore', 'pipe', 'pipe'] })
-      step('push', VERDICT.ok, 'tick committed, main pushed')
-      reportCarrierReconciliation('after push')
-      if (batchId) {
-        const recorded = recordLandingStage({ repoDir: REPO_ROOT, batchId, stage: 'bookkeeping', evidence: { at: Date.now(), complete: true, commitSha: git(['rev-parse', 'HEAD']) } })
-        if (!recorded.ok) throw new Error(`landing journal refused bookkeeping evidence: ${recorded.reason}`)
-      }
-    } catch (e) {
-      error = new LandingError('main could not be pushed', {
-        step: 'push',
-        // NOT "re-run this command" either (measured 11.09.2026 on point 1065): the tick has
-        // already landed, so a re-run dies at the tick step with "not in TASKS.md" — and the two
-        // steps AFTER the push never ran, so they are owed by hand.
-        repair:
-          'git push origin main — the tick IS committed locally, and the feature branch is still intact. '
-          + 'Then finish what this chain never reached, BY HAND, because a re-run dies at the tick: the now-card '
-          + 'settlement and node scripts/board-publish.mjs, under --batch the landing journal stages, then '
-          + 'node scripts/worktree-cleanup.mjs <worktree> and delete the branch locally and on the remote.',
-      })
-      step('push', VERDICT.failed, childWords(e))
-      throw error
-    }
-
-    // 6a. SETTLE THE NOW-CARD (point 1091) — before the publish, and OUTSIDE
-    // its decision: the tick has just closed this point, so a source still
-    // naming it is wrong whether or not THIS landing ships the bytes, and
-    // leaving it wrong only moves the publisher's refusal to whoever comes next.
-    let settled = { settled: false, reason: '' }
-    try {
-      settled = settleActiveWork({ number })
-    } catch (e) {
-      error = new LandingError('the now-card could not be settled before the board publish', {
-        step: 'board',
-        // The settlement knows WHICH store it was correcting and how far it
-        // got, so it carries its own repair; the generic one is only for a
-        // failure that never reached that decision.
-        repair:
-          e?.repair ??
-          `node scripts/board-publish.mjs names the source that is still wrong — correct THAT one; ` +
-            'the point itself has landed',
-      })
-      step('board', VERDICT.failed, childWords(e))
-      throw error
-    }
-    const settleNote = settled.settled ? ' (now-card settled first)' : ''
-
-    // 6b. THE CLOSING CARD (point 1308, U6 b) — written before the publish so
-    // the page goes out naming this point's closing duties. A failed write
-    // changes nothing of today's chain: the publish runs with the derived card,
-    // the cleanup runs, and only then is the missing card reported red as the
-    // last step, its repair the one manual command.
-    const closing = writeClosingCard({ number })
-    const closingNote = closing.ok ? `; ${closing.detail}` : ''
-
-    // 6c. BOARD PUBLISH (rider b: skipped when nothing changed). Re-decided here
-    // against the state as it now stands on disk: the plan's decision was taken
-    // against the same POST-tick work order, but the board file and the recorded
-    // publish state may have moved since — a publish is cheap, a stale page is
-    // a blocked next turn.
-    board = boardDecision(moved.tasks)
-    if (board.run) {
-      try {
-        sh('node', [join('scripts', 'board-publish.mjs')], { stdio: ['ignore', 'pipe', 'pipe'] })
-        step('board', VERDICT.ok, `${board.reason}${settleNote}${closingNote}`)
+        if (git(['rev-parse', `refs/heads/${branch}`]) !== tip.sha) throw new Error(`${branch} moved off the planned ${tip.sha.slice(0, 8)} before the merge`)
+        // The planned sha, not the mutable branch name: what was audited is what lands.
+        const mergeArgs = batchId
+          ? [...MERGE_ARGS.filter((arg) => arg !== '--no-edit'), tip.sha, '-m', `Merge branch '${branch}'\n\nPublication-Id: ${landingId}`]
+          : [...MERGE_ARGS, '-m', `Merge branch '${branch}'`, tip.sha]
+        git(mergeArgs, { stdio: ['ignore', 'pipe', 'pipe'] })
+        // The branch's run records outlive its worktree only if they are copied
+        // now — the cleanup step below deletes the tree they live in (point 1134).
+        // It is bookkeeping, so it gets its OWN catch: an exception escaping into
+        // the handler below would abort-and-report a merge that already succeeded.
+        let carried = { copied: [], failed: 0 }
+        try {
+          carried = carryRunRecords({ branch })
+        } catch (e) {
+          carried = { copied: [], failed: 0, error: `${(e && e.message) || e}`.split('\n')[0] }
+        }
+        const kept = carried.copied.length ? ` · ${carried.copied.length} run record(s) kept` : ''
+        const lost = carried.failed || carried.error ? ` · ${carried.failed || 1} run record(s) NOT kept` : ''
+        step('merge', VERDICT.ok, `${branch} -> main${kept}${lost}`)
       } catch (e) {
-        error = new LandingError('the board publish failed', {
+        // A conflicted merge is ABORTED, not left in the index: a half-merged main
+        // is the worst half state this chain could leave, and the session that has
+        // to resolve it should start from a clean tree.
+        try {
+          git(['merge', '--abort'], { stdio: 'ignore' })
+        } catch {
+          /* nothing to abort */
+        }
+        error = new LandingError('the merge failed', {
+          step: 'merge',
+          repair: 'merge by hand, resolve the conflict CAREFULLY, re-run the relevant regression, then re-run this command',
+        })
+        step('merge', VERDICT.failed, `${(e && (e.stderr || e.message)) || e}`.split('\n')[0])
+        throw error
+      }
+
+      // 1b. POST-MERGE RECONCILIATION (21.10.2026). A stale branch copy of TASKS.md
+      // or a bad conflict resolution can drop points main gained; nothing is pushed
+      // yet, so this is where the loss is still free to stop. The carrier's ticks are
+      // checked too — a red there is printed as a finding, the landing's own loss blocks.
+      const verdictAfterMerge = postMergeGate({ preMerge })
+      if (verdictAfterMerge.blocked) {
+        error = new LandingError(verdictAfterMerge.message, {
+          step: 'gate',
+          repair: verdictAfterMerge.rolledBack
+            ? `nothing was pushed and local main is back on ${preMerge.sha.slice(0, 12)} — bring ${branch} up to date with main WITHOUT deleting those points, then re-run`
+            : `nothing was pushed — reset local main to origin/main (git reset --keep origin/main), bring ${branch} up to date WITHOUT deleting those points, then re-run`,
+        })
+        step('gate', VERDICT.failed, verdictAfterMerge.message)
+        throw error
+      }
+      if (journal) recordStage('merge', { mergeSha: git(['rev-parse', 'HEAD']), publicationId: landingId })
+      reportCarrierReconciliation('post-merge')
+    } else {
+      step('merge', VERDICT.skipped, completed.merge)
+    }
+
+    const gatedHead = git(['rev-parse', 'HEAD'])
+    if (!completed.gate) {
+      // 2. FAST GATE.
+      const gateSteps = ['build', 'lint', 'unit', ...(audit.run ? ['audit'] : [])]
+      const gateResults = await runGate(gateSteps, gate.mode, number)
+      const red = gateResults.filter((r) => !r.ok)
+      if (red.length) {
+        for (const r of red) console.error(`\n--- ${r.id} ---\n${r.output}`)
+        error = new LandingError('the fast gate is red', {
+          step: 'gate',
+          repair: `fix ${red.map((r) => r.id).join(', ')}, then run land-point again`,
+        })
+        step('gate', VERDICT.failed, `${gate.mode}: ${red.map((r) => r.id).join(', ')} red`)
+        throw error
+      }
+      step('gate', VERDICT.ok, `${gate.mode}: ${gateSteps.join(', ')} green${audit.run ? '' : ` (audit skipped — ${audit.reason})`}`)
+    } else {
+      step('gate', VERDICT.skipped, completed.gate)
+    }
+
+    if (!completed.tick) {
+      // 3+4. TICK AND ARCHIVE MOVE — ONE transition, two files.
+      const tasksText = readIf(TASKS)
+      const archiveText = readIf(ARCHIVE)
+      const moved = tickAndArchive({ tasksText, archiveText, number })
+
+      // The guard that governs the split judges the RESULT before it is written, so
+      // the chain can never INTRODUCE a state tasks-archive-guard would block. The
+      // before-verdict is taken too: a finding the work order already carried is not
+      // this landing's to answer for, and blocking on it would stall every landing
+      // behind an unrelated repair.
+      const accepted = transitionAccepted({
+        before: evaluateTasksArchive({ tasksText, archiveText }),
+        after: evaluateTasksArchive({ tasksText: moved.tasks, archiveText: moved.archive }),
+        lost: lostPoints({ beforeTasks: tasksText, beforeArchive: archiveText, afterTasks: moved.tasks, afterArchive: moved.archive }),
+      })
+      if (accepted.preexisting?.length) {
+        console.error(
+          `land-point: the work order already carries ${accepted.preexisting.length} archive finding(s) ` +
+            `this landing did not cause: ${accepted.preexisting.map((f) => f.rule).join(', ')}`,
+        )
+      }
+      if (!accepted.ok) {
+        error = new LandingError('the tick would leave a state tasks-archive-guard blocks', {
+          step: 'tick',
+          repair: accepted.findings.map((f) => `${f.rule}: ${f.detail}`).join('; '),
+        })
+        step('tick', VERDICT.failed, accepted.findings.map((f) => f.rule).join(', '))
+        throw error
+      }
+
+      // ARCHIVE FIRST, then the removal. A crash between the two leaves a DUPLICATE
+      // (which tasks-archive-guard names, and whose repair is one deletion) rather
+      // than a LOST point (which nothing would name at all).
+      writeTextAtomic(ARCHIVE, moved.archive)
+      writeTextAtomic(TASKS, moved.tasks)
+      // Recorded in PLAN order, which is not the write order above: the summary is
+      // read by a human against the plan, while the writes are ordered by which
+      // half-state is survivable. Both have happened by the time either is reported.
+      step('tick', VERDICT.ok, `point ${number} ticked and removed from TASKS.md`)
+      step('archive', VERDICT.ok, `${moved.block.split('\n').length} lines moved`)
+    } else {
+      step('tick', VERDICT.skipped, completed.tick)
+      step('archive', VERDICT.skipped, completed.archive)
+    }
+
+    if (completed.push) {
+      step('push', VERDICT.skipped, completed.push)
+    } else {
+      try {
+        if (git(['rev-parse', 'HEAD']) !== gatedHead) throw new Error('main changed during the gate')
+        if (resume) {
+          const order = { tasksText: readIf(TASKS), archiveText: readIf(ARCHIVE) }
+          const unchanged = needsTickCommit
+            ? pendingTick({ number, head: gatedHead, ...order })
+            : !git(['status', '--porcelain'])
+          if (!unchanged) throw new Error('the checkout changed during the gate')
+        }
+        confirmedMain = gatedHead
+        if (!resume || needsTickCommit) {
+          git(['commit', '-m', tickCommitMessage({ number, model }), '--only', '--', ...WORK_ORDER_FILES], { stdio: ['ignore', 'pipe', 'pipe'] })
+          confirmedMain = git(['rev-parse', 'HEAD'])
+          if (git(['rev-parse', `${confirmedMain}^1`]) !== gatedHead) throw new Error('the tick was not committed on the gated main commit')
+        }
+        git(['push', 'origin', `${confirmedMain}:refs/heads/main`], { stdio: ['ignore', 'pipe', 'pipe'] })
+        step('push', VERDICT.ok, 'tick committed, main pushed')
+        reportCarrierReconciliation('after push')
+      } catch (e) {
+        error = new LandingError('the tick could not be committed or main could not be pushed', {
+          step: 'push',
+          repair: 'fix the reported failure, then run land-point again',
+        })
+        step('push', VERDICT.failed, childWords(e))
+        throw error
+      }
+    }
+    if (journal && !journal.stages.bookkeeping) {
+      try {
+        const commitSha = resume && !needsTickCommit
+          ? tickCommitOn({ merge: journal.stages.merge.mergeSha, revision: confirmedMain, number })
+          : confirmedMain
+        if (!commitSha) throw new LandingError(`no tick commit for point ${number} was found after the journaled merge`, {
+          step: 'bookkeeping',
+          repair: 'reconcile the work-order tick with the journaled merge before retrying',
+        })
+        recordStage('bookkeeping', { complete: true, commitSha })
+      } catch (e) {
+        if (e instanceof LandingError) throw e
+        throw new LandingError(childWords(e), {
+          step: 'bookkeeping',
+          repair: `re-run land-point for point ${number} with the same batch and landing IDs`,
+        })
+      }
+    }
+
+    let closing = { ok: true, detail: '' }
+    if (completed.board) {
+      step('board', VERDICT.skipped, completed.board)
+    } else {
+      let settled
+      try {
+        settled = settleActiveWork({ number })
+      } catch (e) {
+        error = new LandingError('the now-card could not be settled before the board publish', {
           step: 'board',
-          // NOT "re-run this command": the tick has landed, so a re-run dies at
-          // the tick step with "not in TASKS.md". The publisher is the repair.
-          repair: 'node scripts/board-publish.mjs — the point itself has landed; the board and the branch/worktree '
-            + 'cleanup are behind (node scripts/worktree-cleanup.mjs <worktree>, then delete the branch)',
+          repair: e?.repair ? `${e.repair}; then run land-point again` : 'fix the reported failure, then run land-point again',
         })
         step('board', VERDICT.failed, childWords(e))
         throw error
       }
-    } else {
-      step('board', VERDICT.skipped, `${board.reason}${settleNote}${closingNote}`)
+
+      // The card edit publishes too. A retry can find the card written locally
+      // after that publish failed, so it only needs to publish the standing card.
+      const localCardReached = () => landingBoardHasCard({ number, board: readIf(BOARD_FILE), archive: readIf(BOARD_ARCHIVE) })
+      const standingCard = resume && localCardReached()
+      closing = standingCard ? { ok: true, detail: `point card for ${number} already written` } : writeClosingCard({ number })
+      board = boardDecision(readIf(TASKS))
+      if (resume && (standingCard || !closing.ok) && !board.run) {
+        board = { run: true, reason: 'publish the point card on origin' }
+      }
+      if (board.run) {
+        try {
+          sh('node', [join('scripts', 'board-publish.mjs')], { stdio: ['ignore', 'pipe', 'pipe'] })
+          if (!closing.ok && localCardReached()) closing = { ok: true, detail: `point card for ${number} published` }
+        } catch (e) {
+          error = new LandingError('the board publish failed', {
+            step: 'board',
+            repair: 'fix the reported failure, then run land-point again',
+          })
+          step('board', VERDICT.failed, childWords(e))
+          throw error
+        }
+      }
+      const notes = [board.reason, settled.settled ? 'now-card settled first' : '', closing.ok ? closing.detail : ''].filter(Boolean)
+      step('board', board.run ? VERDICT.ok : VERDICT.skipped, notes.join(' · '))
     }
-    if (batchId) {
-      const boardHash = createHash('sha256').update(readIf(BOARD_FILE)).digest('hex')
-      const boardRecorded = recordLandingStage({ repoDir: REPO_ROOT, batchId, stage: 'board', evidence: { at: Date.now(), published: true, boardHash } })
-      if (!boardRecorded.ok) throw new LandingError(`landing journal refused board evidence: ${boardRecorded.reason}`, { step: 'board' })
-      const landed = recordLandingStage({ repoDir: REPO_ROOT, batchId, stage: 'landed', evidence: { at: Date.now(), mergeSha: git(['rev-parse', 'HEAD^']) } })
-      if (!landed.ok) throw new LandingError(`landing journal refused terminal evidence: ${landed.reason}`, { step: 'board' })
+    if (journal) {
+      const bytes = completed.board ? published.board : readIf(BOARD_FILE)
+      const boardHash = (completed.board && readFileHash(bytes)) || createHash('sha256').update(bytes).digest('hex')
+      recordStage('board', { published: true, boardHash })
+      recordStage('landed', { mergeSha: journal.stages.merge.mergeSha })
       const landingMetric = await recordMetricEvent({
         repoDir: REPO_ROOT, batchId, sessionId: landingClaimant.sessionId, fence: landingClaimant.fence, eventId: `landing-${landingId}`,
         event: {
-          kind: 'landing', at: landed.transaction.stages.landed.at,
-          pointId: landed.transaction.pointId,
-          landingId: landed.transaction.landingId,
-          startedAt: landed.transaction.stages.candidate.at,
-          landedAt: landed.transaction.stages.landed.at,
+          kind: 'landing', at: journal.stages.landed.at,
+          pointId: journal.pointId,
+          landingId: journal.landingId,
+          startedAt: journal.stages.candidate.at,
+          landedAt: journal.stages.landed.at,
         },
       })
       if (!landingMetric.ok) throw new LandingError(`landing metric failed: ${landingMetric.reason}`, { step: 'board' })
@@ -1409,99 +1551,107 @@ async function main(argv) {
       if (!released.ok) throw new LandingError(`landing completed but its lock remains: ${released.reason}`, { step: 'board' })
     }
 
-    // 7. CLEANUP: worktrees first (a tree holding the branch blocks its deletion),
-    // then the local branch, then the remote.
-    //
-    // THE SELECTION IS TAKEN AGAIN, HERE (point 629). Everything above took
-    // minutes, and this is the step that deletes; a decision made before the merge
-    // would be acting on what the pool looked like then. Only what is PROVEN to be
-    // this point's own DEAD worktree is removed, and what is left standing is said
-    // out loud rather than silently skipped.
-    cleanup = selectCleanup({ branch, since, mergeTarget: 'HEAD' })
-    const problems = []
-    const refused = []
-    for (const path of cleanup.remove) {
-      // AND AGAIN, FOR THIS ONE PATH, NOW. The list above was taken a moment ago,
-      // but "a moment" is where the whole failure class lives; a tree locked,
-      // written into or replaced since is refused here rather than deleted.
-      const again = reproveOne({ path, expected: cleanup.expected[path], since, mergeTarget: 'HEAD' })
-      if (!again.ok) {
-        refused.push(`  KEPT ${path} — ${again.reason}`)
-        continue
+    if (!completed.cleanup) {
+      // 7. CLEANUP: worktrees first (a tree holding the branch blocks its deletion),
+      // then the local branch, then the remote.
+      //
+      // THE SELECTION IS TAKEN AGAIN, HERE (point 629). Everything above took
+      // minutes, and this is the step that deletes; a decision made before the merge
+      // would be acting on what the pool looked like then. Only what is PROVEN to be
+      // this point's own DEAD worktree is removed, and what is left standing is said
+      // out loud rather than silently skipped.
+      cleanup = selectCleanup({ branch, since, mergeTarget: confirmedMain })
+      const problems = []
+      const refused = []
+      for (const path of cleanup.remove) {
+        // AND AGAIN, FOR THIS ONE PATH, NOW. The list above was taken a moment ago,
+        // but "a moment" is where the whole failure class lives; a tree locked,
+        // written into or replaced since is refused here rather than deleted.
+        const again = reproveOne({ path, expected: cleanup.expected[path], since, mergeTarget: confirmedMain })
+        if (!again.ok) {
+          refused.push(`  KEPT ${path} — ${again.reason}`)
+          continue
+        }
+        try {
+          // The full identity travels INTO the deleting process, which takes git's
+          // worktree LOCK and proves it a third time with the tree in its hands.
+          sh('node', [join('scripts', 'worktree-cleanup.mjs'), path, '--expect', JSON.stringify(cleanup.expected[path])], {
+            stdio: ['ignore', 'pipe', 'pipe'],
+          })
+        } catch (e) {
+          problems.push(`worktree ${path}: ${(e && (e.stderr || e.message)) || e}`.split('\n')[0])
+        }
       }
-      try {
-        // The full identity travels INTO the deleting process, which takes git's
-        // worktree LOCK and proves it a third time with the tree in its hands.
-        sh('node', [join('scripts', 'worktree-cleanup.mjs'), path, '--expect', JSON.stringify(cleanup.expected[path])], {
-          stdio: ['ignore', 'pipe', 'pipe'],
-        })
-      } catch (e) {
-        problems.push(`worktree ${path}: ${(e && (e.stderr || e.message)) || e}`.split('\n')[0])
-      }
-    }
-    // A KEPT WORKTREE KEEPS ITS BRANCH, and so does one that could not be removed:
-    // git refuses `branch -d` on a branch a worktree has checked out, and a REMOTE
-    // deletion that ran while the local one failed would delete the branch the
-    // retained tree is standing on — so deleteLandedBranch skips the remote then.
-    //
-    // AND THE STATE IS READ AGAIN HERE (whole-branch review, finding 6). `cleanup`
-    // was taken before the removals ran; a checkout that appeared since — a
-    // DETACHED one above all, which reports no branch at all — was invisible to it,
-    // and the branch would have gone out from under it. So the worktrees are listed
-    // again for this decision, and once more between the local deletion and the
-    // remote one, where a live tree can recreate the local branch.
-    const atDeletion = selectCleanup({ branch, since, mergeTarget: 'HEAD' })
-    const branchBlocked = branchDeletionBlocker({
-      selection: atDeletion,
-      refused: refused.length,
-      failed: problems.length,
-    })
-    const branchResult = deleteLandedBranch({
-      branch,
-      blocked: branchBlocked,
-      recheck: () =>
-        branchDeletionBlocker({
-          selection: selectCleanup({ branch, since, mergeTarget: 'HEAD' }),
-          recreated: localBranchExists(branch),
-        }),
-    })
-    problems.push(...branchResult.problems)
-    if (refused.length) {
-      console.log('land-point: the cleanup refused these at the moment of deletion — they changed under it:')
-      for (const line of refused) console.log(line)
-    }
-    if (branchResult.note) console.log(`land-point: ${branchResult.note}`)
-    // THE SHA THE BRANCH STOOD ON, PRINTED. The one case no git primitive can see
-    // is a worktree DETACHED on that commit, and what it loses is the NAME — so the
-    // name is one command away for as long as this line is in the log.
-    if (branchResult.local === 'ok' && branchResult.sha) {
-      console.log(`land-point: deleted branch ${branch} (was ${branchResult.sha}) — restore it with: git branch ${branch} ${branchResult.sha}`)
-    }
-    // The kept TREES come from the selection the removals ran against; the branch
-    // line carries the blocker taken at the deletion, so the reason printed is the
-    // one that actually decided and it is never printed twice.
-    for (const line of formatCleanupNotes({ ...cleanup, branch: { delete: !branchBlocked, reason: branchBlocked } })) {
-      console.log(line)
-    }
-    if (problems.length) {
-      // The point IS on main, ticked and archived, yet the step is reported FAILED:
-      // debris is reported loudly, because `branch-hygiene-guard` is the backstop
-      // and a silent leftover is what filled the repository on 28.07.2026.
-      step('cleanup', VERDICT.failed, problems.join(' | '))
-      error = new LandingError('the point landed, but its branch/worktree could not be removed', {
-        step: 'cleanup',
-        repair: branchRepairHint(branch),
+      // A KEPT WORKTREE KEEPS ITS BRANCH, and so does one that could not be removed:
+      // git refuses `branch -d` on a branch a worktree has checked out, and a REMOTE
+      // deletion that ran while the local one failed would delete the branch the
+      // retained tree is standing on — so deleteLandedBranch skips the remote then.
+      //
+      // AND THE STATE IS READ AGAIN HERE (whole-branch review, finding 6). `cleanup`
+      // was taken before the removals ran; a checkout that appeared since — a
+      // DETACHED one above all, which reports no branch at all — was invisible to it,
+      // and the branch would have gone out from under it. So the worktrees are listed
+      // again for this decision, and once more between the local deletion and the
+      // remote one, where a live tree can recreate the local branch.
+      const atDeletion = selectCleanup({ branch, since, mergeTarget: confirmedMain })
+      const branchBlocked = branchDeletionBlocker({
+        selection: atDeletion,
+        refused: refused.length,
+        failed: problems.length,
       })
-      throw error
+      const remoteSha = branchBlocked ? null : remoteRefs(`refs/heads/${branch}`).get(`refs/heads/${branch}`) ?? null
+      const branchResult = deleteLandedBranch({
+        branch,
+        blocked: branchBlocked,
+        confirmedMain,
+        remoteSha,
+        recheck: () =>
+          branchDeletionBlocker({
+            selection: selectCleanup({ branch, since, mergeTarget: confirmedMain }),
+            recreated: localBranchExists(branch),
+          }),
+      })
+      problems.push(...branchResult.problems)
+      if (refused.length) {
+        console.log('land-point: the cleanup refused these at the moment of deletion — they changed under it:')
+        for (const line of refused) console.log(line)
+      }
+      if (branchResult.note) console.log(`land-point: ${branchResult.note}`)
+      // THE SHA THE BRANCH STOOD ON, PRINTED. The one case no git primitive can see
+      // is a worktree DETACHED on that commit, and what it loses is the NAME — so the
+      // name is one command away for as long as this line is in the log.
+      if (branchResult.local === 'ok' && branchResult.sha) {
+        console.log(`land-point: deleted branch ${branch} (was ${branchResult.sha}) — restore it with: git branch ${branch} ${branchResult.sha}`)
+      }
+      // The kept TREES come from the selection the removals ran against; the branch
+      // line carries the blocker taken at the deletion, so the reason printed is the
+      // one that actually decided and it is never printed twice.
+      for (const line of formatCleanupNotes({ ...cleanup, branch: { delete: !branchBlocked, reason: branchBlocked } })) {
+        console.log(line)
+      }
+      if (problems.length) {
+        // The point IS on main, ticked and archived, yet the step is reported FAILED:
+        // debris is reported loudly, because `branch-hygiene-guard` is the backstop
+        // and a silent leftover is what filled the repository on 28.07.2026.
+        step('cleanup', VERDICT.failed, problems.join(' | '))
+        error = new LandingError('the point landed, but its branch/worktree could not be removed', {
+          step: 'cleanup',
+          repair: 'clear the reported cleanup failure, then run land-point again',
+        })
+        throw error
+      }
+      const kept = cleanup.reported.length + refused.length
+      step(
+        'cleanup',
+        VERDICT.ok,
+        `${branchBlocked ? 'branch KEPT' : remoteSha && branchResult.remote !== 'ok' ? 'branch (remote KEPT)' : 'branch'}${
+          cleanup.remove.length - refused.length > 0 ? ` + ${cleanup.remove.length - refused.length} worktree(s)` : ''
+        }${kept ? `, ${kept} kept on purpose` : ''}`,
+      )
+    } else {
+      step('cleanup', VERDICT.skipped, completed.cleanup)
     }
-    const kept = cleanup.reported.length + refused.length
-    step(
-      'cleanup',
-      VERDICT.ok,
-      `${branchBlocked ? 'branch KEPT' : branchResult.remote === 'ok' ? 'branch' : 'branch (remote KEPT)'}${
-        cleanup.remove.length - refused.length > 0 ? ` + ${cleanup.remove.length - refused.length} worktree(s)` : ''
-      }${kept ? `, ${kept} kept on purpose` : ''}`,
-    )
+
     // 8. THE BOARD AUDIT (point 1308, U8) — the tick moved HEAD, so the landing
     // records the review of the board it published. Last, so a refusal costs
     // nothing of today's chain.
@@ -1512,32 +1662,23 @@ async function main(argv) {
       if (!closing.ok) step('closing', VERDICT.failed, closing.detail)
       error = new LandingError('the point landed and was cleaned up, but the board bookkeeping is behind', {
         step: closing.ok ? 'synced' : 'closing',
-        // The card written by hand publishes the board again (board.mjs does), so
-        // the review recorded above covers the old board: attest after it too.
-        repair: closing.ok ? SYNCED_COMMAND : `${closingCardCommand(number)}, then ${SYNCED_COMMAND}`,
+        repair: closing.ok ? SYNCED_COMMAND : 'fix the closing card failure, then run land-point again',
       })
       throw error
     }
   } catch (e) {
-    if (!(e instanceof LandingError)) {
-      error = new LandingError(`${(e && e.message) || e}`, { step: 'unknown' })
-      results = [...results, { id: 'unknown', verdict: VERDICT.failed, detail: error.message }]
+    error ??= e instanceof LandingError ? e : new LandingError(childWords(e), { step: 'unknown' })
+    if (!results.some((result) => result.verdict === VERDICT.failed)) {
+      results = results.filter((result) => result.id !== error.step)
+      step(error.step, VERDICT.failed, error.message)
     }
   }
 
   const full = markNotReached({ plan, results })
   console.log(formatLandingVerdict({ number, branch, results: full, error }).join('\n'))
   if (error) console.error(`\nland-point: ${error.message}`)
-  // WHAT IT DID AND DID NOT DO, stated so the reader never has to assume. The
-  // first version of this epilogue listed only the picture verify and the
-  // boundary, which read as "everything else is handled" while the tick was in
-  // fact left uncommitted — the omission was the bug's cover.
   console.log(
-    (error
-      ? '\nDONE BY THIS COMMAND: only the steps marked OK above.\n'
-      : '\nDONE BY THIS COMMAND: the merge, the gate, the tick, the archive move, the tick\n' +
-        'COMMIT and the push of main, the now-card settlement, the closing card, the board\n' +
-        'publish, the branch/worktree cleanup and the board audit (--synced at the tick).\n') +
+    '\nDONE BY THIS COMMAND: the steps marked OK above.\n' +
       'NOT DONE: the picture verification on both backends (it belongs BEFORE the merge,\n' +
       'on the branch), and the point boundary — two-phase (point 675):\n' +
       `  node scripts/batch-boundary.mjs --prepare ${number}   (then its bookkeeping)\n` +

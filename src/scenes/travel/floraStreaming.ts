@@ -52,8 +52,8 @@ export const FLORA_FOG = { far: 260 }
 
 /**
  * The low graphics level (point 276 part B, lever 5) tightens the flora fog
- * radius the spawn circle is sized to (QUALITY_PRESETS.low.floraFogFactor 0.55),
- * so the instance count falls quadratically (spawn radius ~290 → ~173 wu). The
+ * radius the spawn circle is sized to (QUALITY_PRESETS.low.floraFogFactor 0.3),
+ * so the instance count falls quadratically (spawn radius ~290 → ~108 wu). The
  * streaming stays fog-COUPLED — the radius is still `fogFar + margin`, just a
  * smaller fogFar — so the no-pop rebuild logic is unchanged; at the achievable
  * zooms (≤0.5) the tighter circle still sits beyond the frustum. A secondary

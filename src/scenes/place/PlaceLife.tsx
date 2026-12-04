@@ -8,8 +8,10 @@
 // Mostly animation: the few game effects it causes (heard words through
 // hearUtterance, the loom's cloth record) go through the store.
 
+import { usePlaceVisitEffect, usePlaceVisitMemo, usePlaceVisitScope } from './placeVisitScope'
+import { useVisitPresence } from './useVisitPresence'
 import { usePlaceGround } from './PlaceGroundContext'
-import { useCallback, useContext, useEffect, useMemo, useRef, type RefObject } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three/webgpu'
 import { mulberry32 } from '../../world/noise'
@@ -56,13 +58,11 @@ import {
 import { effectiveFaunaBodySegments, effectiveFigureLimbSegments, useUi } from '../../state/ui'
 import { useFigureLook } from './useFigureLook'
 import { useColdCloaks } from './useColdCloaks'
-import { presenceAt } from '../../systems/seasonalLife'
 import { devAssert } from '../../systems/devAssert'
 import { markActor } from '../actorLabelSource'
-import { placeById } from '../../world/geo'
 import { useGame } from '../../state/store'
-import { PORTER_WALK, START_YEAR, TASK_LOAD_HANDLING, VILLAGER_MOTION, VILLAGER_POSE, balance } from '../../config/balance'
-import { planPorterRoutes, reconcilePorters, stepPorter, walkableStep, type PorterCrew, type PorterState } from './porterWalk'
+import { PORTER_WALK, TASK_LOAD_HANDLING, VILLAGER_MOTION, VILLAGER_POSE, balance } from '../../config/balance'
+import { planPorterRoutes, reconcilePorters, stepPorter, walkableStep, type PorterState } from './porterWalk'
 import { climbBoulder } from './looseRocks'
 import type { RegionPlaceStyle } from './regionStyles'
 import {
@@ -85,12 +85,13 @@ import { insidePlace, type ObservedGround } from './boundary'
 import { playRockFlank } from './playRockSurface'
 import { BANK_WATER_DROP, standsOnGroundPlate, type PlaceRiverBank } from './riverBank'
 import { JAR_HEIGHT, fillJarPlacement, fillRings } from './fillJar'
+import { LIFT_SETTLE, jarLiftShare, placeLiftedJar, stepJarLift, type JarRest } from './jarLift'
 import {
   SPARE_JAR_LOCAL, aimFromShoulder, standJarLocal, toFigureFrame, standToWorld, standYaw, takeJarTravel, takePose,
 } from './waterStand'
 import { workSpan, workStop, type StopMode } from './taskWalkerStop'
 import { correctAim, gripPoints, handlingPose, LOAD_GROUND, loadHandling, loadPlacement, type LoadHandling, type V3 } from './taskWalkerLoad'
-import { approach, steerHeading, wayHeading } from '../../render/figureWalk'
+import { approach, keptPace, setOffSpeed, steerHeading, wayHeading } from '../../render/figureWalk'
 import { TASK_BUNDLE, TASK_JAR, WALKER_BASKET, steadiedLoad, taskLoadShape, type TaskLoad } from './headLoads'
 import { RiverFishery, type FisheryFireEnv } from './RiverFishery'
 import { Pounder } from './Pounder'
@@ -101,8 +102,8 @@ import type { PlaceLifeInhabitant, PlaceLifeTagRole } from '../../systems/placeL
 import { PlaceDumpGroup } from './PlaceDumpGroup'
 import type { PlaceFigureSnapshot, PlaceObjectSnapshot } from '../../systems/placeDump'
 import { advancePlaceRoute, buildPlaceNavGrid, findPlaceRoute, navClearBetween, navRestrict, type NavPoint } from './routing'
+import { separateChildren } from './childSeparation'
 import {
-  absorbSeparation,
   chaserGaze,
   createTagGame,
   easeHandover,
@@ -127,7 +128,6 @@ import {
   type TagChild,
 } from './tagGame'
 import {
-  bankChildCanSeparate,
   bankChildTouching,
   bankChildBodyLift,
   createBankGame,
@@ -135,7 +135,6 @@ import {
   otherEnd,
   rockAt,
   stationAt,
-  insideStrangerBerth,
   stepBankGame,
   bankVoiceRegister,
   type BankChild,
@@ -161,6 +160,7 @@ import {
   stepAdultWork,
   taskOf,
   waterErrandSpots,
+  type AdultCarry,
   type AdultSituationId,
   type AdultWorkGeography,
   type AdultWorkView,
@@ -185,7 +185,6 @@ import {
   createInhabitantSet,
   groundOccupied,
   separateBody,
-  separateGroup,
   stepRoundBodies,
   type InhabitantBody,
 } from './inhabitantBodies'
@@ -332,7 +331,7 @@ function Loom({
   const yaw = Math.atan2(station.fx, station.fz)
   const waterSide = station.ax * station.fz - station.az * station.fx >= 0 ? 1 : -1
 
-  const rand = useMemo(() => mulberry32((Math.round(station.seat.x * 128) ^ Math.round(station.seat.z * 977)) >>> 0), [station])
+  const rand = usePlaceVisitMemo(() => mulberry32((Math.round(station.seat.x * 128) ^ Math.round(station.seat.z * 977)) >>> 0), [station])
   const work = useMemo(() => createLoomWork(cfg, rand), [cfg, rand])
   const pose = useRef<FigurePose | null>(loomPose(loomPicture(work)))
   // His own mutable pose, born at rest: a null here is never written, and the
@@ -768,6 +767,7 @@ function Kids({
    *  the live ones this component moves, so nothing is copied per frame. */
   childBodies: RefObject<readonly InhabitantBody[]>
 }) {
+  const { visit } = usePlaceVisitScope()
   const groundHeight = usePlaceGround()
   const camera = useThree((state) => state.camera)
   const refs = useRef<Array<THREE.Group | null>>([])
@@ -915,7 +915,7 @@ function Kids({
   }, [colliders, radius, x, z, playRadius, bodySet, kidIndex, stage, bank, observed])
 
   // Each visit spawns one game on validated ground inside its own quarter.
-  const round = useMemo(() => {
+  const round = usePlaceVisitMemo(() => {
     const rand = mulberry32((seed + 5171) >>> 0)
     const spots = Array.from({ length: count }, (_, i) => {
       const a = (i / Math.max(1, count)) * Math.PI * 2
@@ -940,13 +940,6 @@ function Kids({
   const game = round.game
   const children = round.children
 
-  // The world the BODY SEPARATION resolves in: the round's own ground, plus the
-  // traveller's berth, written in place each frame (the stranger moves, the
-  // object must not be rebuilt per frame).
-  const separationWorld = useMemo(
-    () => ({ blocked: world.blocked, nudge: world.nudge }),
-    [world],
-  )
   const gestures = useRef<Array<RefObject<GestureState>>>([])
   if (gestures.current.length !== count) {
     gestures.current = Array.from(
@@ -1024,7 +1017,7 @@ function Kids({
   const bodyWeights = useRef<TagBodyWeights[]>([])
   const bodyAims = useRef<Array<GrabAim | null>>([])
   const seenTags = useRef(0)
-  const cryRand = useMemo(() => mulberry32((seed + 9127) >>> 0), [seed])
+  const cryRand = usePlaceVisitMemo(() => mulberry32((seed + 9127) >>> 0), [seed])
   // Dev-only shutter on the catch (work-order 1176): `catch` holds the very
   // frame the hand lands, `beat` a frame late in the caught child's stand.
   const catchCapture = useRef<{ armed: 'catch' | 'beat' | null; held: boolean; pending: boolean }>({
@@ -1035,10 +1028,33 @@ function Kids({
   const catchShot = useRef<TagCatchShot | null>(null)
   const beatShot = useRef<TagBeatShot | null>(null)
 
+  useLayoutEffect(() => {
+    for (const gesture of gestures.current) gesture.current = restGesture()
+    for (const gait of gaits.current) gait.current = 0
+    for (const pose of poses.current) {
+      pose.current = { left: { ...REST_POSE.left }, right: { ...REST_POSE.right }, lean: 0, turn: 0 }
+    }
+    childYaws.current = []
+    childSettling.current = []
+    gaitOffsets.current.fill(0)
+    grabSides.current = []
+    grabTurns.current = []
+    bodyWeights.current = []
+    bodyAims.current = []
+    seenTags.current = 0
+    tapOpening.current = null
+    arrivalOpenings.current = []
+    chargeCapture.current = { armed: false, held: false }
+    catchCapture.current = { armed: null, held: false, pending: false }
+    catchShot.current = null
+    beatShot.current = null
+  }, [visit])
+
   useFrame((_, rawDt) => {
     if (isLifeFrozen()) return
     if (import.meta.env.DEV && (chargeCapture.current.held || catchCapture.current.held)) return
     const dt = Math.min(rawDt, 0.1)
+    const beforeSteering = children.map(({ x, z, nudges }) => ({ x, z, nudges }))
     let spoken: BankUtterance | null = null
     world.floor = speechFloor ?? undefined
     if (round.bank) {
@@ -1064,41 +1080,7 @@ function Kids({
     } else if (game) {
       stepTagGame(game, dt, balance.villageLife.tag, world)
     }
-    // THE BODIES (point 578), resolved where the chase left them and before
-    // anything is drawn: a child's body is its own scale's, and it is far
-    // smaller than the catch distance — the tag always wins over the separation.
-    //
-    // EVERY body is written FIRST and the group resolved as one (point 648).
-    // Writing and separating one child at a time resolved each against where its
-    // neighbours stood a frame ago, and a single sweep cannot take a chain of
-    // three apart at all — together that was the user's "Kinder klemmen kurz
-    // ineinander". `separateGroup` sweeps until nobody moves.
-    const sep = balance.villageLife.separation
-    // ...AND THE SEPARATION KEEPS THE TRAVELLER'S BERTH TOO (work-order 687 item
-    // 7). It resolves the inhabitants' bodies against one another, and the
-    // traveller is not one of them — so without this it pushed a child inside
-    // the berth the round's own steering had just kept clear.
-    separationWorld.blocked = (px: number, pz: number) =>
-      world.blocked(px, pz) ||
-      insideStrangerBerth(world, balance.villageLife.bankGame, px, pz)
-    for (let i = 0; i < children.length; i++) {
-      const b = bodies[i]
-      if (!b) continue
-      b.x = children[i].x
-      b.z = children[i].z
-    }
-    const separable = round.bank
-      ? bodies.filter((_, i) => bankChildCanSeparate(children[i] as BankChild, bankChildTouching(round.bank!, i)))
-      : bodies
-    separateGroup(bodySet, separable, dt, sep, separationWorld)
-    for (let i = 0; i < children.length; i++) {
-      const b = bodies[i]
-      if (!b) continue
-      // The resolved position AND whatever the separation's own wedge escape
-      // did (point 656 follow-up): its teleport is a rescue like any other, and
-      // uncounted it read as the child walking out of its pocket.
-      absorbSeparation(children[i], b)
-    }
+    separateChildren(bodySet, bodies, children, beforeSteering, dt, world, round.bank)
     // BOTH CLOCKS TICK ONCE A FRAME, AND THE GESTURE'S TICK COMES FIRST
     // (work-order 1065). The gestures used to be advanced in the pose loop
     // BELOW, after the word had already started one — so a gesture issued with
@@ -1428,7 +1410,7 @@ function Kids({
   })
 
   // Dev hook for the headless verification (CLAUDE.md §7.2): the live game.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     const bank = round.bank
@@ -1908,7 +1890,7 @@ function Goats({ seed, count, pen, colliders }: { seed: number; count: number; p
   // DEV hook for the headless capture (point 1419): set goat `i` down at
   // `from` (when given) and walk it toward `to`; `to` null hands it back to
   // its grazing wobble.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placeGoatSteer = (i: number, to: { x: number; z: number } | null, from?: { x: number; z: number }) => {
@@ -1987,10 +1969,9 @@ function Porters({
     [nav, stops, seed, count],
   )
   // Reset whenever the routes are another plan, not only another count.
-  const crew = useRef<PorterCrew | null>(null)
-  crew.current = reconcilePorters(crew.current, routes, seed)
-  const states = useRef<PorterState[]>(crew.current.states)
-  states.current = crew.current.states
+  const crew = usePlaceVisitMemo(() => reconcilePorters(null, routes, seed), [routes, seed])
+  const states = useRef<PorterState[]>(crew.states)
+  states.current = crew.states
   const refs = useRef<Array<THREE.Group | null>>([])
   // The porters for the bug report's `placeLife` section, in every build.
   usePlaceLifeSource('porters', () => ({
@@ -2022,7 +2003,7 @@ function Porters({
     () => ({ blocked: (px: number, pz: number) => !standingClear(colliders, px, pz, NPC_RADIUS) }),
     [colliders],
   )
-  const walkRand = useMemo(() => mulberry32((seed + 4713) >>> 0), [seed])
+  const walkRand = usePlaceVisitMemo(() => mulberry32((seed + 4713) >>> 0), [seed])
   useFrame((_, rawDt) => {
     if (isLifeFrozen()) return
     const dt = Math.min(rawDt, 0.1)
@@ -2043,6 +2024,8 @@ function Porters({
         free: (x, z) => escapeToFree(colliders, x, z, NPC_RADIUS, nav, [r.entrance.x, r.entrance.z]).pos,
       }, dt, walkRand)
       if (b) {
+        // Dwelling at either end, it stands; otherwise it walks.
+        b.striding = p.pause <= 0
         b.x = p.x
         b.z = p.z
         separateBody(bodySet, b, dt, balance.villageLife.separation, separationWorld)
@@ -2184,7 +2167,7 @@ function Talkers({ x, z, cloth }: { x: number; z: number; cloth: string[] }) {
   // state and the pose it draws, plus a way to hold one pose for a screenshot.
   // It is the ONLY thing that poses this pair — in a real run the two stand and
   // talk, and every gesture in the settlement belongs to a figure being heard.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     const read = () =>
@@ -2307,7 +2290,7 @@ function Drummer({ x, z, cloth }: { x: number; z: number; cloth: string }) {
   const voice = useMemo(() => floor ? queuedDrummerVoice(floor, { x, z, register: 'talk' },
     (hut) => speakChiefWord(camera, { x, z, yaw }, hut, group.current, gesture)) : null, [floor, camera, x, z, yaw])
   // His voice, for the use key that is read in PlaceScene (drummerVoice.ts).
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     setDrummerVoice(voice?.voice ?? null)
     return () => { setDrummerVoice(null); voice?.dispose() }
   }, [voice])
@@ -2402,7 +2385,7 @@ function FireGathering({
   )
   // Bodies the passers-by go round (point 578).
   useStandingBodies(slots)
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placeFireGathering = { fire, tender, slots }
@@ -2498,6 +2481,8 @@ function TaskWalker({
     timer: startDelay,
     /** This stop's kneeling time (`workSpan`). */
     span: 0,
+    /** Its body's pace now (m/s), gained setting off (`setOffSpeed`). */
+    pace: 0,
   })
 
   // This walker for the bug report's `placeLife` section, in every build.
@@ -2596,6 +2581,8 @@ function TaskWalker({
     if (!stand) return
     if (body) {
       body.active = s.mode !== 'inside'
+      // Walking out or back; it stops for the load handling.
+      body.striding = s.mode === 'go' || s.mode === 'back'
       body.x = s.x
       body.z = s.z
     }
@@ -2606,6 +2593,7 @@ function TaskWalker({
         : [[home.x, home.z] as [number, number], home.door, target]
 
     if (s.mode === 'inside') {
+      s.pace = 0
       stand.visible = false
       kneels.current = false
       // The body follows the state while it is at home (point 509): it may not
@@ -2627,6 +2615,7 @@ function TaskWalker({
       // onto its head — the figure folding down and standing up on its own
       // short transition, held on the spot until the hands let go on the head.
       // The load is never hidden: it is always where the hands have it.
+      s.pace = 0
       const next = workStop(s.mode, s.timer, dt, s.span)
       kneels.current = next.kneels
       s.mode = next.mode
@@ -2664,17 +2653,20 @@ function TaskWalker({
     const dz = tgt[1] - s.z
     const d = Math.hypot(dx, dz)
     const speed = 1.2
-    const step = speed * dt
+    s.pace = setOffSpeed(s.pace, speed, dt)
+    const step = s.pace * dt
     // The home leg (center ↔ door) passes through the own dwelling.
     const throughDoor = s.mode === 'go' ? s.seg === 0 : s.seg === route.length - 2
     if (d <= step + (throughDoor ? 0.08 : 0.3)) {
       s.seg++
     } else if (throughDoor) {
       // Turned toward the way, never snapped (a planted foot rides a snap).
-      const turn = steerHeading(s.yaw, Math.atan2(dx, dz), speed, dt)
+      // at the pace its body has: setting off, no tighter than VILLAGER_MOTION.turnRadius
+      const turn = steerHeading(s.yaw, Math.atan2(dx, dz), s.pace, dt)
       s.yaw = turn.yaw
       s.x += Math.sin(s.yaw) * step * turn.pace
       s.z += Math.cos(s.yaw) * step * turn.pace
+      s.pace = keptPace(s.pace, step * turn.pace, step)
     } else {
       // Point 657: another inhabitant on the way is walked round, not walked
       // into.
@@ -2684,9 +2676,13 @@ function TaskWalker({
       const [tx, tz] = resolveMove(colliders, want.x, want.z, NPC_RADIUS, [s.x, s.z])
       if (Math.hypot(tx - s.x, tz - s.z) < step * 0.25) s.seg++ // blocked: skip ahead
       const way = wayHeading(s.x, s.z, tx, tz, dx, dz, step)
-      const turn = steerHeading(s.yaw, way, speed, dt)
+      // at the pace its body has: setting off, no tighter than VILLAGER_MOTION.turnRadius
+      const turn = steerHeading(s.yaw, way, s.pace, dt)
       s.yaw = turn.yaw
+      const [fromX, fromZ] = [s.x, s.z]
       ;[s.x, s.z] = resolveMove(colliders, s.x + Math.sin(s.yaw) * step * turn.pace, s.z + Math.cos(s.yaw) * step * turn.pace, NPC_RADIUS, [s.x, s.z])
+      // held by its turn or blocked, it sets off on the ramp again
+      s.pace = keptPace(s.pace, Math.hypot(s.x - fromX, s.z - fromZ), step)
       // Point 578: pushed clear of the other inhabitants where the step left it.
       // The door leg is left out — it runs through its own hut, where every
       // direction is blocked anyway.
@@ -2759,6 +2755,8 @@ interface WalkerState {
   /** Errand points reached so far (design.md §19.10: the meetings must not
    *  keep the errands from arriving). */
   arrivals: number
+  /** Its body's pace now (m/s), gained setting off (`setOffSpeed`). */
+  pace: number
 }
 
 /**
@@ -2769,7 +2767,7 @@ interface WalkerState {
  * (home center ↔ door) collision is skipped — the door is the one deliberate
  * opening in the otherwise impenetrable building (design.md §2).
  */
-function Walkers({
+export function Walkers({
   seed,
   homes,
   errands,
@@ -2794,6 +2792,7 @@ function Walkers({
   /** Scene grounds the boundary keeps observer room around (work-order 1252). */
   observed?: readonly ObservedGround[]
 }) {
+  const { visit } = usePlaceVisitScope()
   const groundHeight = usePlaceGround()
   // Used only to place a wedged body; ordinary walker routes stay unchanged.
   const nav = useMemo(
@@ -2813,21 +2812,21 @@ function Walkers({
   }, [seed, homes, cloth, count])
 
   const states = useRef<WalkerState[]>([])
-  if (states.current.length !== defs.length) {
-    states.current = defs.map((d) => ({
-      mode: 'inside' as const,
-      route: [],
-      seg: 0,
-      pause: 0,
-      timer: d.startDelay,
-      x: d.home.x,
-      z: d.home.z,
-      yaw: 0,
-      stuck: 0,
-      pinned: 0,
-      arrivals: 0,
-    }))
-  }
+  const initialStates = useCallback(() => defs.map((d) => ({
+    mode: 'inside' as const,
+    route: [],
+    seg: 0,
+    pause: 0,
+    timer: d.startDelay,
+    x: d.home.x,
+    z: d.home.z,
+    yaw: 0,
+    stuck: 0,
+    pinned: 0,
+    arrivals: 0,
+    pace: 0,
+  })), [defs])
+  if (states.current.length !== defs.length) states.current = initialStates()
   const refs = useRef<Array<THREE.Group | null>>([])
   // THE INHABITANTS TAKE NOTICE OF EACH OTHER (design.md §19.10, encounters.ts):
   // who carries the basket NOW (a meeting may hand it over), the meeting board,
@@ -2915,13 +2914,22 @@ function Walkers({
 
   // Dev hook for the headless verification (CLAUDE.md §7.2).
   const heldWalker = useRef<number | null>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
+    states.current = initialStates()
+    loads.current = defs.map((d) => d.carries)
+    board.current = createEncounterBoard()
+    for (const bow of bows.current) bow.current = null
+    encounterLog.current = []
+    lifeClock.current = 0
+    heldWalker.current = null
+    for (const body of bodies) body.active = false
+  }, [visit, initialStates, defs, bodies])
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placeWalkers = {
       states: states.current,
       homes: defs.map((d) => d.home),
-      carries: defs.map((d) => d.carries),
       // Who carries the basket NOW, after any handover (design.md §19.10).
       loads: () => [...loads.current],
       // The meetings in progress, the pair cooldowns and the encounter log
@@ -2979,10 +2987,11 @@ function Walkers({
      *  where its own step left it. Skipped on the door segments, which pass
      *  through the walker's own hut — every direction is blocked in there, and a
      *  wedge escape would teleport it out of its own doorway. */
-    const settleBody = (i: number, s: WalkerState, separate: boolean) => {
+    const settleBody = (i: number, s: WalkerState, separate: boolean, striding = false) => {
       const b = bodies[i]
       if (!b) return
       b.active = s.mode !== 'inside'
+      b.striding = striding
       if (!b.active) return
       const sep = balance.villageLife.separation
       b.x = s.x
@@ -3020,6 +3029,7 @@ function Walkers({
       if (import.meta.env.DEV && heldWalker.current === i) return
 
       if (s.mode === 'inside') {
+        s.pace = 0
         settleBody(i, s, false)
         // Invisible while at home; step out through the door when done. The
         // transform follows the state HERE too (point 509): this branch used to
@@ -3054,6 +3064,7 @@ function Walkers({
         // turn rate, the greeting carried by the facing, a brief bow and the
         // pause itself. Standing still is no wedge: the unstuck clocks hold.
         const other = states.current[meeting.a === i ? meeting.b : meeting.a]
+        s.pace = 0
         settleBody(i, s, true)
         if (other) s.yaw = turnYawToward(s.yaw, facingYaw(s, other), VILLAGER_MOTION.spotTurnRate * dt)
         const lean = bowLean(meeting, tuning.bowLean)
@@ -3068,6 +3079,7 @@ function Walkers({
       if (s.pause > 0) {
         // Linger at the errand: slight idle sway, no bob.
         s.pause -= dt
+        s.pace = 0
         settleBody(i, s, true)
         g.position.set(s.x, groundHeight(s.x, s.z), s.z)
         g.rotation.y = s.yaw + Math.sin(t * 0.6 + i) * 0.35
@@ -3086,7 +3098,10 @@ function Walkers({
       const dx = target[0] - s.x
       const dz = target[1] - s.z
       const d = Math.hypot(dx, dz)
-      const step = def.speed * dt
+      // setting off from a stand, the body gains its pace (a full pace on the
+      // first frame raced the stride far past the walk clip's cadence)
+      s.pace = setOffSpeed(s.pace, def.speed, dt)
+      const step = s.pace * dt
       // Door segments (home center ↔ door) pass through the own dwelling:
       // no collision there, the walker slips through the entrance door.
       const throughDoor = s.seg === 0 || s.seg === s.route.length - 2
@@ -3101,10 +3116,12 @@ function Walkers({
         }
       } else if (throughDoor) {
         // Turned toward the way, never snapped (a planted foot rides a snap).
-        const turn = steerHeading(s.yaw, Math.atan2(dx, dz), def.speed, dt)
+        // at the pace its body has: setting off, no tighter than VILLAGER_MOTION.turnRadius
+        const turn = steerHeading(s.yaw, Math.atan2(dx, dz), s.pace, dt)
         s.yaw = turn.yaw
         s.x += Math.sin(s.yaw) * step * turn.pace
         s.z += Math.cos(s.yaw) * step * turn.pace
+        s.pace = keptPace(s.pace, step * turn.pace, step)
         turning = turn.pace < 0.3
       } else {
         // Solid objects block inhabitants too; slide along and skip the
@@ -3118,9 +3135,12 @@ function Walkers({
         const moved = Math.hypot(tx - s.x, tz - s.z)
         // The body turns toward where it can really go and steps along its
         // heading: a snapped turn swings a planted foot across the ground.
-        const turn = steerHeading(s.yaw, wayHeading(s.x, s.z, tx, tz, dx, dz, step), def.speed, dt)
+        // at the pace its body has: setting off, no tighter than VILLAGER_MOTION.turnRadius
+        const turn = steerHeading(s.yaw, wayHeading(s.x, s.z, tx, tz, dx, dz, step), s.pace, dt)
         s.yaw = turn.yaw
         ;[s.x, s.z] = resolveMove(colliders, s.x + Math.sin(s.yaw) * step * turn.pace, s.z + Math.cos(s.yaw) * step * turn.pace, NPC_RADIUS, [s.x, s.z])
+        // held by its turn or blocked, it sets off on the ramp again
+        s.pace = keptPace(s.pace, Math.hypot(s.x - oldX, s.z - oldZ), step)
         turning = turn.pace < 0.3
         if (moved < step * 0.3) {
           s.stuck += dt
@@ -3152,7 +3172,7 @@ function Walkers({
       } else {
         s.pinned = 0
       }
-      settleBody(i, s, !throughDoor)
+      settleBody(i, s, !throughDoor, true)
       // On the ground: the body's own stride carries the rise and fall.
       g.position.set(s.x, groundHeight(s.x, s.z), s.z)
       g.rotation.y = s.yaw
@@ -3255,6 +3275,7 @@ function ErrandVillagers({
 }) {
   const groundHeight = usePlaceGround()
   const camera = useThree((state) => state.camera)
+  const { visit } = usePlaceVisitScope()
   const refs = useRef<Array<THREE.Group | null>>([])
   /** The jars STANDING at the village water stand (work-order 1087). */
   const standJars = useRef<Array<THREE.Object3D | null>>([])
@@ -3275,8 +3296,12 @@ function ErrandVillagers({
   const works = useRef<Array<RefObject<FigureWork>>>([])
   /** The glTF body draws (and holds) its own shovel; the hand prop is for the
    *  primitive and the code-built bodies. */
-  const villagerAsset = useContext(FigureLookContext)?.villager ?? null
+  const figureLook = useContext(FigureLookContext)
+  const villagerAsset = figureLook?.villager ?? null
   const gltfBody = !!villagerAsset
+  /** The skinned body (glTF or code-built) steadies a head load with a hand,
+   *  so its hand carries the full jar up (jarLift.ts); the primitive does not. */
+  const steadyingBody = !!figureLook
   /** The stroke the dig progress counts strikes on: the drawn body's own —
    *  the glTF dig clip's period and blade contact, the primitive's otherwise —
    *  so each counted strike (the earth thrown) is a strike the player sees. */
@@ -3298,6 +3323,11 @@ function ErrandVillagers({
   /** Each villager's live y-squash, so his own Figure can keep his head round
    *  through it. Written by the frame loop below, read by the Figure. */
   const squats = useRef<Array<{ current: number }>>([])
+  /** Each carrier's lift of the filled jar onto his head (jarLift.ts): its
+   *  clock and the carry it saw last frame, and the share his Figure's
+   *  steadying hand rises by. */
+  const jarLifts = useRef<Array<{ seconds: number | null; carry: AdultCarry }>>([])
+  const liftShares = useRef<Array<{ current: number }>>([])
   const rim = Math.max(1, radius - NPC_RADIUS * 2)
 
   /** Every place a villager may stroll to of its own accord: the head of the
@@ -3315,7 +3345,7 @@ function ErrandVillagers({
     return out
   }, [geography])
 
-  const { people, spawnAnchors, work, rand } = useMemo(() => {
+  const { people, spawnAnchors, work, rand } = usePlaceVisitMemo(() => {
     const r = mulberry32((seed + 30011) >>> 0)
     const spawn = Array.from({ length: count }, (_, i) => {
       const a = (i / Math.max(1, count)) * Math.PI * 2
@@ -3361,25 +3391,23 @@ function ErrandVillagers({
       route: NavPoint[] | null
       routeTo: NavPoint | null
       replan: number
+      /** Its body's pace now (m/s), gained setting off (`setOffSpeed`). */
+      pace: number
     }>
   >([])
-  if (idle.current.length !== count) {
-    idle.current = Array.from(
-      { length: count },
-      (_, i) =>
-        idle.current[i] ?? {
-          target: null,
-          pause: 1 + i * 0.7,
-          dug: 0,
-          digHold: 0,
-          digK: 0,
-          stuck: 0,
-          route: null,
-          routeTo: null,
-          replan: 0,
-        },
-    )
-  }
+  const initializeIdle = useCallback(() => Array.from({ length: count }, (_, i) => ({
+    target: null,
+    pause: 1 + i * 0.7,
+    dug: 0,
+    digHold: 0,
+    digK: 0,
+    stuck: 0,
+    route: null,
+    routeTo: null,
+    replan: 0,
+    pace: 0,
+  })), [count])
+  if (idle.current.length !== count) idle.current = initializeIdle()
   const gestures = useRef<Array<RefObject<GestureState>>>([])
   if (gestures.current.length !== count) {
     gestures.current = Array.from(
@@ -3419,6 +3447,23 @@ function ErrandVillagers({
   // module is handed it so the second digger's place beside a dig site is a
   // REAL one; picking his bearing without asking sent him into a hut, where he
   // never arrived while the joined situation counted as shown.
+  useLayoutEffect(() => {
+    idle.current = initializeIdle()
+    for (const gesture of gestures.current) gesture.current = restGesture()
+    for (const pose of poses.current) {
+      pose.current = { left: { ...REST_POSE.left }, right: { ...REST_POSE.right }, lean: 0, turn: 0 }
+    }
+    for (const squat of squats.current) squat.current = 0
+    jarLifts.current = []
+    for (const share of liftShares.current) share.current = 0
+    yaws.current.fill(0)
+    faceTo.current = []
+    drawnYaw.current = []
+    forcedFill.current = null
+    fillRingShown.current = false
+    turnWorst.current = { over: 0, swing: 0, dt: 0, who: -1 }
+  }, [visit, initializeIdle])
+
   const standable = useMemo(
     () => (px: number, pz: number) =>
       insidePlace({ radius, bank, observed }, px, pz, NPC_RADIUS * 2) &&
@@ -3527,6 +3572,7 @@ function ErrandVillagers({
       const state = idle.current[i]
       // Where this villager is headed: what it was told, or its own stroll.
       let goal: ErrandPoint | null = null
+      let walking = false
       if (task) {
         // `goalOf`, not the task's own place: a water carrier is walked to the
         // head of the path first, where his word falls, and only then to the
@@ -3556,6 +3602,7 @@ function ErrandVillagers({
       if (!goal) {
         state.route = null
         state.routeTo = null
+        state.pace = 0
       }
       if (goal) {
         const dx = goal.x - me.x
@@ -3563,6 +3610,8 @@ function ErrandVillagers({
         const d = Math.hypot(dx, dz)
         const arriveAt = task ? workArrivalRadius(task) : 0.9
         if (d <= arriveAt) {
+          // standing: the next walk sets off from a stand again
+          state.pace = 0
           if (!task) {
             state.target = null
             state.pause = 3 + rand() * 6
@@ -3571,6 +3620,7 @@ function ErrandVillagers({
           state.routeTo = null
           state.stuck = 0
         } else {
+          walking = true
           // WHERE THE NEXT STEP GOES: at the goal while the line to it is open,
           // and otherwise at the next waypoint of a route round whatever stands
           // in between. Planning is asked for only when the straight line is
@@ -3601,7 +3651,8 @@ function ErrandVillagers({
           const ad = Math.hypot(ax, az) || 1
           // Land on the turn instead of oscillating across it when the next
           // exact goal is standable but falls in a blocked navigation cell.
-          const step = Math.min(Math.max(0, cfg.pace) * dt, ad)
+          state.pace = setOffSpeed(state.pace, Math.max(0, cfg.pace), dt)
+          const step = Math.min(state.pace * dt, ad)
           // Point 657: a child (or anyone else) standing on the straight line is
           // walked ROUND — these strolls cross the children's play ground, and a
           // walker that discovered a body only by pressing on it is what the
@@ -3626,7 +3677,8 @@ function ErrandVillagers({
           // way far off its heading slows it nearly to a stand while it turns.
           // The step stays the way round bodies and walls, only shortened by
           // that pace, so the turn never walks it into a body it routes round.
-          const turn = steerHeading(yaws.current[i], wayHeading(me.x, me.z, tx, tz, ax, az, step), cfg.pace, dt)
+          // at the pace its body has: setting off, no tighter than VILLAGER_MOTION.turnRadius
+          const turn = steerHeading(yaws.current[i], wayHeading(me.x, me.z, tx, tz, ax, az, step), state.pace, dt)
           yaws.current[i] = turn.yaw
           faceTo.current[i] = null
           const sx = me.x + (tx - me.x) * turn.pace
@@ -3635,6 +3687,8 @@ function ErrandVillagers({
           const moved = Math.hypot(nx - me.x, nz - me.z)
           me.x = nx
           me.z = nz
+          // held by its turn or blocked, it sets off on the ramp again
+          state.pace = keptPace(state.pace, moved, step)
           // Use the same escape ladder as the household walkers. A body turning
           // nearly on the spot is not stuck.
           if (moved < step * 0.25 && turn.pace >= 0.3) {
@@ -3664,6 +3718,7 @@ function ErrandVillagers({
       const body = bodies[i]
       if (body) {
         const sep = balance.villageLife.separation
+        body.striding = walking
         body.x = me.x
         body.z = me.z
         separateBody(bodySet, body, dt, sep, separationWorld)
@@ -3712,6 +3767,15 @@ function ErrandVillagers({
       // established positions; the digging tool lives in the hand pivot so the
       // shaft rides the stroke instead of swinging beside an empty-handed man.
       const carry = carryOf(work, i)
+      // THE FULL JAR IS LIFTED, not swapped (jarLift.ts): from the hand at the
+      // hip onto the head, on the skinned body with the steadying hand rising
+      // with it; the primitive, which balances its load hands-free, raises it
+      // over the same eased lift without a hand under it.
+      const lift = (jarLifts.current[i] ??= { seconds: null, carry })
+      lift.seconds = stepJarLift(lift.seconds, carry, lift.carry, dt)
+      lift.carry = carry
+      const liftShare = (liftShares.current[i] ??= { current: 1 })
+      liftShare.current = jarLiftShare(lift.seconds)
       const headJar = headJars.current[i]
       const handJar = handJars.current[i]
       const digTool = digTools.current[i]
@@ -3830,6 +3894,8 @@ function ErrandVillagers({
         }
       }
       if (pose) applyFigurePose(limbs.current[i]?.current ?? null, pose)
+      // the full jar where the hand, posed just now, has brought it
+      if (headJar && handJar) placeLiftedJar(headJar, handJar, liftShare.current, HEAD_JAR_REST, steadyingBody ? LIFT_SETTLE : 0)
 
       const g = refs.current[i]
       if (g) {
@@ -3953,7 +4019,6 @@ function ErrandVillagers({
   // The adults for the bug report's `placeLife` section, in every build: each
   // villager's errand and the scheduler `__placeErrands` reports.
   usePlaceLifeSource('errands', () => {
-    const cfg = balance.villageLife.adultErrands
     const inhabitants: PlaceLifeInhabitant[] = people.map((p, i) => {
       const task = taskOf(work, i)
       const yaw = yaws.current[i] ?? 0
@@ -3962,12 +4027,7 @@ function ErrandVillagers({
       refs.current[i]?.traverse((o) => {
         if (speed === null && o.userData.walk) speed = (o.userData.walk as { speed: number }).speed
       })
-      const dwell = !task || !task.arrived
-        ? null
-        : task.phase === 'dig' ? cfg.digSeconds - task.dug
-          : task.phase === 'fill' ? balance.bankFillSeconds - task.dug
-            : task.phase === 'take' ? balance.waterJarTakeSeconds - task.dug
-              : null
+      const dwell = dwellOf(task)
       return {
         id: `errands/${i}`,
         kind: 'adult',
@@ -3981,7 +4041,7 @@ function ErrandVillagers({
           phase: task ? task.phase : null,
           target: task ? { x: task.x, z: task.z } : null,
           arrived: task ? task.arrived : false,
-          dwellRemaining: dwell === null ? null : Math.max(0, dwell),
+          dwellRemaining: dwell,
         },
       }
     })
@@ -4006,7 +4066,7 @@ function ErrandVillagers({
 
   // Dev hook for the headless verification (CLAUDE.md §7.2): what the adults
   // have said this visit, and what each of them is doing about it.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placeErrands = () => ({
@@ -4087,13 +4147,15 @@ function ErrandVillagers({
           yaw: yaws.current[i] ?? 0,
           drawn: { squatY: g ? g.scale.y : null, handY, headAspect, mouthY, feetY: g ? g.position.y : null, groundY: groundHeight(p.x, p.z), gait, speed },
           carry: carryOf(work, i),
+          // how far a full jar has come up from his hand onto his head (jarLift.ts)
+          lift: liftShares.current[i]?.current ?? 1,
           work: task
             ? { situation: task.situation, phase: task.phase, siteIndex: task.siteIndex, x: task.x, z: task.z, arrived: task.arrived,
                 partner: task.partner, owes: !!task.owes, hushed: !!task.hushed, withheld: !!task.withheld,
                 pending: task.pendingWord?.concept ?? null, childrenHear: view.childrenHear(p.x, p.z),
                 // The take at the stand and where he stands for it (work-order 1405).
                 taking: task.arrived && task.phase === 'take' ? Math.min(1, task.dug / balance.waterJarTakeSeconds) : null,
-                tableSpot: task.tableSpot ?? null }
+                tableSpot: task.tableSpot ?? null, dwellRemaining: dwellOf(task) }
             : null,
           gesture: gestures.current[i] ? { ...gestures.current[i].current } : null,
         }
@@ -4165,6 +4227,7 @@ function ErrandVillagers({
             work={(works.current[i] ??= { current: { dig: false, tool: false } })}
             squat={(squats.current[i] ??= { current: 1 })}
             headSteady={steadiedLoad('jar', { bottom: JAR_WAIST_R, top: JAR_RIM_R, height: JAR_HEIGHT })}
+            headLift={(liftShares.current[i] ??= { current: 1 })}
             headProp={
               <group
                 ref={(el) => {
@@ -4173,11 +4236,8 @@ function ErrandVillagers({
                 name="carried-jar-full"
                 userData={{ villager: i }}
                 visible={false}
-                position={[0, JAR_HEIGHT / 2, 0]}
-                // A carried jar is not a plumb cylinder: a small lean turns the
-                // mouth off the vertical, which is what lets any of the water in it
-                // be seen from a standing eye rather than only its rim edge-on.
-                rotation={[0.16, 0, 0.1]}
+                position={HEAD_JAR_REST.position}
+                quaternion={HEAD_JAR_REST.quaternion}
               >
                 <Jar full />
               </group>
@@ -4261,6 +4321,14 @@ function ErrandVillagers({
 // mouth is seen at a shallow angle; a wider mouth is a wider ellipse, which is
 // what makes the reading survive the distance the player watches from.
 const JAR_RIM_R = 0.155
+/** The full jar's rest on the carrier's crown. A carried jar is not a plumb
+ *  cylinder: a small lean turns the mouth off the vertical, which is what lets
+ *  any of the water in it be seen from a standing eye rather than only its rim
+ *  edge-on. */
+const HEAD_JAR_REST: JarRest = {
+  position: new THREE.Vector3(0, JAR_HEIGHT / 2, 0),
+  quaternion: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16, 0, 0.1)),
+}
 const JAR_WAIST_R = 0.16
 const JAR_BASE_R = 0.13
 /** The fill ring's band width as a fraction of its radius, its lift over the
@@ -4634,9 +4702,13 @@ export function PlaceLife({
    *  bundle-carrier are inside, at the hearth in the hut, until it is relit. */
   fireOut?: boolean
 }) {
+  const { visit } = usePlaceVisitScope()
   const speechTime = useRef(0)
+  useLayoutEffect(() => {
+    speechTime.current = 0
+  }, [visit])
   useFrame((_, dt) => { speechTime.current += Math.min(dt, 0.1) })
-  const speechFloor = useMemo(() => new SpeechFloor(() => placePlayerPosition, () => speechTime.current, placeId, () => !!useUi.getState().drumPerformance), [placeId])
+  const speechFloor = usePlaceVisitMemo(() => new SpeechFloor(() => placePlayerPosition, () => speechTime.current, placeId, () => !!useUi.getState().drumPerformance), [placeId])
   let hash = 0
   for (const c of placeId) hash = (hash * 31 + c.charCodeAt(0)) | 0
   const localSeed = (seed ^ hash) >>> 0
@@ -4656,7 +4728,7 @@ export function PlaceLife({
   // Dev hook for the headless verification and for diagnosing motion defects
   // (point 657): the whole body registry, so a live trace can say WHAT stood
   // where a figure pressed. Dev-only, like `__placeTag`.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placeBodies = () =>
@@ -4700,11 +4772,7 @@ export function PlaceLife({
   // calendar, and at one child the game falls back to ordinary idling rather
   // than having a child chase itself. Sedentary peoples never thin. Read once
   // per visit, like the dress: time does not advance inside a settlement.
-  const presence = useMemo(() => {
-    const place = placeById(placeId)
-    if (!place?.peopleId) return 1
-    return presenceAt(place.peopleId, useGame.getState().day, START_YEAR)
-  }, [placeId])
+  const presence = useVisitPresence(placeId)
 
   // How many children play here today. Fixed for the visit, like the presence
   // it scales with, and never below one.
@@ -4841,7 +4909,7 @@ export function PlaceLife({
   const gatherDoorways = useMemo(() => homes.map((h) => h.door), [homes])
   // The glance at the traveller (design.md §19.10): one board per settlement,
   // so its cap counts every inhabitant of this place and nobody of the last one.
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     placeNoticeBoard.entries.clear()
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
@@ -5022,4 +5090,14 @@ export function PlaceLife({
       </LimbDetailContext.Provider>
     </ColdCloaksContext.Provider>
   )
+}
+
+/** Seconds an arrived errand still stays at its stop; null while walking or for a phase without a timed stay. */
+function dwellOf(task: ReturnType<typeof taskOf>): number | null {
+  if (!task || !task.arrived) return null
+  const left = task.phase === 'dig' ? balance.villageLife.adultErrands.digSeconds - task.dug
+    : task.phase === 'fill' ? balance.bankFillSeconds - task.dug
+      : task.phase === 'take' ? balance.waterJarTakeSeconds - task.dug
+        : null
+  return left === null ? null : Math.max(0, left)
 }

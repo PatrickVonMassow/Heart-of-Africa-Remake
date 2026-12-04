@@ -38,7 +38,7 @@ import { USAGE, wantsHelp } from './cli-usage.mjs'
 import { REPO_ROOT, repoPath } from './repo-paths.mjs'
 import { readTasksAll, readTasksOpen } from './tasks-source.mjs'
 import { QUEUE_REBUILD_CMD, RELEASE_TAG_POINT, closedPointsOf, openPointsOf } from './board-queue-core.mjs'
-import { releaseBoundaryProblemFrom } from './queue-order-guard-core.mjs'
+import { openPointBodies, releaseBoundaryProblemFrom } from './queue-order-guard-core.mjs'
 import {
   ORIGIN_MACHINE,
   PLACE_AHEAD,
@@ -46,9 +46,14 @@ import {
   RANK_CMD,
   RANK_RECORD_PATH,
   SEED_CMD,
+  SPLIT_NONE,
   tornRecordMessage,
   appendGateState,
+  normaliseRankRecord,
   parseRankRecord,
+  splitParentOf,
+  splitPriorityMessage,
+  splitPriorityOf,
   pruneRankRecord,
   recordProvenanceFrom,
   recordRank,
@@ -89,9 +94,15 @@ function writeRankRecord(record, open, tasksMd) {
   // (point 789), applied HERE as well as in the guard because this command
   // writes the record too.
   const blocked = releaseBoundaryProblemFrom(tasksMd, record).breaches.map((b) => b.point)
-  const settled = settleRecord(open, record, { at: new Date().toISOString(), closed, blocked })
+  const settled = settleRecord(open, record, {
+    at: new Date().toISOString(),
+    closed,
+    blocked,
+    bodies: openPointBodies(tasksMd),
+    releasePoint: RELEASE_TAG_POINT,
+  })
   const next = settled.changed ? settled.record : pruneRankRecord(record, open)
-  writeTextAtomic(RECORD, `${JSON.stringify(next, null, 2)}\n`)
+  commitRankRecord(next, 'Record the queue rank decision')
   return next
 }
 
@@ -155,38 +166,42 @@ export function recordProvenance(path = RANK_RECORD_PATH, git = runGit) {
   }
 }
 
-/**
- * Put the freshly armed record under git at once.
- *
- * THE ARMING WINDOW IS THE LAST REMOVAL ROUTE (cross-vendor review, seventh
- * pass). `--seed` is refused on a record the repository carries but the
- * checkout is missing, which leaves
- * exactly one moment where removing the file still reads as "a checkout that
- * never had a baseline": between the first arming and the commit that tracks it.
- * Append a point in that window, delete the record, seed again, and the
- * outstanding question is settled by the collective reason after all. Staging the
- * record narrows that window in the same command that opens it (only the commit
- * closes it, which the command then asks for) — the record is a
- * TRACKED artefact by design, and an armed one sitting outside git is the
- * anomaly. AND IT IS PART OF THE ARMING, NOT AN AFTERTHOUGHT (cross-vendor
- * review, eighth pass): a warning that the staging failed left the record armed
- * but untracked, which is the escape itself. A staging that fails therefore UNDOES
- * the write and refuses, so the checkout is exactly as it was before.
- */
-function stageRecord() {
-  try {
-    const added = runGit(['add', '--', RANK_RECORD_PATH])
-    return added.status === 0 ? '' : String(added.stderr ?? '').trim() || `git add exited ${added.status}`
-  } catch (e) {
-    return (e && e.message) || 'git add could not be run'
+function requireGit(args) {
+  const result = runGit(args)
+  if (result.status !== 0) {
+    throw new Error(result.error?.message || result.stderr.trim() || `git ${args[0]} exited ${result.status}`)
   }
+  return result.stdout
 }
 
-/** Put the checkout back as it was before an arming that could not be made
- *  durable — the previous bytes, or no file where there was none. */
-function undoWrite(before) {
-  if (before === null) rmSync(RECORD, { force: true })
-  else writeTextAtomic(RECORD, before)
+/** Persist the rank decision without including other paths from the index. */
+export function commitRankRecord(record, subject, expectedBefore) {
+  const before = existsSync(RECORD) ? readFileSync(RECORD, 'utf8') : null
+  if (expectedBefore !== undefined && before !== expectedBefore) {
+    throw new Error(`${RANK_RECORD_PATH} changed while computing settlement; retry from the current record`)
+  }
+  const next = `${JSON.stringify(record, null, 2)}\n`
+  const inIndex = requireGit(['ls-files', '--', RANK_RECORD_PATH]).length > 0
+  writeTextAtomic(RECORD, next)
+  let added = false
+  try {
+    // A first arming needs an index entry before Git can commit the path.
+    if (!inIndex) {
+      requireGit(['add', '--intent-to-add', '--', RANK_RECORD_PATH])
+      added = true
+    }
+    requireGit([
+      'commit', '--only', '--author', 'Queue rank automation <queue-rank@localhost>',
+      '-m', subject, '--', RANK_RECORD_PATH,
+    ])
+  } catch (error) {
+    if (added) requireGit(['rm', '--cached', '--force', '--', RANK_RECORD_PATH])
+    if (existsSync(RECORD) && readFileSync(RECORD, 'utf8') === next) {
+      if (before === null) rmSync(RECORD)
+      else writeTextAtomic(RECORD, before)
+    }
+    throw new Error(`could not commit ${RANK_RECORD_PATH}: ${error.message}`)
+  }
 }
 
 /** The flags this command DISPATCHES on. At most one of them, at most once;
@@ -268,15 +283,37 @@ if (isMainModule(import.meta.url) && wantsHelp(process.argv.slice(2))) {
       const ahead = action === '--ahead'
       const point = Number(flagValue(argv, action))
       if (!open.includes(point)) throw new Error(`point ${point} is not open in the work order`)
+      // A SPLIT OF A PRIORITY POINT inherits its place (point 1551): "last is
+      // right" is refused, with the remedy, before anything is written.
+      if (!ahead) {
+        const body = openPointBodies(tasksMd)[point]
+        const kind = splitPriorityOf(body, normaliseRankRecord(record).ranked, { open, releasePoint: RELEASE_TAG_POINT })
+        if (kind !== SPLIT_NONE) {
+          throw new Error(splitPriorityMessage([{ point, kind, parent: splitParentOf(body) }]))
+        }
+      }
       const place = ahead ? PLACE_AHEAD : PLACE_LAST
-      writeRankRecord(recordRank(record, point, { why, origin, place, at: new Date().toISOString() }), open, tasksMd)
+      const next = writeRankRecord(
+        recordRank(record, point, { why, origin, place, at: new Date().toISOString() }),
+        open,
+        tasksMd,
+      )
       console.log(
         ahead
-          ? `queue-rank: point ${point} stands BEFORE the release, filed by the ${origin} — "${why.trim()}"`
+          ? `queue-rank: recorded that point ${point} belongs BEFORE the release, filed by the ${origin} — ` +
+            `"${why.trim()}" (the record only; the block stays where TASKS.md puts it)`
           : `queue-rank: point ${point} keeps the place the work order gives it, filed by the ${origin} — ` +
             `"${why.trim()}"`,
       )
-      console.log(`Recorded in ${RANK_RECORD_PATH}. Rebuild the board's queue: ${QUEUE_REBUILD_CMD}`)
+      // The record does not move the block: a split still standing outside the
+      // leading run stays held, and the command says so (point 1551).
+      const held = appendGateState(open, next, { bodies: openPointBodies(tasksMd), releasePoint: RELEASE_TAG_POINT }).splitHeld.filter(
+        (h) => h.point === point,
+      )
+      if (held.length) {
+        console.log(`  PLACEMENT STILL PENDING: ${splitPriorityMessage(held)}`)
+      }
+      console.log(`Committed ${RANK_RECORD_PATH}. Rebuild the board's queue: ${QUEUE_REBUILD_CMD}`)
     } else if (action === '--seed-boundary') {
       // THE FRONT OF THE ORDER, FROZEN ONCE (point 789). Everything standing in
       // front of the release point today counts as the arrangement that predates
@@ -296,37 +333,10 @@ if (isMainModule(import.meta.url) && wantsHelp(process.argv.slice(2))) {
         open,
         tasksMd,
       )
-      // A FAILED STAGING UNDOES THE WRITE (cross-vendor review, 21.08.2026).
-      // Reporting the failure while leaving the freeze on disk is the escape
-      // itself: the front — breaches included — would be exempt from the next
-      // turn on, out of a command that said it had done nothing.
-      const unstaged = stageRecord()
-      if (unstaged) {
-        undoWrite(before)
-        throw new Error(
-          `armed nothing: ${RANK_RECORD_PATH} could not be staged (${unstaged}), and a freeze git does not carry ` +
-            'is one a later removal cannot be told apart from a front that was never frozen. The checkout is ' +
-            'unchanged; fix git and run the command again.',
-        )
-      }
       console.log(
         `queue-rank: release front frozen with ${next.boundary.points.length} point(s) in front of ` +
           `${RELEASE_TAG_POINT} — "${why.trim()}"`,
       )
-      // AND THE WINDOW IS NAMED, exactly as `--seed` names its own (cross-vendor
-      // review, 21.08.2026). Staging makes the freeze visible to git, but while
-      // HEAD still holds a record WITHOUT a boundary, restoring that version
-      // leaves a tracked, present, unarmed record — and the arming would take
-      // today's front, breaches included, as legacy order. Only the commit ends
-      // that, so the command says so instead of leaving it to be discovered.
-      const headRecord = runGit(['cat-file', '-p', `HEAD:${RANK_RECORD_PATH}`])
-      if (headRecord.status !== 0 || !parseRankRecord(String(headRecord.stdout ?? '')).boundary) {
-        console.log(
-          `  COMMIT ${RANK_RECORD_PATH} NOW. Until a commit carries this freeze, restoring the version in ` +
-            'HEAD gives back a record that reads as never armed, and the next arming would grandfather whatever ' +
-            'stands in front of the release then.',
-        )
-      }
     } else if (action === '--seed') {
       // THE ARMING BASELINE, and nothing more: the order as it stands today is
       // taken as judged, with one stated reason, so a newly armed (or freshly
@@ -346,31 +356,9 @@ if (isMainModule(import.meta.url) && wantsHelp(process.argv.slice(2))) {
         open,
         tasksMd,
       )
-      const unstaged = stageRecord()
-      if (unstaged) {
-        undoWrite(before)
-        throw new Error(
-          `armed nothing: ${RANK_RECORD_PATH} could not be staged (${unstaged}), and an arming that git does ` +
-            'not carry is one a later removal cannot be told apart from a checkout that never had a baseline. ' +
-            'The checkout is unchanged; fix git and run the command again.',
-        )
-      }
       console.log(`queue-rank: baseline armed with ${next.settled.points.length} open point(s) — "${why.trim()}"`)
-      // AND THE WINDOW IS NAMED, because only a commit closes it (cross-vendor
-      // review, tenth pass). Staging makes the record visible to git, but an
-      // uncommitted one can be unstaged and removed again, leaving no trace and
-      // no diff — the one state where a later reading cannot tell a removal from
-      // a checkout that never had a baseline. Committing it ends that for good,
-      // so the command says so instead of leaving it to be discovered.
-      if (runGit(['cat-file', '-e', `HEAD:${RANK_RECORD_PATH}`]).status !== 0) {
-        console.log(
-          `  COMMIT ${RANK_RECORD_PATH} NOW. Until a commit carries it, this arming is only staged, and once ` +
-            'it is unstaged and removed, nothing that reads the checkout later can tell that from a baseline ' +
-            'that never existed.',
-        )
-      }
     } else {
-      const state = appendGateState(open, record)
+      const state = appendGateState(open, record, { bodies: openPointBodies(tasksMd), releasePoint: RELEASE_TAG_POINT })
       if (state.state === 'unarmed') {
         console.log(`queue-rank: no baseline recorded — nothing says which of the ${open.length} open point(s) are new.`)
         console.log(`  Arm it once, for the whole order at once: ${SEED_CMD}`)
@@ -380,12 +368,18 @@ if (isMainModule(import.meta.url) && wantsHelp(process.argv.slice(2))) {
           `queue-rank: every appended point has been ranked (${state.baseline.length} point(s) in the baseline)`,
         )
       } else {
-        console.log(`queue-rank: ${state.pending.length} appended point(s) still unranked: ${state.pending.join(', ')}`)
-        console.log(
-          '  they stand last because that is where append-and-defer puts them, not because that is where they belong.',
-        )
-        console.log('  Either MOVE the point’s block inside TASKS.md to where it belongs (verbatim, with its number),')
-        console.log(`  or record that last is right: ${RANK_CMD}`)
+        console.log(`queue-rank: ${state.pending.length} placement decision(s) pending: ${state.pending.join(', ')}`)
+        const split = new Set(state.splitHeld.map((h) => h.point))
+        const plain = state.pending.filter((n) => !split.has(n))
+        if (plain.length) {
+          console.log(
+            `  ${plain.join(', ')} stand last because that is where append-and-defer puts them, not because that ` +
+              'is where they belong.',
+          )
+          console.log('  Either MOVE the point’s block inside TASKS.md to where it belongs (verbatim, with its number),')
+          console.log(`  or record that last is right: ${RANK_CMD}`)
+        }
+        if (split.size) console.log(`  SPLIT OF A PRIORITY POINT: ${splitPriorityMessage(state.splitHeld)}`)
         process.exitCode = 1
       }
       // The FRONT of the order, asked in the same breath as its end (point 789):

@@ -103,6 +103,10 @@ interface BalanceConfig {
   /** Seconds the carrier takes to reach for the empty jar on the stand, lift
    *  it into his hand and straighten up again. */
   waterJarTakeSeconds: number
+  /** Seconds the carrier takes to lift the filled jar from his hand at the
+   *  hip onto his head, the steadying hand rising with it (never a pop
+   *  between the two carry poses). */
+  waterJarLiftSeconds: number
   /** Arrival tolerance at the fill spot in the river (work-order 1117), so the
    *  carrier dips ankle-deep rather than from the dry edge. */
   bankFillArrivalRadius: number
@@ -1015,6 +1019,17 @@ interface BalanceConfig {
     /** Lens-flare ghost strength (three/addons LensflareNode over the bloom). */
     ghostIntensity: number
   }
+  /** Climate ground haze (point 1556): the baked noise tile replacing the
+   *  per-fragment 3D fractal noise. */
+  climateHaze: {
+    /** Texels per side of the baked R8 noise tile. */
+    noiseTextureSize: number
+    /** Base-octave noise cells across one tile (world tile = period / 0.13 units). */
+    noiseTilePeriod: number
+    /** Second (cross) sample's drift in noise cells per second, x and y. */
+    crossDriftX: number
+    crossDriftY: number
+  }
   season: {
     /** Master factor for the seasonal weather look (0 disables, 1 full; design.md §19/§21). */
     weatherStrength: number
@@ -1777,6 +1792,10 @@ interface BalanceConfig {
       /** Sweeps a group may take in one frame, so a CHAIN of three or more
        *  figures comes apart in the frame it formed. */
       passes: number
+      /** Extra body radius of a figure while it walks: the stride and the arm
+       *  swing reach past the torso disc, so two walkers at disc contact still
+       *  drew one inside the other. */
+      strideMargin: number
     }
   }
   /** Village speech and drums (design.md §13.4, docs/communication-poc-spec.md). */
@@ -1925,6 +1944,9 @@ export const balance: BalanceConfig = {
   waterStandTableArrivalRadius: 0.1,
   // Calibratable: long enough to read as reaching, lifting and straightening.
   waterJarTakeSeconds: 1.6,
+  // Calibratable: a lift from the hip to the head reads as one deliberate
+  // movement at about a second; 0.35 s (the clips' arm hand-over) read as a pop.
+  waterJarLiftSeconds: 1.1,
   // Calibratable (work-order 1117): the fill spot lies only ~0.5 m past the
   // waterline, so the generic 1.1 m let the carrier dip from dry ground.
   bankFillArrivalRadius: 0.2,
@@ -2383,6 +2405,12 @@ export const balance: BalanceConfig = {
     starIntensity: 0.7, // calibratable, debug-editable
     starLength: 0.1, // calibratable, debug-editable; 0.22 streaked the rays across the foreground
     ghostIntensity: 0.6, // calibratable, debug-editable
+  },
+  climateHaze: {
+    noiseTextureSize: 384, // ~40 ms one-time bake, 8 texels per finest-octave cycle; calibratable
+    noiseTilePeriod: 12, // ~92-unit world tile, about the 95-unit layer quad; calibratable
+    crossDriftX: -0.026, // calibratable: with the main sample's +0.03 this morphs about as
+    crossDriftY: 0.021, //   fast as the former z sweep (0.05 cells/s); calibratable
   },
   season: {
     weatherStrength: 1, // full seasonal atmosphere; calibratable, debug-editable
@@ -3123,6 +3151,10 @@ export const balance: BalanceConfig = {
       maxSpeed: 8,
       wedgeSeconds: 1.5,
       passes: 4,
+      // Calibratable: two walkers then keep 0.72 m between centres — a stride
+      // reaches ~0.35 m fore and aft and the hands about as far to the side.
+      // Only the walking adults set it; the children's game is untouched.
+      strideMargin: 0.12,
     },
     // The glance at the traveller (design.md §19.10). Calibratable starting
     // values (educated guess, CLAUDE.md §2): the radius a little over a
@@ -3758,7 +3790,7 @@ export const PORTER_WALK = {
   turnEase: 1,
   /** Without progress this long the porter replans from where it stands (s). */
   stallReplan: 1.5,
-  /** Without progress this long it is placed on free ground and turns back (s). */
+  /** Without progress this long it is placed on free ground and may turn back (s). */
   stallEscape: 3,
   /** Crate drawn on the head (m): width, height, depth. */
   crate: { width: 0.45, height: 0.32, depth: 0.35 },
@@ -3843,6 +3875,15 @@ export const VILLAGER_MOTION = {
   /** The heading error (rad) at which a walker stops to turn; its pace eases
    *  from full (heading on its way) to nothing at this error. */
   turnStopAngle: 1.75,
+  /** A walker setting off from a stand gains its pace at this rate (m/s²),
+   *  never at once: a body at full pace on its first frame raced the stride,
+   *  scaled by the smoothed ground speed, to ~1.8x the walk clip's cadence.
+   *  Stopping stays immediate. Calibratable. */
+  setOffAccel: 2.75,
+  /** A walker whose body got less than this share of the step it took
+   *  (held by its turn or blocked) keeps no pace: it sets off on the ramp
+   *  again instead of at a pace built up standing. Calibratable. */
+  setOffHeldShare: 0.1,
 } as const
 
 /**
@@ -4339,12 +4380,99 @@ export const VILLAGER_GLTF = {
    *  the clip's swing (villagerClipPose.ts `LiftOff`). Calibratable. */
   liftOffBlendCycle: 0.15,
   /** How high (multiples of the touch height) a held sole contact rises
-   *  before it lets go; its share of the foot's hold fades from 0.6 touch up
+   *  before it lets go; its share of the foot's hold fades from `plantFirm` touch up
    *  to here. A heel rolling off over a planted ball carries its own miss,
    *  and dropped within one frame it shifted the held ball by a third of the
    *  difference (0.0044 per 60 Hz frame mid walk↔jog band, measured
    *  15.10.2026). Calibratable. */
   plantLetGo: 2,
+  /** How high (person units per unit of leg) the roll may lift a held
+   *  foot's lowest held contact off the ground before the hold lets go: in
+   *  a sharp curve the outer trailing foot's hold falls behind the hip
+   *  before the walk's support ends, and lifted on toward hip height it was
+   *  flung up to 0.6 m while still held (0.70 per leg). At 0.3 its let-go
+   *  turns at most 29.1 rad/s (25.2 at the slower pace); a straight walk's
+   *  toe-off lifts it up to 0.30. Lower, a walk started or resumed in a
+   *  2.8 rad/s curve bent its knee faster than the clip (0.2: 1.15x).
+   *  Calibratable. */
+  plantDragLetGo: 0.3,
+  /** Up to which height (multiples of the touch height) a held sole contact
+   *  is held firm. At 0.6 a heel caught at the touch height was held at four
+   *  fifths while its clip still swung it forward, and snapped onto its hold
+   *  once firm (foot 2.8x the clip's fastest turn at 144 Hz, 3.9x at 240 Hz,
+   *  measured 25.11.2026). Calibratable. */
+  plantFirm: 1,
+  /** The walk's heel strike (villagerClipPose.ts `heelBrake`): the clip
+   *  still swings its heel forward ~2 m/s as it touches down and the hold
+   *  stopped it within a frame. Over `heelBrakeCycle` of the cycle (at most
+   *  from the swing's middle), the heel plays its own path re-timed to arrive
+   *  with no speed `heelBrakeLead` of the cycle before it touches down on
+   *  this body (`heelTouch`), at the spot the clip reaches `heelLandAt` past
+   *  that touch. Not taken by then, the re-timing fades out over
+   *  `heelBrakeHold`. At 0.12 / 0.0083 / 0.006 the heel comes into its catch
+   *  at under 6 % of its swing's pace, straight, turning and in the walk-jog
+   *  band (the dead stop 74 %), loses at most 0.39 of it in a 60 Hz frame and
+   *  lands within 1.8 cm per leg of the clip's touch; a landing offset of
+   *  0.0083 and up lands 2-2.4 cm past it, a lead of 0.005 leaves 8 %; 0.15
+   *  and up breaks the stop/resume knee cases of gltfClipLayers.test.ts
+   *  (measured 25.11.2026). Calibratable. */
+  heelBrakeCycle: 0.12,
+  heelBrakeLead: 0.0083,
+  heelLandAt: 0.006,
+  heelBrakeHold: 0.06,
+  /** A heel strike's brake whose start a pace change moved past the foot
+   *  between two frames begins where the foot stands, if at least this share
+   *  of its length is left to ease the heel to rest (less, the heel would
+   *  swing faster than the clip to reach its spot in time); with less left,
+   *  a frame that walked from before its start (a hitch) runs it from its
+   *  own start. Calibratable. */
+  heelBrakeLate: 0.5,
+  /** A frame walking more than `heelBrakeHitch` times the last frame's share
+   *  of the cycle (and more than `heelBrakeHitchFloor` of the heel strike's
+   *  brake) is a hitch (villagerClipPose.ts `heelBrake`): the brake takes
+   *  only that much of it, even when the frame crosses the whole brake
+   *  window, and runs on its own clock in the following frames. The heel
+   *  spends a drawn step at rest before it takes the new hold.
+   *  Calibratable. */
+  heelBrakeHitch: 2,
+  heelBrakeHitchFloor: 0.25,
+  /** The heel strike's brake re-times the whole blended heel in the walk-jog
+   *  band down to this share of the walk, fading out below it toward the
+   *  pure jog (which has no brake: the runs land their heel moving). Re-timed
+   *  by the walk's share alone, a heel at the walk's share 0.16 still lost
+   *  0.43 of its swing's pace in its catch frame (measured 25.11.2026).
+   *  Calibratable. */
+  heelBrakeWalk: 0.1,
+  /** The turn the heel strike's brake carries its target along
+   *  (villagerClipPose.ts `heelBrake`): averaged over this share of the cycle
+   *  walked, each frame's turn counted up to `heelBrakeTurnMax` rad a cycle
+   *  (2.8 rad/s at a 0.6-per-leg stroll is ~4 rad a cycle). Calibratable. */
+  heelBrakeTurnCycle: 0.05,
+  /** From this share of the heel strike's brake on, the spot its heel comes
+   *  to rest on is kept in the world (villagerClipPose.ts `heelBrake`):
+   *  followed to the end, a pace changing then moved the resting heel by the
+   *  stride's warp (0.19 of its swing's pace into its catch); kept from the
+   *  start, a walk taken up again landed short of its quickening clip and
+   *  passed the resume knee bounds (0.26 against 0.25, measured 25.11.2026).
+   *  Calibratable. */
+  heelBrakeFreeze: 0.8,
+  /** The share of the heel strike's brake each foot's first landing after a
+   *  start or a resume takes (gltfClipLayers.ts `applyClipLayers`; every
+   *  later strike takes it whole). Unbraked, that heel stopped from 2.7-3.2
+   *  m/s in one frame. The start's swing off the stand comes in faster
+   *  than the clip's, and the brake's re-timed path straightens the gait's
+   *  own knee by 0.277 rad a frame into that landing turning +2.8 rad/s
+   *  (the walk's own range there 0.276) and the drawn knee by 0.202
+   *  straight (0.197): at 0.9 it is 0.194 straight and 0.271 at +2.8, the
+   *  heel comes in at 0.12 of its swing's peak pace (unbraked 0.95), loses
+   *  at most 0.34 of it in a frame (0.94) and moves under 2 mm on the
+   *  ground once down (measured 30.11.2026). Calibratable. */
+  startHeelBrake: 0.9,
+  /** Steps across the walk-jog band the heel strike reads its touch at
+   *  (villagerClipPose.ts `heelTouch`): the touch moves by up to 0.019 of
+   *  the cycle between two of the ground's 8 levels. Calibratable. */
+  heelTouchLevels: 32,
+  heelBrakeTurnMax: 2 * Math.PI,
   /** The stance foot on the ground (villagerClipPose.ts `gaitFootGround`):
    *  the blended gait's stance is read over `groundSamples` phases, at
    *  `groundLevels` steps across each cross-fade band (interpolated between).
@@ -4365,6 +4493,14 @@ export const VILLAGER_GLTF = {
    *  ball (share of the stance; the foot lies flat there, so the hand-over
    *  moves nothing). Calibratable. */
   footPivotSwitch: 0.4,
+  /** Share of the gait cycle over which a foot that no longer lies flat lets
+   *  go of the heading it kept (villagerClipPose.ts). Let go with the flat
+   *  share, a foot in a 3.5 rad/s curve swung its stance's turn round at up
+   *  to 61 rad/s; at 0.2 at most 23 rad/s, mostly in the air (measured
+   *  25.11.2026). 0.15-0.22 keep the start/stop knee cases of
+   *  gltfClipLayers.test.ts within their bounds, 0.25 and 0.35 do not.
+   *  Calibratable. */
+  footHeadingRelease: 0.2,
   /** Share of a rolling foot's pitch its toes lift their tip by while the
    *  foot rolls over its ball (villagerClipPose.ts `heelOff`). Calibratable. */
   toeLift: 0.3,
@@ -4376,6 +4512,19 @@ export const VILLAGER_GLTF = {
    *  line without its pitch snapping onto it (villagerClipPose.ts `heelOff`).
    *  Calibratable. */
   rollSoftPitch: 0.3,
+  /** The most (rad) a rolling foot that keeps its heading pitches on past
+   *  its roll to keep the ankle on the leg's reach (villagerClipPose.ts
+   *  `heelOff`); beyond it the foot is near upright off its pivot and the
+   *  ankle is pulled in instead. Calibratable. */
+  rollKeepPitchMax: 0.6,
+  /** The band (rad) below G.rollKeepPitchMax over which that further pitch
+   *  fades out: dropped whole at the limit, the foot's pitch and ankle
+   *  jumped as the pitch asked for crossed it. Calibratable. */
+  rollKeepPitchFade: 0.2,
+  /** How far (share of its reach circle) a rolling foot's ankle may miss the
+   *  leg's reach before the further pitch toward it has faded out
+   *  (villagerClipPose.ts `heelOff`). Calibratable. */
+  rollKeepMissFade: 0.5,
   /** Share of the cycle over which the walk eases a sole contact onto the
    *  ground after its authored touch and off it before its authored lift
    *  (the retargeted clip lifts its trailing ball and toe early).
@@ -4410,10 +4559,52 @@ export const VILLAGER_GLTF = {
    *  (gltfClipLayers.ts `settleFeet`), lifted at mid-step by this share of
    *  the ground it covers. Calibratable. */
   settleStepLift: 0.35,
+  /** Stopping, the share of each step's start and end over which the foot
+   *  only rises and sets down, above its spots (below 0.5). Calibratable. */
+  settleStepSetDown: 0.15,
+  /** Stopping, the share of a leg's length short of its full reach from
+   *  which the settling leg's reach eases in (at most, mid-settle; none at
+   *  the gait or the stand). Calibratable. */
+  settleSoftReach: 0.06,
   /** Stopping, a foot landed on the stand holds its spot while the body
    *  drifts and steps the miss over (lifted as above) over this last share
-   *  of the walk weight. Calibratable. */
+   *  of the legs' share of the gait. Calibratable. */
   settleRestep: 0.45,
+  /** Stopping, the seconds each foot's settling step takes: the legs leave
+   *  the gait over two of them however fast the walk itself fades
+   *  (`walkFadeRate`), so a step swings about as fast as the walk clip's own
+   *  (at 0.1 s a step, the knee snapped). Calibratable. */
+  settleStepSeconds: 0.4,
+  /** Starting from the stand, how far into its swing the foot that steps
+   *  first is as the gait takes the legs (0 its lift-off … 1 its landing;
+   *  the other foot then stands short of mid-stance under the body). Calibratable. */
+  startSwingShare: 0.65,
+  /** Starting, a foot swinging off the stand is lifted by G.settleStepLift
+   *  of the stand's miss times the swing's sine to this power (1 lifted the
+   *  knee fastest at once, higher skimmed the ground). Calibratable. */
+  startLiftPower: 1.5,
+  /** A start resumed from a begun stop keeps a foot's soft reach while the
+   *  walk weight is short of this share's inverse (released over the last
+   *  1/20 of it, point 1586). Calibratable. */
+  resumeSoftRelease: 20,
+  /** A walk resumed mid-stop releases the stop's held legs over these seconds
+   *  (smoothstep; released with the legs' weight, the hold ended by a jump at
+   *  full weight: point 1587). Calibratable. */
+  resumeHoldSeconds: 0.45,
+  /** Starting, the seconds over which a foot still on the stand takes up the
+   *  walk clip's roll off its heel once the legs are on the walk (held flat
+   *  through the blend, it then left the stand by a jump). Calibratable. */
+  startRollSeconds: 0.15,
+  /** Standing (the walk weight still 0) while the body moves, as in the
+   *  frames before a start's walk weight rises or under a jostle: the
+   *  stand's feet stay where they stood, out to this miss (figure units)
+   *  and this turn (rad) off the body's own stand, past which they are
+   *  carried along; once the body no longer moves they are drawn back onto
+   *  its stand at `standHoldSettle` (units/s; the turn in proportion), never
+   *  a step. Calibratable. */
+  standHoldReach: 0.05,
+  standHoldTurn: 0.35,
+  standHoldSettle: 0.15,
   /** Seconds a change of activity (walk ↔ dig ↔ carry ↔ kneel) blends over. */
   transitionSeconds: 0.35,
   /** Where the hair is painted on the glTF head, as shares of chin → crown
@@ -4491,6 +4682,15 @@ export const VILLAGER_POSE = {
    *  below … `pitchUp` above. `seconds`: the damping's time constant.
    *  `headLoad`: the limits' share kept under a head load. */
   gaze: { chestYaw: 0.25, neck: 0.4, yawMax: 1.22, pitchUp: 0.52, pitchDown: 0.7, seconds: 0.18, headLoad: 0.5 },
+  /** How far out from the flank (m, figure frame) the steadying hand swings
+   *  a head load it lifts from the hip, at mid-lift — calibratable: enough to
+   *  clear the shoulder, little enough to read as a lift, not a heave. */
+  headLiftOut: 0.12,
+  /** Seconds an arm eases from what it drew into a head-load lift, and out of
+   *  one into its gesture, contact or clips — calibratable: long enough that
+   *  a hand given back from the crown to a raised gesture never jumps
+   *  (~0.5 m), short enough that the lift still starts at once. */
+  headLiftHandOver: 0.7,
   /** The corrective leg solve (step 10): it runs only where the leg's target
    *  misses the clip's own ankle by more than this (person units per unit of
    *  leg). The concept's ~2 mm would leave a held foot up to 2 mm off its hold

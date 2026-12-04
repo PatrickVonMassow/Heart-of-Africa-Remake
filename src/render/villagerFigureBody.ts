@@ -338,6 +338,55 @@ function bySegment(asset: VillagerAsset, g: THREE.BufferGeometry, dom: Uint16Arr
   return quantile(d, q)
 }
 
+interface TrunkSection {
+  height: number
+  width: number
+  depth: number
+  points: number[] | null
+}
+
+/** Walk the triangle edges once. An edge contributes only to the sorted
+ * section planes between its endpoints. Omit the arms that hang by the trunk. */
+function measureTrunkSections(
+  g: THREE.BufferGeometry,
+  pos: THREE.BufferAttribute,
+  dom: Uint16Array,
+  arms: Set<number>,
+  sections: TrunkSection[],
+): void {
+  const index = g.getIndex()
+  const count = index?.count ?? pos.count
+  const vertexAt = (i: number) => index ? index.getX(i) : i
+  for (let t = 0; t < count; t += 3) {
+    for (let e = 0; e < 3; e++) {
+      const i0 = vertexAt(t + e)
+      const i1 = vertexAt(t + ((e + 1) % 3))
+      if (arms.has(dom[i0]) || arms.has(dom[i1])) continue
+      const y0 = pos.getY(i0)
+      const y1 = pos.getY(i1)
+      if (y0 === y1) continue
+      const bottom = Math.min(y0, y1)
+      const top = Math.max(y0, y1)
+      let lo = 0
+      let hi = sections.length
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1
+        if (sections[mid].height < bottom) lo = mid + 1
+        else hi = mid
+      }
+      for (let i = lo; i < sections.length && sections[i].height <= top; i++) {
+        const s = sections[i]
+        const f = (s.height - y0) / (y1 - y0)
+        const x = pos.getX(i0) + (pos.getX(i1) - pos.getX(i0)) * f
+        const z = pos.getZ(i0) + (pos.getZ(i1) - pos.getZ(i0)) * f
+        s.width = Math.max(s.width, Math.abs(x))
+        s.depth = Math.max(s.depth, Math.abs(z))
+        s.points?.push(x, z)
+      }
+    }
+  }
+}
+
 /** The code-built proportions, with the joints and girths of the hung body. */
 export function measureProportions(asset: VillagerAsset, g: THREE.BufferGeometry, dom: Uint16Array, rest: Float32Array, p0: BodyProportions): BodyProportions {
   const at = (n: string) => asset.bones.indexOf(n)
@@ -348,55 +397,19 @@ export function measureProportions(asset: VillagerAsset, g: THREE.BufferGeometry
   const pos = g.getAttribute('position') as THREE.BufferAttribute
   const H = p0.stature
   const arms = new Set(['L', 'R'].flatMap((s) => [`upperArm.${s}`, `forearm.${s}`, `hand.${s}`].map(at)))
-  // The trunk's half-width and half-depth at a height: the mesh's cross-section
-  // there (every edge crossing it), the arms' edges left out (they hang beside
-  // it) — so at the pelvis the tops of the thighs count; the dress has to pass
-  // over them too. A low-poly body has too few vertices in any thin band.
-  const index = g.getIndex()
-  const crossing = (yy: number, each: (x: number, z: number) => void) => {
-    const n = index ? index.count : pos.count
-    const vi = (t: number) => (index ? index.getX(t) : t)
-    for (let t = 0; t < n; t += 3) {
-      for (let e = 0; e < 3; e++) {
-        const i0 = vi(t + e)
-        const i1 = vi(t + ((e + 1) % 3))
-        if (arms.has(dom[i0]) || arms.has(dom[i1])) continue
-        const y0 = pos.getY(i0)
-        const y1 = pos.getY(i1)
-        if ((y0 - yy) * (y1 - yy) > 0 || y0 === y1) continue
-        const f = (yy - y0) / (y1 - y0)
-        each(pos.getX(i0) + (pos.getX(i1) - pos.getX(i0)) * f, pos.getZ(i0) + (pos.getZ(i1) - pos.getZ(i0)) * f)
-      }
-    }
-  }
-  const trunk = (yy: number): [number, number] => {
-    let wx = 0
-    let wz = 0
-    crossing(yy, (cx, cz) => {
-      wx = Math.max(wx, Math.abs(cx))
-      wz = Math.max(wz, Math.abs(cz))
-    })
-    return [wx, wz]
-  }
-  // The section as the dress draws it: an ellipse round the axis. The widest
-  // and deepest points alone do not bound it — a bust or a belly off the
-  // front line, a square flank, pokes through the ellipse through those two —
-  // so of the ellipses holding every point of the section, the one of least
-  // area: a bust deepens it rather than widening it into the hanging arms.
-  const section = (yy: number): [number, number, number] | null => {
-    const [wx, wz] = trunk(yy)
-    if (!wx || !wz) return null
-    const pts: number[] = []
-    crossing(yy, (cx, cz) => pts.push(cx, cz))
+  // Fit the smallest ellipse that encloses a section. A bust or a square
+  // flank can cross the ellipse defined only by the width and depth extrema.
+  const section = ({ height, width, depth, points }: TrunkSection): [number, number, number] | null => {
+    if (!width || !depth || !points) return null
     let best: [number, number, number] | null = null
     for (let i = 0; i <= 30; i++) {
-      const rx = wx * (1 + 0.01 * i)
-      let rz = wz
-      for (let k = 0; k < pts.length; k += 2) {
-        const f = 1 - (pts[k] / rx) ** 2
-        rz = Math.max(rz, f > 1e-6 ? Math.abs(pts[k + 1]) / Math.sqrt(f) : Infinity)
+      const rx = width * (1 + 0.01 * i)
+      let rz = depth
+      for (let k = 0; k < points.length; k += 2) {
+        const f = 1 - (points[k] / rx) ** 2
+        rz = Math.max(rz, f > 1e-6 ? Math.abs(points[k + 1]) / Math.sqrt(f) : Infinity)
       }
-      if (!best || rx * rz < best[1] * best[2]) best = [yy, rx, rz]
+      if (!best || rx * rz < best[1] * best[2]) best = [height, rx, rz]
     }
     return best
   }
@@ -427,27 +440,35 @@ export function measureProportions(asset: VillagerAsset, g: THREE.BufferGeometry
   const hipY = y('thigh.L') + lift
   const chestLine = hipY + (p0.chestY - p0.hipY) * ((y('upperArm.L') - hipY) / (p0.shoulderY - p0.hipY))
   const waistY = hipY + (p0.waistY - p0.hipY) * ((y('upperArm.L') - hipY) / (p0.shoulderY - p0.hipY))
-  const [pelvisW] = trunk(hipY + 0.01 * H)
-  const [waistW] = trunk(waistY)
-  // The dress's chest station sits at the trunk's deepest section between the
-  // waist and the shoulders — the women's bust, the men's chest — so a garment
-  // passes over the breasts instead of being pierced below its chest line.
-  let chestY = chestLine
-  let chestD = trunk(chestLine)[1]
+  const pelvis = hipY + 0.01 * H
+  const chestHeights = [chestLine]
   for (let yy = waistY + 0.02 * H; yy < y('upperArm.L') - 0.04 * H; yy += 0.005 * H) {
-    const d = trunk(yy)[1]
-    if (d > chestD) {
-      chestD = d
-      chestY = yy
-    }
+    chestHeights.push(yy)
   }
-  const [chestW] = trunk(chestY)
   // Crotch to neck base, every centimetre or so (the dress interpolates).
-  const trunkSections: Array<[number, number, number]> = []
+  const dressHeights = []
   for (let yy = hipY - 0.07 * H; yy < y('neck') + 0.014 * H; yy += 0.01 * H) {
-    const s = section(yy)
-    if (s) trunkSections.push(s)
+    dressHeights.push(yy)
   }
+  const dressPlanes = new Set(dressHeights)
+  const heights = new Set([pelvis, waistY, ...chestHeights, ...dressHeights])
+  const sections: TrunkSection[] = [...heights].sort((a, b) => a - b).map((height) => ({
+    height, width: 0, depth: 0, points: dressPlanes.has(height) ? [] : null,
+  }))
+  measureTrunkSections(g, pos, dom, arms, sections)
+  const atHeight = new Map(sections.map((s) => [s.height, s]))
+  const pelvisW = atHeight.get(pelvis)!.width
+  const waistW = atHeight.get(waistY)!.width
+  // The deepest section between waist and shoulder is the chest station.
+  let chest = atHeight.get(chestLine)!
+  for (const height of chestHeights) {
+    const candidate = atHeight.get(height)!
+    if (candidate.depth > chest.depth) chest = candidate
+  }
+  const trunkSections = dressHeights.flatMap((height) => {
+    const measured = section(atHeight.get(height)!)
+    return measured ? [measured] : []
+  })
   return {
     ...p0,
     crownY: crown,
@@ -458,9 +479,9 @@ export function measureProportions(asset: VillagerAsset, g: THREE.BufferGeometry
     neckR: bySegment(asset, g, dom, rest, 'neck', 'head', 0.5),
     shoulderY: y('upperArm.L'),
     shoulderX: x('upperArm.L'),
-    chestY,
-    chestHalfW: chestW || p0.chestHalfW,
-    chestHalfD: chestD || p0.chestHalfD,
+    chestY: chest.height,
+    chestHalfW: chest.width || p0.chestHalfW,
+    chestHalfD: chest.depth || p0.chestHalfD,
     waistY,
     waistHalfW: waistW || p0.waistHalfW,
     pelvisHalfW: pelvisW || p0.pelvisHalfW,

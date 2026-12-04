@@ -1,6 +1,6 @@
 /**
- * The housekeeping 'branches' step (point 1513): old rescue/doctor-* and
- * claude/* branches, local and on origin, whose content main already holds.
+ * The housekeeping 'branches' step for rescue/doctor-* and claude/* branches,
+ * local and on origin.
  *
  * Facts are read here, the verdict is `branchVerdict` (housekeeping-core.mjs).
  * A branch checked out in any worktree is kept, re-read right before deletion. A local branch is deleted with
@@ -8,6 +8,7 @@
  * each guarded by --force-with-lease on the sha this run judged.
  */
 import { branchKind, branchVerdict } from './housekeeping-core.mjs'
+import { RANK_RECORD_PATH } from './queue-rank-core.mjs'
 
 const PATTERNS = ['refs/heads/rescue/', 'refs/heads/claude/']
 const ok = (r) => r && r.status === 0
@@ -65,6 +66,15 @@ function tipAt(runGit, repoRoot, sha) {
 /** Main commits since the fork a branch is checked against (newest first). */
 export const CONTAINMENT_MAX_COMMITS = 200
 
+function branchChanges(runGit, repoRoot, sha, mainRef) {
+  const fork = runGit(['merge-base', mainRef, sha], repoRoot)
+  if (!ok(fork)) return null
+  const base = String(fork.stdout).trim()
+  const paths = runGit(['diff', '--name-only', '--no-renames', '-z', base, sha], repoRoot)
+  if (!ok(paths)) return null
+  return { base, paths: String(paths.stdout).split('\0').filter(Boolean) }
+}
+
 /**
  * Did main take the branch's content? true when merging `sha` into main, or
  * into a main commit since the fork that touched the branch's paths, yields
@@ -72,15 +82,14 @@ export const CONTAINMENT_MAX_COMMITS = 200
  * false when none does, null when git cannot answer (= unknown, keep).
  */
 export function mainHeldBranch(runGit, repoRoot, sha, mainRef = 'main') {
-  const base = runGit(['merge-base', mainRef, sha], repoRoot)
-  if (!ok(base)) return null
-  const b = String(base.stdout).trim()
-  const paths = runGit(['diff', '--name-only', '--no-renames', '-z', b, sha], repoRoot)
-  if (!ok(paths)) return null
-  const list = String(paths.stdout).split('\0').filter(Boolean)
-  if (!list.length) return true
+  const changes = branchChanges(runGit, repoRoot, sha, mainRef)
+  return changes ? mainHeldChanges(runGit, repoRoot, sha, mainRef, changes) : null
+}
+
+function mainHeldChanges(runGit, repoRoot, sha, mainRef, { base, paths }) {
+  if (!paths.length) return true
   // First parent only: main's own snapshots, never a side branch merged in.
-  const since = runGit(['rev-list', '--first-parent', `--max-count=${CONTAINMENT_MAX_COMMITS}`, mainRef, `^${b}`, '--', ...list], repoRoot)
+  const since = runGit(['rev-list', '--first-parent', `--max-count=${CONTAINMENT_MAX_COMMITS}`, mainRef, `^${base}`, '--', ...paths], repoRoot)
   if (!ok(since)) return null
   const tip = runGit(['rev-parse', '--verify', `${mainRef}^{commit}`], repoRoot)
   if (!ok(tip)) return null
@@ -97,6 +106,22 @@ export function mainHeldBranch(runGit, repoRoot, sha, mainRef = 'main') {
     if (first === String(tree.stdout).trim()) return true
   }
   return false
+}
+
+function branchFacts(runGit, repoRoot, branch, mainRef, contained) {
+  const { name, sha } = branch
+  const changes = branchChanges(runGit, repoRoot, sha, mainRef)
+  if (branchKind(name) === 'rescue' && changes?.paths.length === 1 && changes.paths[0] === RANK_RECORD_PATH) {
+    const readRank = (ref) => {
+      const blob = runGit(['show', `${ref}:${RANK_RECORD_PATH}`], repoRoot)
+      return ok(blob) ? blob.stdout : null
+    }
+    return { rankRecords: { base: readRank(changes.base), tip: readRank(sha), main: readRank(mainRef) } }
+  }
+  return {
+    tipAtMs: tipAt(runGit, repoRoot, sha),
+    contained: contained ? contained(sha) : changes ? mainHeldChanges(runGit, repoRoot, sha, mainRef, changes) : null,
+  }
 }
 
 /**
@@ -119,7 +144,8 @@ export function runBranchesStep({ runGit, repoRoot, now, dryRun, workOrder, arch
   const { local, origin } = listBranches(runGit, repoRoot)
   if (!local) fail('branches-local-unreadable', 'for-each-ref failed')
   if (!origin) fail('branches-origin-unreadable', 'ls-remote origin failed')
-  const judge = contained ?? ((sha) => mainHeldBranch(runGit, repoRoot, sha))
+  const main = runGit(['rev-parse', '--verify', 'main^{commit}'], repoRoot)
+  const mainRef = ok(main) ? String(main.stdout).trim() : 'main'
   const doomedOrigin = []
   for (const b of [...(local ?? []), ...(origin ?? [])]) {
     const path = b.where === 'origin' ? `origin:refs/heads/${b.name}` : `refs/heads/${b.name}`
@@ -127,7 +153,8 @@ export function runBranchesStep({ runGit, repoRoot, now, dryRun, workOrder, arch
       emit({ path, size: 0, rule: 'branch', outcome: 'kept', reason: 'checked out in a worktree' })
       continue
     }
-    const v = branchVerdict({ name: b.name, tipAtMs: tipAt(runGit, repoRoot, b.sha), now, contained: judge(b.sha), archiveText, workOrder })
+    const facts = branchFacts(runGit, repoRoot, b, mainRef, contained)
+    const v = branchVerdict({ name: b.name, now, archiveText, workOrder, ...facts })
     if (!v.act) {
       emit({ path, size: 0, rule: 'branch', outcome: 'kept', reason: v.reason })
       continue

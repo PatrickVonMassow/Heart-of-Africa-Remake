@@ -92,7 +92,9 @@ export const NON_RENDER_VERIFY = new Set([
   'backend-lane-core.mjs', // WHICH lanes exist and whether a renderer is software; the check drives the browser
   'baseline-classify-core.mjs',
   'baseline-classify.mjs',
-  'carriedJar.mjs', // the carried-jar projection and pixel verdict; polish-villagers.mjs hands it its page
+  'benchmark-route.mjs', // phase attribution and verdict from the trace recorded by benchmark.mjs
+  'carriedJar.mjs', // the carried-jar projection and pixel verdict; polish-villager-figures.mjs hands it its page
+  'device-loss-core.mjs', // the device-loss FAIL rule _browser.mjs arms on every suite page; drives no browser itself
   'childMotionMetric.mjs', // the children's shuffle/rescue verdict over a recorded trace; the polish-* suites and the replay test record it
   'colliderProbe.mjs', // the collider geometry the suites read with; collision.mjs and the polish-* suites hand it their page
   'communicationAudio.mjs', // PCM analysis and WAV encoding; no browser
@@ -108,7 +110,9 @@ export const NON_RENDER_VERIFY = new Set([
   'edgeBandReading.mjs', // crop measurements and failure details; the polish-* suites captures the frames
   'edgeBandSettle.mjs', // shot-window settle decisions with injected reads/gaps; the polish-* suites drives the browser
   'errandShutter.mjs', // the fill shot's line test over positions; polish-villagers.mjs reads them
-  'garmentOverhead.mjs', // the overhead garment camera's geometry; polish-villagers.mjs places the camera
+  'garmentOverhead.mjs', // the overhead garment camera's geometry; polish-villager-figures.mjs places the camera
+  'walkerShutter.mjs', // the walker frame predicates; polish-villager-figures.mjs evaluates them in its page
+  'hop-owners.mjs', // polish-settlement's place-hop report lines; the suite reads the page
   'standOrder.mjs', // the stand-order moment over errand state; polish-villagers.mjs drives the page
   'rimSeam.mjs', // the river-rim band lines on the camera's forward line; polish-villagers.mjs projects them
   'fixedWaits.mjs',
@@ -127,7 +131,7 @@ export const NON_RENDER_VERIFY = new Set([
   'machine-load.mjs',
   'red-ownership-core.mjs', // whether a red holds, read off the charge ledger; it draws nothing
   'report-archive-names.mjs', // the names the F6 archive checks print; report.mjs does the downloading
-  'rowStaging.mjs', // when the villager-dress suite stands a row again; polish-villagers.mjs drives the page
+  'rowStaging.mjs', // when the villager-dress suite stands a row again; polish-villager-figures.mjs drives the page
   'run-all.mjs',
   'sphinxSilhouette.mjs', // the field Sphinx's pixel verdicts; polish-panorama hands it the pixels
   'run-digest-core.mjs', // which of a run's OUTPUT lines the caller reads; it draws nothing
@@ -1747,7 +1751,7 @@ export function baselineFor(state, branch) {
  *  theme in point 1129. Kept local — the isolated guard harness cannot import
  *  scripts/verify/. */
 const RETIRED_SUITE_SUCCESSORS = {
-  polish: ['polish-panorama', 'polish-speech', 'polish-settlement', 'polish-children', 'polish-villagers'],
+  polish: ['polish-panorama', 'polish-speech', 'polish-settlement', 'polish-children', 'polish-villagers', 'polish-villager-figures'],
 }
 const RETIRED_SUITES = Object.keys(RETIRED_SUITE_SUCCESSORS)
 

@@ -21,7 +21,7 @@ export function acquireLandingLock({ repoDir, batchId, claimant } = {}) {
   }
 }
 
-function readLanding({ repoDir, batchId } = {}) {
+export function readLanding({ repoDir, batchId } = {}) {
   const store = openStateStore({ repoDir, batchId })
   return readJson(landingPaths(store).journal)
 }

@@ -13,6 +13,10 @@
       "status": "absorbed",
       "why": "Garment clipping fold request; replaced by the single covered-body mask point in 30eb4514f."
     },
+    "1423": {
+      "status": "absorbed",
+      "why": "Split in cdc742324 (owner decision under the standing split rule, 25.11.2026): 1423 retitled to the flat-foot heading and landing snap-back; the heel-strike dead stop moved to point 1591. The carrier tick anchors the pre-split title."
+    },
     "1463": {
       "status": "absorbed",
       "why": "Parked verbatim in docs/backlog.md by point 1501 on user order 11.11.2026 (b2efed52d); resumes only on explicit user request, its five carried orders travel with it."
@@ -24,6 +28,18 @@
     "1490": {
       "status": "absorbed",
       "why": "Still open: extended with the Tangier wall-grinding defect and retitled by user order 11.11.2026 (\"Ja, so erweitern und 1490 nach vorne ziehen.\"); the earlier carrier tick anchors its 05.11.2026 title. Retitled in b68331f5f."
+    },
+    "1549": {
+      "status": "absorbed",
+      "why": "Split in 5f13e6484: 1549 kept the per-pass GPU breakdown (landed a7d62076f) and its shadows-off cause fix moved to point 1552; the 19.11.2026 move-before-1543 order was carried out on 1549 and anchors its pre-split title."
+    },
+    "1582": {
+      "status": "absorbed",
+      "why": "Split in d4b986bc3 (owner decision under the standing split rule, 24.11.2026): 1582 retitled to the clip-timed start lift; its resume and reversal cases moved to points 1583 and 1584. The carrier tick anchors the pre-split title."
+    },
+    "1622": {
+      "status": "absorbed",
+      "why": "Split in 0a536ec0a (owner decision under the standing split rule, 03.12.2026): 1622 retitled to the low-preset triangle cut; the frame-rate target and the attribution of driving cost, CPU median and stalls moved to point 1623. The carrier tick anchors the pre-split title."
     }
   }
 }

@@ -960,7 +960,8 @@ export const LIMITS = {
   // 13.11.2026: the stale-local-branch tip justified beside maxLines measures 54 words: 7071 -> 7125.
   // 15.11.2026: the measured-but-undistinguished tip justified beside maxLines measures 56 words: 7125 -> 7181.
   // 16.11.2026: the author-never-sees-its-picture tip justified beside maxLines measures 43 words: 7181 -> 7224.
-  maxWords: 7224,
+  // 03.12.2026: folding the land-first advice into the existing prompt shortened it: 7224 -> 7221.
+  maxWords: 7221,
   // A pitfall entry = the risk lines plus its prompt. Anything longer is a
   // story, not a tip.
   maxEntryLines: 11,

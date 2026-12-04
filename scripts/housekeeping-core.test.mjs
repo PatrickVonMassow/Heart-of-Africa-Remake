@@ -1,7 +1,8 @@
 // Pure housekeeping rules (point 1509): every verdict fails closed.
 import { describe, expect, it } from 'vitest'
 import {
-  BRANCH_MAX_AGE_MS,
+  CLOUD_BRANCH_MAX_AGE_MS,
+  RESCUE_BRANCH_MAX_AGE_MS,
   DAY_MS,
   archivedPointNaming,
   branchKind,
@@ -240,7 +241,7 @@ describe('budget, lock, schedule, failures', () => {
 
 describe('rescue/doctor and claude/* branches (point 1513)', () => {
   const now = Date.UTC(2026, 10, 30)
-  const old = now - BRANCH_MAX_AGE_MS - DAY_MS
+  const old = now - CLOUD_BRANCH_MAX_AGE_MS - DAY_MS
   const archive = ['# Archive', '- [x] 1485. Skirt', '  cloud branch claude/skirt-a ran here', '- [x] 1486. Other', '  text'].join('\n')
   const workOrder = parseWorkOrder('- [ ] 900. Open\n', archive)
 
@@ -274,6 +275,61 @@ describe('rescue/doctor and claude/* branches (point 1513)', () => {
     expect(branchVerdict({ name, tipAtMs: old, now, contained: null }).reason).toBe('containment unknown')
     expect(branchVerdict({ name, tipAtMs: NaN, now, contained: true }).reason).toBe('tip date unknown')
     expect(branchVerdict({ name: 'feat/1-x', tipAtMs: old, now, contained: true }).act).toBe(false)
+  })
+
+  const rankRescue = 'rescue/doctor-rank'
+  const rank = { place: 'last', why: 'after the current work', origin: 'machine' }
+  const record = (ranked, settled) => JSON.stringify({ ranked, settled })
+
+  it('deletes a rank-only rescue when each changed decision matches main or is closed', () => {
+    const rankRecords = {
+      base: record({ 901: rank }),
+      tip: record({ 659: rank, 900: { ...rank, at: 'rescued' }, 901: rank }),
+      main: record({ 900: { ...rank, at: 'on main' } }),
+    }
+    expect(branchVerdict({ name: rankRescue, rankRecords, workOrder: parseWorkOrder(TASKS, ARCHIVE), contained: false }))
+      .toEqual({ act: true, rule: 'branch-rescue' })
+  })
+
+  it.each([
+    ['place', 'ahead'],
+    ['why', 'different reason'],
+    ['origin', 'user'],
+  ])('keeps a rank-only rescue when an open point has a different %s', (field, value) => {
+    const rankRecords = { base: record({}), tip: record({ 900: { ...rank, [field]: value } }), main: record({ 900: rank }) }
+    // Historical containment does not settle a difference with the current main.
+    expect(branchVerdict({ name: rankRescue, rankRecords, workOrder: parseWorkOrder(TASKS, ARCHIVE), tipAtMs: old, now, contained: true }))
+      .toEqual({ act: false, reason: 'rank for point 900 differs from main' })
+  })
+
+  it('checks removed decisions and permits changes confined to settlement metadata', () => {
+    const before = record({ 900: rank }, { at: 'before', points: [900] })
+    const after = record({}, { at: 'after', points: [] })
+    const verdict = (tip, main) => branchVerdict({
+      name: rankRescue, rankRecords: { base: before, tip, main }, workOrder: parseWorkOrder(TASKS, ARCHIVE),
+    })
+    expect(verdict(after, before).reason).toBe('rank for point 900 differs from main')
+    expect(verdict(after, after).act).toBe(true)
+    expect(verdict(record({ 900: rank }, { at: 'later', points: [900] }), after).act).toBe(true)
+  })
+
+  it('keeps a rank-only rescue when a rank snapshot is unreadable', () => {
+    for (const tip of [null, '{', '{"ranked":[]}', '{"ranked":{"900":{}}}']) {
+      const rankRecords = { base: record({}), tip, main: record({}) }
+      expect(branchVerdict({ name: rankRescue, rankRecords }).reason).toBe('rank record unreadable')
+    }
+  })
+
+  it('ages a rescue branch out after 3 days and a claude/* branch only after 14', () => {
+    expect(RESCUE_BRANCH_MAX_AGE_MS).toBe(3 * DAY_MS)
+    expect(CLOUD_BRANCH_MAX_AGE_MS).toBe(14 * DAY_MS)
+    const fourDays = now - 4 * DAY_MS
+    const rescue = 'rescue/doctor-2026-10-26T18-09-42-184Z-1'
+    expect(branchVerdict({ name: rescue, tipAtMs: fourDays, now, contained: true }).act).toBe(true)
+    expect(branchVerdict({ name: rescue, tipAtMs: now - 2 * DAY_MS, now, contained: true }).reason).toBe('young')
+    const cloud = { name: 'claude/skirt-a', now, contained: true, archiveText: archive, workOrder }
+    expect(branchVerdict({ ...cloud, tipAtMs: fourDays }).reason).toBe('young')
+    expect(branchVerdict({ ...cloud, tipAtMs: old }).act).toBe(true)
   })
 
   it('deletes a claude/* branch only when its archived point is closed', () => {

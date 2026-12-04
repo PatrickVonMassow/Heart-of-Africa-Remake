@@ -113,6 +113,182 @@ function run(
   }
 }
 
+describe('a head-on pass', () => {
+  it.each([
+    { wall: false, dt: 1 / 60 },
+    { wall: true, dt: 1 / 60 },
+    { wall: false, dt: 1 / 10 },
+    { wall: true, dt: 1 / 10 },
+  ])('holds both passing courses until the runners cross ($wall, $dt s)', ({ wall, dt }) => {
+    const s = game([[0, -0.5], [0, 0.5], [0, -12]])
+    const [south, north, chaser] = s.children
+    s.playing = true
+    s.chaser = 2
+    s.pauseFor = CFG.caughtPauseSeconds
+    Object.assign(south, { heading: 0, facing: 0 })
+    Object.assign(north, { heading: Math.PI, facing: Math.PI })
+    for (const child of [south, north, chaser]) {
+      child.pace = floorPace(CFG)
+      child.reserve = 0
+      child.recoverScale = 0
+    }
+
+    const world = wall
+      ? { ...OPEN, blocked: (x: number, z: number) => OPEN.blocked(x, z) || (x > 0.15 && x < 0.42 && z < -0.1) }
+      : OPEN
+    stepTagGame(s, dt, CFG, world)
+    const pass = south.pass
+    const reverse = north.pass
+    expect(pass?.mate).toBe(1)
+    expect(reverse?.mate).toBe(0)
+    const side = wall ? -1 : 1
+    expect(south.x * side).toBeGreaterThan(0)
+    expect(north.x * side).toBeLessThan(0)
+
+    for (let t = dt; t < 1 && south.z < north.z; t += dt) {
+      stepTagGame(s, dt, CFG, world)
+      expect(south.pass).toBe(pass)
+      expect(north.pass).toBe(reverse)
+      expect(south.pace).toBe(floorPace(CFG))
+      expect(north.pace).toBe(floorPace(CFG))
+      expect(Math.hypot(south.x - north.x, south.z - north.z)).toBeGreaterThan(CHILD_R * 2)
+    }
+    expect(south.z).toBeGreaterThanOrEqual(north.z)
+    expect((south.x - north.x) * side).toBeGreaterThan(CHILD_R)
+    stepTagGame(s, dt, CFG, world)
+    expect(south.pass).toBeUndefined()
+    expect(north.pass).toBeUndefined()
+  })
+
+  // A held side outlives neither the round nor the roles it was agreed in.
+  function headOnPair(): TagState {
+    const s = game([[0, -0.5], [0, 0.5], [0, -12]])
+    const [south, north, chaser] = s.children
+    s.playing = true
+    s.chaser = 2
+    s.pauseFor = CFG.caughtPauseSeconds
+    Object.assign(south, { heading: 0, facing: 0 })
+    Object.assign(north, { heading: Math.PI, facing: Math.PI })
+    for (const child of [south, north, chaser]) {
+      child.pace = floorPace(CFG)
+      child.reserve = 0
+      child.recoverScale = 0
+    }
+    stepTagGame(s, 1 / 60, CFG, OPEN)
+    expect(south.pass?.mate).toBe(1)
+    expect(north.pass?.mate).toBe(0)
+    return s
+  }
+
+  it('drops both passing courses when the round ends mid-pass', () => {
+    const s = headOnPair()
+    s.playing = false
+    stepTagGame(s, 1 / 60, CFG, OPEN)
+    expect(s.children[0].pass).toBeUndefined()
+    expect(s.children[1].pass).toBeUndefined()
+  })
+
+  it('drops both passing courses when the pair becomes chaser and target', () => {
+    const s = headOnPair()
+    s.chaser = 1
+    s.target = 0
+    stepTagGame(s, 1 / 60, CFG, OPEN)
+    expect(s.children[0].pass).toBeUndefined()
+    expect(s.children[1].pass).toBeUndefined()
+  })
+
+  it('keeps separation when the passing lanes meet inside the contact gap', () => {
+    const s = game([[0, -0.16], [0, 0.16], [0, -12]])
+    const [south, north] = s.children
+    s.playing = true
+    s.chaser = 2
+    s.pauseFor = CFG.caughtPauseSeconds
+    const pace = floorPace(CFG)
+    Object.assign(south, { heading: 0, facing: 0, pace, reserve: 0 })
+    Object.assign(north, { heading: Math.PI, facing: Math.PI, pace, reserve: 0 })
+
+    stepTagGame(s, 1 / 10, CFG, OPEN)
+
+    expect(south.pass?.mate).toBe(1)
+    expect(north.pass?.mate).toBe(0)
+    expect(Math.hypot(south.x - north.x, south.z - north.z)).toBeGreaterThanOrEqual(CHILD_R)
+  })
+
+  it('faces the way around a turned playmate when there is no passing lane', () => {
+    const s = game([[0, 0], [0, 0.28], [0, -12]])
+    const [runner, mate, chaser] = s.children
+    s.playing = true
+    s.chaser = 2
+    s.pauseFor = CFG.caughtPauseSeconds
+    Object.assign(runner, { heading: 0, facing: 0, pace: floorPace(CFG) })
+    Object.assign(mate, { heading: 0, facing: 0, held: true })
+    const before = { x: mate.x, z: mate.z }
+
+    stepTagGame(s, 1 / 60, CFG, OPEN)
+
+    expect(runner.pass).toBeUndefined()
+    expect(runner.held).toBe(true)
+    expect(runner.walked).toBe(0)
+    expect(Math.abs(runner.heading)).toBeGreaterThan(Math.PI / 12)
+
+    run(s, 0.6, OPEN)
+
+    expect(runner.held).toBe(false)
+    expect(runner.walked).toBeGreaterThan(0)
+    expect(Math.hypot(runner.x - before.x, runner.z - before.z)).toBeGreaterThanOrEqual(0.28)
+    expect(chaser.walked).toBe(0)
+  })
+
+  it('turns on the spot when the only clear deflection is behind the runner', () => {
+    const s = game([[0, 0], [0, -5]])
+    const [runner] = s.children
+    s.playing = true
+    s.chaser = 1
+    s.pauseFor = CFG.caughtPauseSeconds
+    Object.assign(runner, { heading: 0, facing: 0, pace: floorPace(CFG) })
+    const corridor = { ...OPEN, blocked: (x: number, z: number) => Math.abs(x) > 0.1 || z > 0.1 }
+
+    stepTagGame(s, 1 / 60, CFG, corridor)
+
+    expect(runner.held).toBe(true)
+    expect(runner.walked).toBe(0)
+    expect(Math.cos(runner.heading)).toBeLessThan(0)
+    run(s, 0.6, corridor)
+    expect(runner.walked).toBe(0)
+    run(s, Math.PI / CFG.turnRate - 0.5, corridor)
+    expect(runner.held).toBe(false)
+    expect(runner.z).toBeLessThan(0)
+    expect(runner.nudges).toBe(0)
+  })
+
+  it('avoids the chaser at contact while the tag-back window is closed', () => {
+    const s = game([[0, 0], [0, 0.28], [2, -12]])
+    const [runner] = s.children
+    s.playing = true
+    s.chaser = 1
+    s.target = 0
+    s.immune = 2
+    s.immuneFor = CFG.immunitySeconds
+    s.pauseFor = CFG.caughtPauseSeconds
+    Object.assign(runner, { heading: 0, facing: 0, edgeFor: CFG.edgeSeconds, edgeSide: 1 })
+    // The longer clearance probe sees the wall behind the runner, so it
+    // initially keeps the edge course aimed past the standing chaser.
+    const world = { ...OPEN, blocked: (x: number, z: number) => OPEN.blocked(x, z) || (z < -0.7 && Math.abs(x) < 0.4) }
+
+    stepTagGame(s, 1 / 60, CFG, world)
+
+    expect(s.target).toBe(0)
+    expect(runner.held).toBe(true)
+    expect(runner.walked).toBe(0)
+
+    // Held at contact is not frozen: by the time the tag-back window has run
+    // out the runner has turned away and is covering ground again.
+    run(s, CFG.immunitySeconds, world)
+    expect(runner.held).toBe(false)
+    expect(runner.walked).toBeGreaterThan(0)
+  })
+})
+
 describe('the round: who is IT, and how the role moves', () => {
   it('opens with exactly one chaser, and with the freshest child holding the role', () => {
     const s = game(FOUR)

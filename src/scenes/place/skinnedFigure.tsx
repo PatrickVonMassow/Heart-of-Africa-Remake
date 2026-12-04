@@ -10,15 +10,16 @@
 // verification reads — `figure-head`, `hand-left`, `hand-right` — sit on the
 // bones, so they report where the drawn body really is.
 
-import { Fragment, useEffect, useId, useMemo, useRef, type ReactNode, type RefObject } from 'react'
-import { createPortal, useFrame } from '@react-three/fiber'
+import { Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { ScenePortal } from './scenePortal'
 import * as THREE from 'three/webgpu'
 import { FIGURE_LIMBS } from '../../render/figures'
+import { FigureWarmupEnabled, queueFigureWarmup } from '../../render/figureWarmup'
 import { applyFigurePose, restingArmRefs, type FigureLimbs } from '../../render/figurePose'
 import { advanceGesture, ELBOW_DEFAULT, gesturePose, type FigurePose, type GestureState } from '../../render/gesture'
 import {
   bodyProportions,
-  buildBodyGeometry,
   createSkeleton,
   type BodyProportions,
   type BoneName,
@@ -26,11 +27,10 @@ import {
 import type { VillagerAsset } from '../../render/villagerAsset'
 import { carriesColumnWeight, ColumnDriver, columnRig } from '../../render/villagerSkirtDriver'
 import { restBounds } from '../../render/villagerBody'
-import { createGltfSkeleton, gltfFigureGeometry, gltfLayerGeometry, gltfPerson, type GltfPerson } from '../../render/villagerFigureBody'
+import { createGltfSkeleton, type GltfPerson } from '../../render/villagerFigureBody'
 import { gaitWeights } from '../../render/villagerRig'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { buildLayerGeometry, figureMaterial } from '../../render/figureDress'
-import { contactCrouch, contactLean, contactWantsLean, gazeAngles, gestureArmEuler, hangToward, holdsPosedReach, LEAN_BONES, FOREARM_ROLL_SHARE, leastLean, newGaze, nextRelease, palmNormal, palmRollAngle, palmRollCenter, searchDeepBend, solveTwoBone, stepGaze, unsquashHead } from '../../render/figureRig'
+import { figureMaterial } from '../../render/figureDress'
+import { contactCrouch, contactLean, contactWantsLean, gazeAngles, gestureArmEuler, hangToward, holdsPosedReach, LEAN_BONES, FOREARM_ROLL_SHARE, leastLean, liftReachable, newGaze, nextRelease, palmNormal, palmRollAngle, palmRollCenter, searchDeepBend, solveTwoBone, stepGaze, unsquashHead } from '../../render/figureRig'
 import {
   approach,
   armAtRest,
@@ -53,120 +53,13 @@ import { appearanceFor, skinTone, type AgeGroup, type DressLayer, type Sex } fro
 import type { ActorRoleKind } from '../../systems/actorLabels'
 import { markActor } from '../actorLabelSource'
 import { isLifeFrozen } from './lifeFreeze'
+import { easeLiftMotion } from './jarLift'
 import { REST_POSE_ARMS, type FigureLook } from './placeFigureContext'
+import { cachedFigure, cachedGltfFigure, cachedPerson, FigureCacheContext, holdGeometry, releaseGeometry, type FigureCache } from './figureCache'
 import { figureIdentity, type FigureIdentity } from './figureIdentity'
 import type { FigureWork } from './placeFigureContext'
 import { Shovel } from './shovel'
 import { applyClipLayers, applyHandShapes, clipLayers, gazeHead, gripShaft, handShapes, leanTrunk, newTrunkBase, placeShovel, poseShoulders, stepClipLayers, takeTrunkBase } from './gltfClipLayers'
-
-// ---- geometry caches: one build per distinct body and layer -----------------
-
-const bodyCache = new Map<string, THREE.BufferGeometry>()
-const layerCache = new Map<string, THREE.BufferGeometry | null>()
-const figureCache = new Map<string, THREE.BufferGeometry>()
-
-function cachedBody(p: BodyProportions, key: string, skin: string, paint: string | null, radial: number) {
-  const k = `${key}|${skin}|${paint}|${radial}`
-  let g = bodyCache.get(k)
-  if (!g) {
-    g = buildBodyGeometry(p, { skin, paint }, radial)
-    bodyCache.set(k, g)
-  }
-  return g
-}
-
-const layerKey = (l: DressLayer, key: string, radial: number) =>
-  `${key}|${radial}|${l.form}|${l.wear}|${l.material}|${l.colour}|${l.colour2}|${l.pattern}`
-
-function cachedLayer(l: DressLayer, p: BodyProportions, key: string, radial: number) {
-  const k = layerKey(l, key, radial)
-  if (!layerCache.has(k)) layerCache.set(k, buildLayerGeometry(l, p, radial))
-  return layerCache.get(k) ?? null
-}
-
-/** Body and every dress layer as ONE geometry: a villager is one draw. */
-function cachedFigure(p: BodyProportions, layers: DressLayer[], key: string, skin: string, paint: string | null, radial: number) {
-  const k = `${key}|${skin}|${paint}|${radial}|${layers.map((l) => layerKey(l, '', radial)).join('/')}`
-  let g = figureCache.get(k)
-  if (!g) {
-    const parts = [cachedBody(p, key, skin, paint, radial)]
-    for (const l of layers) {
-      const lg = cachedLayer(l, p, key, radial)
-      if (lg) parts.push(lg)
-    }
-    g = parts.length === 1 ? parts[0] : mergeGeometries(parts, false)
-    g.computeBoundingSphere()
-    figureCache.set(k, g)
-  }
-  return g
-}
-
-// ---- the glTF body (work-order "glTF villager body"; medium and high) --------
-
-const personCache = new Map<string, GltfPerson>()
-const gltfFigureCache = new Map<string, THREE.BufferGeometry>()
-
-function cachedPerson(asset: VillagerAsset, id: FigureIdentity): GltfPerson {
-  const k = `${id.sex}|${id.age}|${id.build}`
-  let person = personCache.get(k)
-  if (!person) {
-    const t0 = performance.now()
-    person = gltfPerson(asset, id.sex, id.age, id.build)
-    personCache.set(k, person)
-    // read by the verification's per-village cost record
-    performance.measure?.('villager-gltf-person', { start: t0, end: performance.now() })
-  }
-  return person
-}
-
-const gltfLayerCache = new Map<string, THREE.BufferGeometry | null>()
-
-/** One dress layer on a person's glTF body: the pipeline's garment
- *  (render/villagerFigureBody.ts gltfLayerGeometry), shared, never mutated. */
-function cachedGltfLayer(asset: VillagerAsset, person: GltfPerson, l: DressLayer, key: string, radial: number) {
-  const k = layerKey(l, `gltf|${key}`, radial)
-  if (!gltfLayerCache.has(k)) gltfLayerCache.set(k, gltfLayerGeometry(asset, person, l))
-  return gltfLayerCache.get(k) ?? null
-}
-
-/** The glTF body painted (skin, scalp) with every dress layer, as ONE geometry
- *  skinned to the asset's bones. The layers are the pipeline's garments,
- *  fitted to every clip and measured (scripts/villager/, penetration report),
- *  with the cover mask of the worn ones; no code-built layer. */
-function cachedGltfFigure(asset: VillagerAsset, person: GltfPerson, layers: DressLayer[], key: string, skin: string, paint: string | null, radial: number) {
-  const k = `gltf|${key}|${skin}|${paint}|${radial}|${layers.map((l) => layerKey(l, '', radial)).join('/')}`
-  let g = gltfFigureCache.get(k)
-  if (!g) {
-    const t0 = performance.now()
-    g = gltfFigureGeometry(asset, person, layers, skin, paint, radial, (l) => cachedGltfLayer(asset, person, l, key, radial))
-    gltfFigureCache.set(k, g)
-    performance.measure?.('villager-gltf-figure', { start: t0, end: performance.now() })
-  }
-  return g
-}
-
-// ---- GPU release of the shared geometries ------------------------------------
-// The caches above keep the CPU geometry for the session; its GPU side (vertex
-// buffers and, for the glTF body's live hand morphs, three's per-geometry morph
-// DataArrayTexture) is freed when the last mounted figure drawing it goes, so
-// leaving a settlement releases what its villagers held instead of keeping every
-// distinct figure ever drawn resident. A geometry drawn again re-uploads.
-
-const geometryUsers = new Map<THREE.BufferGeometry, number>()
-
-function holdGeometry(g: THREE.BufferGeometry): void {
-  geometryUsers.set(g, (geometryUsers.get(g) ?? 0) + 1)
-}
-
-function releaseGeometry(g: THREE.BufferGeometry): void {
-  const n = (geometryUsers.get(g) ?? 1) - 1
-  if (n > 0) {
-    geometryUsers.set(g, n)
-    return
-  }
-  geometryUsers.delete(g)
-  g.dispose()
-}
 
 /** The figure's whole scene graph, built once per identity and look. */
 interface Rig {
@@ -183,7 +76,7 @@ interface Rig {
   driver: ColumnDriver | null
 }
 
-function buildRig(id: FigureIdentity, look: FigureLook, cloth: string, skin: string, office?: 'chief', dress?: readonly DressLayer[]): Rig {
+function buildRig(cache: FigureCache, id: FigureIdentity, look: FigureLook, cloth: string, skin: string, office?: 'chief', dress?: readonly DressLayer[]): Rig {
   const asset = look.villager
   const person = asset ? cachedPerson(asset, id) : null
   const p = person ? person.p : bodyProportions(id.sex, id.age, id.build)
@@ -215,8 +108,8 @@ function buildRig(id: FigureIdentity, look: FigureLook, cloth: string, skin: str
   }
   const geo =
     asset && person
-      ? cachedGltfFigure(asset, person, layers, key, skin, paint === skin ? null : paint, look.radial)
-      : cachedFigure(p, layers, key, skin, paint === skin ? null : paint, look.radial)
+      ? cachedGltfFigure(cache, asset, person, layers, key, skin, paint === skin ? null : paint, look.radial)
+      : cachedFigure(cache, p, layers, key, skin, paint === skin ? null : paint, look.radial)
   if (!geo.boundingBox) restBounds(geo)
   const body = mesh(geo, figureMaterial(!!(asset && person)), 'figure-body')
   body.add(bones.hips)
@@ -269,6 +162,44 @@ const _w = new THREE.Vector3()
 const _pivot = new THREE.Vector3()
 const _fwd = new THREE.Vector3()
 const _q = new THREE.Quaternion()
+/** `from` turned `t` of the way to `to`, along whichever way round lands
+ *  nearer `last` (the turn drawn last frame; none: the shorter way) — the
+ *  shorter way alone flips sides where the two are half a turn apart. */
+function turnWithoutFlip(from: THREE.Quaternion, to: THREE.Quaternion, t: number, last: THREE.Quaternion | null): THREE.Quaternion {
+  const short = _turnA.copy(from).slerp(to, t)
+  if (!last || t <= 0 || t >= 1) return from.copy(short)
+  // the long way: three's slerp always takes the short one, so it is built
+  // from the short way's complement
+  const long = _turnB.copy(from)
+  slerpLong(long, to, t)
+  return from.copy(Math.abs(short.dot(last)) >= Math.abs(long.dot(last)) ? short : long)
+}
+
+/** Unclamped slerp the long way round, written into `a`. */
+function slerpLong(a: THREE.Quaternion, b: THREE.Quaternion, t: number): void {
+  const d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w
+  // toward `b` in the hemisphere the short way does not take
+  const s = d >= 0 ? -1 : 1
+  const theta = Math.acos(Math.max(-1, -Math.abs(d)))
+  const sin = Math.sin(theta)
+  if (sin < 1e-6) return
+  const wa = Math.sin((1 - t) * theta) / sin
+  const wb = (s * Math.sin(t * theta)) / sin
+  a.set(a.x * wa + b.x * wb, a.y * wa + b.y * wb, a.z * wa + b.z * wb, a.w * wa + b.w * wb).normalize()
+}
+const _turnA = new THREE.Quaternion()
+const _turnB = new THREE.Quaternion()
+
+/** The hanging hand a head load is lifted from (headLift). */
+const _liftWrist = new THREE.Vector3()
+const _liftSide = new THREE.Vector3()
+const _liftSwing = new THREE.Quaternion()
+const _armTargetTurn = new THREE.Quaternion()
+const _armFromTurn = new THREE.Quaternion()
+const _armForeTurn = new THREE.Quaternion()
+const _armHandTurn = new THREE.Quaternion()
+const _armParentTurn = new THREE.Quaternion()
+const _identity = new THREE.Quaternion()
 const _pole = new THREE.Vector3()
 const _euler = new THREE.Euler()
 const _here = new THREE.Vector3()
@@ -303,6 +234,7 @@ export function SkinnedFigure({
   handProp,
   headProp,
   headSteady,
+  headLift,
   kneeling,
   sex,
   age,
@@ -332,6 +264,11 @@ export function SkinnedFigure({
   headProp?: ReactNode
   /** Set when a hand steadies that load: its radius and height for the grip. */
   headSteady?: HeadLoadShape | null
+  /** How far a head load being lifted up has come (0: in the hand, 1: on the
+   *  head; absent: on the head): the steadying hand rises from where its arm
+   *  hangs to the rim by this share, carrying the load up rather than
+   *  snapping onto it (the water carrier's jar, jarLift.ts). */
+  headLift?: RefObject<number>
   /** Kneels while true: down and up again as a short transition. */
   kneeling?: RefObject<boolean>
   sex?: Sex
@@ -357,17 +294,24 @@ export function SkinnedFigure({
     const own = figureIdentity(key, scale, sex, age)
     return build === undefined ? own : { ...own, build }
   }, [key, scale, sex, age, build])
-  const rig = useMemo(() => buildRig(id, look, cloth, skin, office, dress), [id, look, cloth, skin, office, dress])
+  const cache = useContext(FigureCacheContext)
+  const rig = useMemo(() => buildRig(cache, id, look, cloth, skin, office, dress), [cache, id, look, cloth, skin, office, dress])
+  const warmupEnabled = useContext(FigureWarmupEnabled)
+  const warmupScene = useThree((s) => s.scene)
   // The skeleton (and its bone texture) is this figure's own; the geometry is
   // shared through the caches, its GPU side held while any figure draws it.
-  useEffect(() => {
+  // A layout effect: the hold lands in the commit that mounts the figure, so a
+  // cache clear in that commit defers to it (disposeAfterCommit).
+  useLayoutEffect(() => {
     const geos = rig.meshes.map((m) => m.geometry)
     geos.forEach(holdGeometry)
+    const cancelWarmup = warmupEnabled ? queueFigureWarmup(warmupScene, rig.meshes) : undefined
     return () => {
+      cancelWarmup?.()
       geos.forEach(releaseGeometry)
       rig.skeleton.dispose()
     }
-  }, [rig])
+  }, [rig, warmupEnabled, warmupScene])
   const L = FIGURE_LIMBS
   // THE VIRTUAL PRIMITIVE RIG the poses are written onto — the primitive
   // figure's pivots exactly (placeFigure.tsx), drawing nothing.
@@ -392,6 +336,23 @@ export function SkinnedFigure({
   const lastReach = useRef<[number | null, number | null]>([null, null])
   // the pose's arm angles on the reach's last frame: a later change is a new gesture
   const releasedAt = useRef<[ArmAngles | null, ArmAngles | null]>([null, null])
+  // Keep the previous frame's drawn arm separate from the current frame's
+  // passes. A retarget can change which arm owns the jar after the first pass.
+  const armFrames = useMemo(() => Array.from({ length: 2 }, () => ({
+    frame: -1,
+    arms: [0, 1].map(() => ({
+      upper: new THREE.Quaternion(),
+      fore: new THREE.Quaternion(),
+      hand: new THREE.Quaternion(),
+      anchor: new THREE.Quaternion(),
+    })),
+  })), [])
+  const armFrame = useRef({ n: 0, seconds: 0 })
+  const liftingArm = useRef(-1)
+  const liftFrom = useRef<{ upper: THREE.Quaternion; fore: THREE.Quaternion; hand: THREE.Quaternion } | null>(null)
+  const steadyingArm = useRef(-1)
+  const liftHandOver = useRef<Array<{ upper: THREE.Quaternion; fore: THREE.Quaternion; hand: THREE.Quaternion; startedAt: number } | null>>([null, null])
+  const liftAnchorFrom = useRef(new THREE.Quaternion())
   const armRef = useMemo(() => restingArmRefs(arms.current, REST_POSE_ARMS), [])
   const owned = !!(pose && limbs)
   const dims = useMemo(() => legDims(rig.p), [rig])
@@ -492,11 +453,22 @@ export function SkinnedFigure({
       const reachFor = (i: number) => reachOfPose(i) ?? releasing.current[i] ?? undefined
       const contactArm = [0, 1].map((i) => {
         const v = arms.current[i]
-        if (!pose || !v || !virtualHands.current[i]) return false
+        // a self-driven gesture (the `gesture` prop alone) is shown as well
+        if (!shownNow || !v || !virtualHands.current[i]) return false
         if (reachFor(i) !== undefined) return true
         const rest = REST_POSE_ARMS[i]
         return !armAtRest({ pitch: v.rotation.x, yaw: v.rotation.y, roll: v.rotation.z }, rest)
       })
+      // A HEAD LOAD ON ITS WAY UP (headLift) is lifted by the hand it starts
+      // from — the hand prop's, rig.hands[0], the left — whatever that arm's
+      // pose would have it do: it is the steadying arm for the lift, never a
+      // contact (else the right would steady while the load rose from the left).
+      if (headSteady && (headLift?.current ?? 1) < 1 && rig.crown.children.some((c) => c.visible)) contactArm[0] = false
+      // A GESTURE arm (the pointing hand of a point or an indication) is aimed,
+      // not placed: it never counts for the crouch, or the primitive's straight
+      // arm, longer than the drawn reach, squats the body as it lowers (point 1395).
+      const pointHand = extras?.pointHand ?? shownNow?.pointHand
+      const crouchArm = contactArm.map((c, i) => c && ((i === 0 ? pointHand?.left : pointHand?.right) ?? 0) <= 0)
       const contact = contactArm[0] || contactArm[1]
       // the contacts that stand at their pose from the first frame (a touch)
       const arrives = [0, 1].map((i) => contactArm[i] && !!(i === 0 ? extras?.arrive?.left : extras?.arrive?.right))
@@ -555,10 +527,20 @@ export function SkinnedFigure({
       // not the drawn child's); past 1 it is the world point the pose names,
       // k of the primitive arm out from its shoulder (the quarry's surface),
       // blended over k 1 … 1.15 so the reach never jumps.
-      const handTarget = (s: 'L' | 'R', i: number, vh: THREE.Object3D, out: THREE.Vector3) => {
+      // A GESTURE arm without a pose reach (a point, an indication) is aimed:
+      // the drawn arm along the pose's direction at k = 1, faded in by the
+      // pointing weight — the virtual hand lies on the primitive's longer arm,
+      // out of the drawn reach, and its fallback aimed 43° low (point 1579).
+      const aimedWeight = (i: number) => (reachFor(i) === undefined ? ((i === 0 ? pointHand?.left : pointHand?.right) ?? 0) : 0)
+      const handTarget = (s: 'L' | 'R', i: number, vh: THREE.Object3D, out: THREE.Vector3): THREE.Vector3 => {
         const k = reachFor(i)
         const pivot = arms.current[i]
+        const aimed = aimedWeight(i)
+        if (aimed > 0 && pivot) return aimedTarget(s, pivot, vh, 1, out).lerp(loc(vh, _rf), 1 - Math.min(1, aimed))
         if (k === undefined || !pivot) return loc(vh, out)
+        return aimedTarget(s, pivot, vh, k, out)
+      }
+      const aimedTarget = (s: 'L' | 'R', pivot: THREE.Object3D, vh: THREE.Object3D, k: number, out: THREE.Vector3) => {
         loc(pivot, _rv)
         loc(vh, _rf)
         const far = _rf.clone().sub(_rv).multiplyScalar(k).add(_rv)
@@ -589,7 +571,8 @@ export function SkinnedFigure({
         let wants = false
         ;(['L', 'R'] as const).forEach((s, i) => {
           const vh = virtualHands.current[i]
-          if (!vh || !contactArm[i]) return
+          // an aimed gesture arm is no contact to lean toward
+          if (!vh || !contactArm[i] || aimedWeight(i) > 0) return
           const reach = reachOf(s)
           loc(b[`upperArm.${s}`], _s)
           handTarget(s, i, vh, _t)
@@ -620,7 +603,7 @@ export function SkinnedFigure({
             let short = -Infinity
             ;(['L', 'R'] as const).forEach((s, i) => {
               const vh = virtualHands.current[i]
-              if (!vh || !contactArm[i]) return
+              if (!vh || !contactArm[i] || aimedWeight(i) > 0) return
               short = Math.max(short, loc(b[`upperArm.${s}`], _s).distanceTo(handTarget(s, i, vh, _t)) - reachOf(s) * 0.995)
             })
             return short
@@ -643,6 +626,7 @@ export function SkinnedFigure({
       b.hips.updateWorldMatrix(false, true)
       // THE STEADYING HAND on a head load: the first free arm, left before right.
       const loadShown = rig.crown.children.some((c) => c.visible)
+      const liftNow = Math.min(1, Math.max(0, headLift?.current ?? 1))
       const steadyArm = headSteady && loadShown && m.kneel < 0.5 ? (!contactArm[0] ? 0 : !contactArm[1] ? 1 : -1) : -1
       // THE ARMS THE CODE GESTURES WITH (and every arm's fallback): the pose's
       // direction carried onto the bones.
@@ -693,7 +677,7 @@ export function SkinnedFigure({
       b.hips.updateWorldMatrix(false, true)
       // THE CONTACT'S CROUCH, chosen on the established body (the clips, the
       // dig's share and the posed clavicles already on).
-      if (contact && !kneelNow && Math.abs(m.speed) <= VILLAGER_MOTION.moveSpeed) {
+      if ((crouchArm[0] || crouchArm[1]) && !kneelNow && Math.abs(m.speed) <= VILLAGER_MOTION.moveSpeed) {
         // Every pose is solved from STANDING height: a contact's crouch is
         // found afresh each time, never inherited, so a held contact cannot
         // alternate between crouched and standing. Each crouch is tried WITH
@@ -702,7 +686,7 @@ export function SkinnedFigure({
           Math.max(
             ...(['L', 'R'] as const).map((s, i) => {
               const vh = virtualHands.current[i]
-              return vh && contactArm[i] ? loc(b[`upperArm.${s}`], _s).distanceTo(handTarget(s, i, vh, _t)) - reachOf(s) * 0.995 : -1
+              return vh && crouchArm[i] ? loc(b[`upperArm.${s}`], _s).distanceTo(handTarget(s, i, vh, _t)) - reachOf(s) * 0.995 : -1
             }),
           )
         const hipY = b.hips.position.y
@@ -756,17 +740,54 @@ export function SkinnedFigure({
       }
       // THE HANDS ON THE FINAL BODY: each contact and the steadying hand.
       let steadyShown = 0
+      // An arm taken into a lift or given back from one (to its gesture, its
+      // contact or its clips) eases from what it drew over
+      // VILLAGER_POSE.headLiftHandOver, never a snap at either end of the lift.
+      // The steadying hand passed from one arm to the other (the jar arm given
+      // back to its gesture once the jar is up) eases the new one in the same way.
+      const lifting = headSteady && steadyArm >= 0 && liftNow < 1 ? steadyArm : -1
+      const frame = armFrame.current.n
+      const drawn = armFrames[frame % 2]
+      const previous = armFrames[(frame + 1) % 2]
+      const lastArm = frame > 0 && previous.frame === frame - 1 ? previous.arms : null
+      drawn.frame = frame
+      const handOver = (k: number) => {
+        if (k < 0 || !lastArm) return
+        const { upper, fore, hand } = lastArm[k]
+        const from = { upper: upper.clone(), fore: fore.clone(), hand: hand.clone(), startedAt: armFrame.current.seconds }
+        liftHandOver.current[k] = from
+        return from
+      }
+      if (lifting !== liftingArm.current) {
+        handOver(liftingArm.current)
+        liftFrom.current = handOver(lifting) ?? null
+        const from = lifting >= 0 ? lastArm?.[lifting] : undefined
+        if (lifting >= 0) {
+          const anchor = lifting === 0 ? rig.hands[0] : rig.hands[1]
+          liftAnchorFrom.current.copy(from?.anchor ?? anchor.quaternion)
+        }
+        liftingArm.current = lifting
+      }
+      if (steadyArm !== steadyingArm.current) {
+        if (steadyArm >= 0 && steadyingArm.current >= 0) {
+          handOver(steadyingArm.current)
+          handOver(steadyArm)
+        }
+        steadyingArm.current = steadyArm
+      }
+      const handOverShare = (startedAt: number) => Math.min(1, (armFrame.current.seconds - startedAt) / Math.max(1e-6, VILLAGER_POSE.headLiftHandOver))
       // how much of each solved hand the clips drew over (the prop anchor follows it)
       const clipShown = [0, 0]
       ;(['L', 'R'] as const).forEach((s, i) => {
         const up = b[`upperArm.${s}`]
         const fore = b[`forearm.${s}`]
+        const hand = b[`hand.${s}`]
         const vh = virtualHands.current[i]
         const chestQ = () => qIn(b.chest, new THREE.Quaternion())
-        const solveTo = (target: THREE.Vector3, pole: THREE.Vector3) => {
+        const solveTo = (target: THREE.Vector3, pole: THREE.Vector3, clampToReach = false) => {
           const a = loc(fore, _e).distanceTo(loc(up, _s))
           const reach = reachOf(s)
-          loc(up, _s)
+          if (clampToReach) liftReachable(target, _s, a, reach - a, pole)
           const sol = solveTwoBone(_s, target, a, reach - a, pole)
           if (!sol.reached) return false
           // the arm's own parent (the clavicle on the glTF body, else the chest)
@@ -777,7 +798,24 @@ export function SkinnedFigure({
           b[`hand.${s}`].quaternion.identity()
           return true
         }
+        // Blend full turns in body space. The target's bone lengths and axial
+        // roll survive the blend, and the previous frame picks the turn branch.
+        const blendArm = (from: NonNullable<typeof liftFrom.current>, weight: number) => {
+          const foreTo = qIn(fore, _armForeTurn)
+          const handTo = qIn(hand, _armHandTurn)
+          const last = lastArm?.[i] ?? from
+          const blend = (bone: THREE.Bone, start: THREE.Quaternion, goal: THREE.Quaternion, before: THREE.Quaternion) => {
+            const turn = turnWithoutFlip(_armFromTurn.copy(start), goal, weight, before)
+            bone.quaternion.copy(qIn(bone.parent ?? b.chest, _armParentTurn).invert().multiply(turn))
+          }
+          blend(up, from.upper, qIn(up, _armTargetTurn), last.upper)
+          blend(fore, from.fore, foreTo, last.fore)
+          blend(hand, from.hand, handTo, last.hand)
+        }
         let done = false
+        // a load still on its way up (headLift): the hand carries it from where
+        // the arm hangs to the rim along a path of its own, at the lift's pace
+        const lift = i === steadyArm ? Math.min(1, Math.max(0, headLift?.current ?? 1)) : 1
         if (i === steadyArm && headSteady) {
           // A hand on the rim: the grip found in the crown's own frame (the
           // load tilts with the head), brought into the body's.
@@ -786,18 +824,26 @@ export function SkinnedFigure({
           const g = headLoadGrip({ x: sh.x, y: sh.y, z: sh.z }, i === 0 ? 1 : -1, headSteady, reachOf(s))
           body.worldToLocal(rig.crown.localToWorld(_grip.set(g.x, g.y, g.z)))
           _pole.set(i === 0 ? 1 : -1, -0.3, 0.2).applyQuaternion(chestQ())
-          done = solveTo(_grip, _pole)
+          // Hold the arm that starts the lift, even if it mounted partway up.
+          if (lift < 1 && !liftFrom.current) {
+            liftFrom.current = { upper: qIn(up, new THREE.Quaternion()), fore: qIn(fore, new THREE.Quaternion()), hand: qIn(hand, new THREE.Quaternion()) }
+          }
+          done = solveTo(_grip, _pole, lift < 1)
           // the palm on the load, not the back of the hand: the wrist rolled
           // toward the load's axis at the grip's height
+          let roll = 0
           if (done) {
             body.worldToLocal(rig.crown.localToWorld(_toward.set(0, g.y, 0))).sub(_grip)
             const side = i === 0 ? 1 : -1
             // taken near the roll this pose needs, so the split never crosses its cut
-            const roll = palmRollAngle(qIn(fore, _q), palmNormal(rig.gltf ? 'gltf' : 'code', side, _palm), _toward, palmRollCenter(side))
+            roll = palmRollAngle(qIn(fore, _q), palmNormal(rig.gltf ? 'gltf' : 'code', side, _palm), _toward, palmRollCenter(side))
             // the forearm rolls about its own axis (the hand stays put), the wrist the rest
             fore.quaternion.multiply(_q.setFromAxisAngle(_up, roll * FOREARM_ROLL_SHARE))
             b[`hand.${s}`].quaternion.setFromAxisAngle(_up, roll * (1 - FOREARM_ROLL_SHARE))
           }
+          // Lift toward the solved rim pose. Interpolating a wrist target
+          // through the elbow pole can swing the whole arm around the reach.
+          if (done && lift < 1 && liftFrom.current) blendArm(liftFrom.current, lift)
         } else if (contactArm[i] && vh) {
           // (reachOf uses _t as scratch: measured before the target is)
           const r = reachOf(s) * 0.999
@@ -806,7 +852,7 @@ export function SkinnedFigure({
           // lunge) holds the arm straight toward it rather than dropping to the
           // unsolved fallback, so the hand runs on through k = 1 (the lean
           // search above still sees the full target)
-          if (reachFor(i) !== undefined) {
+          if (reachFor(i) !== undefined || aimedWeight(i) > 0) {
             loc(up, _s)
             if (_t.distanceTo(_s) > r) _t.sub(_s).setLength(r).add(_s)
           }
@@ -817,14 +863,43 @@ export function SkinnedFigure({
         }
         // while the clips still own part of the arm (taken or given back), the
         // solve blends with what they left, never a snap
-        const share = gltf && clips ? Math.max(clips.dig, clips.arms[i]) : 0
+        // The lift and its hand-over already ease in the new pose. Fading
+        // from the clips a second time makes the hand-over's destination swing
+        // through a different pose as the clip weight falls.
+        const over = liftHandOver.current[i]
+        const handOverShareNow = over ? handOverShare(over.startedAt) : 1
+        const share = gltf && clips && lift >= 1 ? Math.max(clips.dig, handOverShareNow < 1 ? 0 : clips.arms[i]) : 0
         if (done) clipShown[i] = share
         if (done && share > 0) {
           up.quaternion.slerp(armBase[i][0], share)
           fore.quaternion.slerp(armBase[i][1], share)
           b[`hand.${s}`].quaternion.slerp(armBase[i][2], share)
         }
-        if (i === steadyArm) steadyShown = done ? 1 - share : 0
+        let handOverWeight = 1
+        if (over) {
+          if (handOverShareNow >= 1) liftHandOver.current[i] = null
+          else {
+            handOverWeight = easeLiftMotion(handOverShareNow)
+            blendArm(over, handOverWeight)
+          }
+        }
+        if (done && lift > 0 && lift < 1) {
+          // Swing the chain out from the flank for clearance, keeping the
+          // arm's bend and the grip's turn as the jar rises.
+          const wrist = loc(hand, _liftWrist).sub(loc(up, _s))
+          const side = _liftSide.copy(wrist)
+          side.x += (i === 0 ? 1 : -1) * VILLAGER_POSE.headLiftOut * Math.sin(Math.PI * lift)
+          const swing = _liftSwing.setFromUnitVectors(wrist.normalize(), side.normalize())
+          const handTurn = qIn(hand, _armHandTurn)
+          const parent = qIn(up.parent ?? b.chest, _armParentTurn)
+          up.quaternion.premultiply(_armFromTurn.copy(parent).invert().multiply(swing).multiply(parent))
+          hand.quaternion.copy(qIn(fore, _armParentTurn).invert().multiply(handTurn))
+        }
+        const d = drawn.arms[i]
+        qIn(up, d.upper)
+        qIn(fore, d.fore)
+        qIn(hand, d.hand)
+        if (i === steadyArm) steadyShown = done ? (1 - share) * lift * handOverWeight : 0
       })
       // Dev: the steadying hand as drawn (which arm, how much of its solve
       // shows past the clips), for the verification's head-load frames.
@@ -832,6 +907,8 @@ export function SkinnedFigure({
         outer.current.userData.steady = {
           arm: steadyArm < 0 ? null : steadyArm === 0 ? 'left' : 'right',
           weight: steadyShown,
+          // each arm's hand-over share (null: none runs)
+          handOver: liftHandOver.current.map((o) => (o ? handOverShare(o.startedAt) : null)),
           load: !!headSteady && loadShown,
           contact: [contactArm[0], contactArm[1]],
         }
@@ -859,13 +936,20 @@ export function SkinnedFigure({
           // as much the bone's as the clips drew the hand (a reach given back or
           // taken anew), so neither end of the hand-over swings what hangs there
           if (clipShown[i] > 0) anchor.quaternion.slerp(_q.identity(), clipShown[i])
+        } else if (i === steadyArm && liftNow < 1) {
+          // a lift from a hand that held its prop in a contact's turn: that turn
+          // given back to the bone's with the lift, so the load never swings
+          // round in the frame the lift takes the arm
+          // (from the turn it held when the lift began: a function of the share alone)
+          anchor.quaternion.slerpQuaternions(liftAnchorFrom.current, _identity, liftNow)
         } else anchor.quaternion.identity()
+        drawn.arms[i].anchor.copy(anchor.quaternion)
         anchor.updateWorldMatrix(false, true)
       })
       // THE COLUMNS last: after every writer of the hips and the legs
       if (rig.driver) rig.driver.stepFrame(rig.skeleton.bones, columnFrame.current.dt, columnFrame.current.n)
     }
-  }, [rig, dims, pose, squat, poseLegs, headSteady, kneel, kneeling, clips])
+  }, [rig, dims, armFrames, pose, squat, poseLegs, headSteady, headLift, kneel, kneeling, clips])
 
   // Publish the virtual pivots to the caller that owns the pose.
   const selfLimbs = useRef<FigureLimbs>({ arms: arms.current, trunk: null, retarget, skinned: true })
@@ -877,6 +961,13 @@ export function SkinnedFigure({
       limbs.current = null
     }
   }, [limbs, retarget])
+
+  // PlaceLife applies the errand pose before the figure's own frame callback.
+  // Both retargets need the same clock and previous drawn arm.
+  useFrame((_, dt) => {
+    armFrame.current.n++
+    armFrame.current.seconds += Math.min(dt, 0.1)
+  }, -1)
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
@@ -976,15 +1067,17 @@ export function SkinnedFigure({
       </group>
       {/* Keyed by skeleton: a rebuilt rig remounts the props on its new bones. */}
       <Fragment key={rig.skeleton.uuid}>
-        {handProp && createPortal(<>{handProp}</>, rig.hands[0])}
-        {rig.gltf &&
-          createPortal(
+        {/* ScenePortal, not R3F's createPortal: 9.6.1 never drops a portal's
+            store subscription, which kept every figure ever drawn (scenePortal.tsx). */}
+        {handProp && <ScenePortal container={rig.hands[0]}>{handProp}</ScenePortal>}
+        {rig.gltf && (
+          <ScenePortal container={rig.bones['hand.R']}>
             <group ref={shovel} visible={false} name="digging-tool">
               <Shovel />
-            </group>,
-            rig.bones['hand.R'],
-          )}
-        {headProp && createPortal(<>{headProp}</>, rig.crown)}
+            </group>
+          </ScenePortal>
+        )}
+        {headProp && <ScenePortal container={rig.crown}>{headProp}</ScenePortal>}
       </Fragment>
     </group>
   )

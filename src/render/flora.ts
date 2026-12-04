@@ -102,19 +102,32 @@ export function splitFoliage(geo: THREE.BufferGeometry): {
   return { base: build(base), crown: build(crown) }
 }
 
+// Keep each authored part and its transform while reducing primitive grids.
+function sphere(radius: number, width: number, height: number, scale: number): THREE.SphereGeometry {
+  return new THREE.SphereGeometry(radius, Math.max(3, Math.round(width * scale)), Math.max(2, Math.round(height * scale)))
+}
+
+function radialSegments(sides: number, scale: number): number {
+  return Math.max(3, Math.round(sides * scale))
+}
+
+function dressingStone(radius: number, scale: number): THREE.BufferGeometry {
+  return scale < 1 ? new THREE.IcosahedronGeometry(radius, 0) : new THREE.DodecahedronGeometry(radius, 0)
+}
+
 /** Umbrella-crowned savanna tree. Height ~2.2 units, origin at the ground. */
-export function buildAcacia(): THREE.BufferGeometry {
-  const trunk = new THREE.CylinderGeometry(0.07, 0.16, 1.5, 6)
+export function buildAcacia(scale = 1): THREE.BufferGeometry {
+  const trunk = new THREE.CylinderGeometry(0.07, 0.16, 1.5, radialSegments(6, scale))
   trunk.translate(0, 0.75, 0)
   tint(trunk, '#6b4f2a', 0.1, 11)
 
-  const crown = new THREE.SphereGeometry(1.15, 8, 5)
+  const crown = sphere(1.15, 8, 5, scale)
   crown.scale(1, 0.3, 1)
   crown.translate(0.1, 1.75, 0)
   tint(crown, '#6e7c2f', 0.14, 12)
   foliage(crown)
 
-  const crown2 = new THREE.SphereGeometry(0.6, 7, 4)
+  const crown2 = sphere(0.6, 7, 4, scale)
   crown2.scale(1, 0.32, 1)
   crown2.translate(-0.55, 1.45, 0.3)
   tint(crown2, '#5f6e28', 0.14, 13)
@@ -136,23 +149,23 @@ export function buildAcacia(): THREE.BufferGeometry {
  * These hexes put the jungle crown at linear luminance 0.123/0.168/0.141: a
  * LIT deep green, still a step darker than the savanna's olive acacia.
  * Pinned by the max-greenness luminance floor in flora.test.ts. */
-export function buildJungleTree(): THREE.BufferGeometry {
-  const trunk = new THREE.CylinderGeometry(0.12, 0.22, 2.6, 6)
+export function buildJungleTree(scale = 1): THREE.BufferGeometry {
+  const trunk = new THREE.CylinderGeometry(0.12, 0.22, 2.6, radialSegments(6, scale))
   trunk.translate(0, 1.3, 0)
   tint(trunk, '#4e3d24', 0.1, 21)
 
-  const c1 = new THREE.SphereGeometry(1.25, 8, 6)
+  const c1 = sphere(1.25, 8, 6, scale)
   c1.scale(1, 0.75, 1)
   c1.translate(0, 2.95, 0)
   tint(c1, '#2b7030', 0.16, 22)
   foliage(c1)
 
-  const c2 = new THREE.SphereGeometry(0.85, 7, 5)
+  const c2 = sphere(0.85, 7, 5, scale)
   c2.translate(0.75, 2.5, 0.25)
   tint(c2, '#37813a', 0.16, 23)
   foliage(c2)
 
-  const c3 = new THREE.SphereGeometry(0.7, 7, 5)
+  const c3 = sphere(0.7, 7, 5, scale)
   c3.translate(-0.65, 2.65, -0.3)
   tint(c3, '#317736', 0.16, 24)
   foliage(c3)
@@ -226,14 +239,14 @@ function frondBlade(
  * collapse); trunk, bud and nuts stay class 0 — the §19.13 season path is
  * unchanged.
  */
-export function buildPalm(detailed = false): THREE.BufferGeometry {
+export function buildPalm(detailed = false, scale = 1): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = []
   const height = detailed ? 4.4 : 2.8
   const lean = detailed ? 0.55 : 0.35
   // Trunk: one tapered cylinder with height segments, bent along a quadratic
   // curve toward +x, normals recomputed for the bend.
-  const heightSegs = detailed ? 8 : 6
-  const trunk = new THREE.CylinderGeometry(0.09, 0.18, height, 7, heightSegs)
+  const heightSegs = Math.max(1, Math.round((detailed ? 8 : 6) * scale))
+  const trunk = new THREE.CylinderGeometry(0.09, 0.18, height, radialSegments(7, scale), heightSegs)
   trunk.translate(0, height / 2, 0)
   {
     const p = trunk.attributes.position
@@ -249,7 +262,7 @@ export function buildPalm(detailed = false): THREE.BufferGeometry {
   const topY = height
   // Husk bud: overlaps the trunk top and the frond stalks — the crown sits ON
   // the trunk, never above a gap.
-  const bud = new THREE.SphereGeometry(0.16, 6, 4)
+  const bud = sphere(0.16, 6, 4, scale)
   bud.scale(1, 0.8, 1)
   bud.translate(topX, topY, 0)
   tint(bud, '#6f5a30', 0.1, 36)
@@ -263,7 +276,7 @@ export function buildPalm(detailed = false): THREE.BufferGeometry {
     const a = (i / fronds) * Math.PI * 2 + (rand() - 0.5) * 0.25
     const len = baseLen * (0.85 + rand() * 0.3)
     const tilt = (i % 2 ? 0.12 : 0.5) + (rand() - 0.5) * 0.12
-    const blade = frondBlade(len, len * 0.14, detailed ? 6 : 4, len * 0.4, len * 0.5)
+    const blade = frondBlade(len, len * 0.14, Math.max(1, Math.round((detailed ? 6 : 4) * scale)), len * 0.4, len * 0.5)
     blade.rotateX(-tilt)
     blade.rotateY(a)
     blade.translate(topX, topY, 0)
@@ -274,7 +287,7 @@ export function buildPalm(detailed = false): THREE.BufferGeometry {
   // Coconuts under the bud on the detailed variant.
   if (detailed) {
     for (let i = 0; i < 3; i++) {
-      const nut = new THREE.SphereGeometry(0.12, 5, 4)
+      const nut = sphere(0.12, 5, 4, scale)
       const a = (i / 3) * Math.PI * 2 + 0.4
       nut.translate(topX + Math.sin(a) * 0.2, topY - 0.16, Math.cos(a) * 0.2)
       tint(nut, '#5c4526', 0.1, 51 + i)
@@ -285,13 +298,13 @@ export function buildPalm(detailed = false): THREE.BufferGeometry {
 }
 
 /** Dry shrub. Height ~0.55 units. */
-export function buildBush(): THREE.BufferGeometry {
-  const b1 = new THREE.SphereGeometry(0.42, 6, 4)
+export function buildBush(scale = 1): THREE.BufferGeometry {
+  const b1 = sphere(0.42, 6, 4, scale)
   b1.scale(1, 0.65, 1)
   b1.translate(0, 0.28, 0)
   tint(b1, '#7d7c35', 0.18, 61)
   foliage(b1, 2)
-  const b2 = new THREE.SphereGeometry(0.28, 5, 4)
+  const b2 = sphere(0.28, 5, 4, scale)
   b2.scale(1, 0.7, 1)
   b2.translate(0.3, 0.2, 0.15)
   tint(b2, '#8a8340', 0.18, 62)
@@ -300,8 +313,8 @@ export function buildBush(): THREE.BufferGeometry {
 }
 
 /** Weathered boulder. */
-export function buildRock(): THREE.BufferGeometry {
-  const r = new THREE.DodecahedronGeometry(0.5, 0)
+export function buildRock(scale = 1): THREE.BufferGeometry {
+  const r = dressingStone(0.5, scale)
   r.scale(1, 0.62, 0.8)
   r.translate(0, 0.24, 0)
   tint(r, '#8a8178', 0.12, 71)
@@ -439,8 +452,8 @@ export function buildErraticBoulder(): THREE.BufferGeometry {
 }
 
 /** Baobab: massive bottle trunk with a sparse, flat branch crown. ~3 units. */
-export function buildBaobab(): THREE.BufferGeometry {
-  const trunk = new THREE.CylinderGeometry(0.42, 0.62, 2.2, 8)
+export function buildBaobab(scale = 1): THREE.BufferGeometry {
+  const trunk = new THREE.CylinderGeometry(0.42, 0.62, 2.2, radialSegments(8, scale))
   trunk.translate(0, 1.1, 0)
   tint(trunk, '#9a7f5e', 0.08, 91)
   const parts: THREE.BufferGeometry[] = [trunk]
@@ -448,7 +461,7 @@ export function buildBaobab(): THREE.BufferGeometry {
   // dry season (foliage).
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2
-    const branch = new THREE.CylinderGeometry(0.05, 0.11, 0.9, 5)
+    const branch = new THREE.CylinderGeometry(0.05, 0.11, 0.9, radialSegments(5, scale))
     branch.translate(0, 0.45, 0)
     branch.rotateZ(0.9)
     branch.rotateY(a)
@@ -456,7 +469,7 @@ export function buildBaobab(): THREE.BufferGeometry {
     tint(branch, '#8f755a', 0.1, 92 + i)
     parts.push(branch)
   }
-  const crown = new THREE.SphereGeometry(0.95, 7, 4)
+  const crown = sphere(0.95, 7, 4, scale)
   crown.scale(1, 0.22, 1)
   crown.translate(0, 2.65, 0)
   tint(crown, '#7a7434', 0.2, 98)
@@ -466,7 +479,7 @@ export function buildBaobab(): THREE.BufferGeometry {
 }
 
 /** Termite mound: reddish earthen spires (savanna). ~1.1 units. */
-export function buildTermiteMound(): THREE.BufferGeometry {
+export function buildTermiteMound(scale = 1): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = []
   const spec = [
     [0, 0, 0.34, 1.1],
@@ -474,7 +487,7 @@ export function buildTermiteMound(): THREE.BufferGeometry {
     [-0.24, -0.12, 0.18, 0.5],
   ] as const
   spec.forEach(([x, z, r, h], i) => {
-    const spire = new THREE.ConeGeometry(r, h, 6)
+    const spire = new THREE.ConeGeometry(r, h, radialSegments(6, scale))
     spire.translate(x, h / 2, z)
     tint(spire, '#a3603a', 0.1, 101 + i)
     parts.push(spire)
@@ -483,14 +496,14 @@ export function buildTermiteMound(): THREE.BufferGeometry {
 }
 
 /** Dead, bare tree (droughts, elephant damage). ~2 units. */
-export function buildDeadTree(): THREE.BufferGeometry {
-  const trunk = new THREE.CylinderGeometry(0.06, 0.14, 1.6, 5)
+export function buildDeadTree(scale = 1): THREE.BufferGeometry {
+  const trunk = new THREE.CylinderGeometry(0.06, 0.14, 1.6, radialSegments(5, scale))
   trunk.translate(0, 0.8, 0)
   tint(trunk, '#7d7466', 0.1, 111)
   const parts: THREE.BufferGeometry[] = [trunk]
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + 0.5
-    const branch = new THREE.CylinderGeometry(0.03, 0.06, 0.9, 4)
+    const branch = new THREE.CylinderGeometry(0.03, 0.06, 0.9, radialSegments(4, scale))
     branch.translate(0, 0.45, 0)
     branch.rotateZ(0.7 + i * 0.15)
     branch.rotateY(a)
@@ -502,12 +515,12 @@ export function buildDeadTree(): THREE.BufferGeometry {
 }
 
 /** Papyrus/reed clump for river banks and lake shores. ~1.3 units. */
-export function buildPapyrus(): THREE.BufferGeometry {
+export function buildPapyrus(scale = 1): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = []
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2
     const lean = 0.12 + (i % 3) * 0.06
-    const stem = new THREE.CylinderGeometry(0.02, 0.03, 1.15, 4)
+    const stem = new THREE.CylinderGeometry(0.02, 0.03, 1.15, radialSegments(4, scale))
     stem.translate(0, 0.58, 0)
     stem.rotateZ(lean)
     stem.rotateY(a)
@@ -515,7 +528,7 @@ export function buildPapyrus(): THREE.BufferGeometry {
     tint(stem, '#5f7c33', 0.15, 121 + i)
     foliage(stem, 2)
     parts.push(stem)
-    const head = new THREE.SphereGeometry(0.11, 5, 4)
+    const head = sphere(0.11, 5, 4, scale)
     head.scale(1, 0.7, 1)
     head.translate(Math.cos(a) * (0.08 + Math.sin(lean) * 1.1), 1.18, Math.sin(a) * (0.08 + Math.sin(lean) * 1.1))
     tint(head, '#88a04a', 0.18, 131 + i)
@@ -526,7 +539,7 @@ export function buildPapyrus(): THREE.BufferGeometry {
 }
 
 /** Kopje: stacked granite boulders (savanna/high plateau). ~1.4 units. */
-export function buildKopje(): THREE.BufferGeometry {
+export function buildKopje(scale = 1): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = []
   const spec = [
     [0, 0.4, 0, 0.85],
@@ -535,7 +548,7 @@ export function buildKopje(): THREE.BufferGeometry {
     [0.1, 1.0, 0.1, 0.45],
   ] as const
   spec.forEach(([x, y, z, r], i) => {
-    const rock = new THREE.DodecahedronGeometry(r, 0)
+    const rock = dressingStone(r, scale)
     rock.scale(1, 0.75, 0.9)
     rock.translate(x, y, z)
     tint(rock, '#96897c', 0.1, 141 + i)

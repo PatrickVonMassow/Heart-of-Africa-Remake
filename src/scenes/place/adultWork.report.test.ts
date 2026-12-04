@@ -13,7 +13,7 @@ import * as collision from './collision'
 import * as routing from './routing'
 import * as inhabitants from './inhabitantBodies'
 import { insidePlace } from './boundary'
-import { steerHeading, wayHeading } from '../../render/figureWalk'
+import { keptPace, setOffSpeed, steerHeading, wayHeading } from '../../render/figureWalk'
 
 beforeAll(setupGeodata)
 
@@ -29,7 +29,7 @@ function sceneMovement() {
   expect(end).toBeGreaterThan(start)
   const movement = ts.transpile(source.slice(start, end) + '\n}', { target: ts.ScriptTarget.ES2022 })
   const deps = {
-    ...workApi, ...collision, ...routing, ...inhabitants, insidePlace, balance, steerHeading, wayHeading,
+    ...workApi, ...collision, ...routing, ...inhabitants, insidePlace, balance, keptPace, setOffSpeed, steerHeading, wayHeading,
     NPC_RADIUS: collision.WALKER_RADIUS, WAYPOINT_RADIUS: 1.2,
   }
   const move = new Function(...Object.keys(deps), 'env', `
@@ -60,7 +60,7 @@ it.each([0.1, 1 / 30, 1 / 60, 1 / 107])('completes the first reported village wa
   const work = workApi.createAdultWork(people.length, cfg)
   const idle = { current: people.map((_, i) => ({
     target: null, pause: 1 + i * 0.7, walked: 0, dug: 0, stuck: 0,
-    route: null, routeTo: null, replan: 0,
+    route: null, routeTo: null, replan: 0, pace: 0,
   })) }
   const standable = (x: number, z: number) => insidePlace(layout, x, z, collision.WALKER_RADIUS * 2) &&
     collision.standingClear(layout.colliders, x, z, collision.WALKER_RADIUS)
@@ -110,6 +110,7 @@ it.each([0.1, 1 / 30, 1 / 60, 1 / 107])('completes the first reported village wa
     let firstCarrier: workApi.AdultTask | null = null
     const phases = new Set<string>()
     const words: string[] = []
+    const carriesAtWord: workApi.AdultCarry[] = []
     // The walking body TURNS (work-order: villagers turned abruptly): no frame
     // swings a walker round by more than its bounded turn allows.
     const turnBound = (cfg.pace / VILLAGER_MOTION.turnRadius + VILLAGER_MOTION.spotTurnRate) * dt + 1e-9
@@ -128,6 +129,8 @@ it.each([0.1, 1 / 30, 1 / 60, 1 / 107])('completes the first reported village wa
       }
       if (firstCarrier) phases.add(`${firstCarrier.phase}:${firstCarrier.carry}`)
       for (const word of work.emitted) if (word.concept === 'RIVER') words.push(word.id)
+      // Nobody gestures a word with the empty jar in hand (work-order 1593).
+      for (const word of work.emitted) carriesAtWord.push(workApi.carryOf(work, word.speaker))
       if (words.includes('water-back')) break
     }
     expect(firstSender, 'the water dispatcher must cast a sender').not.toBeNull()
@@ -136,6 +139,8 @@ it.each([0.1, 1 / 30, 1 / 60, 1 / 107])('completes the first reported village wa
     expect(words, 'the first pair must order, fetch, and report before its 300-second expiry').toEqual(['water-out', 'water-back'])
     expect(phases).toEqual(new Set(['wait:none', 'take:none', 'take:emptyJar', 'fetch:emptyJar', 'fill:emptyJar', 'walk:fullJar', 'walk:none']))
     expect(work.standJars).toBe(1)
+    expect(carriesAtWord.length).toBeGreaterThanOrEqual(2)
+    expect(carriesAtWord).not.toContain('emptyJar')
     // THE REPORT ENDS THE ERRAND WHEN IT HAS BEEN HEARD OUT (work-order 1184):
     // the pair stands at the stand through the hold between the word and its
     // consequence, so the loop above broke one moment before they are released.

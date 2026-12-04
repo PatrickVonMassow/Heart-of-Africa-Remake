@@ -466,7 +466,7 @@ Die Ursache findest du durch **Zerlegen**, nicht durch Wiederholen.
   nie die **Maschine**: liegt die fertige Lieferung in einer zweiten Arbeitskopie, baut die KI sie
   neu.
   → *Prompt:* „Vor jedem Punkt: **liste Arbeitskopien und Zweige** und nenn den vordersten
-  offenen. Existiert zu diesem Punkt schon einer, **übernimm** ihn; weichst du ab, **begründe es**.
+  offenen. Gibt es schon einen, **übernimm** ihn; Merge-Reifes **landest du zuerst**.
   Wer fragt, ob jemand arbeitet, misst den **Prozess**, nicht das Alter einer Datei."
 
 - **Die Grenze spricht erst beim Aufhören.** Eine Obergrenze im Schlusscheck lässt jeden Anfang
@@ -729,4 +729,4 @@ Die Ursache findest du durch **Zerlegen**, nicht durch Wiederholen.
 
 Sie ersetzt die Fallstricke oben nicht.
 
-<!-- GUIDE-FINGERPRINT: 2d239dfc6a4b513065c2f2cab8639c35fae37b3b42bdb6e4f0e56ae28687ace7 -->
+<!-- GUIDE-FINGERPRINT: 154a66ad078aba7458fa5f94f0eebca4d9e9264351775430d7563b1eda2d938c -->

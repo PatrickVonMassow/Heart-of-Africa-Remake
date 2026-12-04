@@ -19,6 +19,9 @@
 // to run, though not config to config within a sweep.
 
 import { QUALITY_PRESETS, type DetailLevel, type QualityPreset } from '../config/quality'
+import { placeById } from '../world/geo'
+import { gpuPassSummaryLines, type BenchGpuPassBreakdown, type BenchGpuPassTiming, type BenchPassSample } from './benchmarkPasses'
+import type { BenchUploadBytes } from './benchmarkUploads'
 
 /** Simulation timestep every benchmark frame is stepped with (seconds). */
 export const BENCH_DT = 1 / 60
@@ -112,9 +115,8 @@ export const LOW_CONFIG_NAME = 'low-preset'
 
 /**
  * The row names of the preset passes (point 1524): every graphics level is
- * measured with its REAL `QUALITY_PRESETS` values after the forced-HIGH lever
- * sweep, so each preset reads against the same baseline. Ordered high→low;
- * the low pass keeps its point-293 name so its profile stays comparable.
+ * measured with its REAL `QUALITY_PRESETS` values. The low pass keeps its
+ * point-293 name so its profile can be compared with previous reports.
  */
 export const PRESET_CONFIG_NAMES: Readonly<Record<DetailLevel, string>> = {
   high: 'high-preset',
@@ -130,10 +132,10 @@ export function benchNativePixelRatio(devicePixelRatio: number | undefined): num
   return Math.min(Math.max(1, devicePixelRatio || 1), 2)
 }
 
-/** The preset passes in run order (high → medium → low). */
-export const BENCH_PRESET_LEVELS: readonly DetailLevel[] = ['high', 'medium', 'low']
+/** Preset order: low before the lever sweep, high and medium afterwards. */
+export const BENCH_PRESET_LEVELS = ['low', 'high', 'medium'] as const satisfies readonly DetailLevel[]
 
-export type BenchPhaseName = 'savanna-standing' | 'desert-standing' | 'savanna-driving'
+export type BenchPhaseName = 'savanna-standing' | 'desert-standing' | 'savanna-driving' | 'settlement-standing'
 
 export interface BenchPhase {
   name: BenchPhaseName
@@ -141,25 +143,42 @@ export interface BenchPhase {
   lon: number
   /** true = hold forward for the whole phase (the streaming/driving state). */
   drive: boolean
+  /** A settlement entered after the jump (the walkable local scene with its
+   *  inhabitants active); undefined = the phase stays in the bird's-eye view. */
+  placeId?: string
 }
 
+/** The port city the settlement phase stands in: Cairo, the size-3 port of
+ *  the user's 5 FPS bug report (20.11.2026). Calibratable. */
+export const BENCH_SETTLEMENT_PLACE = 'cairo'
+
 /**
- * The route: the three states of point 276 in order. The anchors are the ones
- * `scripts/perf-bench.mjs` measures, so the in-game numbers and the headless
- * ones describe the same places.
+ * The route: the three travel states of point 276 in order, then the
+ * settlement. The travel anchors are the ones `scripts/perf-bench.mjs`
+ * measures, so the in-game numbers and the headless ones describe the same
+ * places. The settlement phase runs LAST so it is always entered from the
+ * bird's-eye view, exactly as a player walks in; its anchor is Cairo's own
+ * map position (`placeById`), so the jump lands where `debugJumpToPlace` does.
  */
 export const BENCH_PHASES: readonly BenchPhase[] = [
   { name: 'savanna-standing', lat: -2.5, lon: 34.0, drive: false },
   { name: 'desert-standing', lat: 23.0, lon: 15.0, drive: false },
   { name: 'savanna-driving', lat: -2.5, lon: 34.0, drive: true },
+  {
+    name: 'settlement-standing',
+    lat: placeById(BENCH_SETTLEMENT_PLACE).lat,
+    lon: placeById(BENCH_SETTLEMENT_PLACE).lon,
+    drive: false,
+    placeId: BENCH_SETTLEMENT_PLACE,
+  },
 ]
 
 interface BenchFrameCounts {
   /** Frames run and DISCARDED after a jump/config change (pipeline rebuild,
    *  chunk and flora streaming settle here). */
   settle: number
-  /** Frames run after the settle — the fixed step count; the first has no
-   *  interval to measure, so sample − 1 frame times are collected. */
+  /** Frames run after the settle. There are sample − 1 intervals between
+   *  their start times. */
   sample: number
 }
 
@@ -169,16 +188,65 @@ export function benchShortMode(search: string): boolean {
 }
 
 /** Fixed frame budget per phase. Full run: 2.5 s of samples after a 1.3 s
- *  settle. */
+ *  settle — the settlement phase takes the same budget as the travel ones. */
 export function benchFrameCounts(short: boolean): BenchFrameCounts {
   return short ? { settle: 8, sample: 16 } : { settle: 80, sample: 150 }
 }
 
+/** Settlement readiness (point 1561): after the fixed settle the settlement
+ *  phase keeps running UNMEASURED frames until the drawn triangle count has
+ *  held within `tolerance` for `stableFrames` frames — a half-built walkable
+ *  scene must never be sampled. `maxFrames` caps the wait; a row that hit it is
+ *  flagged `readyTimeout`. Calibratable estimates. */
+export function benchReadyBudget(short: boolean): { stableFrames: number; tolerance: number; maxFrames: number } {
+  return short ? { stableFrames: 6, tolerance: 0.02, maxFrames: 180 } : { stableFrames: 12, tolerance: 0.02, maxFrames: 600 }
+}
+
+/** True once the last `stableFrames` triangle readings are all non-zero and
+ *  spread by at most `tolerance` of their maximum. Pure (point 1561). */
+export function benchTrisStable(history: readonly number[], stableFrames: number, tolerance: number): boolean {
+  if (stableFrames < 1 || history.length < stableFrames) return false
+  const tail = history.slice(-stableFrames)
+  const max = Math.max(...tail)
+  const min = Math.min(...tail)
+  return min > 0 && max - min <= max * tolerance
+}
+
+/** One readiness reading: while shader pipelines still compile, the renderer
+ *  SKIPS their objects (src/render/asyncPipelines.ts) and the triangle count
+ *  holds flat at a half-built value (WebGL 2 first Cairo entry: 6031 triangles
+ *  against ~254k). So stability only counts frames drawn with a warm pipeline
+ *  set — a cold frame clears the history. Pure (point 1561). */
+/** Whether a readiness frame counts: the outgoing travel scene is gone and
+ *  no pipeline is pending or queued (absent handle = synchronous compile). */
+export function benchFrameReady(travelMounted: boolean, pipelines: { pending: number; queued: number } | null): boolean {
+  return !travelMounted && (!pipelines || (pipelines.pending === 0 && pipelines.queued === 0))
+}
+
+export function benchReadinessPush(history: number[], triangles: number, pipelinesWarm: boolean): number[] {
+  if (!pipelinesWarm) return []
+  history.push(triangles)
+  return history
+}
+
+/** The state patch that puts a settlement on the LATER-entry path before the
+ *  benchmark enters it: already visited and entered, no bounty pending — so no
+ *  config pays a first-arrival journal entry or a bounty another one skips. */
+export function benchLaterEntryPatch(
+  state: { visitedPlaces: readonly string[]; enteredPlaces: readonly string[] },
+  id: string,
+): { pendingBounties: never[]; visitedPlaces: string[]; enteredPlaces: string[] } {
+  return {
+    pendingBounties: [],
+    visitedPlaces: state.visitedPlaces.includes(id) ? [...state.visitedPlaces] : [...state.visitedPlaces, id],
+    enteredPlaces: state.enteredPlaces.includes(id) ? [...state.enteredPlaces] : [...state.enteredPlaces, id],
+  }
+}
+
 /**
  * Total frames the run takes, warm-up pass included. The warm-up repeats the
- * route once at the baseline config and is DISCARDED: the first pass pays the
- * cold caches (terrain geometry, flora, shader compiles), and that cost must
- * not land on whichever config happens to run first.
+ * route once at the baseline config before the lever sweep and is discarded
+ * to warm the high preset's caches (terrain geometry, flora, shader compiles).
  */
 export function benchTotalFrames(short: boolean, configs: number = BENCH_CONFIGS.length): number {
   const c = benchFrameCounts(short)
@@ -373,6 +441,24 @@ interface BenchEnvironment {
   startedAt: string
 }
 
+export interface BenchFrameDiagnostic {
+  /** 1-based position in this row's sample. */
+  frame: number
+  /** Start of this frame to start of the next (ms). The last sample has no
+   *  measured successor. A gap after submission belongs to this interval. */
+  frameMs: number | null
+  cpuMs: number
+  /** CPU milliseconds from the same frame. Scene includes render setup;
+   *  post includes render cleanup. Null if the phase hooks were not reached. */
+  cpuPhases: { updateMs: number; sceneMs: number; postMs: number } | null
+  /** Resolved render passes in submission order, null without a readback for
+   *  this frame. See gpuPassTiming for backend support. */
+  gpuPasses: BenchPassSample[] | null
+  /** Geometry buffer bytes submitted on the CPU in this frame, including
+   *  backend padding of new mapped buffers. Null when hooks are unavailable. */
+  uploadBytes: BenchUploadBytes | null
+}
+
 export interface BenchRow {
   config: string
   phase: BenchPhaseName
@@ -386,6 +472,11 @@ export interface BenchRow {
    *  that answers the geometry question. null where unavailable (WebGL 2, or
    *  an adapter without `timestamp-query`); never fabricated. */
   gpu: FrameStats | null
+  /** Per-pass split of the measured GPU frames, in pass order (point 1549).
+   *  null where the breakdown is unavailable; absent in older reports. */
+  gpuPasses?: BenchGpuPassBreakdown | null
+  /** Sampled low-preset travel frames, in chronological order. */
+  frameDiagnostics?: BenchFrameDiagnostic[]
   vsyncLikely: boolean
   drawCalls: number
   triangles: number
@@ -393,6 +484,16 @@ export interface BenchRow {
    *  inherits the ratio active when F8 was pressed, so it is recorded rather
    *  than assumed). Absent in reports from older builds. */
   pixelRatio?: number
+  /** The settlement the game stood in at the end of the sample (point 1561),
+   *  null in the bird's-eye view — the evidence a settlement row really
+   *  measured the walkable scene. Absent in reports from older builds. */
+  place?: string | null
+  /** Settlement rows: true when the readiness wait hit its cap and the sample
+   *  may still show a half-built scene (point 1561). */
+  readyTimeout?: boolean
+  /** Settlement rows: journal entries added and money gained by the entry
+   *  itself — 0/0 is the proof of the later-entry path (point 1561). */
+  entryCost?: { journal: number; money: number }
   /** Scene-graph triangles per system at the end of the sample. */
   sceneTriangles: Record<string, BenchTriGroup>
 }
@@ -409,6 +510,9 @@ export interface BenchReport {
   /** Whether real GPU timestamps were measured, and why not when they were
    *  not — an unavailable series is FLAGGED, never faked. */
   gpuTiming: { available: boolean; reason: string }
+  /** Whether the per-pass GPU breakdown was measured, and why not (point
+   *  1549). Absent in reports from older builds. */
+  gpuPassTiming?: BenchGpuPassTiming
   /** The series to read as the result (see `headlineSeries`). */
   headline: BenchHeadline
   rows: BenchRow[]
@@ -419,6 +523,30 @@ export interface BenchReport {
   /** Wall-clock duration of the whole sweep (ms). */
   durationMs: number
   aborted: boolean
+  /** Set when the run was declared INVALID (point 507): a lost GPU device or
+   *  a measured phase that drew nothing. Its rows are then dropped — frames
+   *  that drew nothing are never published as fps. Absent in older reports. */
+  invalidReason?: string
+}
+
+/**
+ * Why a measurement cannot be trusted, or null. A lost device makes three's
+ * renderer return early from every render(): the frames are empty yet still
+ * vsync-paced, so they read as a healthy 60 fps (field report 20.11.2026: 42
+ * rows, all drawCalls 0). A measured phase with zero draw calls is the same
+ * symptom where the loss itself went unreported.
+ */
+export function benchInvalidReason(input: {
+  deviceLost: { reason: string; message: string } | null
+  drawCalls?: number
+}): string | null {
+  if (input.deviceLost) {
+    return `GPU device lost (reason: ${input.deviceLost.reason}; ${input.deviceLost.message})`
+  }
+  if (input.drawCalls !== undefined && input.drawCalls <= 0) {
+    return 'a measured phase drew nothing (0 draw calls)'
+  }
+  return null
 }
 
 // --- LOW-preset cost profile (point 293) ------------------------------------
@@ -527,7 +655,7 @@ export function lowProfileSummaryLines(profile: BenchLowProfile): string[] {
   ]
   for (const p of profile.phases) {
     const gpu = p.gpu ? `${p.gpu.median.toFixed(2)}ms gpu` : 'gpu n/a'
-    lines.push(`  ${pad(p.phase, 18)}${padStart(String(p.totalTris), 9)} tris · ${padStart(String(p.drawCalls), 5)} draws · ${gpu} · ${p.cpu.median.toFixed(2)}ms cpu · ${p.frame.median.toFixed(2)}ms frame`)
+    lines.push(`  ${pad(p.phase, PHASE_COL)}${padStart(String(p.totalTris), 9)} tris · ${padStart(String(p.drawCalls), 5)} draws · ${gpu} · ${p.cpu.median.toFixed(2)}ms cpu · ${p.frame.median.toFixed(2)}ms frame`)
     for (const e of p.ranking.slice(0, 6)) {
       lines.push(`    ${pad(e.system, 22)}${padStart(String(e.tris), 9)}${padStart(`${Math.round(e.pct * 100)}%`, 5)}${padStart(`${e.meshes} mesh`, 10)}`)
     }
@@ -546,6 +674,9 @@ export function benchFilename(backend: string, date: Date = new Date()): string 
   return `hoa-bench-${y}-${m}-${d}-${tag}.json`
 }
 
+/** Digest column width for the phase name: the longest one plus a gap. */
+const PHASE_COL = Math.max(...BENCH_PHASES.map((p) => p.name.length)) + 2
+
 function pad(s: string, n: number): string {
   return s.length >= n ? s : s + ' '.repeat(n - s.length)
 }
@@ -561,16 +692,18 @@ export function benchSummaryLines(report: BenchReport): string[] {
   const e = report.env
   const num = (v: number | undefined): string => (v === undefined ? '—' : v.toFixed(2))
   const lines = [
-    `${report.app} — render benchmark${report.short ? ' (short mode)' : ''}${report.aborted ? ' — ABORTED' : ''}`,
+    `${report.app} — render benchmark${report.short ? ' (short mode)' : ''}${report.invalidReason ? ' — INVALID' : report.aborted ? ' — ABORTED' : ''}`,
+    ...(report.invalidReason ? [`INVALID RUN — ${report.invalidReason}; no rows were recorded.`] : []),
     `${e.startedAt} · ${e.backend} · ${e.viewport.width}x${e.viewport.height} @dpr ${e.devicePixelRatio} · build ${e.build} ${e.commit}`,
     `fixed timestep ${report.dt.toFixed(5)}s · ${report.frames.sample} sampled frames per phase · seed ${report.seed} · day ${report.day}`,
-    headlineNote(report.headline, report.gpuTiming.reason),
-    `${pad('config', 20)}${pad('phase', 18)}${padStart('fps', 7)}${padStart('gpu', 8)}${padStart('gpu95', 8)}${padStart('cpu', 8)}${padStart('frame', 8)}${padStart('f95', 8)}${padStart('draws', 8)}${padStart('tris', 10)}${padStart('dpr', 6)}`,
+    // An INVALID run measured nothing, so no timing series is the headline.
+    ...(report.invalidReason ? [] : [headlineNote(report.headline, report.gpuTiming.reason)]),
+    `${pad('config', 20)}${pad('phase', PHASE_COL)}${padStart('fps', 7)}${padStart('gpu', 8)}${padStart('gpu95', 8)}${padStart('cpu', 8)}${padStart('frame', 8)}${padStart('f95', 8)}${padStart('draws', 8)}${padStart('tris', 10)}${padStart('dpr', 6)}`,
   ]
   for (const r of report.rows) {
     lines.push(
       pad(r.config, 20) +
-        pad(r.phase, 18) +
+        pad(r.phase, PHASE_COL) +
         padStart(r.frame.fps.toFixed(1), 7) +
         padStart(num(r.gpu?.median), 8) +
         padStart(num(r.gpu?.p95), 8) +
@@ -583,7 +716,11 @@ export function benchSummaryLines(report: BenchReport): string[] {
         (r.vsyncLikely ? '  [vsync-capped]' : ''),
     )
   }
+  lines.push(...gpuPassSummaryLines(report.gpuPassTiming, report.rows))
   if (report.lowProfile) lines.push(...lowProfileSummaryLines(report.lowProfile))
+  if (report.rows.some((row) => row.frameDiagnostics)) {
+    lines.push('', 'LOW PRESET FRAME DIAGNOSTICS — frameMs spans this frame start to the next. CPU and GPU timings are in ms. Null fields have no measurement.')
+  }
   return lines
 }
 

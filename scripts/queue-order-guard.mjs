@@ -11,11 +11,11 @@
 // record and, where needed, the archive, writes only the rank baseline, and is
 // fail-OPEN: any internal error → allow, so a guard bug never traps the session.
 import { readFileSync, existsSync } from 'node:fs'
-import { writeTextAtomic } from './atomic-write.mjs'
-import { evaluate, releaseBoundaryProblem } from './queue-order-guard-core.mjs'
-import { closedPointsOf, openPointsOf } from './board-queue-core.mjs'
+import { evaluate, openPointBodies, releaseBoundaryProblem } from './queue-order-guard-core.mjs'
+import { RELEASE_TAG_POINT, closedPointsOf, openPointsOf } from './board-queue-core.mjs'
 import { ARCHIVE_PATH } from './tasks-source.mjs'
 import { RANK_RECORD_PATH, parseRankRecord, settleRecord } from './queue-rank-core.mjs'
+import { commitRankRecord } from './queue-rank.mjs'
 import { ownsLock } from './batch-singleton.mjs'
 import { isMainModule } from './is-main.mjs'
 import { repoPath } from './repo-paths.mjs'
@@ -68,7 +68,7 @@ export function gatherQueueOrderInputs({ sessionId = '' } = {}) {
  * swallow an unranked append. Atomic, and wrapped: a guard that throws is a guard
  * that traps the session, and no write is worth that.
  */
-function settleBaseline({ tasksMd, rankRecordJson }, path = RANKS) {
+function settleBaseline({ tasksMd, rankRecordJson }) {
   try {
     const record = parseRankRecord(rankRecordJson)
     // QUIET IS NOT SILENT. A torn record makes the gate draw no verdict — fail-open
@@ -105,8 +105,14 @@ function settleBaseline({ tasksMd, rankRecordJson }, path = RANKS) {
     // order at the turn end that first saw the breach would answer the question
     // by forgetting it. `settleRecord` shrinks either way; it only stops growing.
     const blocked = releaseBoundaryProblem(tasksMd, rankRecordJson).breaches.map((b) => b.point)
-    const settled = settleRecord(open, record, { at: new Date().toISOString(), closed, blocked })
-    if (settled.changed) writeTextAtomic(path, `${JSON.stringify(settled.record, null, 2)}\n`)
+    const settled = settleRecord(open, record, {
+      at: new Date().toISOString(),
+      closed,
+      blocked,
+      bodies: openPointBodies(tasksMd),
+      releasePoint: RELEASE_TAG_POINT,
+    })
+    if (settled.changed) commitRankRecord(settled.record, 'Settle the queue rank baseline', rankRecordJson)
   } catch (e) {
     console.error(`queue-order-guard: could not settle the rank baseline (continuing): ${e && e.message}`)
   }

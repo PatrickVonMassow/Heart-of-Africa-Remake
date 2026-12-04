@@ -244,7 +244,7 @@ export const CHIEF_BODY_RADIUS = WALKER_RADIUS
 const ESCAPE_DIRECTIONS = 12
 
 /** True if a mover circle of `radius` at (x,z) overlaps this collider. */
-function overlaps(c: Collider, x: number, z: number, radius: number): boolean {
+export function colliderOverlaps(c: Collider, x: number, z: number, radius: number): boolean {
   const [nx, nz] = pushOut(c, x, z, radius)
   return nx !== x || nz !== z
 }
@@ -252,7 +252,7 @@ function overlaps(c: Collider, x: number, z: number, radius: number): boolean {
 /** The standing circle is clear: no collider overlaps a mover of `radius`
  *  standing at (x,z) — it fits there (point 155). */
 export function standingClear(colliders: Collider[], x: number, z: number, radius: number): boolean {
-  for (const c of colliders) if (overlaps(c, x, z, radius)) return false
+  for (const c of colliders) if (colliderOverlaps(c, x, z, radius)) return false
   return true
 }
 

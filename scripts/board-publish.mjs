@@ -43,8 +43,11 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { writeTextAtomic } from './atomic-write.mjs'
 import { withDerivedState } from './board-state.mjs'
+import { readOrigins } from './board-origin.mjs'
+import { renderCardOrigins } from './board-origin-core.mjs'
 import { REPO_ROOT, STATE_PATH, readJson, mergeState } from './dashboard-state.mjs'
 import {
+  applyBacklogSection,
   normaliseLineEndings,
   projectNowForPublish,
   refreshFooter,
@@ -167,6 +170,20 @@ if (args.includes('--url')) {
 const state = readJson(STATE_PATH) ?? {}
 const boardFile = resolve(REPO_ROOT, state.dashboardPath ?? '.batch-dashboard.html')
 const archiveFile = resolve(REPO_ROOT, '.batch-dashboard-archive.html')
+
+// THE ORIGIN LINE (when a point was filed, by whom) under every numbered card's
+// description, on the board and the archive alike. Derived once per publish and
+// fail-soft: a publish is never blocked by it.
+let originsCache = null
+function withOrigins(html) {
+  try {
+    originsCache ??= readOrigins()
+    return renderCardOrigins(html, originsCache.originFor)
+  } catch (e) {
+    console.error(`board-publish: origin lines not rendered (${e.message})`)
+    return html
+  }
+}
 const tasksPath = resolve(REPO_ROOT, 'TASKS.md')
 
 /** The fingerprint the live page is expected to carry (null when unreadable). */
@@ -360,12 +377,12 @@ try {
   // anybody remembering to remove it. Deriving on the last write before the bytes
   // go out is what makes that true for the page the user actually reads.
   const refreshed = normaliseLineEndings(
-    renderCardCriticalities(
+    withOrigins(renderCardCriticalities(
       withDerivedState(
         upgradeNowCards(applyFooterNote(refreshFooter(repoBytes, { openCount: open.length }), share)),
       ),
       readTasksAll(),
-    ),
+    )),
   )
   repoBytes = refreshed
   footerRefreshed = true
@@ -401,6 +418,20 @@ try {
 // THE "VERTEILUNG" LINE (user request 24.10.2026): who built and reviewed each
 // card's point, and where, derived from trailers and the review ledger.
 repoBytes = withDistributions(repoBytes)
+// THE BACKLOG SECTION (user order 19.11.2026): rendered from docs/backlog.md
+// directly below Erledigt. An unreadable backlog shows the unknown count; a
+// board the insertion cannot place is published without it and says why.
+try {
+  let backlogText = null
+  try {
+    backlogText = readFileSync(resolve(REPO_ROOT, 'docs', 'backlog.md'), 'utf8')
+  } catch {
+    backlogText = null
+  }
+  repoBytes = applyBacklogSection(repoBytes, backlogText)
+} catch (e) {
+  console.error(`board-publish: backlog section not rendered (${e.message})`)
+}
 
 if (repoBytes !== original) {
   // Atomic (point 443, four-eyes F3) — and this one writes the very file the
@@ -512,7 +543,7 @@ try {
   console.error(`board-publish: liveness line not measured (${e.message})`)
 }
 const archive = existsSync(archiveFile)
-  ? withDistributions(renderCardCriticalities(readFileSync(archiveFile, 'utf8'), readTasksAll()))
+  ? withOrigins(withDistributions(renderCardCriticalities(readFileSync(archiveFile, 'utf8'), readTasksAll())))
   : null
 
 // A tree built with plumbing: no checkout, no index, no branch switch. This

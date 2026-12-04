@@ -13,6 +13,10 @@
 
 export type DetailLevel = 'low' | 'medium' | 'high'
 
+/** Calibratable texture refresh slice in milliseconds across all presets.
+ *  The scan yields between shader nodes after reaching this target. */
+export const PLACE_RELEASE_REFRESH_MS = 2
+
 /** All three levels, low→high, for enumeration (tests). */
 export const DETAIL_LEVELS: readonly DetailLevel[] = ['low', 'medium', 'high']
 
@@ -57,6 +61,8 @@ export interface QualityPreset {
    *  chunks, so its builds fit the budget and slicing only spread the work
    *  over more frames (owner F8, real GPU: low CPU median 3.8 → 5.6 ms). */
   terrainBuildSliced: boolean
+  /** Base terrain segments per ring, as a fraction of the full grid on dry chunks. */
+  terrainBaseScale: number
   /** Flora fog-radius factor; <1 tightens the spawn circle so the instance
    *  count falls quadratically (floraStreaming.ts). */
   floraFogFactor: number
@@ -66,6 +72,8 @@ export interface QualityPreset {
    *  trees and kopjes always draw (floraStreaming.ts floraKeptAtDensity).
    *  The land keeps reading as its region (design.md §19.9), only thinner. */
   floraDensity: number
+  /** Primitive tessellation scale for travel vegetation and rocks (1 = full). */
+  floraMeshScale: number
   /** Ground flora (bush/papyrus/rock) casts sun shadows. */
   floraCastShadow: boolean
   /** Atmospheric haze/rain intensity factor (1 = full); low thins the pall so
@@ -219,8 +227,10 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     terrainRefine: false,
     terrainBuildBudgetMs: 5, // calibratable — the pre-1543 value
     terrainBuildSliced: false,
-    floraFogFactor: 0.55,
-    floraDensity: 0.6, // calibratable: 40 % fewer small-dressing instances (docs/bench/310-projection.md)
+    terrainBaseScale: 0.375, // calibratable: fewer segments per side on dry chunks
+    floraFogFactor: 0.3, // calibratable: reduce the streamed radius around the low camera
+    floraDensity: 0.35, // calibratable: keep about a third of non-collidable dressing
+    floraMeshScale: 0.5, // calibratable: simplify travel dressing without changing placement
     floraCastShadow: false,
     weatherIntensity: 0.6,
     waterCalm: true,
@@ -267,8 +277,10 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     terrainRefine: true,
     terrainBuildBudgetMs: 3, // calibratable
     terrainBuildSliced: true,
+    terrainBaseScale: 1,
     floraFogFactor: 1,
     floraDensity: 1,
+    floraMeshScale: 1,
     floraCastShadow: true,
     weatherIntensity: 1,
     waterCalm: false,
@@ -314,8 +326,10 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     terrainRefine: true,
     terrainBuildBudgetMs: 3, // calibratable
     terrainBuildSliced: true,
+    terrainBaseScale: 1,
     floraFogFactor: 1,
     floraDensity: 1,
+    floraMeshScale: 1,
     floraCastShadow: true,
     weatherIntensity: 1,
     waterCalm: false,
@@ -368,3 +382,45 @@ export function nextDetailLevel(level: DetailLevel): DetailLevel {
       return 'medium'
   }
 }
+
+/** One weak-adapter rule: an adapter string matching `pattern` (and not
+ *  `unless`) counts as weak, on a screen of at least `minDpr` when given. */
+export interface WeakAdapterRule {
+  pattern: RegExp
+  unless?: RegExp
+  minDpr?: number
+  /** Rules for an architecture-only WebGPU name also consult the probed WebGL
+   *  name, whose `unless` can only exempt a discrete card. Other rules never
+   *  read the probe, and no rule lets it trigger Low — it may name a second
+   *  GPU (hybrid machine). */
+  readsProbe?: boolean
+}
+
+/**
+ * Adapters the first start puts on LOW instead of MEDIUM (point 1562). Matched
+ * against `describeBackend().adapter`: WebGPU gives "<vendor> <architecture>"
+ * ("amd rdna-2", "intel gen-8"), WebGL 2 the unmasked renderer string.
+ * CALIBRATABLE — educated guesses from the user's two weak notebooks (AMD
+ * RDNA-2 iGPU at dpr 1.75: Medium ~30 fps, Low ~55 fps; Intel Gen-8: 5 fps in
+ * Cairo on Medium). Software renderers stay out on purpose: the browser suites
+ * run on them and assert the Medium default.
+ */
+export const WEAK_ADAPTER_RULES: readonly WeakAdapterRule[] = [
+  // Intel integrated graphics; Arc (xe-hpg) is a discrete card.
+  { pattern: /\bintel\b/i, unless: /\barc\b|xe-hpg/i },
+  // AMD APU strings as WebGL names them ("AMD Radeon(TM) Graphics",
+  // "Radeon(TM) Vega 8 Graphics"); a discrete "RX Vega 64" carries no "Graphics".
+  { pattern: /radeon(\(tm\))? graphics|\bvega \d+ graphics/i },
+  // WebGPU names only the AMD architecture, shared by iGPUs and desktop cards.
+  // The WebGL name probed beside it (startProbeName) exempts a discrete
+  // RX/Pro card; without one, a high-dpr screen marks the notebook/handheld.
+  // OPEN: with no probed name a discrete RDNA-2 card on a dpr >= 1.25 screen
+  // still starts at Low, and an APU on a dpr-1 screen stays at Medium —
+  // GPUAdapterInfo carries no iGPU/dGPU signal.
+  {
+    pattern: /\bamd (rdna-[12]|gcn-\d)\b/i,
+    readsProbe: true,
+    unless: /radeon(\(tm\))? (rx|pro)\b/i,
+    minDpr: 1.25,
+  },
+]

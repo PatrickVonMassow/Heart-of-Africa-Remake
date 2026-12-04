@@ -3,7 +3,8 @@
 // (PlaceScene's elder), so the whole village dresses for one season — an elder
 // in summer dress among cloaked villagers reads as a bug.
 
-import { useEffect, useMemo } from 'react'
+import { usePlaceVisitScope, usePlaceVisitEffect } from './placeVisitScope'
+import { useMemo } from 'react'
 import { START_YEAR } from '../../config/balance'
 import { useGame } from '../../state/store'
 import { seasonalDressFor, type DressDrivers, type SeasonalDress } from '../../systems/dress'
@@ -50,18 +51,19 @@ export function useColdCloaks(
   placeId: string | null,
   palette: readonly string[],
 ): ColdDress | null {
+  const { day } = usePlaceVisitScope()
   const worn = useMemo(() => {
     // Called before the scene's own early return, so no place is a real state.
     if (!placeId) return null
     const place = placeById(placeId)
     if (!place.peopleId) return null
-    return seasonalDressFor(place.peopleId, placeDressDrivers(placeId, useGame.getState().day).drivers)
-  }, [placeId])
+    return seasonalDressFor(place.peopleId, placeDressDrivers(placeId, day ?? useGame.getState().day).drivers)
+  }, [placeId, day])
 
   const dress = useMemo(() => (worn ? { ...worn, palette } : null), [worn, palette])
 
   // Dev hook for the headless verification (CLAUDE.md §7.2).
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placeDress = worn ? { cloaks: worn.cloaks, rankOnly: worn.rankOnly, wear: worn.wear } : { cloaks: null }
