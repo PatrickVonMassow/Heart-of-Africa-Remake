@@ -605,6 +605,12 @@ describe('measured landing progress', () => {
     expect(pointArchived({ ...archived, archiveText: '' })).toBe(false)
   })
 
+  it('accepts a string point number and still checks for a remaining heading', () => {
+    const archived = { number: '47', tasksText: '- [ ] 470. Open', archiveText: '- [x] 47. Landed' }
+    expect(pointArchived(archived)).toBe(true)
+    expect(pointArchived({ ...archived, tasksText: '- [x] 47. Still here' })).toBe(false)
+  })
+
   it('recognises the numbered closing card and its Erledigt replacement, including after rotation', () => {
     const bare = ['Woran ich gerade arbeite', 'Von dir zu klären', 'Warteschlange', 'Erledigt']
       .map((heading) => `<details class="sect">\n<summary><h2>${heading}</h2></summary>\n</details>\n`).join('')

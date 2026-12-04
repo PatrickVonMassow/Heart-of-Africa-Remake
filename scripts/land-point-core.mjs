@@ -519,8 +519,9 @@ export function planLanding({ number, branch, audit, board, gate, worktrees = []
 }
 
 export function pointArchived({ number, tasksText, archiveText }) {
-  const entries = parsePoints(archiveText).filter((point) => point.n === number)
-  return entries.length === 1 && entries[0].done && !parsePoints(tasksText).some((point) => point.n === number)
+  const n = Number(number)
+  const entries = parsePoints(archiveText).filter((point) => point.n === n)
+  return entries.length === 1 && entries[0].done && !parsePoints(tasksText).some((point) => point.n === n)
 }
 
 export function landingBoardHasCard({ number, board, archive }) {
