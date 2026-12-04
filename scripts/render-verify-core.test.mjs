@@ -3134,7 +3134,11 @@ describe('the shipped charge ledger', () => {
     // The branch gate knows the point by its branch. The landing gate runs on
     // main before the tick and supplies the same point explicitly.
     const landingPoint = process.env.HOA_LANDING_POINT === undefined
-      ? pointOfBranch(execFileSync('git', ['branch', '--show-current'], { cwd: REPO_ROOT, encoding: 'utf8' }).trim())
+      ? pointOfBranch(execFileSync('git', ['branch', '--show-current'], {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+        windowsHide: true,
+      }).trim())
       : Number(process.env.HOA_LANDING_POINT)
     expectChargeableLedger(readTasksAll(), RED_CHARGES, landingPoint)
   })
