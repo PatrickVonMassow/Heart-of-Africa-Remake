@@ -302,16 +302,18 @@ describe('sliced chunk build (docs/perf-1543-driving-hitches.md)', () => {
     Math.floor((-lat * 10) / 24),
   ]
 
-  it('a build sliced one unit per step equals the one-shot build exactly', () => {
+  it.each([
+    { segments: 112, edges: [112, 56, 112, 56] as const, fit: false },
+    { segments: 28, edges: [28, 28, 28, 10] as const, fit: true },
+  ])('slicing yields the same $segments-segment geometry as a one-shot build', ({ segments, edges, fit }) => {
     const [cx, cz] = chunkOf(-3.07, 37.35)
-    const edges = [112, 56, 112, 56] as const
-    const whole = buildChunkGeometry(cx, cz, 1, 112, edges)
-    const sliced = new ChunkGeometryBuild(cx, cz, 1, 112, edges)
+    const whole = buildChunkGeometry(cx, cz, 1, segments, edges, fit)
+    const sliced = new ChunkGeometryBuild(cx, cz, 1, segments, edges, fit)
     // A clock that is always past the deadline: every step does one unit.
     let steps = 0
     while (!sliced.step(0, () => 1)) steps++
-    // 115 height rows + 113 vertex rows + the finish, one unit each.
-    expect(steps + 1).toBe(115 + 113 + 1)
+    // Height rows (including margins), vertex rows, and the finish.
+    expect(steps + 1).toBe((segments + 3) + (segments + 1) + 1)
     const geo = sliced.geometry as NonNullable<typeof sliced.geometry>
     for (const name of ['position', 'normal', 'color', 'splat', 'uv', 'seasonUV']) {
       expect(Array.from(geo.getAttribute(name).array)).toEqual(Array.from(whole.getAttribute(name).array))

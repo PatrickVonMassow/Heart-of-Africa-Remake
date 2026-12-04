@@ -312,6 +312,7 @@ export class ChunkGeometryBuild {
   private readonly seed: number
   private readonly segments: number
   private readonly edgeSegs: readonly [number, number, number, number]
+  private readonly fitEdgeAnchors: boolean
   /** Next height-grid row to sample, then next vertex row (offset by m). */
   private row = 0
 
@@ -321,11 +322,12 @@ export class ChunkGeometryBuild {
     seed: number,
     segments: number,
     edgeSegs: readonly [number, number, number, number],
-    private readonly fitEdgeAnchors = false,
+    fitEdgeAnchors = false,
   ) {
     this.seed = seed
     this.segments = segments
     this.edgeSegs = edgeSegs
+    this.fitEdgeAnchors = fitEdgeAnchors
     this.n = segments + 1
     this.step_ = CHUNK_SIZE / segments
     this.x0 = cx * CHUNK_SIZE
