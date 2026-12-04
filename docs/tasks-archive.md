@@ -48256,3 +48256,12 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Placement: directly after point 1620 and before point 1613 (03.12.2026): 1613's benchmark evidence
   needs the route inside its budget.
   Bundle: Steuerung & Performance.
+
+- [x] 1613. Remove the CPU hitches while standing in a settlement
+  Placement: at the very front of the work-order queue (user order 02.12.2026: "Beide Punkte ganz vorne in der Queue einreihen").
+  Observed: user benchmark local/schnellerPC.json (webgpu, 2752x1152 @ dpr 1.25, build 693a563): settlement-standing shows recurring CPU hitches in every config, including medium-preset: cpu median ~12 ms, cpu p95 18-40 ms, cpu max 85-96 ms (medium-preset 12.3 / 39.6 / 93.6 ms; frame p99 89 ms). The GPU is not the limit (gpu median <= 5.7 ms). Player impact: a felt hitch roughly every twentieth frame while standing in a settlement, on a fast PC.
+  Final state: the system responsible for the settlement-standing CPU spikes is named from a profile or timing marks and fixed (work spread over frames, moved off the frame, or pre-warmed). On schnellerPC, medium-preset settlement-standing reaches the user's target: mostly three-digit fps, below 60 fps (16.7 ms frame) only in rare exceptions, no hitches; high stays well playable.
+  Evidence: per-system attribution of the spikes; Playwright benchmark on WebGPU showing settlement-standing cpu p95 <= 2x median for medium and high; Vitest for changed scheduling logic; picture check of a settlement frame (no visible pop-in regression); the user's re-run on schnellerPC.
+  All preset values stay in src/config/quality.ts (calibratable marked); no new runtime dependency.
+  Bundle: Steuerung & Performance.
+  Source: user request of 02.12.2026 19:39 ("Beide Punkte ganz vorne in der Queue einreihen"), proposed 19:36 as "Ruckler beim Stehen in Siedlungen auf allen Stufen beseitigen".
