@@ -1189,7 +1189,7 @@ async function main(argv) {
     if (journal.stages[stage]) return
     const recorded = recordLandingStage({ repoDir: REPO_ROOT, batchId, stage, evidence: { at: Date.now(), ...evidence } })
     if (!recorded.ok) throw new LandingError(`landing journal refused ${stage} evidence: ${recorded.reason}`, {
-      step: stage === 'merge' ? 'merge' : stage === 'bookkeeping' ? 'push' : 'board',
+      step: stage === 'landed' ? 'board' : stage,
       repair: `re-run land-point for point ${number} with the same batch and landing IDs`,
     })
     journal = recorded.transaction
@@ -1461,10 +1461,18 @@ async function main(argv) {
       }
     }
     if (journal && !journal.stages.bookkeeping) {
-      const commitSha = resume && !needsTickCommit
-        ? tickCommitOn({ merge: journal.stages.merge.mergeSha, revision: confirmedMain, number })
-        : confirmedMain
-      recordStage('bookkeeping', { complete: true, commitSha })
+      try {
+        const commitSha = resume && !needsTickCommit
+          ? tickCommitOn({ merge: journal.stages.merge.mergeSha, revision: confirmedMain, number })
+          : confirmedMain
+        recordStage('bookkeeping', { complete: true, commitSha })
+      } catch (e) {
+        if (e instanceof LandingError) throw e
+        throw new LandingError(childWords(e), {
+          step: 'bookkeeping',
+          repair: `re-run land-point for point ${number} with the same batch and landing IDs`,
+        })
+      }
     }
 
     let closing = { ok: true, detail: '' }

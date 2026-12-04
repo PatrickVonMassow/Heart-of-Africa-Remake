@@ -1384,6 +1384,24 @@ git(['push', '-q', '--force', 'origin', commit + ':refs/heads/board'])`
     expect(readLanding(batch.options).stages.merge.mergeSha).toBe(acceptedMerge)
   })
 
+  it('reports the confirmed push separately when batch bookkeeping fails', () => {
+    const f = landingScene({ worktree: true })
+    const tick = f.tick()
+    const mergeSha = f.run(['rev-parse', 'HEAD^1'])
+    const { args, store } = prepareBatch(f, { merge: { at: 2, mergeSha, publicationId: 'landing' } })
+    f.write('scripts/audit-check.mjs', `import { unlinkSync } from 'node:fs';
+unlinkSync(${JSON.stringify(join(store.dir, 'landing.json'))})`)
+
+    const result = f.cli(args)
+    expect(result.status, result.output).toBe(1)
+    expect(f.originMain()).toBe(tick)
+    expect(result.output).toMatch(/OK\s+push /)
+    expect(result.output).toMatch(/FAIL\s+bookkeeping.*landing journal refused bookkeeping evidence/)
+    expect(f.events()).toEqual(['build', 'lint', 'test:unit'])
+    expect(f.heads()).toEqual([branch, 'main'])
+    expect(existsSync(f.pointTree)).toBe(true)
+  })
+
   it('re-gates the committed tick after a rejected push before publishing or cleaning up', () => {
     const f = landingScene({ worktree: true })
     f.run(['config', 'remote.origin.pushurl', join(f.work, 'unreachable')])
