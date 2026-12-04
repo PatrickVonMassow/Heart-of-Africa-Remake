@@ -48309,3 +48309,16 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Blind four-eyes 02.12.2026 (proposal C, U4).
   Bundle: unbundled (process scripts only).
   Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
+
+- [x] 1618. Simplify the Stop hooks USER-ANSWERED(2026-12-04)
+  Placement: front of the queue, after 1617 (user order 02.12.2026: "Vorne in die Queue").
+  Observed: Stop-hook rounds consumed context in session 0dc4072c (02.12.2026) up to the late boundary at 190k.
+  Final state: the "infrastructure simplification" card is approved narrowly and carried out for the Stop hooks: Stop hooks that repeatedly demand rework at turn end and so eat context are merged or switched off.
+  - An inventory of the Stop hooks from .claude/settings.json with measured blocking frequency (e.g. from recent transcripts) is in the point's closure.
+  - Hooks that demonstrably hold up a valid handover or answer through repeated rework rounds are switched off or merged into one check ("switch off, do not rebuild").
+  - Deletions and switch-offs only; no new mechanism, no rebuild (infrastructure freeze).
+  - Further simplifications beyond the Stop hooks are NOT part of this point; candidates go to docs/backlog.md.
+  - .claude/settings.json is a protected path: changes only in a session the user attends.
+  Blind four-eyes 02.12.2026 (U6).
+  Bundle: unbundled (process scripts and hooks only).
+  Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").

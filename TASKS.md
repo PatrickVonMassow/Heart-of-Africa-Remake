@@ -94,18 +94,6 @@ put it is the mistake this line exists to stop.
   Criticality: high - the game is unplayable on the user's weakest machine.
   Placement: directly after 1623, ahead of every other open point (user order 03.12.2026).
   Bundle: Steuerung & Performance.
-- [ ] 1618. Simplify the Stop hooks USER-ANSWERED(2026-12-04)
-  Placement: front of the queue, after 1617 (user order 02.12.2026: "Vorne in die Queue").
-  Observed: Stop-hook rounds consumed context in session 0dc4072c (02.12.2026) up to the late boundary at 190k.
-  Final state: the "infrastructure simplification" card is approved narrowly and carried out for the Stop hooks: Stop hooks that repeatedly demand rework at turn end and so eat context are merged or switched off.
-  - An inventory of the Stop hooks from .claude/settings.json with measured blocking frequency (e.g. from recent transcripts) is in the point's closure.
-  - Hooks that demonstrably hold up a valid handover or answer through repeated rework rounds are switched off or merged into one check ("switch off, do not rebuild").
-  - Deletions and switch-offs only; no new mechanism, no rebuild (infrastructure freeze).
-  - Further simplifications beyond the Stop hooks are NOT part of this point; candidates go to docs/backlog.md.
-  - .claude/settings.json is a protected path: changes only in a session the user attends.
-  Blind four-eyes 02.12.2026 (U6).
-  Bundle: unbundled (process scripts and hooks only).
-  Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
 - [ ] 1543. Smooth the CPU hitches while driving on medium and high USER-ANSWERED(2026-12-02)
   Observed: The user's notebook benchmark shows CPU p95 of 41 ms (medium) and 52 ms (high) during the drive against medians of 9-12 ms: periodic hitches that the player feels as stutter even when the GPU average would be fine. The user requires medium to be clearly smoother on mid-range notebooks.
 
