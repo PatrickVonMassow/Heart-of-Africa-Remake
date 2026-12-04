@@ -101,15 +101,6 @@ put it is the mistake this line exists to stop.
   Criticality: high - the game is unplayable on the user's weakest machine.
   Placement: directly after 1631, ahead of every other open point (user order 03.12.2026).
   Bundle: Steuerung & Performance.
-- [ ] 1630. Settlement suite red on WebGPU after the settlement CPU-hitch landing
-  The covering polish-settlement run on WebGPU must be green again after the settlement CPU-hitch landing.
-
-  Observed: covering polish-settlement WebGPU run 04.12.2026 04:29 UTC on main 060bcf4 (the hitch point had landed with section runs only), log local/verify-logs/2026-12-04T04-29-42-667-polish-settlement.log: 147 pass, 2 fail, 1 console error. (1) campfire-shadows OFF and ON read lit-minus-shadow [NaN, NaN, NaN] — probe pixels off-frame or projection empty; the last full WebGL 2 run 00:26 UTC before the landing was clean. (2) [ASSERT] render-place-hop-leak hop 4 zulu-village -> zulu-village textures 66 -> 91 (+25, allowed +24); the landing changed src/render/renderLeak.ts and figureWarmup.ts.
-  Measure first: run --section=campfire-shadows and the place-hop leak section on main and on 9289830 (before the landing) on WebGPU, and name which change moved each red.
-  Final state: both campfire-shadow checks read finite lit-minus-shadow values and pass, and the place-hop leak assert stays within its allowance, on both backends; the charges filed for these reds leave scripts/render-verify-charges.mjs with the fix.
-  Tests: Playwright polish-settlement on WebGPU and WebGL 2 (covering run, not sections only); Vitest for any changed leak-allowance or warmup logic; picture check of the campfire-shadow frame.
-  Source: agent finding of 04.12.2026 05:04 UTC via the findings carrier (session unknown).
-  Bundle: Steuerung & Performance.
 - [ ] 1492. On the low preset the task walker's head-load cone pierces the bundle at full kneel
   (measured 09.11.2026 on feat/1301 43d129505, polish-villagers --section=village-walk, WebGPU).
   With detailLevel low, at the first frame with `inhabitant.userData.kneel === 1` the task
