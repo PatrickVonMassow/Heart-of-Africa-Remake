@@ -108,6 +108,10 @@ put it is the mistake this line exists to stop.
   - Resume eligibility: a point whose tick already reached origin/main but whose later steps (board, cleanup, synced, closing) did not all finish IS eligible and continues from its first unfinished step. "Fully landed" means every step's end state is measured as reached; only that, and an unknown number, are refused.
   - Completion evidence comes from MEASURED state, never from the journal alone (the journal exists only with --batch and gains no fields): tick on origin/main; the board carries the card land-point writes for the point and the dashboard guard's synced state is current; no worktree, local branch or remote branch of the point remains. A run without --batch derives everything from that state.
   - "Done card" in this point means the card land-point writes today (the closing card); the Erledigt card stays with the point boundary, unchanged.
+  Clarified 04.12.2026 06:40 (owner, after the second escalation "dashboard-guard --synced refuses erledigt-missing before the boundary"):
+  - `synced` is NOT a completion criterion: it is idempotent and never stops the chain, so every resumed run simply re-runs it last and reports its verdict exactly as a fresh landing does today (an erledigt-missing refusal before the boundary stays the known red last step, unchanged).
+  - Board step reached = the board carries the closing card for the point OR its Erledigt card (the boundary has already replaced the closing card).
+  - Fully landed (refused) = tick on origin/main + that board card + no worktree, local or remote branch of the point. dashboard-guard is not changed by this point.
   Blind four-eyes 02.12.2026 (Opus + Sol proposals merged as U3).
   Bundle: unbundled (process scripts only).
   Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
