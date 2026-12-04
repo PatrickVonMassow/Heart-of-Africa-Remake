@@ -1358,6 +1358,30 @@ git(['push', '-q', '--force', 'origin', commit + ':refs/heads/board'])`
     return { options, store, args: ['--batch', options.batchId, '--landing-id', claimant.landingId] }
   }
 
+  it('stops before the tick when the unit gate refuses the landing point', () => {
+    const f = landingScene()
+    f.write('bin/npm', `#!/bin/sh
+printf '%s\\n' "$2" >> events
+if [ "$2" = test:unit ] && [ "$HOA_LANDING_POINT" = "$BOOKED_POINT" ]; then
+  exit 1
+fi
+`)
+    const args = ['--model', MAIN.trailerName]
+    const blocked = f.cli(args, { BOOKED_POINT: '47' })
+    expect(blocked.status, blocked.output).toBe(1)
+    expect(blocked.output).toMatch(/FAIL\s+gate.*unit red/)
+    expect(f.events()).toEqual(['build', 'lint', 'test:unit'])
+    expect(readFileSync(join(f.work, 'TASKS.md'), 'utf8')).toBe(tasksText)
+    expect(readFileSync(join(f.work, 'docs/tasks-archive.md'), 'utf8')).toBe(archiveText)
+    expect(f.originMain()).toBe(f.base)
+
+    const unbooked = f.cli(args, { BOOKED_POINT: '48' })
+    expect(unbooked.status, unbooked.output).toBe(0)
+    expect(unbooked.output).toMatch(/OK\s+tick/)
+    expect(f.originMain()).toBe(f.run(['rev-parse', 'HEAD']))
+    expect(f.run(['show', 'HEAD:docs/tasks-archive.md'])).toContain('- [x] 47.')
+  })
+
   it('records the new merge on a second landing after post-merge reconciliation rolls back the first', () => {
     const f = landingScene()
     const batch = prepareBatch(f)
