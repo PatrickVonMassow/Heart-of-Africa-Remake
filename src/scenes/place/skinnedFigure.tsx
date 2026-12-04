@@ -10,11 +10,12 @@
 // verification reads — `figure-head`, `hand-left`, `hand-right` — sit on the
 // bones, so they report where the drawn body really is.
 
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
 import { ScenePortal } from './scenePortal'
 import * as THREE from 'three/webgpu'
 import { FIGURE_LIMBS } from '../../render/figures'
+import { FigureWarmupEnabled, queueFigureWarmup } from '../../render/figureWarmup'
 import { applyFigurePose, restingArmRefs, type FigureLimbs } from '../../render/figurePose'
 import { advanceGesture, ELBOW_DEFAULT, gesturePose, type FigurePose, type GestureState } from '../../render/gesture'
 import {
@@ -454,6 +455,8 @@ export function SkinnedFigure({
     return build === undefined ? own : { ...own, build }
   }, [key, scale, sex, age, build])
   const rig = useMemo(() => buildRig(id, look, cloth, skin, office, dress), [id, look, cloth, skin, office, dress])
+  const warmupEnabled = useContext(FigureWarmupEnabled)
+  const warmupScene = useThree((s) => s.scene)
   // The skeleton (and its bone texture) is this figure's own; the geometry is
   // shared through the caches, its GPU side held while any figure draws it.
   // A layout effect: the hold lands in the commit that mounts the figure, so a
@@ -461,11 +464,13 @@ export function SkinnedFigure({
   useLayoutEffect(() => {
     const geos = rig.meshes.map((m) => m.geometry)
     geos.forEach(holdGeometry)
+    const cancelWarmup = warmupEnabled ? queueFigureWarmup(warmupScene, rig.meshes) : undefined
     return () => {
+      cancelWarmup?.()
       geos.forEach(releaseGeometry)
       rig.skeleton.dispose()
     }
-  }, [rig])
+  }, [rig, warmupEnabled, warmupScene])
   const L = FIGURE_LIMBS
   // THE VIRTUAL PRIMITIVE RIG the poses are written onto — the primitive
   // figure's pivots exactly (placeFigure.tsx), drawing nothing.

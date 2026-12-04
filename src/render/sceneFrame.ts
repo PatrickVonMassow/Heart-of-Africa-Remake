@@ -2,6 +2,7 @@ import { Matrix4, NodeFrame, NodeUpdateType, Vector2, type RenderPipeline, type 
 import { velocity } from 'three/tsl'
 import type TRAANode from 'three/addons/tsl/display/TRAANode.js'
 import type { createScenePass } from './scenePass'
+import { withFigureWarmup } from './figureWarmup'
 
 // r185 exposes these at runtime but omits them from its TRAANode declarations.
 // Bind its jitter to the scene's projection storage, whose lifetime is longer
@@ -46,7 +47,7 @@ export function createSceneFrame(scenePass: ReturnType<typeof createScenePass>, 
           renderer.getDrawingBufferSize(size)
           temporal.setViewOffset(size.width, size.height)
         }
-        scenePass.updateBefore(frame)
+        withFigureWarmup(scenePass.scene, () => scenePass.updateBefore(frame))
         processing.render()
       } finally {
         if (temporal) temporal.clearViewOffset()

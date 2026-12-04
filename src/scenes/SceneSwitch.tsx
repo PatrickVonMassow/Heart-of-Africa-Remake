@@ -14,10 +14,15 @@ import { useGame } from '../state/store'
 import { TravelScene } from './travel/TravelScene'
 import { PlaceScene } from './place/PlaceScene'
 import { currentPlaceVisit, subscribePlaceVisit } from '../state/placeVisit'
+import { FigureWarmupEnabled } from '../render/figureWarmup'
 
 export function SceneSwitch() {
   const mode = useGame((s) => s.mode)
   const placeId = useGame((s) => s.placeId)
   const visitKey = useSyncExternalStore(subscribePlaceVisit, currentPlaceVisit)
-  return mode === 'travel' ? <TravelScene /> : <PlaceScene key={`${placeId ?? 'place'}#${visitKey}`} />
+  return mode === 'travel' ? <TravelScene /> : (
+    <FigureWarmupEnabled.Provider value={true}>
+      <PlaceScene key={`${placeId ?? 'place'}#${visitKey}`} />
+    </FigureWarmupEnabled.Provider>
+  )
 }
