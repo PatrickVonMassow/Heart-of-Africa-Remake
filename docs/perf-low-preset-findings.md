@@ -1,0 +1,101 @@
+# Low preset on the very slow PC
+
+## Frame-aligned F8 attribution
+
+Both captures used Chrome 140, WebGPU on Intel Gen 8, 1536 × 864 CSS pixels,
+native DPR 1.25 and low render DPR 0.80. Both are aborted full-budget runs.
+`local/sehrLangsamerPC2.json` (build `e503fac`) contains three low rows.
+`local/sehrLangsamerPC3.json` (build `c287381`, with frame alignment) ended
+after 216 seconds with only the two standing rows. The export does not say why
+it stopped or whether driving reached settling or sampling.
+
+All timings are milliseconds. CPU subdivisions are medians using the same
+frame subset as the reported CPU median. GPU pass columns are means over the
+timed frames. FPS comes from the median interval between frame starts.
+
+| Capture | Low phase | Frame median / p95 / max | FPS | CPU median | CPU update / scene / post | GPU median | `output` / `canvas` | GPU frames |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| PC2 | Savanna standing | 58.2 / 87.1 / 215.9 | 17.2 | 50.9 | — | 29.36 | 28.51 / 2.04 | 76 |
+| PC2 | Desert standing | 43.0 / 182.8 / 9520.8 | 23.3 | 29.8 | — | 28.57 | 42.00 / 2.49 | 61 |
+| PC2 | Savanna driving | 262.4 / 506.4 / 7758.6 | 3.8 | 26.2 | — | 118.55 | 122.97 / 4.37 | 39 |
+| PC3 | Savanna standing | 165.4 / 504.6 / 587.7 | 6.0 | 22.5 | 14.3 / 7.5 / 0.5 | 164.56 | 159.89 / 1.45 | 150 |
+| PC3 | Desert standing | 216.2 / 625.4 / 9724.8 | 4.6 | 12.4 | 6.1 / 5.9 / 0.4 | 217.38 | 182.41 / 24.50 | 150 |
+
+- **Driving GPU increase.** In PC2, the driving increase appears mainly in
+  `output`. This is the scene pass into the render target named `output` by
+  Three's `PassNode`. The final draw to screen is `canvas` (see
+  [sceneFrame.ts](../src/render/sceneFrame.ts) and
+  [benchmarkPasses.ts](../src/systems/benchmarkPasses.ts)). PC3 confirms that
+  scene rendering dominates standing GPU time, but has no driving row to
+  explain the increase with motion. PC2 captures only part of each phase's
+  GPU sample. The builds and readback coverage differ, so the two standing
+  comparisons cannot isolate a regression or identify a costly scene group.
+- **Standing CPU.** The 50.9 ms savanna CPU median did not recur. PC3 places
+  most savanna CPU time before scene submission. Desert splits roughly evenly
+  between updates and scene submission. The update bucket covers frame work
+  collectively and the report has no per-system breakdown. Each sampled
+  standing frame in PC3 recorded zero terrain upload bytes and constant
+  dressing bytes (222,976 savanna, 242,816 desert). Those counters measure
+  writes to the tracked buffers, so they cannot assign CPU time to a system.
+- **Multi-second stalls.** Desert interval 65 spans 9724.8 ms with 12.8 ms
+  of CPU work and 234.7 ms of GPU passes on frame 65. Interval 66 spans
+  2853.5 ms with 11.7 ms CPU and 187.6 ms GPU. Upload counts stay at the
+  phase's usual values. The stall is visible in the frame cadence and
+  remains unattributed by the render callbacks and GPU timestamps. Those
+  timestamps measure pass execution and omit queue wait and presentation.
+  PC2's driving stall has no frame-aligned evidence.
+
+In PC3, only 24 of 149 savanna-standing intervals and 19 of 149
+desert-standing intervals are faster than 30 fps. Respectively, 124 and 129
+are slower than 20 fps. Driving and the full-run target remain unverified.
+
+## Same-build standing comparison
+
+Both historical builds polled for timestamp readbacks per frame, with one
+resolve in flight at a time. The older build used the last frame in each
+resolved batch. The newer build retains the available pass timings for each
+sampled frame ID and counts buffer uploads during the low travel sample.
+The historical medians therefore describe different sets of GPU frames.
+
+On the Intel Gen 8 PC, open the same build with each query below and run F8
+from a fresh reload, with the tab in the foreground and the same Chrome
+version, viewport and DPR. Download the JSON for each run. Each mode uses
+the same scene, fixed timestep, settle count and sample count.
+
+| Query | GPU timestamps and readback | Upload counting |
+|---|---|---|
+| `?benchCapture=full` | On | On for sampled low travel |
+| `?benchCapture=timestamps-only` | On | Off |
+| `?benchCapture=off` | Off | Off |
+
+The export records `captureMode`. Compare wall frame intervals and CPU time
+for the two standing rows in all three modes. Compare GPU medians and sample
+coverage in the first two modes to check the effect of upload counting.
+The off run has no GPU durations, so its frame cadence measures the practical
+effect of enabling GPU timestamp capture, including query writes and readback.
+Repeat in reverse order if the difference varies across runs. If a sweep
+stops, include the visible phase, the reason if known and the partial report.
+
+The comparison is pending. A confirmed render regression can then be
+bisected over `e503fac..c287381` with a common timing method and capture mode.
+
+## Proposed split
+
+1. **Low scene GPU cost.** Capture all three low travel phases on the Intel
+   Gen 8 PC, with completion of the driving row as the first milestone. If the
+   full sweep aborts again, capture the same low driving route independently
+   with the same settle and sample counts. Attribute the costly scene draws
+   with controlled same-build probes that isolate terrain, dressing and other
+   scene or attachment costs one at a time.
+2. **Low standing CPU.** Profile the standing update and scene-submit
+   callbacks on the same PC. Identify which systems account for the measured
+   CPU time and whether the older 51 ms median can be reproduced.
+3. **Low multi-second frame gaps.** Record a browser performance trace with
+   frame boundaries, main-thread tasks, GPU scheduling and presentation
+   around the desert stall, then check driving for the same signature.
+   Record the stop reason and the phase or stage if F8 aborts again.
+
+The captures support this diagnostic split. Production changes need a
+specific measured cause. The deciding check is a full F8 rerun on the same
+PC after the fixes, with low mostly above 30 fps and rarely below 20 fps in
+all three travel phases.

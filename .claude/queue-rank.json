@@ -863,12 +863,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1624": {
-      "at": "2026-12-03T18:07:01.830Z",
-      "why": "split from 1623 (user order 03.12.2026, ganz vorne)",
-      "origin": "machine",
-      "place": "ahead"
-    },
     "1625": {
       "at": "2026-12-03T21:14:46.271Z",
       "why": "user order 03.12.2026 without placement (1627/1628 after 1623/1624); last is right",
@@ -898,6 +892,18 @@
       "why": "Agent finding, no user order; pre-existing settlement hitch behind the open performance orders",
       "origin": "machine",
       "place": "last"
+    },
+    "1631": {
+      "at": "2026-12-04T11:27:50.218Z",
+      "why": "split from 1624 (user order 03.12.2026: ganz vorne in der Queue)",
+      "origin": "machine",
+      "place": "ahead"
+    },
+    "1632": {
+      "at": "2026-12-04T13:17:19.679Z",
+      "why": "split from priority point 1631 (originally 1624, user order 03.12.2026)",
+      "origin": "machine",
+      "place": "ahead"
     }
   },
   "boundary": {
@@ -908,7 +914,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-04T09:00:18.401Z",
+    "at": "2026-12-04T13:17:19.683Z",
     "points": [
       184,
       200,
@@ -1101,14 +1107,14 @@
       1607,
       1608,
       1612,
-      1618,
-      1624,
       1625,
       1626,
       1627,
       1628,
       1629,
-      1630
+      1630,
+      1631,
+      1632
     ]
   }
 }

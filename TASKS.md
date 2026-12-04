@@ -78,34 +78,29 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1624. Low preset reaches the frame-rate target on the very slow PC AWAITING-CONFIRMATION(2026-12-04; user-input: Voller F8-Benchmark auf dem sehr langsamen PC, hand back: die Benchmark-JSON, where: local/sehrLangsamerPC3.json plus Chat-Nachricht, safe prepared state: 1623 gelandet, Bericht bildgenau)
-  Source: split from point 1623 on 03.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
-  vorne in der Queue", benchmark `local/sehrLangsamerPC2.json`).
+- [ ] 1632. Low preset reaches the frame-rate target on the very slow PC
+  Source: split from 1631 on 04.12.2026 (originally 1624; user order 03.12.2026 "Ja, als Auftrag
+  einreihen, ganz vorne in der Queue").
   User target: on low mostly above 30 fps, rarely below 20.
-  Final state: on the user's very slow PC the low preset reaches that target in savanna-standing,
-  desert-standing and savanna-driving of a full F8 benchmark run.
+  Final state: on the user's very slow PC (Intel Gen 8, WebGPU) the low preset reaches that target in
+  savanna-standing, desert-standing and savanna-driving of a full F8 benchmark run.
   Work (in order; split again if it does not converge):
-  1. Ask the user for a re-run on the very slow PC with 1623's frame-aligned report.
-  2. Fix the cause of the driving `output`-pass increase, the 51 ms standing CPU median and the
-     multi-second stalls (remove them or move them out of play).
-  Verifiable: Vitest for the fixes; Playwright benchmark suite on WebGPU; picture check of
-  low-preset frames on both backends. Evidence: the user's re-run on the very slow PC.
-  Blocked on: the user's re-run (step 1) after 1623 landed.
+  1. Evaluate the user's three same-build F8 runs (`?benchCapture=full`, `timestamps-only`, `off`;
+     protocol in `docs/perf-low-preset-findings.md`): an observer effect of the capture explains the
+     standing GPU rise (savanna 29 -> 165 ms, desert 29 -> 217 ms) or it does not; bisect e503fac..c287381
+     with one capture mode if it is a render regression.
+  2. Low scene GPU cost: complete the low driving row (record the stop reason if F8 aborts) and
+     attribute the `output`-pass cost with same-build probes (terrain, dressing, other scene costs).
+  3. Low standing CPU: name the systems behind the standing update/scene-submit time.
+  4. Multi-second frame gaps: browser performance trace around the desert stall, then check driving.
+  5. Fix the named causes (remove them or move them out of play); preset values stay in
+     src/config/quality.ts, marked calibratable.
+  Verifiable: Vitest for the fixes; Playwright benchmark suite on WebGPU; picture check of low-preset
+  frames on both backends. Evidence: the user's re-run on the very slow PC.
+  Blocked on: the user's three capture-mode runs on the very slow PC (step 1) and later measurements.
   Criticality: high - the game is unplayable on the user's weakest machine.
-  Placement: directly after 1623, ahead of every other open point (user order 03.12.2026).
+  Placement: directly after 1631, ahead of every other open point (user order 03.12.2026).
   Bundle: Steuerung & Performance.
-- [ ] 1618. Simplify the Stop hooks AWAITING-CONFIRMATION(2026-12-04; user-input: Hook-Abschaltungen in .claude/settings.json in betreuter Sitzung freigeben, hand back: Freigabe per Chat, where: Chat-Nachricht, safe prepared state: Punkt unangefangen, kein Branch, main sauber)
-  Placement: front of the queue, after 1617 (user order 02.12.2026: "Vorne in die Queue").
-  Observed: Stop-hook rounds consumed context in session 0dc4072c (02.12.2026) up to the late boundary at 190k.
-  Final state: the "infrastructure simplification" card is approved narrowly and carried out for the Stop hooks: Stop hooks that repeatedly demand rework at turn end and so eat context are merged or switched off.
-  - An inventory of the Stop hooks from .claude/settings.json with measured blocking frequency (e.g. from recent transcripts) is in the point's closure.
-  - Hooks that demonstrably hold up a valid handover or answer through repeated rework rounds are switched off or merged into one check ("switch off, do not rebuild").
-  - Deletions and switch-offs only; no new mechanism, no rebuild (infrastructure freeze).
-  - Further simplifications beyond the Stop hooks are NOT part of this point; candidates go to docs/backlog.md.
-  - .claude/settings.json is a protected path: changes only in a session the user attends.
-  Blind four-eyes 02.12.2026 (U6).
-  Bundle: unbundled (process scripts and hooks only).
-  Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
 - [ ] 1543. Smooth the CPU hitches while driving on medium and high USER-ANSWERED(2026-12-02)
   Observed: The user's notebook benchmark shows CPU p95 of 41 ms (medium) and 52 ms (high) during the drive against medians of 9-12 ms: periodic hitches that the player feels as stutter even when the GPU average would be fine. The user requires medium to be clearly smoother on mid-range notebooks.
 

@@ -48309,3 +48309,39 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Blind four-eyes 02.12.2026 (proposal C, U4).
   Bundle: unbundled (process scripts only).
   Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
+
+- [x] 1618. Simplify the Stop hooks USER-ANSWERED(2026-12-04)
+  Placement: front of the queue, after 1617 (user order 02.12.2026: "Vorne in die Queue").
+  Observed: Stop-hook rounds consumed context in session 0dc4072c (02.12.2026) up to the late boundary at 190k.
+  Final state: the "infrastructure simplification" card is approved narrowly and carried out for the Stop hooks: Stop hooks that repeatedly demand rework at turn end and so eat context are merged or switched off.
+  - An inventory of the Stop hooks from .claude/settings.json with measured blocking frequency (e.g. from recent transcripts) is in the point's closure.
+  - Hooks that demonstrably hold up a valid handover or answer through repeated rework rounds are switched off or merged into one check ("switch off, do not rebuild").
+  - Deletions and switch-offs only; no new mechanism, no rebuild (infrastructure freeze).
+  - Further simplifications beyond the Stop hooks are NOT part of this point; candidates go to docs/backlog.md.
+  - .claude/settings.json is a protected path: changes only in a session the user attends.
+  Blind four-eyes 02.12.2026 (U6).
+  Bundle: unbundled (process scripts and hooks only).
+  Source: user request of 02.12.2026 20:59 UTC via the findings carrier (approved: "ja").
+
+- [x] 1624. Very slow PC re-run attributed per low phase USER-ANSWERED(2026-12-04)
+  Source: split from point 1623 on 03.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
+  vorne in der Queue", benchmark `local/sehrLangsamerPC2.json`); narrowed to its attribution step on
+  04.12.2026 (split: the report names no fixable cause, the fix work is now point 1631).
+  Final state: the user's re-run `local/sehrLangsamerPC3.json` and the earlier `sehrLangsamerPC2.json`
+  are attributed per low phase (frame, CPU, GPU pass, upload columns) in
+  `docs/perf-low-preset-findings.md`, with the stalls and the missing driving row stated as such and a
+  diagnostic split proposed.
+  Verifiable: the doc on main; docs-only, no runtime change.
+  Bundle: Steuerung & Performance.
+
+- [x] 1631. Same-build capture controls for the slow-PC standing GPU rise
+  Source: split from point 1624 on 04.12.2026 (user order 03.12.2026 "Ja, als Auftrag einreihen, ganz
+  vorne in der Queue"; attribution in `docs/perf-low-preset-findings.md`). Cut again on 04.12.2026: the
+  local part of step 1 stays here; everything that needs the user's re-run moved to 1632.
+  Final state: F8 accepts `?benchCapture=full|timestamps-only|off` so the same build can be measured with
+  GPU timestamp readback and upload counting on/off; the export records `captureMode`; the findings doc
+  explains why the historical medians (e503fac vs c287381) used different GPU frame sets and gives the
+  Intel Gen 8 measurement protocol.
+  Verifiable: Vitest for both reduced capture modes (benchmarkRun.test.ts).
+  Criticality: high - prerequisite for the slow-PC fix.
+  Bundle: Steuerung & Performance.

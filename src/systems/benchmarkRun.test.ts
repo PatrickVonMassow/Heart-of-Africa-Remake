@@ -3,7 +3,7 @@
 // reason and writes no rows, instead of publishing vsync-paced empty frames as
 // fps. R3F's frame hooks are replaced by a pump this test drives.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { freshGame, withWorld } from '../test/store'
 import { useUi } from '../state/ui'
 import { useGame } from '../state/store'
@@ -251,7 +251,9 @@ it('joins delayed GPU batches, CPU phases and the next frame interval by sampled
   }
 
   expect(batched).toBe(true)
-  const [row] = report().rows
+  const result = report()
+  expect(result.captureMode).toBe('full')
+  const [row] = result.rows
   const frames = row.frameDiagnostics!
   expect(frames).toHaveLength(sample)
   expect(frames[0]).toEqual({
@@ -276,6 +278,64 @@ it('joins delayed GPU batches, CPU phases and the next frame interval by sampled
   expect(gl.backend.finishRender).toBe(originalFinish)
   expect(gl.backend.trackTimestamp).toBe(false)
   expect(queue.writeBuffer).toBe(originalWrite)
+})
+
+it.each(['off', 'timestamps-only'] as const)('runs the same standing sample with capture mode %s', async (mode) => {
+  const url = window.location.href
+  window.history.replaceState(null, '', `?benchCapture=${mode}`)
+  onTestFinished(() => window.history.replaceState(null, '', url))
+  const queue = { writeBuffer: vi.fn() }
+  const backend = {
+    isWebGPUBackend: true,
+    trackTimestamp: true,
+    device: { queue, createBuffer: vi.fn() },
+  }
+  const resolveTimestampsAsync = vi.fn(async () => 7)
+  const { writeBuffer } = queue
+  const gl = Object.assign(fakeContext(42), {
+    backend,
+    hasFeature: () => true,
+    resolveTimestampsAsync,
+    _bindings: { updateForRender() {} },
+    _geometries: {
+      updateAttributes: ({ object }: { object: { name: string } }) => {
+        if (object.name === 'travel-terrain') queue.writeBuffer()
+      },
+    },
+  })
+  const { updateAttributes } = gl._geometries
+  const gpuEnabled = mode === 'timestamps-only'
+  await pump(startBenchmark({ short: true }), () => {
+    if (useUi.getState().benchProgress?.phase !== BENCH_PHASES[0].name) useUi.getState().requestBenchAbort()
+  }, () => {
+    expect(backend.trackTimestamp).toBe(gpuEnabled)
+    expect(gl._geometries.updateAttributes).toBe(updateAttributes)
+    gl._geometries.updateAttributes({ object: { name: 'travel-terrain' } })
+    markBenchmarkSceneStart()
+    markBenchmarkPostStart()
+  })
+
+  expect(writeBuffer).toHaveBeenCalled()
+  expect(backend.trackTimestamp).toBe(true)
+  const result = report()
+  expect(result.captureMode).toBe(mode)
+  expect(result.gpuTiming.available).toBe(gpuEnabled)
+  expect(result.rows).toHaveLength(1)
+  const [row] = result.rows
+  const { sample } = benchFrameCounts(true)
+  expect(row).toMatchObject({ config: LOW_CONFIG_NAME, phase: BENCH_PHASES[0].name, drawCalls: 42, pixelRatio: 0.8 })
+  expect(row.frame.n).toBe(sample - 1)
+  expect(row.frameDiagnostics).toHaveLength(sample)
+  expect(row.frameDiagnostics!.every((frame) => frame.uploadBytes === null && frame.cpuPhases !== null)).toBe(true)
+  if (gpuEnabled) {
+    expect(resolveTimestampsAsync).toHaveBeenCalled()
+    expect(row.gpu?.median).toBe(7)
+  } else {
+    expect(resolveTimestampsAsync).not.toHaveBeenCalled()
+    expect(row.gpu).toBeNull()
+    expect(row.gpuPasses).toBeNull()
+    expect(result.gpuTiming.reason).toBe('GPU timestamp capture disabled for comparison')
+  }
 })
 
 it('starts the settlement frame count only when the settlement is mounted', async ({ onTestFinished }) => {
