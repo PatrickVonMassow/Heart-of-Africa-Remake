@@ -570,30 +570,47 @@ export function branchRepairHint(branch) {
  * remote one. A recheck that throws blocks too: an unanswerable question is not
  * permission.
  */
-export function deleteLandedBranch({ branch, blocked = '', recheck = null, git: runGit = git } = {}) {
+export function deleteLandedBranch({ branch, blocked = '', recheck = null, confirmedMain = '', remoteSha, git: runGit = git } = {}) {
   if (blocked) return { local: 'skipped', remote: 'skipped', problems: [], note: '', sha: '' }
   // READ FIRST, DELETE SECOND: after `branch -d` the ref is gone and the lease for
   // the remote deletion could no longer be formed.
   let sha = ''
   try {
     sha = String(runGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], { stdio: ['ignore', 'pipe', 'pipe'] }) ?? '').trim()
-  } catch {
-    /* an unreadable ref leaves the lease empty, which SKIPS the remote deletion */
-  }
-  try {
-    runGit(['branch', '-d', branch], { stdio: ['ignore', 'pipe', 'pipe'] })
+    if (!sha) throw new Error('empty local branch tip')
   } catch (e) {
-    return {
-      local: 'failed',
-      remote: 'skipped',
-      note: '',
-      sha,
-      problems: [
-        `local branch: ${(e && (e.stderr || e.message)) || e}`.split('\n')[0],
-        `remote branch: NOT deleted — the local deletion failed, and the usual cause is a worktree still standing on ${branch}`,
-      ],
+    if (e?.status !== 1) {
+      return { local: 'failed', remote: 'skipped', problems: ['the local branch tip could not be established'], note: '', sha }
     }
   }
+
+  const contains = (candidate) => {
+    try {
+      runGit(['merge-base', '--is-ancestor', candidate, confirmedMain], { stdio: 'ignore' })
+      return true
+    } catch {
+      return false
+    }
+  }
+  if (sha) {
+    try {
+      if (confirmedMain && !contains(sha)) throw new Error(`${sha.slice(0, 8)} is not proven to be on origin/main`)
+      runGit(['branch', '-d', branch], { stdio: ['ignore', 'pipe', 'pipe'] })
+    } catch (e) {
+      return {
+        local: 'failed',
+        remote: 'skipped',
+        note: '',
+        sha,
+        problems: [
+          `local branch: ${(e && (e.stderr || e.message)) || e}`.split('\n')[0],
+          `remote branch: NOT deleted — the local deletion failed, and the usual cause is a worktree still standing on ${branch}`,
+        ],
+      }
+    }
+  }
+  const local = sha ? 'ok' : 'skipped'
+  if (remoteSha === null) return { local, remote: 'skipped', problems: [], note: '', sha }
   let stop = ''
   if (typeof recheck === 'function') {
     try {
@@ -602,12 +619,15 @@ export function deleteLandedBranch({ branch, blocked = '', recheck = null, git: 
       stop = `the state could not be re-read before the remote deletion: ${`${(e && e.message) || e}`.split('\n')[0]}`
     }
   }
-  if (!stop && !sha) {
-    stop = 'the commit that branch stood on could not be read, so the remote deletion could not be made conditional on it'
+  // If the previous attempt deleted the local branch, use the measured remote
+  // tip only after proving that it is reachable on the confirmed main commit.
+  const lease = sha || remoteSha
+  if (!stop && !sha && (!lease || !confirmedMain || !contains(lease))) {
+    stop = 'the remote branch tip is not proven to be on origin/main'
   }
   if (stop) {
     return {
-      local: 'ok',
+      local,
       remote: 'skipped',
       problems: [],
       sha,
@@ -617,25 +637,25 @@ export function deleteLandedBranch({ branch, blocked = '', recheck = null, git: 
   try {
     // COMPARE-AND-SWAP, not a plain delete: the server refuses if origin/<branch>
     // is no longer the commit the landing merged.
-    runGit(['push', 'origin', `--force-with-lease=refs/heads/${branch}:${sha}`, '--delete', branch], {
+    runGit(['push', 'origin', `--force-with-lease=refs/heads/${branch}:${lease}`, '--delete', branch], {
       stdio: ['ignore', 'pipe', 'pipe'],
     })
   } catch (e) {
     const said = `${(e && (e.stderr || e.message)) || e}`
     const stale = /stale info|force-with-lease|rejected/i.test(said)
     return {
-      local: 'ok',
+      local,
       remote: 'failed',
       note: '',
       sha,
       problems: [
         stale
-          ? `remote branch: NOT deleted — origin/${branch} has moved off ${sha.slice(0, 8)} since the landing merged it, so somebody pushed to it; the remote branch is left standing on purpose`
+          ? `remote branch: NOT deleted — origin/${branch} has moved off ${lease.slice(0, 8)} since the landing merged it, so somebody pushed to it; the remote branch is left standing on purpose`
           : `remote branch: ${said}`.split('\n')[0],
       ],
     }
   }
-  return { local: 'ok', remote: 'ok', problems: [], note: '', sha }
+  return { local, remote: 'ok', problems: [], note: '', sha }
 }
 
 /**

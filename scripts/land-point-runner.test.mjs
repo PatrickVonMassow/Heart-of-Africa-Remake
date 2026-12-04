@@ -382,12 +382,11 @@ describe('the branch deletion is a SEQUENCE, not two independent commands', () =
     expect(calls.indexOf('rev-parse --verify --quiet refs/heads/feat/608-x')).toBeLessThan(calls.indexOf('branch -d feat/608-x'))
   })
 
-  it('SKIPS the remote when the branch\'s commit could not be read — no lease, no deletion', () => {
+  it('keeps both refs when the local branch tip could not be read', () => {
     const { calls, run } = recorder([], { sha: '' })
     const r = deleteLandedBranch({ branch: 'feat/608-x', git: run })
-    expect(r).toMatchObject({ local: 'ok', remote: 'skipped' })
-    expect(r.note).toMatch(/could not be made conditional/)
-    expect(calls.some((c) => c.includes('push origin'))).toBe(false)
+    expect(r).toMatchObject({ local: 'failed', remote: 'skipped' })
+    expect(calls).toEqual(['rev-parse --verify --quiet refs/heads/feat/608-x'])
   })
 
   it('names a REJECTED lease for what it is — somebody pushed to that branch', () => {
@@ -530,6 +529,22 @@ describe('the remote deletion is a compare-and-swap, against a real remote', () 
     expect(r.problems.join('\n')).toMatch(/has moved off/)
     // The branch — and the commit only it points at — is STILL on the remote.
     expect(remoteHeads()).toContain('feat/608-x')
+  })
+
+  it('retries the remote deletion after the local branch is gone, requiring the remote tip on origin/main', () => {
+    const { run, remoteHeads } = remoteScene()
+    const branch = 'feat/608-x'
+    const remoteSha = run(['rev-parse', branch])
+    run(['push', '-q', 'origin', 'main'])
+    run(['branch', '-d', branch])
+    const confirmedMain = run(['rev-parse', 'origin/main'])
+    const unmerged = deleteLandedBranch({ branch, confirmedMain: run(['rev-parse', 'HEAD^']), remoteSha, git: run })
+    expect(unmerged).toMatchObject({ local: 'skipped', remote: 'skipped' })
+    expect(unmerged.note).toMatch(/not proven to be on origin\/main/)
+    expect(remoteHeads()).toContain(branch)
+    expect(deleteLandedBranch({ branch, confirmedMain, remoteSha, git: run }))
+      .toMatchObject({ local: 'skipped', remote: 'ok' })
+    expect(remoteHeads()).not.toContain(branch)
   })
 })
 
