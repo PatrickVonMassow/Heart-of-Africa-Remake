@@ -2112,16 +2112,4 @@ export const RED_CHARGES = [
       'MEASURED 18.11.2026 on a quiet WebGPU host: --section=calf-shield-river 5 of 7 green on main d0a27cfc3 and '
       + '5 of 7 on feat/1063 93502b805, the same checks red on both. The flake is point 1539\'s. The charge dies with it.',
   })),
-  {
-    point: 1630,
-    suite: 'polish-children',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    kind: 'check',
-    match: /^no child that is walking is held motionless by the settlement/i,
-    why:
-      'RECORDED 03.12.2026 22:47 UTC on the uncommitted tree of 618268279 (run 8deb4404, died before its end), the same '
-      + 'tree as the stale-visit-day Maasai red fixed by 9fce01357; kidCount scales with that presence. Point 1630 '
-      + 'measures polish-children on main for it. The charge dies with point 1630.',
-  },
 ]
