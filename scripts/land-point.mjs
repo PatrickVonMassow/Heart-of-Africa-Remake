@@ -1123,13 +1123,25 @@ async function main(argv) {
   }
   const head = git(['rev-parse', 'HEAD'])
   const localWorkOrder = { tasksText: readIf(TASKS), archiveText: readIf(ARCHIVE) }
-  const resume = pointArchived({ number, ...localWorkOrder })
+  const locallyArchived = pointArchived({ number, ...localWorkOrder })
   const dirty = git(['status', '--porcelain'])
-  const needsTickCommit = Boolean(dirty && resume && pendingTick({ number, head, ...localWorkOrder }))
+  const needsTickCommit = Boolean(dirty && locallyArchived && pendingTick({ number, head, ...localWorkOrder }))
   if (dirty && !needsTickCommit) {
     console.error('land-point: the working tree is dirty. Commit or stash first.\n' + dirty)
     return 2
   }
+
+  const patterns = branchArg ? [`refs/heads/${branchArg}`] : [`refs/heads/feat/${number}`, `refs/heads/feat/${number}-*`]
+  const refs = remoteRefs('refs/heads/main', BOARD_REF, ...patterns)
+  const remoteMain = refs.get('refs/heads/main')
+  if (!remoteMain) {
+    console.error('land-point: origin/main could not be established.')
+    return 1
+  }
+  fetchObject(remoteMain)
+  const remoteWorkOrder = remoteMain === head && !dirty ? localWorkOrder : workOrderAt(remoteMain)
+  const pushed = pointArchived({ number, ...remoteWorkOrder })
+  const resume = locallyArchived || pushed
 
   // THE AUTHORING MODEL, CHECKED BEFORE ANYTHING MOVES. The tick commit carries
   // it, model-guard reads it, and a landing that discovered the problem after the
@@ -1169,6 +1181,7 @@ async function main(argv) {
   let landingClaimant
   let published
   let confirmedMain
+  let fastForward = false
   let completed = {}
   // A worktree written into after this instant may still be in use.
   const since = Date.now()
@@ -1176,7 +1189,7 @@ async function main(argv) {
     if (journal.stages[stage]) return
     const recorded = recordLandingStage({ repoDir: REPO_ROOT, batchId, stage, evidence: { at: Date.now(), ...evidence } })
     if (!recorded.ok) throw new LandingError(`landing journal refused ${stage} evidence: ${recorded.reason}`, {
-      step: stage === 'bookkeeping' ? 'push' : 'board',
+      step: stage === 'merge' ? 'merge' : stage === 'bookkeeping' ? 'push' : 'board',
       repair: `re-run land-point for point ${number} with the same batch and landing IDs`,
     })
     journal = recorded.transaction
@@ -1200,13 +1213,11 @@ async function main(argv) {
 
     if (resume) {
       const branchName = branchArg || journal?.branch
-      const patterns = branchName ? [`refs/heads/${branchName}`] : [`refs/heads/feat/${number}`, `refs/heads/feat/${number}-*`]
-      const refs = remoteRefs('refs/heads/main', BOARD_REF, ...patterns)
-      const remoteMain = refs.get('refs/heads/main')
-      if (!remoteMain) throw new LandingError('origin/main could not be established', { step: 'push' })
-      fetchObject(remoteMain)
-      const remoteWorkOrder = workOrderAt(remoteMain)
-      const pushed = pointArchived({ number, ...remoteWorkOrder })
+      if (branchName && !pointBranches([branchName], number).length && !branchArg) {
+        const ref = `refs/heads/${branchName}`
+        const sha = remoteRefs(ref).get(ref)
+        if (sha) refs.set(ref, sha)
+      }
       if (!pushed && headContainedIn(remoteMain, head) !== true) {
         throw new LandingError('local main cannot fast-forward origin/main', {
           step: 'push', repair: 'reconcile main with origin/main, then re-run',
@@ -1226,7 +1237,8 @@ async function main(argv) {
       if (pushed) published = publishedBoard(refs.get(BOARD_REF))
       const boardReached = pushed && landingBoardHasCard({ number, ...published })
       completed = completedLandingSteps({ pushed, boardReached, cleanupReached })
-      if (pushed && (needsTickCommit || (!boardReached
+      fastForward = pushed && !dirty && remoteMain !== head && headContainedIn(head, remoteMain) === true
+      if (pushed && !fastForward && (!locallyArchived || needsTickCommit || (!boardReached
         && openFingerprintOfTasks(localWorkOrder.tasksText) !== openFingerprintOfTasks(remoteWorkOrder.tasksText)))) {
         throw new LandingError('local main and origin/main disagree on the work order for the board', {
           step: 'board', repair: 'synchronize the local work order with origin/main, then re-run',
@@ -1265,6 +1277,7 @@ async function main(argv) {
 
   if (dry) {
     console.log(`landing plan for point ${number} (${branch}) — DRY, nothing was touched`)
+    if (fastForward) console.log('  RUN  fast-forward local main to the confirmed origin/main commit')
     for (const s of plan.steps) {
       console.log(`  ${s.run ? 'RUN ' : 'SKIP'} ${s.id.padEnd(8)} ${s.label}${s.reason ? ` — ${s.reason}` : ''}`)
     }
@@ -1281,6 +1294,15 @@ async function main(argv) {
   }
 
   try {
+    if (fastForward) {
+      try {
+        if (git(['rev-parse', 'HEAD']) !== head || git(['status', '--porcelain'])) throw new Error('local main changed during planning')
+        git(['merge', '--ff-only', remoteMain], { stdio: ['ignore', 'pipe', 'pipe'] })
+        if (git(['rev-parse', 'HEAD']) !== remoteMain) throw new Error('main did not reach the confirmed commit')
+      } catch (e) {
+        throw new LandingError('local main could not fast-forward to origin/main', { step: 'merge', repair: childWords(e) })
+      }
+    }
     if (!completed.merge) {
       const preMerge = { tasks: localWorkOrder.tasksText, archive: localWorkOrder.archiveText, sha: head }
       // 1. MERGE. --no-ff always (see MERGE_ARGS in the core for why).
@@ -1623,7 +1645,10 @@ async function main(argv) {
     }
   } catch (e) {
     error ??= e instanceof LandingError ? e : new LandingError(childWords(e), { step: 'unknown' })
-    if (!results.some((result) => result.verdict === VERDICT.failed)) step(error.step, VERDICT.failed, error.message)
+    if (!results.some((result) => result.verdict === VERDICT.failed)) {
+      results = results.filter((result) => result.id !== error.step)
+      step(error.step, VERDICT.failed, error.message)
+    }
   }
 
   const full = markNotReached({ plan, results })

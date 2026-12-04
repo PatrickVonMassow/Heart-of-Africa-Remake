@@ -1387,6 +1387,24 @@ git(['push', '-q', '--force', 'origin', commit + ':refs/heads/board'])`
     expect(f.cli().output).toContain('already fully landed')
   })
 
+  it('resumes when only the live main ref still has the tick', () => {
+    const f = landingScene()
+    const tick = f.tick()
+    f.run(['push', '-q', 'origin', 'main'])
+    f.run(['reset', '--keep', f.base])
+    // Both the local branch and its tracking ref are stale at invocation.
+    f.run(['update-ref', 'refs/remotes/origin/main', f.base])
+    const dry = f.cli(['--dry'])
+    expect(dry.status, dry.output).toBe(0)
+    expect(dry.output).toContain('fast-forward local main')
+    expect(f.run(['rev-parse', 'HEAD'])).toBe(f.base)
+    const resumed = f.cli()
+    expect(resumed.status, resumed.output).toBe(0)
+    expect(f.events()).toEqual(['closing', 'board', 'synced'])
+    expect(f.run(['rev-parse', 'HEAD'])).toBe(tick)
+    expect(f.heads()).toEqual(['board', 'main'])
+  })
+
   it('finishes a closing card after cleanup already removed the feature refs', () => {
     const f = landingScene()
     const tick = f.tick()
