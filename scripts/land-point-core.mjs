@@ -533,7 +533,7 @@ export function landingBoardHasCard({ number, board, archive }) {
 /** Steps that a retry has already reached, independently of any batch journal. */
 export function completedLandingSteps({ pushed, boardReached, cleanupReached } = {}) {
   if (pushed && boardReached && cleanupReached) {
-    throw new LandingError('the point is already fully landed', { step: 'tick' })
+    throw new LandingError('the point is already fully landed', { step: 'resume' })
   }
   const completed = {
     merge: 'the point is already ticked and archived locally',

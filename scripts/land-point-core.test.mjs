@@ -592,7 +592,7 @@ describe('the plan', () => {
     const plan = planLanding({ ...base, completed })
     expect(plan.steps.filter((step) => step.run).map((step) => step.id)).toEqual(['cleanup', 'synced'])
     expect(() => completedLandingSteps({ pushed: true, boardReached: true, cleanupReached: true }))
-      .toThrow('already fully landed')
+      .toThrow(expect.objectContaining({ message: 'the point is already fully landed', step: 'resume' }))
   })
 })
 
