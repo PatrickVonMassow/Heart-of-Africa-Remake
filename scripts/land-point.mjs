@@ -1343,7 +1343,6 @@ async function main(argv) {
         throw error
       }
 
-      if (journal) recordStage('merge', { mergeSha: git(['rev-parse', 'HEAD']), publicationId: landingId })
       // 1b. POST-MERGE RECONCILIATION (21.10.2026). A stale branch copy of TASKS.md
       // or a bad conflict resolution can drop points main gained; nothing is pushed
       // yet, so this is where the loss is still free to stop. The carrier's ticks are
@@ -1359,6 +1358,7 @@ async function main(argv) {
         step('gate', VERDICT.failed, verdictAfterMerge.message)
         throw error
       }
+      if (journal) recordStage('merge', { mergeSha: git(['rev-parse', 'HEAD']), publicationId: landingId })
       reportCarrierReconciliation('post-merge')
     } else {
       step('merge', VERDICT.skipped, completed.merge)

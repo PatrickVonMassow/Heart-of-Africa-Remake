@@ -1340,6 +1340,50 @@ git(['push', '-q', '--force', 'origin', commit + ':refs/heads/board'])`
     return { base, cli, cliAsync, events, heads, originMain, pointTree, run, tick, work, write }
   }
 
+  function prepareBatch(f, stages = {}) {
+    const options = { repoDir: f.work, batchId: 'batch' }
+    const store = openStateStore(options)
+    const claimant = { landingId: 'landing', sessionId: 'owner', fence: 1, stage: 'picture-webgl2' }
+    const candidateSha = f.run(['rev-parse', branch])
+    f.write('.claude/batch-lock.json', JSON.stringify({ ...claimant, claimedAt: 1 }))
+    const transaction = {
+      v: 1, batchId: options.batchId, pointId: '47', branch,
+      landingId: claimant.landingId, fence: claimant.fence,
+      candidateSha, targetSha: f.base, baseSha: f.base,
+      stage: Object.keys(stages).at(-1) ?? 'picture-webgl2',
+      stages: { candidate: { at: 1 }, ...stages },
+    }
+    writeFileSync(join(store.dir, 'landing.json'), JSON.stringify(transaction))
+    expect(acquireLandingLock({ ...options, claimant }).ok).toBe(true)
+    return { options, store, args: ['--batch', options.batchId, '--landing-id', claimant.landingId] }
+  }
+
+  it('records the new merge on a second landing after post-merge reconciliation rolls back the first', () => {
+    const f = landingScene()
+    const batch = prepareBatch(f)
+    const args = [...batch.args, '--model', MAIN.trailerName]
+    // The feature ref is still fetchable, but reconciliation cannot read its baseline.
+    f.run(['update-ref', '-d', 'refs/remotes/origin/main'])
+    const first = f.cli(args, { GIT_COMMITTER_DATE: '2026-12-01T11:00:00Z' })
+    expect(first.status, first.output).toBe(1)
+    expect(first.output).toMatch(/FAIL\s+gate.*origin\/main baseline could not be read/)
+    const rejectedMerge = f.run(['rev-parse', 'ORIG_HEAD'])
+    expect(f.run(['rev-parse', `${rejectedMerge}^1`])).toBe(f.base)
+    expect(f.run(['rev-parse', 'HEAD'])).toBe(f.base)
+    expect(f.originMain()).toBe(f.base)
+    expect(readLanding(batch.options).stages.merge).toBeUndefined()
+
+    f.run(['update-ref', 'refs/remotes/origin/main', f.base])
+    f.run(['config', 'remote.origin.pushurl', join(f.work, 'unreachable')])
+    const second = f.cli(args, { GIT_COMMITTER_DATE: '2026-12-01T11:01:00Z' })
+    expect(second.status, second.output).toBe(1)
+    expect(second.output).toMatch(/FAIL\s+push/)
+    expect(f.run(['show', 'HEAD:docs/tasks-archive.md'])).toContain('- [x] 47.')
+    const acceptedMerge = f.run(['rev-parse', 'HEAD^1'])
+    expect(acceptedMerge).not.toBe(rejectedMerge)
+    expect(readLanding(batch.options).stages.merge.mergeSha).toBe(acceptedMerge)
+  })
+
   it('re-gates the committed tick after a rejected push before publishing or cleaning up', () => {
     const f = landingScene({ worktree: true })
     f.run(['config', 'remote.origin.pushurl', join(f.work, 'unreachable')])
@@ -1453,18 +1497,7 @@ git(['push', '-q', '--force', 'origin', commit + ':refs/heads/board'])`
     f.run(['commit', '-q', '--allow-empty', '-m', 'An independent follow-up'])
     f.run(['push', '-q', 'origin', 'main'])
 
-    const options = { repoDir: f.work, batchId: 'batch' }
-    const store = openStateStore(options)
-    const claimant = { landingId: 'landing', sessionId: 'owner', fence: 1, stage: 'picture-webgl2' }
-    f.write('.claude/batch-lock.json', JSON.stringify({ ...claimant, claimedAt: 1 }))
-    const transaction = {
-      v: 1, batchId: options.batchId, pointId: '47', branch,
-      landingId: claimant.landingId, fence: claimant.fence,
-      stage: 'merge', stages: { candidate: { at: 1 }, merge: { at: 2, mergeSha, publicationId: claimant.landingId } },
-    }
-    writeFileSync(join(store.dir, 'landing.json'), JSON.stringify(transaction))
-    expect(acquireLandingLock({ ...options, claimant }).ok).toBe(true)
-    const args = ['--batch', options.batchId, '--landing-id', claimant.landingId]
+    const { options, store, args } = prepareBatch(f, { merge: { at: 2, mergeSha, publicationId: 'landing' } })
     const failed = f.cli(args, { FAIL_BOARD: 'yes' })
     expect(failed.output).toMatch(/FAIL\s+board/)
     const bookkeeping = readLanding(options).stages.bookkeeping
