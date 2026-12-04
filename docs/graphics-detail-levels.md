@@ -38,6 +38,8 @@ device pixel ratio is kept (no cap).
 | `fireShadowResolution` | 0 | 256 | 512 |
 | `fireShadowSoft` | off | off | on |
 | `terrainRefine` | off | on | on |
+| `terrainBuildBudgetMs` | 5 | 3 | 3 |
+| `terrainBuildSliced` | off | on | on |
 | `terrainBaseScale` | 0.375 | 1 | 1 |
 | `floraFogFactor` | 0.3 | 1 | 1 |
 | `floraDensity` | 0.35 | 1 | 1 |
@@ -112,6 +114,10 @@ added.
   realistic high-only variant (design.md §19.10).
 - **`terrainRefine`** — Near-ring terrain refinement (point 209); off on low for
   weak, geometry-bound GPUs.
+- **`terrainBuildBudgetMs`** — Main-thread ms per frame for sliced terrain chunk
+  builds while driving (docs/perf-1543-driving-hitches.md); calibratable.
+- **`terrainBuildSliced`** — Chunk builds yield mid-way at the budget; off on low,
+  whose unrefined chunks fit the budget whole (the pre-1543 behaviour).
 - **`terrainBaseScale`** — Segment scale for the base travel-terrain grid.
   Low reduces the dry chunk grids (56/28/20 → 21/11/8). Chunks around rivers
   and lake shores retain full base resolution. For calibration in development,

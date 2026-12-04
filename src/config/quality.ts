@@ -51,6 +51,16 @@ export interface QualityPreset {
   /** Near-ring terrain refinement (point 209); off on low for weak, geometry-
    *  bound GPUs. */
   terrainRefine: boolean
+  /** Main-thread milliseconds per frame the terrain chunk streaming may spend
+   *  on sliced chunk builds while driving (docs/perf-1543-driving-hitches.md).
+   *  Smaller = smoother CPU frame time but slower window fill; the prefetch
+   *  ahead of the heading hides the fill. Calibratable. */
+  terrainBuildBudgetMs: number
+  /** Chunk builds yield mid-way at the budget (ChunkGeometryBuild). Off builds
+   *  each chunk whole, as before point 1543: low meshes no refined 112-seg
+   *  chunks, so its builds fit the budget and slicing only spread the work
+   *  over more frames (owner F8, real GPU: low CPU median 3.8 → 5.6 ms). */
+  terrainBuildSliced: boolean
   /** Base terrain segments per ring, as a fraction of the full grid on dry chunks. */
   terrainBaseScale: number
   /** Flora fog-radius factor; <1 tightens the spawn circle so the instance
@@ -215,6 +225,8 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     fireShadowResolution: 0,
     fireShadowSoft: false,
     terrainRefine: false,
+    terrainBuildBudgetMs: 5, // calibratable — the pre-1543 value
+    terrainBuildSliced: false,
     terrainBaseScale: 0.375, // calibratable: fewer segments per side on dry chunks
     floraFogFactor: 0.3, // calibratable: reduce the streamed radius around the low camera
     floraDensity: 0.35, // calibratable: keep about a third of non-collidable dressing
@@ -263,6 +275,8 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     fireShadowResolution: 256, // the point-289 variant
     fireShadowSoft: false,
     terrainRefine: true,
+    terrainBuildBudgetMs: 3, // calibratable
+    terrainBuildSliced: true,
     terrainBaseScale: 1,
     floraFogFactor: 1,
     floraDensity: 1,
@@ -310,6 +324,8 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     fireShadowResolution: 512, // the costlier variant
     fireShadowSoft: true,
     terrainRefine: true,
+    terrainBuildBudgetMs: 3, // calibratable
+    terrainBuildSliced: true,
     terrainBaseScale: 1,
     floraFogFactor: 1,
     floraDensity: 1,

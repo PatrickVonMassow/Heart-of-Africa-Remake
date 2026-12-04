@@ -472,6 +472,10 @@ export const effectiveFireShadowResolution = (s: UiState): number => currentQual
 export const effectiveFireShadowSoft = (s: UiState): boolean => currentQuality(s).fireShadowSoft
 /** Near-ring terrain refinement (point 209) for the current level. */
 export const effectiveTerrainRefine = (s: UiState): boolean => currentQuality(s).terrainRefine
+/** Per-frame terrain chunk build budget (ms) for the current level. */
+export const effectiveTerrainBuildBudgetMs = (s: UiState): number => currentQuality(s).terrainBuildBudgetMs
+/** Whether terrain chunk builds are sliced across frames at the current level. */
+export const effectiveTerrainBuildSliced = (s: UiState): boolean => currentQuality(s).terrainBuildSliced
 /** Base terrain segment scale for the current level or its development override. */
 export const effectiveTerrainBaseScale = (s: UiState): number => {
   const scale = s.terrainBaseScaleOverride

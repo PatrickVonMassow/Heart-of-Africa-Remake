@@ -4,8 +4,10 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   FRAME_RING_CAP,
   PERF,
+  matchCpuProbeFrames,
   maxFrameMs,
   recordBurst,
+  recordCpuFrame,
   recordFrame,
   resetPerf,
 } from './perfProbe'
@@ -40,6 +42,29 @@ describe('frame ring (bounded rAF-delta history)', () => {
     expect(maxFrameMs()).toBe(180)
     expect(maxFrameMs(250)).toBe(20) // the spike before `since` is excluded
     expect(maxFrameMs(1000)).toBe(0)
+  })
+})
+
+describe('matchCpuProbeFrames', () => {
+  beforeEach(() => {
+    for (const frameTimestamp of [8, 16, 24]) {
+      recordCpuFrame({ frameTimestamp, t: frameTimestamp + 1, cpu: 1, work: {}, heapDropMb: 0 })
+    }
+  })
+
+  it('selects the same rendered frames as the benchmark sample', () => {
+    const samples = [{ frameTimestamp: 16 }, { frameTimestamp: 24 }]
+    expect(matchCpuProbeFrames(PERF.cpuFrames, samples)).toEqual(PERF.cpuFrames.slice(1))
+  })
+
+  it('rejects stale frames left by an unmounted travel scene', () => {
+    const samples = [{ frameTimestamp: 32 }, { frameTimestamp: 40 }]
+    expect(matchCpuProbeFrames(PERF.cpuFrames, samples)).toBeNull()
+  })
+
+  it('rejects an incomplete match even when the last frame matches', () => {
+    const samples = [{ frameTimestamp: 8 }, { frameTimestamp: 24 }]
+    expect(matchCpuProbeFrames(PERF.cpuFrames, samples)).toBeNull()
   })
 })
 

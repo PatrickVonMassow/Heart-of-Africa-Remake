@@ -32,6 +32,7 @@ import { getRenderContext } from '../render/renderContext'
 import { gpuHealthSnapshot, isDeviceLost } from '../render/gpuHealth'
 import { getTerrainRefine, resetTerrainRefine, setTerrainRefine } from '../scenes/travel/terrainLod'
 import { setClimateHazeEnabled } from '../scenes/travel/Climate'
+import { matchCpuProbeFrames, PERF } from '../scenes/travel/perfProbe'
 import { useGame } from '../state/store'
 import { benchEnterPlace } from './benchmarkEntry'
 import { effectiveDprCap, useUi } from '../state/ui'
@@ -85,6 +86,7 @@ import { captureBenchmarkUploads } from './benchmarkUploads'
 
 interface FrameSample {
   startedAt: number
+  frameTimestamp?: number
   cpuMs: number
   cpuPhases: BenchFrameDiagnostic['cpuPhases']
   uploadBytes: BenchFrameDiagnostic['uploadBytes']
@@ -387,7 +389,7 @@ function runFrames(
         diagnostics.uploads?.beginFrame()
       }
     })
-    const offAfter = addAfterEffect(() => {
+    const offAfter = addAfterEffect((frameTimestamp) => {
       if (done) return
       const now = performance.now()
       if (diagnostics) observeBenchmarkCpuFrame(null)
@@ -401,6 +403,7 @@ function runFrames(
       seen++
       collect?.push({
         startedAt: cpuStart,
+        ...(import.meta.env.DEV ? { frameTimestamp } : {}),
         cpuMs: now - cpuStart,
         cpuPhases: cpuPhases(cpuStart, now, boundaries),
         uploadBytes,
@@ -523,6 +526,7 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
     return
   }
   running = true
+  if (import.meta.env.DEV) (window as unknown as { __f8detail?: unknown[] }).__f8detail = []
   const search = typeof location === 'undefined' ? '' : location.search
   const short = options.short ?? benchShortMode(search)
   const captureMode = benchCaptureMode(search)
@@ -674,8 +678,20 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
           timing.sampleIntervals = { count: intervals.length, ms: intervals.reduce((total, ms) => total + ms, 0) }
         }
       }
+      const probe = import.meta.env.DEV ? matchCpuProbeFrames(PERF.cpuFrames, samples) : null
       // Drain the last in-flight resolve so the phase's GPU sample is complete.
       await gpu.flush(gpuSink)
+      if (import.meta.env.DEV) {
+        const w = window as unknown as { __f8detail?: unknown[] }
+        ;(w.__f8detail ??= []).push({
+          config: config.name,
+          phase: phase.name,
+          measured,
+          cpuMs: samples.map((x) => x.cpuMs),
+          work: probe?.map((frame) => frame.work) ?? null,
+          heapDropMb: probe?.map((frame) => frame.heapDropMb) ?? null,
+        })
+      }
       if (!measured) return
       const invalid = benchInvalidReason({
         deviceLost: gpuHealthSnapshot().deviceLost,

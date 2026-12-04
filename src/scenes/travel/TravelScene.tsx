@@ -6,7 +6,7 @@ import { registerRangedCaster, updateRangedCasters } from '../../render/shadowCa
 import { CASCADE_SELECT_PRIORITY, updateCascadeSkip } from '../../render/cascadeSkip'
 import { monumentGlyph, villageGlyph, type GlyphPart } from '../../render/placeMarkerGlyphs'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { addAfterEffect, addEffect, useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { TalusSocket } from './TalusSocket'
 import { FieldSphinx } from '../../render/sphinxProbe'
@@ -32,6 +32,8 @@ import {
   effectiveShadows,
   effectiveShadowResolution,
   effectiveTerrainRefine,
+  effectiveTerrainBuildBudgetMs,
+  effectiveTerrainBuildSliced,
   effectiveTerrainBaseScale,
   effectiveFloraFogFactor,
   effectiveFloraDensity,
@@ -60,7 +62,16 @@ import {
 import { bindTravelSpace } from './travelSpace'
 import { isBlocked, sampleTerrain, type TerrainType } from '../../world/terrain'
 import { REFINE_RING_MAX, chunkBaseScale, chunkNeedsRefine, refinedSegments, setTerrainRefine } from './terrainLod'
-import { drainChunkQueue, orderChunkJobs, planChunkWindow, predictedNextCenter, type ChunkJob } from './terrainQueue'
+import {
+  drainSlicedQueue,
+  newSlicedDrainState,
+  orderChunkJobs,
+  planChunkWindow,
+  predictedNextCenter,
+  retainSlicedBuilds,
+  type ChunkJob,
+  type SliceBuild,
+} from './terrainQueue'
 import { lakeDistance, riverDistance } from '../../world/geoIndex'
 import { communicationRockSite, ROCK_DRESSING_CLEARANCE, ROCK_VILLAGE_ID } from '../../world/communicationRock'
 import { LAKES } from '../../world/data/lakes'
@@ -125,8 +136,10 @@ import { buildMeroePyramids, buildGizaPyramids, buildStoneCity, buildRockChurche
   buildWetland,
 } from '../../render/landmarks'
 import { mulberry32, hashChunk } from '../../world/noise'
-import { PERF, maxFrameMs, recordBurst, recordFrame, resetPerf } from './perfProbe'
-import { closeFrameWindow, markFrameWork, resetFrameWindow } from '../../systems/longFrame'
+import { PERF, maxFrameMs, recordBurst, recordCpuFrame, recordFrame, resetPerf } from './perfProbe'
+import { closeFrameWindow, markFrameWork, resetFrameWindow, takeFrameLedger } from '../../systems/longFrame'
+import { useTimedFrame } from '../../render/useTimedFrame'
+import { markInstancesForUpload } from '../../render/instanceUpload'
 import { Climate } from './Climate'
 import { FRAME_EDGE_MARGIN, pointOnScreen, setFrameVisibilityTest } from './frameVisibility'
 import { FLORA_SPECIES, type FloraSpecies } from './floraSpecies'
@@ -266,29 +279,93 @@ export function buildChunkGeometry(
   edgeSegs: readonly [number, number, number, number] = [segments, segments, segments, segments],
   fitEdgeAnchors = false,
 ): THREE.BufferGeometry {
-  const n = segments + 1
-  const step = CHUNK_SIZE / segments
-  const x0 = cx * CHUNK_SIZE
-  const z0 = cz * CHUNK_SIZE
+  const build = new ChunkGeometryBuild(cx, cz, seed, segments, edgeSegs, fitEdgeAnchors)
+  while (!build.step(Infinity)) {
+    // runs to completion: an Infinity deadline never yields
+  }
+  return build.geometry as THREE.BufferGeometry
+}
 
-  const skirtCount = 4 * n
-  const total = n * n + skirtCount
-  const positions = new Float32Array(total * 3)
-  const normals = new Float32Array(total * 3)
-  const colors = new Float32Array(total * 3)
-  const splats = new Float32Array(total * 4)
-  // Planar uv matching the material's top projection (world xz * 0.5): the
-  // normal-map TBN derives from uv screen derivatives, so without a real uv
-  // attribute the tangent basis degenerates (and every material build warns).
-  const uvs = new Float32Array(total * 2)
-  // The season field's texture coordinate (point 151): baked per vertex, so
-  // ground tint/collapse follow THIS spot's climate, not the player's.
-  const seasonUVs = new Float32Array(total * 2)
+/**
+ * The same build, resumable across frames (docs/perf-1543-driving-hitches.md):
+ * a refined 112-seg chunk samples ~13k terrain points (~37 ms headless, the
+ * measured driving hitch), so `step` advances whole rows of the height grid,
+ * then whole vertex rows, then the stitch/index/skirt finish, and yields once
+ * the deadline passes — always doing at least one unit so a build can never
+ * stall. The result is identical to the one-shot build: same samples, same
+ * order, only spread over frames.
+ */
+// eslint-disable-next-line react/only-export-components
+export class ChunkGeometryBuild {
+  geometry: THREE.BufferGeometry | null = null
+  private readonly n: number
+  private readonly m: number
+  private readonly step_: number
+  private readonly x0: number
+  private readonly z0: number
+  private readonly positions: Float32Array
+  private readonly normals: Float32Array
+  private readonly colors: Float32Array
+  private readonly splats: Float32Array
+  private readonly uvs: Float32Array
+  private readonly seasonUVs: Float32Array
+  private readonly heights: Float32Array
+  private readonly seed: number
+  private readonly segments: number
+  private readonly edgeSegs: readonly [number, number, number, number]
+  private readonly fitEdgeAnchors: boolean
+  /** Next height-grid row to sample, then next vertex row (offset by m). */
+  private row = 0
 
-  // Height grid including a margin ring for normal computation.
-  const m = n + 2
-  const heights = new Float32Array(m * m)
-  for (let iz = 0; iz < m; iz++) {
+  constructor(
+    cx: number,
+    cz: number,
+    seed: number,
+    segments: number,
+    edgeSegs: readonly [number, number, number, number],
+    fitEdgeAnchors = false,
+  ) {
+    this.seed = seed
+    this.segments = segments
+    this.edgeSegs = edgeSegs
+    this.fitEdgeAnchors = fitEdgeAnchors
+    this.n = segments + 1
+    this.step_ = CHUNK_SIZE / segments
+    this.x0 = cx * CHUNK_SIZE
+    this.z0 = cz * CHUNK_SIZE
+    const total = this.n * this.n + 4 * this.n // grid + skirt
+    this.positions = new Float32Array(total * 3)
+    this.normals = new Float32Array(total * 3)
+    this.colors = new Float32Array(total * 3)
+    this.splats = new Float32Array(total * 4)
+    // Planar uv matching the material's top projection (world xz * 0.5): the
+    // normal-map TBN derives from uv screen derivatives, so without a real uv
+    // attribute the tangent basis degenerates (and every material build warns).
+    this.uvs = new Float32Array(total * 2)
+    // The season field's texture coordinate (point 151): baked per vertex, so
+    // ground tint/collapse follow THIS spot's climate, not the player's.
+    this.seasonUVs = new Float32Array(total * 2)
+    // Height grid including a margin ring for normal computation.
+    this.m = this.n + 2
+    this.heights = new Float32Array(this.m * this.m)
+  }
+
+  /** Advance until `now()` reaches `deadline` (at least one unit); true once
+   *  `geometry` is ready. */
+  step(deadline: number, now: () => number = () => performance.now()): boolean {
+    const { m, n } = this
+    while (this.geometry === null) {
+      if (this.row < m) this.sampleRow(this.row)
+      else if (this.row < m + n) this.vertexRow(this.row - m)
+      else this.finish()
+      this.row += 1
+      if (this.geometry === null && deadline !== Infinity && now() >= deadline) return false
+    }
+    return true
+  }
+
+  private sampleRow(iz: number): void {
+    const { m, n, step_: step, x0, z0, seed, heights, colors, splats } = this
     for (let ix = 0; ix < m; ix++) {
       const x = x0 + (ix - 1) * step
       const z = z0 + (iz - 1) * step
@@ -308,7 +385,8 @@ export function buildChunkGeometry(
     }
   }
 
-  for (let iz = 0; iz < n; iz++) {
+  private vertexRow(iz: number): void {
+    const { m, n, step_: step, x0, z0, heights, positions, uvs, seasonUVs, normals } = this
     for (let ix = 0; ix < n; ix++) {
       const vi = iz * n + ix
       positions[vi * 3] = x0 + ix * step
@@ -336,136 +414,139 @@ export function buildChunkGeometry(
     }
   }
 
-  // Edge index for edge e (0 north/-z, 1 south/+z, 2 west/-x, 3 east/+x) at
-  // along-edge position i (0..segments). Shared by the seam stitch and the
-  // skirt below.
-  const edgeIndex = (e: number, i: number): number => {
-    switch (e) {
-      case 0: return i // north edge (iz = 0)
-      case 1: return (n - 1) * n + i // south edge
-      case 2: return i * n // west edge
-      default: return i * n + (n - 1) // east edge
-    }
-  }
-
-  // Seam stitch (point 220): where a neighbour meshes coarser than this chunk
-  // (edgeSegs[e] < segments), snap this edge's vertices onto the neighbour's
-  // anchor polyline so both chunks share one identical boundary curve — the
-  // T-junction that the SKIRT_DROP skirt could not always hide once the
-  // point-230 mountain doubling put a 112-seg chunk beside a 28/56-seg one.
-  // Only the FINER side morphs (the coarser side has edgeSeg === segments, an
-  // identity); both compute the same deterministic anchors and meet flush.
-  for (let e = 0; e < 4; e++) {
-    const edgeSeg = edgeSegs[e]
-    if (edgeSeg >= segments) continue
-    const anchorH = new Float32Array(edgeSeg + 1)
-    for (let j = 0; j <= edgeSeg; j++) {
-      const f = (j / edgeSeg) * CHUNK_SIZE
-      let x: number
-      let z: number
+  private finish(): void {
+    const { n, segments, edgeSegs, x0, z0, seed, positions, normals, colors, splats, uvs, seasonUVs } = this
+    // Edge index for edge e (0 north/-z, 1 south/+z, 2 west/-x, 3 east/+x) at
+    // along-edge position i (0..segments). Shared by the seam stitch and the
+    // skirt below.
+    const edgeIndex = (e: number, i: number): number => {
       switch (e) {
-        case 0: x = x0 + f; z = z0; break
-        case 1: x = x0 + f; z = z0 + CHUNK_SIZE; break
-        case 2: x = x0; z = z0 + f; break
-        default: x = x0 + CHUNK_SIZE; z = z0 + f; break
+        case 0: return i // north edge (iz = 0)
+        case 1: return (n - 1) * n + i // south edge
+        case 2: return i * n // west edge
+        default: return i * n + (n - 1) // east edge
       }
-      const { lat, lon } = worldToLatLon(x, z)
-      anchorH[j] = sampleTerrain(lat, lon, seed).height
     }
-    if (fitEdgeAnchors && segments % edgeSeg !== 0) {
-      // Wet/dry transitions can have non-nested grids. Give each coarse
-      // anchor a fine vertex, then distribute the rest along its chords.
-      // Height-only stitching would cut across any missed coarse anchor.
-      const along = e < 2 ? 0 : 2
-      const origin = e < 2 ? x0 : z0
-      for (let j = 0; j < edgeSeg; j++) {
-        const first = Math.round(j * segments / edgeSeg)
-        const last = Math.round((j + 1) * segments / edgeSeg)
-        for (let i = first; i < last; i++) {
-          const t = (i - first) / (last - first)
-          const vi = edgeIndex(e, i)
-          positions[vi * 3 + along] = origin + (j + t) * CHUNK_SIZE / edgeSeg
-          positions[vi * 3 + 1] = anchorH[j] * (1 - t) + anchorH[j + 1] * t
-          uvs[vi * 2 + along / 2] = positions[vi * 3 + along] * 0.5
-          const { lat, lon } = worldToLatLon(positions[vi * 3], positions[vi * 3 + 2])
-          const [su, sv] = seasonFieldUV(lat, lon)
-          seasonUVs[vi * 2] = su
-          seasonUVs[vi * 2 + 1] = sv
+
+    // Seam stitch (point 220): where a neighbour meshes coarser than this chunk
+    // (edgeSegs[e] < segments), snap this edge's vertices onto the neighbour's
+    // anchor polyline so both chunks share one identical boundary curve — the
+    // T-junction that the SKIRT_DROP skirt could not always hide once the
+    // point-230 mountain doubling put a 112-seg chunk beside a 28/56-seg one.
+    // Only the FINER side morphs (the coarser side has edgeSeg === segments, an
+    // identity); both compute the same deterministic anchors and meet flush.
+    for (let e = 0; e < 4; e++) {
+      const edgeSeg = edgeSegs[e]
+      if (edgeSeg >= segments) continue
+      const anchorH = new Float32Array(edgeSeg + 1)
+      for (let j = 0; j <= edgeSeg; j++) {
+        const f = (j / edgeSeg) * CHUNK_SIZE
+        let x: number
+        let z: number
+        switch (e) {
+          case 0: x = x0 + f; z = z0; break
+          case 1: x = x0 + f; z = z0 + CHUNK_SIZE; break
+          case 2: x = x0; z = z0 + f; break
+          default: x = x0 + CHUNK_SIZE; z = z0 + f; break
+        }
+        const { lat, lon } = worldToLatLon(x, z)
+        anchorH[j] = sampleTerrain(lat, lon, seed).height
+      }
+      if (this.fitEdgeAnchors && segments % edgeSeg !== 0) {
+        // Wet/dry transitions can have non-nested grids. Give each coarse
+        // anchor a fine vertex, then distribute the rest along its chords.
+        // Height-only stitching would cut across any missed coarse anchor.
+        const along = e < 2 ? 0 : 2
+        const origin = e < 2 ? x0 : z0
+        for (let j = 0; j < edgeSeg; j++) {
+          const first = Math.round(j * segments / edgeSeg)
+          const last = Math.round((j + 1) * segments / edgeSeg)
+          for (let i = first; i < last; i++) {
+            const t = (i - first) / (last - first)
+            const vi = edgeIndex(e, i)
+            positions[vi * 3 + along] = origin + (j + t) * CHUNK_SIZE / edgeSeg
+            positions[vi * 3 + 1] = anchorH[j] * (1 - t) + anchorH[j + 1] * t
+            uvs[vi * 2 + along / 2] = positions[vi * 3 + along] * 0.5
+            const { lat, lon } = worldToLatLon(positions[vi * 3], positions[vi * 3 + 2])
+            const [su, sv] = seasonFieldUV(lat, lon)
+            seasonUVs[vi * 2] = su
+            seasonUVs[vi * 2 + 1] = sv
+          }
+        }
+      } else {
+        const stitched = stitchedEdgeHeights(anchorH, segments)
+        for (let i = 0; i <= segments; i++) {
+          positions[edgeIndex(e, i) * 3 + 1] = stitched[i]
         }
       }
-    } else {
-      const stitched = stitchedEdgeHeights(anchorH, segments)
-      for (let i = 0; i <= segments; i++) {
-        positions[edgeIndex(e, i) * 3 + 1] = stitched[i]
+    }
+
+    // Preallocated index buffer (docs/perf-driving-hitches.md): the former
+    // number[] push built ~37k-150k elements of GC garbage per chunk — the
+    // largest single allocation of the crossing burst.
+    const indexArray = new Uint32Array(segments * segments * 6 + 4 * (n - 1) * 6)
+    let ii = 0
+    for (let iz = 0; iz < segments; iz++) {
+      for (let ix = 0; ix < segments; ix++) {
+        const a = iz * n + ix
+        const b = a + 1
+        const c = a + n
+        const d = c + 1
+        indexArray[ii++] = a
+        indexArray[ii++] = c
+        indexArray[ii++] = b
+        indexArray[ii++] = b
+        indexArray[ii++] = c
+        indexArray[ii++] = d
       }
     }
-  }
 
-  // Preallocated index buffer (docs/perf-driving-hitches.md): the former
-  // number[] push built ~37k-150k elements of GC garbage per chunk — the
-  // largest single allocation of the crossing burst.
-  const indexArray = new Uint32Array(segments * segments * 6 + 4 * (n - 1) * 6)
-  let ii = 0
-  for (let iz = 0; iz < segments; iz++) {
-    for (let ix = 0; ix < segments; ix++) {
-      const a = iz * n + ix
-      const b = a + 1
-      const c = a + n
-      const d = c + 1
-      indexArray[ii++] = a
-      indexArray[ii++] = c
-      indexArray[ii++] = b
-      indexArray[ii++] = b
-      indexArray[ii++] = c
-      indexArray[ii++] = d
+    // Skirt: duplicate the (now stitched) border vertices, dropped by SKIRT_DROP.
+    // The terrain material renders double-sided, so winding does not matter here.
+    let sv = n * n
+    for (let e = 0; e < 4; e++) {
+      const base = sv
+      for (let i = 0; i < n; i++) {
+        const src = edgeIndex(e, i)
+        positions[sv * 3] = positions[src * 3]
+        positions[sv * 3 + 1] = positions[src * 3 + 1] - SKIRT_DROP
+        positions[sv * 3 + 2] = positions[src * 3 + 2]
+        normals[sv * 3] = normals[src * 3]
+        normals[sv * 3 + 1] = normals[src * 3 + 1]
+        normals[sv * 3 + 2] = normals[src * 3 + 2]
+        colors[sv * 3] = colors[src * 3]
+        colors[sv * 3 + 1] = colors[src * 3 + 1]
+        colors[sv * 3 + 2] = colors[src * 3 + 2]
+        for (let k = 0; k < 4; k++) splats[sv * 4 + k] = splats[src * 4 + k]
+        uvs[sv * 2] = uvs[src * 2]
+        uvs[sv * 2 + 1] = uvs[src * 2 + 1]
+        seasonUVs[sv * 2] = seasonUVs[src * 2]
+        seasonUVs[sv * 2 + 1] = seasonUVs[src * 2 + 1]
+        sv++
+      }
+      for (let i = 0; i < n - 1; i++) {
+        const a = edgeIndex(e, i)
+        const b = edgeIndex(e, i + 1)
+        indexArray[ii++] = a
+        indexArray[ii++] = b
+        indexArray[ii++] = base + i
+        indexArray[ii++] = b
+        indexArray[ii++] = base + i + 1
+        indexArray[ii++] = base + i
+      }
     }
-  }
 
-  // Skirt: duplicate the (now stitched) border vertices, dropped by SKIRT_DROP.
-  // The terrain material renders double-sided, so winding does not matter here.
-  let sv = n * n
-  for (let e = 0; e < 4; e++) {
-    const base = sv
-    for (let i = 0; i < n; i++) {
-      const src = edgeIndex(e, i)
-      positions[sv * 3] = positions[src * 3]
-      positions[sv * 3 + 1] = positions[src * 3 + 1] - SKIRT_DROP
-      positions[sv * 3 + 2] = positions[src * 3 + 2]
-      normals[sv * 3] = normals[src * 3]
-      normals[sv * 3 + 1] = normals[src * 3 + 1]
-      normals[sv * 3 + 2] = normals[src * 3 + 2]
-      colors[sv * 3] = colors[src * 3]
-      colors[sv * 3 + 1] = colors[src * 3 + 1]
-      colors[sv * 3 + 2] = colors[src * 3 + 2]
-      for (let k = 0; k < 4; k++) splats[sv * 4 + k] = splats[src * 4 + k]
-      uvs[sv * 2] = uvs[src * 2]
-      uvs[sv * 2 + 1] = uvs[src * 2 + 1]
-      seasonUVs[sv * 2] = seasonUVs[src * 2]
-      seasonUVs[sv * 2 + 1] = seasonUVs[src * 2 + 1]
-      sv++
-    }
-    for (let i = 0; i < n - 1; i++) {
-      const a = edgeIndex(e, i)
-      const b = edgeIndex(e, i + 1)
-      indexArray[ii++] = a
-      indexArray[ii++] = b
-      indexArray[ii++] = base + i
-      indexArray[ii++] = b
-      indexArray[ii++] = base + i + 1
-      indexArray[ii++] = base + i
-    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    geo.setAttribute('splat', new THREE.BufferAttribute(splats, 4))
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2))
+    geo.setAttribute('seasonUV', new THREE.BufferAttribute(seasonUVs, 2))
+    const indices = new THREE.BufferAttribute(indexArray, 1)
+    geo.setIndex(indices)
+    this.geometry = geo
   }
-
-  const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  geo.setAttribute('splat', new THREE.BufferAttribute(splats, 4))
-  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2))
-  geo.setAttribute('seasonUV', new THREE.BufferAttribute(seasonUVs, 2))
-  const indices = new THREE.BufferAttribute(indexArray, 1)
-  geo.setIndex(indices)
-  return geo
 }
 
 // The season tint curves live in render/seasonTint.ts so the settlement
@@ -622,11 +703,10 @@ const chunkLatestKey = new Map<string, string>()
 // point-227 grey horizon line on re-entry.
 let committedTerrainChunks: ReadonlySet<string> = new Set()
 
-// Per-frame terrain build budget (ms): the queue drains until the budget is
-// spent, at least one chunk per frame so it always progresses. A refined
-// 112-seg chunk can overshoot on its own — its build is atomic; splitting it
-// into a Web Worker is the documented follow-up (docs/perf-driving-hitches.md).
-const TERRAIN_BUILD_BUDGET_MS = 5
+// The per-frame terrain build budget is a quality-preset value
+// (terrainBuildBudgetMs, src/config/quality.ts): the queue drains sliced builds
+// (ChunkGeometryBuild) until it is spent, so no single chunk overruns a frame
+// (docs/perf-1543-driving-hitches.md).
 // Prefetch lookahead (wu): once the drive heading puts a point this far ahead
 // into the next chunk, that window's builds start early, so the crossing
 // usually finds its chunks already built.
@@ -635,6 +715,8 @@ const PREFETCH_LOOKAHEAD = CHUNK_SIZE / 2
 function TerrainChunks() {
   const seed = useGame((s) => s.seed)
   const terrainRefine = useUi(effectiveTerrainRefine)
+  const buildBudgetMs = useUi(effectiveTerrainBuildBudgetMs)
+  const buildSliced = useUi(effectiveTerrainBuildSliced)
   const terrainBaseScale = useUi(effectiveTerrainBaseScale)
   const cache = useRef(chunkGeometryCache)
   const [active, setActive] = useState<string[]>([])
@@ -659,6 +741,7 @@ function TerrainChunks() {
   const desiredRef = useRef<ChunkJob[]>([])
   const prefetchRef = useRef<{ center: string; keys: Set<string>; queue: ChunkJob[] } | null>(null)
   const prevPos = useRef<{ x: number; z: number } | null>(null)
+  const sliced = useRef(newSlicedDrainState<ChunkJob>())
 
   // Reset the cache when a new run (seed) starts — NOT on remount.
   useEffect(() => {
@@ -671,6 +754,7 @@ function TerrainChunks() {
     queueRef.current = []
     desiredRef.current = []
     prefetchRef.current = null
+    sliced.current = newSlicedDrainState<ChunkJob>()
     activeSig.current = ''
     setActive([])
   }, [seed])
@@ -711,6 +795,7 @@ function TerrainChunks() {
     const cz = Math.floor(pos.z / CHUNK_SIZE)
     const center = chunkKey(cx, cz)
     let worked = false
+    let sliceOnly = false
 
     // Plan the window around a centre: segment count per offset, memoized so
     // the seam stitch can read a chunk's four neighbours (some just outside
@@ -742,6 +827,20 @@ function TerrainChunks() {
       cache.current.set(job.key, buildChunkGeometry(job.cx, job.cz, seed, job.segments, job.edgeSegs, job.fitEdgeAnchors))
       chunkLatestKey.set(job.chunk, job.key)
     }
+    const beginJob = (job: ChunkJob): SliceBuild | null => {
+      if (cache.current.has(job.key)) return null
+      const build = new ChunkGeometryBuild(job.cx, job.cz, seed, job.segments, job.edgeSegs, job.fitEdgeAnchors)
+      // Unsliced (low): the whole chunk in one step, the budget checked between chunks.
+      if (buildSliced) return build
+      const whole: SliceBuild & { build: ChunkGeometryBuild } = { step: () => build.step(Infinity), build }
+      return whole
+    }
+    const completeJob = (job: ChunkJob, slice: SliceBuild): void => {
+      if (cache.current.has(job.key)) return
+      const build = slice instanceof ChunkGeometryBuild ? slice : (slice as SliceBuild & { build: ChunkGeometryBuild }).build
+      cache.current.set(job.key, build.geometry as THREE.BufferGeometry)
+      chunkLatestKey.set(job.chunk, job.key)
+    }
 
     if (center !== lastCenter.current) {
       const prevCenter = lastCenter.current
@@ -758,13 +857,20 @@ function TerrainChunks() {
       const [pcx, pcz] = prevCenter === null ? [NaN, NaN] : prevCenter.split(',').map(Number)
       const adjacent = prevCenter !== null && Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) === 1
       if (adjacent) {
+        retainSlicedBuilds(sliced.current, missing)
         queueRef.current = orderChunkJobs(missing, hasStandIn)
       } else {
+        sliced.current = newSlicedDrainState<ChunkJob>()
         for (const job of missing) buildJob(job)
         queueRef.current = []
       }
       worked = true
-    } else if (queueRef.current.length === 0 && prevPos.current !== null) {
+    } else if (
+      prevPos.current !== null &&
+      queueRef.current.length === 0 &&
+      // A window build is still pending after the drain shifts it off the queue.
+      (prefetchRef.current !== null || sliced.current.current === null)
+    ) {
       // Idle between crossings: prefetch the predicted next window along the
       // drive heading so the crossing finds its chunks already built.
       const predicted = predictedNextCenter(pos, prevPos.current, CHUNK_SIZE, PREFETCH_LOOKAHEAD)
@@ -772,11 +878,9 @@ function TerrainChunks() {
         const pKey = chunkKey(predicted.cx, predicted.cz)
         if (prefetchRef.current?.center !== pKey) {
           const jobs = planWindow(predicted.cx, predicted.cz)
-          prefetchRef.current = {
-            center: pKey,
-            keys: new Set(jobs.map((j) => j.key)),
-            queue: orderChunkJobs(jobs.filter((j) => !cache.current.has(j.key)), hasStandIn),
-          }
+          const queue = orderChunkJobs(jobs.filter((j) => !cache.current.has(j.key)), hasStandIn)
+          retainSlicedBuilds(sliced.current, queue)
+          prefetchRef.current = { center: pKey, keys: new Set(jobs.map((j) => j.key)), queue }
         }
       }
     }
@@ -784,10 +888,21 @@ function TerrainChunks() {
 
     // Drain under the frame budget: the current window first (it fills real
     // gaps), then the prefetch queue.
-    const q = queueRef.current.length > 0 ? queueRef.current : prefetchRef.current?.queue
-    if (q !== undefined && q.length > 0) {
-      drainChunkQueue(q, TERRAIN_BUILD_BUDGET_MS, () => performance.now(), buildJob)
-      worked = true
+    const q = queueRef.current.length > 0 ? queueRef.current : (prefetchRef.current?.queue ?? [])
+    if (q.length > 0 || sliced.current.current !== null) {
+      const completed = drainSlicedQueue(
+        q,
+        sliced.current,
+        buildBudgetMs,
+        () => performance.now(),
+        beginJob,
+        completeJob,
+        (job) => !hasStandIn(job.chunk),
+      )
+      // Only a landed build can change the drawn set; a sliced step is still
+      // booked as streaming work below.
+      if (completed > 0) worked = true
+      else sliceOnly = true
     }
 
     if (worked) {
@@ -824,11 +939,11 @@ function TerrainChunks() {
         }
         setActive(resolved)
       }
-      if (import.meta.env.DEV) {
-        const ms = performance.now() - t0
-        recordBurst(PERF.terrain, ms)
-        markFrameWork('terrain-stream', ms)
-      }
+    }
+    if (import.meta.env.DEV && (worked || sliceOnly)) {
+      const ms = performance.now() - t0
+      recordBurst(PERF.terrain, ms)
+      markFrameWork('terrain-stream', ms)
     }
   })
 
@@ -847,7 +962,7 @@ function TerrainChunks() {
 function WaterPlane() {
   const ref = useRef<THREE.Mesh>(null)
   const { material, offset, calm, planeScale } = useMemo(() => (waterHandleCache ??= createWaterMaterial()), [])
-  useFrame(() => {
+  useTimedFrame('scene-misc', () => {
     const pos = useGame.getState().pos
     const zoom = useUi.getState().travelZoom
     if (ref.current) {
@@ -1083,12 +1198,12 @@ function Sun() {
   // Only the cascades the view can sample re-render (point 1524), selected on
   // THIS frame's camera: after the follow (priority 0), before the post render.
   // The travel ground never lies below sea level, the plane measured against.
-  useFrame(({ camera }) => {
+  useTimedFrame('scene-misc', ({ camera }) => {
     const cascadesInUse = updateCascadeSkip(csm, camera as THREE.PerspectiveCamera, 0)
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__cascadesInUse = cascadesInUse
   }, CASCADE_SELECT_PRIORITY)
 
-  useFrame(() => {
+  useTimedFrame('scene-misc', () => {
     const pos = useGame.getState().pos
     updateRangedCasters(pos.x, pos.z, useUi.getState().travelZoom, sunDir[1] / Math.max(1e-6, Math.hypot(sunDir[0], sunDir[2])))
     light.position.set(pos.x + sunDir[0] * 130, sunDir[1] * 130, pos.z + sunDir[2] * 130)
@@ -1584,10 +1699,11 @@ function swapFloraFill(fill: FloraFill, meshes: VegetationMeshes): void {
       // An empty instanced mesh still costs a draw in the main pass and in
       // each shadow cascade (point 1524), so it is hidden until it has plants.
       mesh.visible = nInst > 0
-      mesh.instanceMatrix.needsUpdate = true
+      // Upload the live instances only, not the buffer's whole capacity.
+      markInstancesForUpload(mesh.instanceMatrix, nInst)
       const tintAttr = mesh.geometry.getAttribute('seasonTint') as THREE.InstancedBufferAttribute
       ;(tintAttr.array as Float32Array).set(s.tint.subarray(0, nInst))
-      tintAttr.needsUpdate = true
+      markInstancesForUpload(tintAttr, nInst)
     }
     apply(meshes.base[sp], s.base)
     const crownMesh = meshes.crown[sp]
@@ -1943,7 +2059,7 @@ const CAPTURE_APPROACH_RING = 4 // world units beyond the enter radius
 function PanoramaCaptureTrigger() {
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
-  useFrame(() => {
+  useTimedFrame('scene-misc', () => {
     const s = useGame.getState()
     if (s.placeId) return
     const ring = balance.placeEnterRadius + CAPTURE_APPROACH_RING
@@ -2464,7 +2580,7 @@ function NaturalSites() {
   // is not (the bare-branches shards, point 144).
   const deltaWaterRef = useRef<THREE.Mesh>(null)
   const deltaFlood = useRef(0)
-  useFrame(() => {
+  useTimedFrame('scene-misc', () => {
     const m = deltaWaterRef.current
     if (!m) return
     const target = okavangoFloodAt(useGame.getState().day, START_YEAR)
@@ -2595,7 +2711,7 @@ function Player() {
     }
   }, [])
 
-  useFrame((_, dt) => {
+  useTimedFrame('travel-core', (_, dt) => {
     const s = useGame.getState()
     if (!ref.current) return
     const ll = worldToLatLon(s.pos.x, s.pos.z)
@@ -3001,15 +3117,38 @@ export function TravelScene() {
   useEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
+    // Per-frame CPU split (docs/perf-1543-driving-hitches.md): the same
+    // before/after window the F8 benchmark measures, with the booked systems.
+    const heap = () => (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0
+    let cpuStart = 0
+    let heapStart = 0
+    const offBefore = addEffect(() => {
+      takeFrameLedger() // work booked between frames belongs to no frame
+      cpuStart = performance.now()
+      heapStart = heap()
+    })
+    const offAfter = addAfterEffect((frameTimestamp) => {
+      const now = performance.now()
+      recordCpuFrame({
+        t: now,
+        frameTimestamp,
+        cpu: now - cpuStart,
+        work: takeFrameLedger(),
+        heapDropMb: Math.max(0, heapStart - heap()) / 1e6,
+      })
+    })
     w.__perf = {
       terrain: PERF.terrain,
       flora: PERF.flora,
       frames: () => PERF.frames.slice(),
+      cpuFrames: () => PERF.cpuFrames.slice(),
       maxFrameMs: (sinceT?: number) => maxFrameMs(sinceT ?? 0),
       now: () => performance.now(),
       reset: resetPerf,
     }
     return () => {
+      offBefore()
+      offAfter()
       delete w.__perf
       resetFrameWindow()
     }
@@ -3086,7 +3225,7 @@ export function TravelScene() {
     return off
   }, [])
 
-  useFrame((_, rawDt) => {
+  useTimedFrame('travel-core', (_, rawDt) => {
     if (import.meta.env.DEV) {
       const now = performance.now()
       recordFrame(now, rawDt * 1000)
