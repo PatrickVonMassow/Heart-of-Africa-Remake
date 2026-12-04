@@ -46,8 +46,8 @@ before taking the percentiles gave 21.5 and 34.6 ms.
 
 A scan starts at most once per 30 frames and uses multiple slices only
 until it finishes. The earlier 4.4 ms median increase compares separate
-captures and its full cause is undetermined. The measured refresh cost
-accounts for only 0.1 ms of the median in the repeat capture. A smaller
+captures and its full cause is undetermined. Texture refresh does not explain
+that rise. It accounts for 0.1 ms of the median in the repeat capture. A smaller
 slice or a longer pause would delay detecting textures swapped out during
 the visit, so the existing cadence and slice are retained.
 
