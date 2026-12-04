@@ -7,7 +7,8 @@
 // the atom through the hearing curve at the CALL register, the reading over
 // his head, and his arm pointing the way — one decision by distance.
 
-import { useContext, useEffect, useMemo, useRef } from 'react'
+import { usePlaceVisitEffect, usePlaceVisitMemo, usePlaceVisitScope } from './placeVisitScope'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three/webgpu'
 import { balance, VILLAGER_MOTION } from '../../config/balance'
@@ -272,11 +273,11 @@ export function RiverFishery({ bank, cloth, seed, fireEnv }: { bank: PlaceRiverB
   const fireCfg = balance.villageLife.fishFire
   const lane = useMemo(() => canoeLane(bank, cfg), [bank, cfg])
   const sites = useMemo(() => fisherySites(bank, lane, cfg.laneEnd, fireCfg), [bank, lane, cfg.laneEnd, fireCfg])
-  const rand = useMemo(() => mulberry32((seed ^ 0x6d2b79f5) >>> 0), [seed])
-  const ring = useMemo<BasketRing>(() => createFisheryRing(fireCfg), [fireCfg])
+  const rand = usePlaceVisitMemo(() => mulberry32((seed ^ 0x6d2b79f5) >>> 0), [seed])
+  const ring = usePlaceVisitMemo<BasketRing>(() => createFisheryRing(fireCfg), [fireCfg])
   // A visit finds the dugout just short of the upstream end, so its first word
   // falls a few seconds in (work-order 1250).
-  const canoe = useMemo(() => createCanoe(lane, cfg, visitStartS(cfg)), [lane, cfg])
+  const canoe = usePlaceVisitMemo(() => createCanoe(lane, cfg, visitStartS(cfg)), [lane, cfg])
   const round = useMemo(() => canoeCycleSeconds(cfg), [cfg])
   const fire = useMemo<FishFireState>(() => {
     // The carrier is due back as the boat sets its first full basket down.
@@ -365,9 +366,25 @@ export function RiverFishery({ bank, cloth, seed, fireEnv }: { bank: PlaceRiverB
   // bodies — pushed aside by them, never pushing them off their own walks.
   const movers = useMemo(() => createFisheryMovers(fire.duo.women.length), [fire])
   const moverBodies = useInhabitantBodies(2 + fire.duo.women.length, { fixed: true })
-  useEffect(() => () => {
+  usePlaceVisitEffect(() => () => {
     fisheryLiveColliders.length = 0
   }, [])
+
+  const { visit } = usePlaceVisitScope()
+  useLayoutEffect(() => {
+    paddlerPose.current = paddlePose(0)
+    netPose.current = { ...REST_POSE }
+    netKneels.current = true
+    netSquat.current = 1
+    gesture.current = restGesture()
+    landedAt.current = []
+    lastLanded.current = 0
+    carrierWalkPoseRef.current = ownPose(HEAD_CARRY_POSE.current)
+    carrierGait.current = 0
+    carrierDown.current = false
+    carrierKneelK.current = 0
+    grillerPose.current = { ...REST_POSE }
+  }, [visit])
 
   useFrame(({ clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
@@ -714,7 +731,7 @@ export function RiverFishery({ bank, cloth, seed, fireEnv }: { bank: PlaceRiverB
   })
 
   // Dev hooks for the headless verification (CLAUDE.md §7.2).
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__placeCanoe = () => ({

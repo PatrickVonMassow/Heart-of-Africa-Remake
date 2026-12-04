@@ -45,6 +45,7 @@
 
 import * as THREE from 'three/webgpu'
 import { devAssert } from '../systems/devAssert'
+import { residentPlaceResources } from './residentPlaceResources'
 import { getRenderContext } from './renderContext'
 import { panoramaCaptureTargetsAllocated } from '../scenes/travel/panoramaCapture'
 import { useGame } from '../state/store'
@@ -728,7 +729,7 @@ let stableTravelPipelineFrames = 0
 function readPipelines(): number | null {
   const gl = getRenderContext()?.gl as unknown as { _pipelines?: { caches?: { size?: number } } } | undefined
   const size = gl?._pipelines?.caches?.size
-  return typeof size === 'number' ? size : null
+  return typeof size === 'number' ? size - residentPlaceResources(gl).pipelines : null
 }
 
 /** True on the WebGPU backend; the hop judge's pipelines leg is calibrated
@@ -835,9 +836,14 @@ export function grownKinds(
 }
 
 function readCounts(): LeakCounts | null {
-  const memory = getRenderContext()?.gl?.info?.memory as LeakCounts | undefined
+  const gl = getRenderContext()?.gl
+  const memory = gl?.info?.memory as LeakCounts | undefined
   if (!memory) return null
-  return { renderTargets: memory.renderTargets ?? 0, textures: memory.textures ?? 0 }
+  const resident = residentPlaceResources(gl)
+  return {
+    renderTargets: (memory.renderTargets ?? 0) - resident.renderTargets,
+    textures: (memory.textures ?? 0) - resident.textures,
+  }
 }
 
 function push(entry: HistoryEntry): void {
@@ -1090,6 +1096,7 @@ export function armRenderLeakWatch(): void {
       history,
       violations,
       forced: forced.length,
+      resident: residentPlaceResources(getRenderContext()?.gl),
       pipelines: {
         current: readPipelines(),
         entry: pendingVisit?.pipelines ?? null,

@@ -466,3 +466,38 @@ describe('render leak watch, live', () => {
     expect(h.asserts()).toContain('render-place-hop-leak')
   })
 })
+
+it('deducts the current detached place at both ends of a travel return and still catches leaks', async () => {
+  const h = await harness()
+  const { registerDetachedPlace } = await import('./residentPlaceResources')
+  const visit = (allowance: { renderTargets: number; textures: number; pipelines: number }, leak = 0) => {
+    h.go('place', 'cairo')
+    unregister?.()
+    h.tick()
+    h.go('travel')
+    unregister = registerDetachedPlace(h.gl, () => allowance)
+    h.gl.info.memory.renderTargets = 20 + allowance.renderTargets
+    h.gl.info.memory.textures = 75 + allowance.textures + leak
+    h.gl._pipelines!.caches.size = 60 + allowance.pipelines + leak
+    h.tick()
+  }
+  let unregister: (() => void) | undefined
+  try {
+    visit({ renderTargets: 5, textures: 40, pipelines: 50 })
+    visit({ renderTargets: 3, textures: 30, pipelines: 40 })
+    expect(h.state().pipelines.history).toEqual([
+      expect.objectContaining({ entry: 60, back: 60, verdict: 'ok' }),
+      expect.objectContaining({ entry: 60, back: 60, verdict: 'ok' }),
+    ])
+    expect(h.state().textureReturn.history).toEqual([
+      expect.objectContaining({ entry: 75, back: 75, verdict: 'ok' }),
+      expect.objectContaining({ entry: 75, back: 75, verdict: 'ok' }),
+    ])
+    visit({ renderTargets: 3, textures: 30, pipelines: 40 }, 30)
+    expect(h.asserts()).toContain('render-texture-return-leak')
+    expect(h.asserts()).toContain('render-pipeline-leak')
+    expect(h.asserts()).not.toContain('render-resource-leak')
+  } finally {
+    unregister?.()
+  }
+})

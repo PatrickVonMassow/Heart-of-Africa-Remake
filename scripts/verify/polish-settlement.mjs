@@ -149,6 +149,9 @@ if (section('orientation-markers')) {
   await page.waitForTimeout(500)
   const again = await page.evaluate(() => document.querySelectorAll('.building-highlight').length)
   check('the orientation persists across re-entry', again >= 1, `${again} markers`)
+  // The resident settlement scene (point 1621) is drawn again on re-entry,
+  // not remounted: the shot proves it comes back whole.
+  await frame('1621-maasai-reentry', { place: 'maasai-village', label: 'the Maasai village drawn right after a leave and re-entry' })
 
   // A settlement whose chief was not met stays unmarked. (The check name below
   // keeps its old wording: it is the ledger identity.)

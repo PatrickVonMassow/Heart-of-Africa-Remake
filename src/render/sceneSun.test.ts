@@ -1,7 +1,9 @@
+import { act, renderHook } from '@testing-library/react'
+import { useGame } from '../state/store'
 import { afterEach, describe, expect, it } from 'vitest'
 import { balance } from '../config/balance'
 import { placeById } from '../world/geo'
-import { deriveSceneSun, sceneSunLatitude } from './sceneSun'
+import { currentSceneSun, deriveSceneSun, sceneSunLatitude, useSceneSun } from './sceneSun'
 
 describe('the one scene sun (design.md §2.7)', () => {
   const hour = balance.sun.hour
@@ -14,6 +16,18 @@ describe('the one scene sun (design.md §2.7)', () => {
     const cairo = placeById('cairo')
     expect(sceneSunLatitude({ mode: 'place', placeId: 'cairo', pos: { z: 999 } })).toBe(cairo.lat)
     expect(sceneSunLatitude({ mode: 'travel', placeId: null, pos: { z: -302 } })).toBe(30.25)
+  })
+
+  it('keeps the detached settlement sun stable and leaves publishing to travel', () => {
+    const lat = placeById('cairo').lat
+    useGame.setState({ mode: 'travel', placeId: null, day: 50, pos: { x: 0, z: 50 } })
+    const travel = renderHook(() => useSceneSun())
+    const resident = renderHook(() => useSceneSun(lat, 40))
+    const capturedSun = resident.result.current
+    act(() => useGame.setState({ day: 51, pos: { x: 0, z: -100 } }))
+    expect(resident.result.current).toBe(capturedSun)
+    expect(resident.result.current.lat).toBe(lat)
+    expect(currentSceneSun()).toBe(travel.result.current)
   })
 
   it('June and December at one place give different suns; the disc is westerly', () => {

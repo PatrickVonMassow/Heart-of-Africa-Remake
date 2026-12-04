@@ -6,6 +6,7 @@
 // the fish rack and back is `fishFire.ts`'s (`stepPoundingDuo`). This only
 // draws what they decide.
 
+import { usePlaceVisitEffect } from './placeVisitScope'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three/webgpu'
@@ -159,7 +160,7 @@ export function Pounder({ x, z, yaw: yawIn, cloth, duo: duoIn, dumpId = 'pounder
   const heard = useRef(0)
   const axis = useMemo(() => new THREE.Vector3(), [])
 
-  useEffect(() => {
+  usePlaceVisitEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as { __placePounding?: () => PoundingProbe }
     w.__placePounding = () => ({

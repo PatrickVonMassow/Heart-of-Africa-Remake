@@ -27,8 +27,8 @@ export const FigureCacheContext = createContext<FigureCache>(transientCache)
 let lastPlaceCache: { key: string; cache: FigureCache } | undefined
 
 /** Keep the last visit's CPU geometry. The place release tracker still
- * releases its renderer resources on every leave. Publish only a committed
- * visit so an abandoned render cannot evict the cache. */
+ * owns renderer resources until eviction. Publish only a committed visit so
+ * an abandoned render cannot evict the cache. */
 export function usePlaceFigureCache(key: string): FigureCache {
   const cache = useMemo(() => lastPlaceCache?.key === key ? lastPlaceCache.cache : newFigureCache(), [key])
   useLayoutEffect(() => {
