@@ -85,10 +85,37 @@ Among the slowest frames with an empty pipeline queue, the main recurring
 stacks were Three.js draw submission (`_renderObjectDirect`, including node
 and binding updates) and villager animation (`skinnedFigure` and the gait
 pose solver). Cold `touchLevel` and `groundLevel` gait cache fills accounted
-for 43 profiler samples in Medium's 48.2 ms frame. The empty queue therefore
-does not rule out a standing hitch. The figure shader and animation costs
-remain open. The timing captures give no basis for excluding either from
-F8's measured window.
+for 43 profiler samples in Medium's 48.2 ms frame. F8's standing window still
+needs to measure those draw and animation costs.
+
+## Figure warm-up recapture
+
+The first scene draw after a rig mounts now submits its actual skinned meshes
+with frustum culling disabled. A body hidden indoors enters both the color
+and shadow passes with a zero draw count and its props hidden. The real
+geometry and render targets preserve the morph-specific program keys. The
+body's hierarchy, visibility and culling are restored before post-processing.
+The warm-up runs once per rig without a time or batch budget.
+
+Two WebGPU compatibility recaptures used the same Cairo entry, viewport,
+benchmark clock, 18-second entry wait and synchronous node-builder timing.
+CDP profiled for 36 seconds in each run. The first complete recorded R3F
+frame began 18.6 seconds after entry on Medium and 22.9 seconds on High.
+Each run built 17 `figure-masked` color programs and 17 `ShadowMaterial`
+programs before the standing sample, with six of each on zero-count bodies.
+The figure builds took 563 ms on Medium and 636 ms on High in aggregate
+during entry. These totals include builds that previously happened on entry.
+
+| Preset | Standing frames | CPU median (ms) | CPU p95 (ms) | CPU p99 (ms) | CPU max (ms) | Frames over 2× median | Of those, with program builds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Medium | 479 | 16.2 | 25.2 | 31.2 | 53.3 | 3 | 0 |
+| High | 442 | 15.4 | 24.2 | 39.6 | 61.6 | 13 | 0 |
+
+Neither standing capture recorded a synchronous node-program build. CPU p95
+was 1.56× median on Medium and 1.57× on High. The remaining tails still
+include villager animation, gait cache fills and draw submission. The
+reviewer sweep and the faster PC run below are still needed to verify the
+standing frame-time target.
 
 ## Acceptance evidence pending
 
