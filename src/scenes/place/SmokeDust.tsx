@@ -124,6 +124,7 @@ interface DustPuffState {
 export function WalkerDust() {
   const groundHeight = usePlaceGround()
   const mesh = useRef<THREE.InstancedMesh>(null)
+  const submitted = useRef(false)
   const pool = useUi(effectiveWalkerDustPuffs)
   const puffs = useRef<DustPuffState[]>([])
   const next = useRef(0)
@@ -194,8 +195,12 @@ export function WalkerDust() {
       dust.fade.setX(n, d.opacity)
       n++
     }
-    m.visible = n > 0
+    // Let the renderer build the dust program on entry, before the first
+    // walker raises a puff. A zero-instance mesh produces no fragments.
+    m.visible = n > 0 || !submitted.current
     m.count = n
+    submitted.current = true
+    if (n === 0) return
     m.instanceMatrix.needsUpdate = true
     dust.fade.needsUpdate = true
   })
