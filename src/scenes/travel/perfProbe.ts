@@ -27,14 +27,10 @@ export const FRAME_RING_CAP = 3000
  *  JS-heap drop across it (> 0: a garbage collection ran in the frame). */
 export interface CpuFrame {
   t: number
+  frameTimestamp: number
   cpu: number
   work: Record<string, number>
   heapDropMb: number
-  /** ms from the end of this frame's submission until the GPU queue reports
-   *  all submitted work done (onSubmittedWorkDone): how far the GPU runs
-   *  behind — the back-pressure test of docs/perf-1543-driving-hitches.md.
-   *  null until it resolves, or without WebGPU. */
-  gpuDoneMs?: number | null
 }
 
 export const PERF = {
@@ -48,6 +44,17 @@ export const PERF = {
 export function recordCpuFrame(frame: CpuFrame): void {
   PERF.cpuFrames.push(frame)
   if (PERF.cpuFrames.length > FRAME_RING_CAP) PERF.cpuFrames.shift()
+}
+
+/** Match the F8 sample by R3F frame timestamp. A travel probe can unmount
+ *  between phases, leaving old records in the ring. */
+export function matchCpuProbeFrames(
+  frames: readonly CpuFrame[],
+  samples: readonly { frameTimestamp?: number }[],
+): CpuFrame[] | null {
+  if (samples.length === 0 || frames.length < samples.length) return null
+  const tail = frames.slice(-samples.length)
+  return samples.every((sample, i) => sample.frameTimestamp === tail[i].frameTimestamp) ? tail : null
 }
 
 /** Fold one burst's elapsed milliseconds into its stat. */

@@ -32,6 +32,7 @@ import { getRenderContext } from '../render/renderContext'
 import { gpuHealthSnapshot, isDeviceLost } from '../render/gpuHealth'
 import { getTerrainRefine, resetTerrainRefine, setTerrainRefine } from '../scenes/travel/terrainLod'
 import { setClimateHazeEnabled } from '../scenes/travel/Climate'
+import { matchCpuProbeFrames, PERF } from '../scenes/travel/perfProbe'
 import { useGame } from '../state/store'
 import { benchEnterPlace } from './benchmarkEntry'
 import { effectiveDprCap, useUi } from '../state/ui'
@@ -84,6 +85,7 @@ import { captureBenchmarkUploads } from './benchmarkUploads'
 
 interface FrameSample {
   startedAt: number
+  frameTimestamp?: number
   cpuMs: number
   cpuPhases: BenchFrameDiagnostic['cpuPhases']
   uploadBytes: BenchFrameDiagnostic['uploadBytes']
@@ -378,7 +380,7 @@ function runFrames(
         diagnostics.uploads?.beginFrame()
       }
     })
-    const offAfter = addAfterEffect(() => {
+    const offAfter = addAfterEffect((frameTimestamp) => {
       if (done) return
       const now = performance.now()
       if (diagnostics) observeBenchmarkCpuFrame(null)
@@ -392,6 +394,7 @@ function runFrames(
       seen++
       collect?.push({
         startedAt: cpuStart,
+        ...(import.meta.env.DEV ? { frameTimestamp } : {}),
         cpuMs: now - cpuStart,
         cpuPhases: cpuPhases(cpuStart, now, boundaries),
         uploadBytes,
@@ -413,13 +416,6 @@ function runFrames(
       else resolve()
     }
   })
-}
-
-/** The DEV travel probe's per-frame record (src/scenes/travel/perfProbe.ts). */
-interface ProbeFrame {
-  work: Record<string, number>
-  heapDropMb: number
-  gpuDoneMs?: number | null
 }
 
 /** Reset every state a config must not inherit (determinism rule 2). */
@@ -671,27 +667,18 @@ export async function startBenchmark(options: { short?: boolean } = {}): Promise
           timing.sampleIntervals = { count: intervals.length, ms: intervals.reduce((total, ms) => total + ms, 0) }
         }
       }
-      // DEV: the probe frames of this phase, read out after the flush below
-      // (their GPU latency resolves asynchronously).
-      const probe = import.meta.env.DEV
-        ? ((window as unknown as { __perf?: { cpuFrames: () => ProbeFrame[] } }).__perf?.cpuFrames().slice(-samples.length) ?? [])
-        : []
+      const probe = import.meta.env.DEV ? matchCpuProbeFrames(PERF.cpuFrames, samples) : null
       // Drain the last in-flight resolve so the phase's GPU sample is complete.
       await gpu.flush(gpuSink)
       if (import.meta.env.DEV) {
-        // Per-system split of every measured frame (docs/perf-1543-driving-hitches.md,
-        // scripts/perf-f8-detail.mjs), aligned to the samples (the probe's
-        // after-effect runs first).
-        const aligned = probe.length === samples.length
         const w = window as unknown as { __f8detail?: unknown[] }
         ;(w.__f8detail ??= []).push({
           config: config.name,
           phase: phase.name,
           measured,
           cpuMs: samples.map((x) => x.cpuMs),
-          work: aligned ? probe.map((f) => f.work) : null,
-          heapDropMb: aligned ? probe.map((f) => f.heapDropMb) : null,
-          gpuDoneMs: aligned ? probe.map((f) => f.gpuDoneMs ?? null) : null,
+          work: probe?.map((frame) => frame.work) ?? null,
+          heapDropMb: probe?.map((frame) => frame.heapDropMb) ?? null,
         })
       }
       if (!measured) return

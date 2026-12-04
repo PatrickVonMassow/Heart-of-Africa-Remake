@@ -46,7 +46,7 @@ describe('perf-f8-detail core', () => {
     expect(d.nested.map((e) => [e.name, e.ms])).toEqual([['render:main', 20], ['gpu:get-texture', 15]])
   })
 
-  it('reports counters and GPU latency per frame, worst frames against all', () => {
+  it('reports write-buffer counters per frame, worst frames against all', () => {
     const rec = {
       cpuMs: [2, 30, 2, 2],
       work: [
@@ -56,14 +56,12 @@ describe('perf-f8-detail core', () => {
         {},
       ],
       heapDropMb: null,
-      gpuDoneMs: [10, 60, null, 10],
     }
     const d = phaseDetail(rec, 1)
     expect(d.counters).toEqual([
       { name: 'gpu:write-buffer KB', worst: 40, all: 11 },
       { name: 'gpu:write-buffer calls', worst: 50, all: 17.5 },
     ])
-    expect(d.gpuDone).toEqual({ worst: 60, all: 26.7 })
     expect(d.worst.find((e) => e.name === 'unbooked').ms).toBe(5)
   })
 
