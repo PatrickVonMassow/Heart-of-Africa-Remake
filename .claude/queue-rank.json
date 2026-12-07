@@ -569,12 +569,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1499": {
-      "at": "2026-11-10T22:37:05.531Z",
-      "why": "user bug report without a front-order; worked inside its Tierverhalten bundle",
-      "origin": "machine",
-      "place": "last"
-    },
     "1500": {
       "at": "2026-11-11T05:37:44.730Z",
       "why": "LOW-preset tree density defect: low player impact (only under LOW detail), stays behind the front-order points",
@@ -882,13 +876,6 @@
       "place": "last"
     }
   },
-  "boundary": {
-    "at": "2026-08-21T00:55:14.962Z",
-    "points": [
-      733
-    ],
-    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
-  },
   "settled": {
     "at": "2026-12-07T19:05:33.192Z",
     "points": [
@@ -1034,7 +1021,6 @@
       1488,
       1493,
       1497,
-      1499,
       1500,
       1502,
       1503,
@@ -1087,5 +1073,12 @@
       1632,
       1634
     ]
+  },
+  "boundary": {
+    "at": "2026-08-21T00:55:14.962Z",
+    "points": [
+      733
+    ],
+    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   }
 }
