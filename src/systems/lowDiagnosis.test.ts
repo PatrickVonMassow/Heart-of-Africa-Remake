@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { BENCH_PHASES, frameStats, type BenchRow } from './benchmark'
 import {
-  DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisFrameCounts, diagnosisInitialEstimate,
+  DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisCadence, diagnosisFrameCounts, diagnosisInitialEstimate,
   diagnosisProbes, diagnosisReportJson, diagnosisTotalFrames, readDiagnosisCheckpoint, recordDiagnosisGap, saveDiagnosisCheckpoint,
   type DiagnosisGap, type DiagnosisPosition,
 } from './lowDiagnosis'
 
 const [savanna, desert, driving, cairo] = BENCH_PHASES
 
-function row(config: string, phase: string, frame: number, cpu: number, gpu?: number): BenchRow {
+function row(config: string, phase: BenchRow['phase'], frame: number, cpu: number, gpu?: number): BenchRow {
   return {
     config, phase, frame: frameStats([frame]), cpu: frameStats([cpu]), gpu: gpu === undefined ? null : frameStats([gpu]),
     vsyncLikely: false, drawCalls: 1, triangles: 1, sceneTriangles: {},
@@ -49,6 +49,10 @@ describe('low-preset diagnosis', () => {
     expect(diagnosisInitialEstimate(false)).toBeGreaterThan(10 * 60_000)
     expect(diagnosisInitialEstimate(false)).toBeLessThan(15 * 60_000)
     expect(diagnosisInitialEstimate(true)).toBeLessThan(diagnosisInitialEstimate(false))
+  })
+
+  it('counts frame intervals strictly above 30 fps and below 20 fps', () => {
+    expect(diagnosisCadence([9, 33, 1000 / 30, 45, 50, 51, 500])).toEqual({ above30Fps: 2, below20Fps: 2 })
   })
 
   it('ranks measured results against each phase baseline and records frame gaps', () => {

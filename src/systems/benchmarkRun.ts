@@ -85,7 +85,7 @@ import {
 } from './benchmarkPasses'
 import { captureBenchmarkUploads } from './benchmarkUploads'
 import {
-  DIAGNOSIS_BASELINE, diagnosisFilename, diagnosisFrameCounts, diagnosisInitialEstimate, diagnosisProbes,
+  DIAGNOSIS_BASELINE, diagnosisCadence, diagnosisFilename, diagnosisFrameCounts, diagnosisInitialEstimate, diagnosisProbes,
   diagnosisReportJson, diagnosisTotalFrames, recordDiagnosisGap, saveDiagnosisCheckpoint,
   type DiagnosisAbort, type DiagnosisGap, type DiagnosisPosition, type DiagnosisProbe,
   type DiagnosisStage,
@@ -381,7 +381,7 @@ function runFrames(
   until?: () => boolean,
   acceptFrame?: () => boolean,
   diagnostics?: { uploads: ReturnType<typeof captureBenchmarkUploads> },
-  control?: { observe: (startedAt: number, frame: number) => void; failure: () => Error | null },
+  control?: { observe: (startedAt: number) => void; stall: (now: number) => void; failure: () => Error | null },
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     let seen = 0
@@ -403,7 +403,7 @@ function runFrames(
       if (diagnostics) observeBenchmarkCpuFrame(null)
       const uploadBytes = diagnostics?.uploads?.endFrame() ?? null
       try {
-        control?.observe(cpuStart, seen + 1)
+        control?.observe(cpuStart)
         // Still check for abort or device loss while the outgoing scene draws.
         const lost = deviceLostReason()
         if (lost !== null) return finish(new BenchInvalid(lost))
@@ -432,7 +432,11 @@ function runFrames(
         if (lost !== null) return finish(new BenchInvalid(lost))
         if (useUi.getState().benchAbort) return finish(new BenchAborted())
       }
-      if (performance.now() - lastFrameAt > FRAME_STALL_MS) finish(new Error('benchmark: no frames'))
+      const now = performance.now()
+      if (now - lastFrameAt > FRAME_STALL_MS) {
+        control?.stall(now)
+        finish(new Error('benchmark: no frames'))
+      }
     }, 1000)
     function finish(error: Error | null): void {
       if (done) return
@@ -595,7 +599,8 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   let position: DiagnosisPosition = { phase: BENCH_PHASES[0].name, probe: DIAGNOSIS_BASELINE, stage: 'setup' }
   let diagnosisAbort: DiagnosisAbort | null = null
   const gaps: DiagnosisGap[] = []
-  const gpuErrorsAtStart = diagnosis ? gpuHealthSnapshot().uncapturedErrors.length + gpuHealthSnapshot().omittedErrors : 0
+  const gpuHealth = diagnosis ? gpuHealthSnapshot() : null
+  const gpuErrorsAtStart = gpuHealth ? gpuHealth.uncapturedErrors.length + gpuHealth.omittedErrors : 0
   let diagnosisRender: ReturnType<typeof beginDiagnosisRender> | null = null
   const failure = (): Error | null => {
     if (diagnosisRender?.error) return diagnosisRender.error
@@ -607,11 +612,17 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   const controls = (stage: DiagnosisStage) => {
     position = { ...position, stage }
     let previousStart: number | undefined
+    let frame = 0
+    const stall = (now: number) => {
+      if (previousStart !== undefined) recordDiagnosisGap(gaps, position, frame, now - previousStart)
+    }
     return {
       failure,
-      observe(start: number, frame: number) {
-        if (previousStart !== undefined) recordDiagnosisGap(gaps, position, frame - 1, start - previousStart)
+      stall,
+      observe(start: number) {
+        stall(start)
         previousStart = start
+        frame++
       },
     }
   }
@@ -693,6 +704,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       const sceneNodes = ctx.scene
       const settlementMounted = () => sceneNodes.getObjectByName('ground-disc') !== undefined
       if (diagnosisProbe?.name === DIAGNOSIS_BASELINE) {
+        ctx.gl.setPixelRatio(QUALITY_PRESETS.low.dprCap ?? nativePixelRatio)
         const mounted = phase.placeId === undefined
           ? () => sceneNodes.getObjectByName('travel-terrain') !== undefined
           : settlementMounted
@@ -813,6 +825,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         config: config.name,
         phase: phase.name,
         frame,
+        ...(diagnosisProbe ? { cadence: diagnosisCadence(intervals) } : {}),
         cpu: frameStats(samples.slice(1).map((s) => s.cpuMs)),
         // Never fabricated: no timestamps, no number.
         gpu: gpu.available && gpuTotals.length > 0 ? frameStats(gpuTotals) : null,
@@ -851,6 +864,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       if (diagnosisRender) {
         diagnosisRender.dispose()
         diagnosisRender = null
+        setClimateHazeEnabled(true)
       }
       if (timing) timing.endedAt = performance.now()
     }
@@ -929,9 +943,9 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   }
 
   const runDiagnosis = async (): Promise<void> => {
+    applyPreset('low', nativePixelRatio, true)
     publish(position.probe, 1, position.phase)
     await leaveSettlement()
-    applyPreset('low', nativePixelRatio, true)
     let index = 0
     for (const phase of BENCH_PHASES) {
       for (const probe of diagnosisProbes(phase)) {

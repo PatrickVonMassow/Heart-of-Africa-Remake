@@ -472,6 +472,8 @@ export interface BenchRow {
    *  that answers the geometry question. null where unavailable (WebGL 2, or
    *  an adapter without `timestamp-query`); never fabricated. */
   gpu: FrameStats | null
+  /** Distribution against the low-diagnosis FPS targets. */
+  cadence?: { above30Fps: number; below20Fps: number }
   /** Per-pass split of the measured GPU frames, in pass order (point 1549).
    *  null where the breakdown is unavailable; absent in older reports. */
   gpuPasses?: BenchGpuPassBreakdown | null

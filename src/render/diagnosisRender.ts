@@ -27,7 +27,7 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe): Diagn
   const group = probe.hide ?? probe.flat
   const targets: Object3D[] = []
   const lights: Light[] = []
-  if (group || probe.reducedLighting) scene.traverse((object) => {
+  if (group || probe.reducedLighting) scene.traverseVisible((object) => {
     if (group && (object.userData.diagnosisGroup === group || groupNames[group].includes(object.name))) targets.push(object)
     if (probe.reducedLighting && object instanceof Light) lights.push(object)
   })

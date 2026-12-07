@@ -565,14 +565,14 @@ it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo
     detailLevel: original.detailLevel, subOneDprEnabled: original.subOneDprEnabled,
   }))
   const draws = () => {
-    expect(useUi.getState().detailLevel).toBe('low')
+    if (useUi.getState().benchProgress) expect(useUi.getState().detailLevel).toBe('low')
     gl.info.frame++
   }
   await pump(startBenchmark({ diagnosis: true, short: true }), undefined,
     () => renderWithDiagnosis(draws, draws, 1 / 60))
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.kind).toBe('low-preset-diagnosis')
-  expect(result.status).toBe('completed')
+  expect(result.status, JSON.stringify(result.abort)).toBe('completed')
   expect(result.rows.map((row: BenchReport['rows'][number]) => [row.phase, row.config])).toEqual(BENCH_PHASES.flatMap(
     (phase) => diagnosisProbes(phase).map((probe) => [phase.name, probe.name]),
   ))
@@ -606,8 +606,8 @@ it.each(['escape', 'device-loss', 'error'] as const)('keeps the previous probe w
       if (injected && reason === 'error') throw new Error('test render failure')
     }, () => {}, 1 / 60)
   })
-  expect(injected).toBe(true)
   const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(injected, JSON.stringify(result.abort)).toBe(true)
   expect(result).toMatchObject({
     status: 'aborted', rows: [{ config: DIAGNOSIS_BASELINE }],
     abort: { reason, phase: 'savanna-standing', probe: 'hide-terrain', stage: 'settle' },

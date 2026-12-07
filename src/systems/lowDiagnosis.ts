@@ -1,3 +1,4 @@
+import { QUALITY_PRESETS } from '../config/quality'
 import { BENCH_PHASES, benchFilename, type BenchPhase, type BenchReport, type BenchRow } from './benchmark'
 
 export const LOW_DIAGNOSIS_CHECKPOINT = 'hoa:low-diagnosis:latest'
@@ -69,6 +70,13 @@ export function recordDiagnosisGap(gaps: DiagnosisGap[], position: DiagnosisPosi
   if (ms > DIAGNOSIS_GAP_MS) gaps.push({ ...position, frame, ms })
 }
 
+export function diagnosisCadence(intervals: readonly number[]): NonNullable<BenchRow['cadence']> {
+  return {
+    above30Fps: intervals.filter((ms) => ms < 1000 / 30).length,
+    below20Fps: intervals.filter((ms) => ms > 1000 / 20).length,
+  }
+}
+
 type DiagnosisMetrics = Pick<BenchReport,
   'app' | 'short' | 'seed' | 'day' | 'dt' | 'frames' | 'env' | 'gpuTiming' | 'gpuPassTiming' | 'rows' | 'durationMs'
 >
@@ -118,6 +126,9 @@ export function diagnosisReportJson(
     ...metrics,
     kind: 'low-preset-diagnosis',
     preset: 'low',
+    presetValues: QUALITY_PRESETS.low,
+    captureMode: 'timestamps-only',
+    plan: BENCH_PHASES.map((phase) => ({ phase: phase.name, place: phase.placeId ?? null, probes: diagnosisProbes(phase) })),
     status,
     aborted: status === 'aborted',
     position,
