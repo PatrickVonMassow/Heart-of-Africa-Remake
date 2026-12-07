@@ -1,13 +1,8 @@
 {
-  "lastReviewedAt": 1795238269717,
-  "reviewedCount": 158,
-  "evidence": "Review of 21.11.2026 05:03 UTC by the preceding session (receipt lost to the doctor quarantine stash 05:04, re-recorded): per-prompt hook texts, SessionStart text, stop-guard messages against code, batch-in-flight evidence checks, author routing, fence constants, MEMORY.md and linked memories, CLAUDE.md §2/4/6/7/9. 22 findings: cloud-wait evidence gap (measured workaround: local push watcher) plus a text-vs-code drift list; both in docs/backlog.md, no edits (protected paths attended-only; infra freeze).",
+  "lastReviewedAt": 1796660892237,
+  "reviewedCount": 162,
+  "evidence": "Durchsicht 07.12.2026 14:29 durch die Cross-Lane (GPT-6.2 Sol) gegen den Code: dashboard-reminder-hook, batch-resume-hook, Stop-Wächter-Texte, MEMORY.md, CLAUDE.md §2/§4/§6/§7/§9; 12 Befunde A1-A12 (Reminder ohne bestätigten Owner, doppelter Doctor-Aufruf, stiller catch, MEMORY Cloud-Schalter-Formulierung, §6/§7.2/§9-Wortlaute u.a.) in docs/backlog.md gesammelt; keine Änderung wegen Infrastruktur-Freeze und geschützter Pfade (attended only).",
   "history": [
-    {
-      "at": "2026-08-12T16:09:36.368Z",
-      "entryCount": 117,
-      "evidence": "Second sweep of the day, prompted by the takeover session's own two commits: it found and fixed the SAME stale model rule in two more places I had missed (the RESUME_BODY delegation text and the SPAWN_MODEL comment in batch-autostart-core) — verified their diffs, ran both core test files (144 green) and pushed them. With that, all known carriers of the pre-12.08 model rule are aligned: CLAUDE.md par.6 (normative), batch-resume-hook header AND resume body, spawn-constant comment, beginner guide, MEMORY entries. No further hits for the old wording (grep 'any difficulty|looks hard' over scripts/ and memory)."
-    },
     {
       "at": "2026-08-12T16:12:36.566Z",
       "entryCount": 117,
@@ -52,6 +47,11 @@
       "at": "2026-11-21T05:17:49.717Z",
       "entryCount": 158,
       "evidence": "Review of 21.11.2026 05:03 UTC by the preceding session (receipt lost to the doctor quarantine stash 05:04, re-recorded): per-prompt hook texts, SessionStart text, stop-guard messages against code, batch-in-flight evidence checks, author routing, fence constants, MEMORY.md and linked memories, CLAUDE.md §2/4/6/7/9. 22 findings: cloud-wait evidence gap (measured workaround: local push watcher) plus a text-vs-code drift list; both in docs/backlog.md, no edits (protected paths attended-only; infra freeze)."
+    },
+    {
+      "at": "2026-12-07T16:28:12.237Z",
+      "entryCount": 162,
+      "evidence": "Durchsicht 07.12.2026 14:29 durch die Cross-Lane (GPT-6.2 Sol) gegen den Code: dashboard-reminder-hook, batch-resume-hook, Stop-Wächter-Texte, MEMORY.md, CLAUDE.md §2/§4/§6/§7/§9; 12 Befunde A1-A12 (Reminder ohne bestätigten Owner, doppelter Doctor-Aufruf, stiller catch, MEMORY Cloud-Schalter-Formulierung, §6/§7.2/§9-Wortlaute u.a.) in docs/backlog.md gesammelt; keine Änderung wegen Infrastruktur-Freeze und geschützter Pfade (attended only)."
     }
   ]
 }
