@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest'
+import { BENCH_PHASES, frameStats, type BenchRow } from './benchmark'
+import {
+  DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisFrameCounts, diagnosisInitialEstimate,
+  diagnosisProbes, diagnosisReportJson, diagnosisTotalFrames, recordDiagnosisGap, saveDiagnosisCheckpoint,
+  type DiagnosisGap, type DiagnosisPosition,
+} from './lowDiagnosis'
+
+const [savanna, desert, driving, cairo] = BENCH_PHASES
+
+function row(config: string, phase: string, frame: number, cpu: number, gpu?: number): BenchRow {
+  return {
+    config, phase, frame: frameStats([frame]), cpu: frameStats([cpu]), gpu: gpu === undefined ? null : frameStats([gpu]),
+    vsyncLikely: false, drawCalls: 1, triangles: 1, sceneTriangles: {},
+  }
+}
+
+const metrics: Parameters<typeof diagnosisReportJson>[0] = {
+  app: 'HOA', short: true, seed: 1, day: 181, dt: 1 / 60, frames: diagnosisFrameCounts(true),
+  env: {
+    userAgent: 'test', backend: 'webgpu', adapter: 'test', viewport: { width: 800, height: 600 },
+    devicePixelRatio: 1, build: 'test', commit: 'test', startedAt: '2026-12-07',
+  },
+  gpuTiming: { available: true, reason: '' }, durationMs: 2000, rows: [],
+}
+
+describe('low-preset diagnosis', () => {
+  it('plans single levers, whole combinations and a floor for all four phases', () => {
+    const travel = diagnosisProbes(savanna)
+    expect(diagnosisProbes(desert)).toEqual(travel)
+    expect(diagnosisProbes(driving)).toEqual(travel)
+    expect(cairo.placeId).toBe('cairo')
+    expect(travel.map((probe) => probe.name)).toEqual([
+      DIAGNOSIS_BASELINE, 'hide-terrain', 'hide-dressing', 'hide-sea', 'hide-sky', 'hide-landmarks',
+      'hide-natural-sites', 'hide-rivers', 'hide-figures', 'flat-terrain', 'flat-sea', 'dpr-0.6',
+      'dpr-0.5', 'dpr-0.4', 'fog-haze-off', 'lighting-reduced', 'canvas-post-off', 'empty-scene',
+      'dpr-0.6-fog-canvas', 'dpr-0.5-flat-terrain-lighting',
+    ])
+    expect(diagnosisProbes(cairo).filter((probe) => probe.hide).map((probe) => probe.hide)).toEqual([
+      'terrain', 'dressing', 'sky', 'rivers', 'buildings', 'figures',
+    ])
+    expect(travel.slice(1, -2).every((probe) => Object.keys(probe).length === 2)).toBe(true)
+    expect(travel.slice(-2).every((probe) => Object.keys(probe).length === 4)).toBe(true)
+  })
+
+  it('budgets 60 samples per probe and fits roughly 10–15 minutes at six frames per second', () => {
+    expect(diagnosisFrameCounts(false).sample).toBe(60)
+    expect(diagnosisTotalFrames(false)).toBe(77 * 67)
+    expect(diagnosisInitialEstimate(false)).toBeGreaterThan(10 * 60_000)
+    expect(diagnosisInitialEstimate(false)).toBeLessThan(15 * 60_000)
+    expect(diagnosisInitialEstimate(true)).toBeLessThan(diagnosisInitialEstimate(false))
+  })
+
+  it('ranks measured results against each phase baseline and records frame gaps', () => {
+    const position: DiagnosisPosition = { phase: savanna.name, probe: 'hide-terrain', stage: 'sample' }
+    const gaps: DiagnosisGap[] = []
+    recordDiagnosisGap(gaps, position, 2, 500)
+    recordDiagnosisGap(gaps, position, 3, 510)
+    const rows = [
+      row(DIAGNOSIS_BASELINE, savanna.name, 150, 30, 120),
+      row('hide-terrain', savanna.name, 100, 25),
+      row('dpr-0.6-fog-canvas', savanna.name, 40, 35, 25),
+      row(DIAGNOSIS_BASELINE, desert.name, 200, 20, 180),
+      row('hide-terrain', desert.name, 250, 12, 190),
+    ]
+    const parsed = JSON.parse(diagnosisReportJson({ ...metrics, rows }, 'completed', null, gaps, null))
+    expect(parsed.ranking[0].probes).toMatchObject([
+      { probe: 'dpr-0.6-fog-canvas', frameSavedMs: 110, cpuSavedMs: -5, gpuSavedMs: 95, resultingFps: 25 },
+      { probe: 'hide-terrain', frameSavedMs: 50, gpuSavedMs: null },
+      { probe: DIAGNOSIS_BASELINE, frameSavedMs: 0 },
+    ])
+    expect(parsed.ranking[1].probes[1]).toMatchObject({ probe: 'hide-terrain', frameSavedMs: -50, resultingFps: 4 })
+    expect(parsed.gaps).toEqual([{ ...position, frame: 3, ms: 510 }])
+    expect(parsed.summary).toContain('dpr-0.6-fog-canvas → 110.00 / 25.0 / -5.00 / 95.00')
+  })
+
+  it.each(['escape', 'device-loss', 'error'] as const)('keeps completed rows in the %s checkpoint', (reason) => {
+    const position: DiagnosisPosition = { phase: savanna.name, probe: 'flat-terrain', stage: 'settle' }
+    const rows = [row(DIAGNOSIS_BASELINE, savanna.name, 150, 30, 120)]
+    const partial = { ...metrics, rows }
+    const abort = { ...position, reason, detail: 'test interruption' }
+    saveDiagnosisCheckpoint(localStorage, diagnosisReportJson(partial, 'running', position, [], null))
+    expect(JSON.parse(localStorage.getItem(LOW_DIAGNOSIS_CHECKPOINT)!).rows).toEqual(rows)
+    saveDiagnosisCheckpoint(localStorage, diagnosisReportJson(partial, 'aborted', position, [], abort))
+    const saved = JSON.parse(localStorage.getItem(LOW_DIAGNOSIS_CHECKPOINT)!)
+    expect(saved).toMatchObject({ rows, aborted: true, abort })
+    expect(saved.summary).toContain(`Stopped at ${savanna.name} / flat-terrain / settle (${reason}): test interruption`)
+    localStorage.removeItem(LOW_DIAGNOSIS_CHECKPOINT)
+  })
+})
