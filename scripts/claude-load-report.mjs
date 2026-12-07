@@ -36,7 +36,7 @@ function fingerprintFiles(digests) {
   return { files: entries.length, sha256: sha256(JSON.stringify(entries)) }
 }
 
-async function readFileEvidence({ path, rel, scope }, { since, until }) {
+async function readFileEvidence({ path, rel, scope }, { since, until }, preWindowStarts) {
   const calls = []
   const preceding = new Map()
   const toolsets = new Map()
@@ -90,6 +90,7 @@ async function readFileEvidence({ path, rel, scope }, { since, until }) {
         }
         calls.push(call)
       } else {
+        preWindowStarts.set(id, Math.min(at, preWindowStarts.get(id) ?? Infinity))
         const previous = preceding.get(session)
         if (!previous || (previous[0].id !== id && previous[0].at <= at)) preceding.set(session, [call])
         else if (previous[0].id === id) previous.push(call)
@@ -162,12 +163,13 @@ export async function collectClaudeLoad({ dir, merges, window, readings, verific
   const sources = listTranscripts(dir)
   const transcriptDigests = new Map()
   const browserDigests = new Map()
+  const preWindowStarts = new Map()
   const calls = []
   const reviews = []
   const browserChecks = verificationDir ? readBrowserChecks(verificationDir, window, browserDigests) : []
   const pictures = []
   for (const source of sources) {
-    const evidence = await readFileEvidence(source, window)
+    const evidence = await readFileEvidence(source, window, preWindowStarts)
     transcriptDigests.set(source.rel, evidence.sha256)
     calls.push(...evidence.calls)
     reviews.push(...evidence.reviews)
@@ -175,6 +177,9 @@ export async function collectClaudeLoad({ dir, merges, window, readings, verific
     pictures.push(...evidence.pictures)
   }
 
+  // The predecessor rows omit earlier responses. Retain their starts so a later
+  // block cannot bring an already-started response into the window.
+  for (const call of calls) call.at = Math.min(call.at, preWindowStarts.get(call.id) ?? Infinity)
   const folded = foldResponseLines(calls)
   const inWindow = folded.filter((call) => call.at >= window.since && call.at < window.until)
   const turns = assignPoints(inWindow.filter((call) => call.scope === 'top-level').map((call) => {

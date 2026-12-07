@@ -126,6 +126,27 @@ describe('Claude load command', () => {
     expect(io.log).toHaveBeenCalledWith('\nPlan quota: no readings')
   }))
 
+  it('excludes a response that started before the window even when another response intervenes', withTranscripts(async (io) => {
+    const row = (at, id, model, cacheWrites, content) => ({
+      type: 'assistant', timestamp: new Date(at).toISOString(), sessionId: 'session', gitBranch: 'feat/42-test',
+      message: { id, model, usage: { cache_creation_input_tokens: cacheWrites }, content },
+    })
+    const rows = [
+      row(since - 2, 'straddles', 'old', 2),
+      row(since - 1, 'predecessor', 'current', 0),
+      row(since, 'straddles', 'old', 9, [{ type: 'tool_use', id: 'tool', name: 'Bash' }]),
+      row(since + 1, 'inside', 'current', 4),
+      row(until, 'cutoff', 'other', 20),
+    ]
+    writeFileSync(join(io.repoRoot, 'fixture.jsonl'), rows.map((item) => JSON.stringify(item)).join('\n'))
+    await runClaudeLoad([...args, '--json'], io)
+    expect(JSON.parse(io.log.mock.lastCall[0])).toMatchObject({
+      mainSession: { calls: 1, cacheWrite: 4 },
+      landed: [{ point: 42, calls: 1 }],
+      cacheWrites: { total: 4, causes: { modelSwitch: { tokens: 0 }, unattributed: { tokens: 4 } } },
+    })
+  }))
+
   it('uses existing browser records to classify work verified outside Claude', withTranscripts(async (io) => {
     const verificationDir = join(io.repoRoot, 'run-records')
     mkdirSync(verificationDir)
