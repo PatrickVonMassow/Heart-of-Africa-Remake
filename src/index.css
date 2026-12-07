@@ -558,7 +558,7 @@ textarea {
 
 /* On touch the stuck hint is a tappable button — the only route to the escape
    key for a player with no keyboard (work-order 610). Visually identical to the
-   plain toast, with a comfortable tap target; the notice stack lifts it above
+   plain toast, with a comfortable tap target; `.toast` already lifts it above
    the touch layer and every panel, so the look surface cannot swallow the tap. */
 .toast-tappable {
   color: inherit;
@@ -660,14 +660,13 @@ textarea {
   pointer-events: none;
 }
 
-/* Keep the traveller's answer above the panels an action may have opened.
-   Each notice takes a row and the gaps leave the scene clickable. */
+/* Layout only. The flex items keep their own paint order relative to dialogs,
+   and the gaps leave the scene clickable. */
 .hud-notice-stack {
   position: absolute;
   top: 56px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 16780000;
+  inset-inline: 0;
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -684,6 +683,7 @@ textarea {
 }
 
 .renderer-warning {
+  z-index: 16778500;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -712,6 +712,8 @@ textarea {
 }
 
 .toast {
+  /* The action that raised a toast may also have opened a dialog. */
+  z-index: 16780000;
   background: var(--hud-bg);
   border: 1px solid var(--hud-border);
   padding: 6px 16px;
