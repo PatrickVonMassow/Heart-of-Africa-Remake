@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -60,6 +61,15 @@ describe('Claude load command', () => {
     expect(wantsClaudeLoad(['--git-since', '2026-12-01', '--json'])).toBe(false)
     expect(wantsClaudeLoad(args)).toBe(true)
   })
+
+  it('runs through the task-cost script entry point', withTranscripts(() => {
+    const output = execFileSync(process.execPath, [
+      'scripts/measure-task-cost.mjs', '--since=1999-12-01', '--until=1999-12-08', '--json',
+    ], { encoding: 'utf8' })
+    expect(JSON.parse(output)).toMatchObject({
+      phase: 'baseline', mainSession: { calls: 0 }, landed: [],
+    })
+  }))
 
   it('joins real transcript row shapes to landed commits and prints missing readings', withTranscripts(async (io) => {
     await runClaudeLoad([...args, '--json'], io)
