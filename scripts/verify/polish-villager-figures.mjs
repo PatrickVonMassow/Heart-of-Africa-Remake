@@ -2546,26 +2546,37 @@ if (section('village-walk')) {
     lowKneel.kneelingHandsSeen > 0 && lowKneel.sunkHands !== null && lowKneel.sunkHands <= FOOT_TOL, JSON.stringify(lowKneel))
 
   // Freeze the first full-kneel frame while the box is still in the air. The
-  // kneel sequence above ends as the walker rises, so this waits out a whole
-  // errand (home, inside, out again): 7200 frames measured short (RED 07.12.).
-  const heldBundle = await page.evaluate(holdWalkerFrame, { find: findBundleKneel.toString(), args: {}, frames: 21600 })
-  check('low preset kneel: the bundle carrier was caught as it reached full kneel', heldBundle === true, '')
-  if (heldBundle) {
-    try {
-      const height = await page.evaluate(() => {
-        const g = window.__placeScene.getObjectByName('village-task-walker')
-        return g.getObjectByName('task-walker-load').getWorldPosition(g.position.clone()).y - g.getWorldPosition(g.position.clone()).y
-      })
-      check('low preset kneel: the bundle is still above ground at the shutter', height > 0.1, `load base ${height.toFixed(3)} m above feet`)
-      const at = await sideOn(null, 2.6, -0.16)
-      check('low preset kneel: the camera found a free flank for the airborne bundle', !!at, JSON.stringify(sideOnMisses))
-      if (at) await frame(shot('1492-village-kneel-low-bundle'), {
-        local: { x: at.x, y: 0.5, z: at.z },
-        label: 'low preset: the task walker first reaches full kneel with the bundle in front of its chest, clear of the wrap',
-      })
-    } finally {
-      await freezeLife(false)
+  // Zulu yard fire goes out in the rain the village starts in, and with it the
+  // bundle carrier (measured 07.12.: only the jar carrier knelt). Hold the
+  // weather dry for this shot, restored after it.
+  const wetBefore = await page.evaluate(() => {
+    const u = window.__ui.getState()
+    const prev = u.seasonWetnessOverride
+    u.setSeasonWetnessOverride(0)
+    return prev
+  })
+  try {
+    const heldBundle = await page.evaluate(holdWalkerFrame, { find: findBundleKneel.toString(), args: {}, frames: 21600 })
+    check('low preset kneel: the bundle carrier was caught as it reached full kneel', heldBundle === true, '')
+    if (heldBundle) {
+      try {
+        const height = await page.evaluate(() => {
+          const g = window.__placeScene.getObjectByName('village-task-walker')
+          return g.getObjectByName('task-walker-load').getWorldPosition(g.position.clone()).y - g.getWorldPosition(g.position.clone()).y
+        })
+        check('low preset kneel: the bundle is still above ground at the shutter', height > 0.1, `load base ${height.toFixed(3)} m above feet`)
+        const at = await sideOn(null, 2.6, -0.16)
+        check('low preset kneel: the camera found a free flank for the airborne bundle', !!at, JSON.stringify(sideOnMisses))
+        if (at) await frame(shot('1492-village-kneel-low-bundle'), {
+          local: { x: at.x, y: 0.5, z: at.z },
+          label: 'low preset: the task walker first reaches full kneel with the bundle in front of its chest, clear of the wrap',
+        })
+      } finally {
+        await freezeLife(false)
+      }
     }
+  } finally {
+    await page.evaluate((prev) => window.__ui.getState().setSeasonWetnessOverride(prev), wetBefore)
   }
 
   // The low-preset kneel as a picture (work-order 1301): the task walker held
