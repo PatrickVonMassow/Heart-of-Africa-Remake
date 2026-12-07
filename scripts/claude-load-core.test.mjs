@@ -104,8 +104,8 @@ describe('landed point transcript metrics', () => {
         review(1, 'c', 'do-not-merge', 5),
       ],
     })).toEqual([
-      { point: 1, landedAt: 4, calls: 2, meanContext: 16, cacheRead: 20, cacheWrite: 4, output: 14, observedReworkRounds: 1, reviewReceipts: 2 },
-      { point: 2, landedAt: 6, calls: 0, meanContext: null, cacheRead: 0, cacheWrite: 0, output: 0, observedReworkRounds: 0, reviewReceipts: 0 },
+      { point: 1, landedAt: 4, calls: 2, meanContext: 16, cacheRead: 20, cacheWrite: 4, output: 14, contextGrowth: 0, observedReworkRounds: 1, reviewReceipts: 2 },
+      { point: 2, landedAt: 6, calls: 0, meanContext: null, cacheRead: 0, cacheWrite: 0, output: 0, contextGrowth: null, observedReworkRounds: 0, reviewReceipts: 0 },
     ])
   })
 
@@ -155,4 +155,20 @@ describe('comparable landings', () => {
       'infra/doc': { points: 1, meanContext: { n: 0, median: null, mean: null } },
     })
   })
+})
+
+it('measures growth within a point and session, without spanning handovers or intervening work', () => {
+  const call = (point, at, context, session = 'a') => ({
+    point, at, scope: 'top-level', session, usage: { input_tokens: context },
+  })
+  const rows = summarizeLandedCalls({
+    landed: [{ point: 1, landedAt: 9 }, { point: 2, landedAt: 9 }],
+    turns: [
+      call(1, 1, 100), call(1, 2, 140), call(2, 3, 150), call(1, 4, 400),
+      call(1, 5, 80, 'b'), call(1, 6, 70, 'b'), call(1, 10, 2000, 'b'),
+    ],
+    reviews: [],
+  })
+  expect(rows.map((row) => row.contextGrowth)).toEqual([40, null])
+  expect(summarizeClasses(rows).overall.contextGrowth).toEqual({ n: 1, median: 40, mean: 40 })
 })

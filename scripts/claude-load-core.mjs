@@ -103,6 +103,7 @@ export function summarizeLandedCalls({ landed, turns, reviews }) {
     if (calls && turn.scope === 'top-level') calls.push(turn)
   }
 
+  const growth = contextGrowthByPoint(turns, new Map(landed.map(({ point, landedAt }) => [point, landedAt])))
   return landed.map(({ point, landedAt, ...landing }) => {
     const calls = turnsByPoint.get(point).filter((turn) => turn.at <= landedAt)
     const observed = reviews.filter((row) => row.point === point && row.at <= landedAt)
@@ -110,6 +111,7 @@ export function summarizeLandedCalls({ landed, turns, reviews }) {
     return {
       point, landedAt, ...landing,
       ...summarizeCalls(calls),
+      contextGrowth: growth.get(point) ?? null,
       reviewReceipts: new Set(observed.map((row) => row.commit)).size,
       observedReworkRounds: reworked.size,
     }
@@ -141,7 +143,7 @@ const medianAndMean = (values) => {
 export function summarizeClasses(rows) {
   return Object.fromEntries(['overall', 'render', 'infra/doc'].map((kind) => {
     const group = kind === 'overall' ? rows : rows.filter((row) => row.kind === kind)
-    const metrics = ['calls', 'meanContext', 'cacheRead', 'cacheWrite', 'output', 'observedReworkRounds']
+    const metrics = ['calls', 'meanContext', 'cacheRead', 'cacheWrite', 'output', 'observedReworkRounds', 'contextGrowth']
     return [kind, {
       points: group.length,
       withCalls: group.filter((row) => row.calls > 0).length,
@@ -151,4 +153,36 @@ export function summarizeClasses(rows) {
       ])),
     }]
   }))
+}
+
+/** Largest observed first-to-last context change across a point's main-session episodes. */
+function contextGrowthByPoint(turns, landingTimes) {
+  const growth = new Map()
+  const episodes = new Map()
+  const finish = (episode) => {
+    if (episode?.calls >= 2) {
+      const delta = episode.last - episode.first
+      growth.set(episode.point, Math.max(growth.get(episode.point) ?? -Infinity, delta))
+    }
+  }
+  for (const turn of [...turns].sort((a, b) => a.at - b.at)) {
+    if (turn.scope !== 'top-level') continue
+    const episode = episodes.get(turn.session)
+    const landedAt = landingTimes.get(turn.point)
+    if (landedAt == null || turn.at > landedAt) {
+      finish(episode)
+      episodes.delete(turn.session)
+      continue
+    }
+    const context = turnCost(turn.usage).contextTokens
+    if (episode?.point === turn.point) {
+      episode.last = context
+      episode.calls += 1
+    } else {
+      finish(episode)
+      episodes.set(turn.session, { point: turn.point, first: context, last: context, calls: 1 })
+    }
+  }
+  for (const episode of episodes.values()) finish(episode)
+  return growth
 }
