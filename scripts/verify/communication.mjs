@@ -892,6 +892,7 @@ try {
           return Math.hypot(camera.position.x - player.x, camera.position.z - player.z) < 0.1 &&
             document.querySelector('.renderer-warning span')?.textContent === notice
         }, strings.notice)
+        const samplesBeforeCapture = receipt.hudNoticeLayouts.length
         await frame(`hud-notices-${view}-${language}`, { element: '.renderer-warning', label: 'graphics notice, success toast and Chief label' }, async () => {
           await d.read(async (toast) => {
             const { FIGURE_STATURE } = await import('/src/render/figureBody.ts')
@@ -942,6 +943,7 @@ try {
             noticeLines.every((line) => inside(line, notice)) && toastLines.every((line) => inside(line, toast)))
           if (view === 'portrait' && language === 'de') check('both German strings wrap in portrait', noticeLines.length > 1 && toastLines.length > 1)
         })
+        assert.equal(receipt.hudNoticeLayouts.length, samplesBeforeCapture + 1, `No HUD layout sample was captured on ${view} in ${language}`)
       }
     }
     check('HUD layout has no browser errors', receipt.errors.length === 0)
