@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CACHE_TTL_MS, classifyLanding, pointOfCommit, recordedToolset, summarizeCacheWrites, summarizeClasses, summarizeLandedCalls, summarizeUsageReadings,
+  CACHE_TTL_MS, classifyLanding, loadWindow, pointOfCommit, recordedToolset, summarizeCacheWrites, summarizeClasses, summarizeLandedCalls, summarizeUsageReadings,
   transcriptBrowserReceipts, transcriptReviewReceipts,
 } from './claude-load-core.mjs'
 
@@ -171,4 +171,14 @@ it('measures growth within a point and session, without spanning handovers or in
   })
   expect(rows.map((row) => row.contextGrowth)).toEqual([40, null])
   expect(summarizeClasses(rows).overall.contextGrowth).toEqual({ n: 1, median: 40, mean: 40 })
+})
+
+it('defaults to seven days ending at the chosen cutoff and labels independent phases', () => {
+  expect(loadWindow({}, until)).toEqual({ since, until, phase: 'baseline' })
+  expect(loadWindow({ until: '2026-12-08', phase: ' Sol-driven suites ' }, 0)).toEqual({
+    since, until, phase: 'Sol-driven suites',
+  })
+  expect(() => loadWindow({ since: '2026-12-08', until: '2026-12-08' })).toThrow('--since before --until')
+  expect(() => loadWindow({ until: 'invalid' })).toThrow('valid')
+  expect(() => loadWindow({ phase: ' ' })).toThrow('phase label')
 })

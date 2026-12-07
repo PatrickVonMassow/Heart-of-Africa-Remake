@@ -186,3 +186,16 @@ function contextGrowthByPoint(turns, landingTimes) {
   for (const episode of episodes.values()) finish(episode)
   return growth
 }
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+
+export function loadWindow({ since, until, phase }, now = Date.now()) {
+  const end = until === undefined ? now : dateMs(until)
+  const start = since === undefined ? end - WEEK_MS : dateMs(since)
+  const label = phase === undefined ? 'baseline' : phase.trim()
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) {
+    throw new Error('expected valid --since and --until dates with --since before --until')
+  }
+  if (!label || /[\r\n]/.test(label)) throw new Error('expected a nonempty single-line --phase label')
+  return { since: start, until: end, phase: label }
+}
