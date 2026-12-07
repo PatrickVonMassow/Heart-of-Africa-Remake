@@ -1,0 +1,90 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { runClaudeLoad, wantsClaudeLoad } from './claude-load-report.mjs'
+
+const since = Date.parse('2026-12-01')
+const until = Date.parse('2026-12-08')
+const first = 'abcdefa0000000000000000000000000000000000'
+const second = 'abcdefb0000000000000000000000000000000000'
+
+function withTranscripts(run) {
+  return async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hoa-claude-load-'))
+    vi.stubEnv('MEASURE_TRANSCRIPTS_DIR', dir)
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const record = (at, row) => ({ timestamp: new Date(since + at).toISOString(), sessionId: 'session', ...row })
+    const assistant = (id, offset, cache, requestRef, content = []) => record(offset, {
+      type: 'assistant', gitBranch: 'feat/42-test', requestRef,
+      message: { id, model: 'claude-test', usage: { input_tokens: 10, cache_creation_input_tokens: cache }, content },
+    })
+    const shape = (offset, hash, name) => record(offset, {
+      type: 'api-request-shape', shapeHash: hash, shape: { tools: [{ name }] },
+    })
+    const request = (offset, id, hash) => record(offset, { type: 'api-request', id, shapeHash: hash })
+    const rows = [
+      shape(-30, 'old', 'Read'), request(-25, 'old-request', 'old'), assistant('prewindow', -20, 2, 'old-request'),
+      shape(1, 'new', 'Bash'), request(2, 'new-request', 'new'),
+      assistant('one', 3, 5, 'new-request'), assistant('one', 4, 9, 'new-request'),
+      record(5, { type: 'user', message: { content: [{ type: 'tool_result', content: [
+        '── verify receipt ── verify settlement ── GREEN (exit 0)',
+        '   suites:  settlement',
+        '   backend: WebGPU',
+        '   HEAD:    abcdefa (feat/42-test)',
+        'recorded: abcdefa "Try the fix" reviewed by Opus → merge-with-fixes (review)',
+        'recorded: abcdefb "Finish the fix" reviewed by Opus → merge (review)',
+      ].join('\n') }] } }),
+      assistant('two', 6, 8, 'new-request'),
+      assistant('three', 9, 0, 'new-request'),
+    ]
+    writeFileSync(join(dir, 'fixture.jsonl'), rows.map((row) => JSON.stringify(row)).join('\n'))
+    const readMerges = vi.fn(() => [
+      { sha: 'merge1', subject: "Merge branch 'feat/42-test'", mergedAt: since + 8, commits: [first, second] },
+      { sha: 'merge2', subject: "Merge branch 'feat/43-other'", mergedAt: until, commits: [] },
+    ])
+    try {
+      await run({ repoRoot: dir, readMerges, log })
+    } finally {
+      log.mockRestore()
+      vi.unstubAllEnvs()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+}
+
+describe('Claude load command', () => {
+  const args = ['--since=2026-12-01', '--until', '2026-12-08', '--phase', 'Sol-driven suites']
+
+  it('keeps the existing report flags on the existing path', () => {
+    expect(wantsClaudeLoad(['--git-since', '2026-12-01', '--json'])).toBe(false)
+    expect(wantsClaudeLoad(args)).toBe(true)
+  })
+
+  it('joins real transcript row shapes to landed commits and prints missing readings', withTranscripts(async (io) => {
+    await runClaudeLoad([...args, '--json'], io)
+    const report = JSON.parse(io.log.mock.calls[0][0])
+    expect(io.readMerges).toHaveBeenCalledWith({ since: '2026-12-01T00:00:00.000Z', includeCommits: true })
+    expect(report).toMatchObject({
+      since, until, phase: 'Sol-driven suites',
+      mainSession: { calls: 3, cacheWrite: 17 },
+      unmatchedMainCalls: 1,
+      cacheWrites: { causes: { toolsetChange: { tokens: 9 }, unattributed: { tokens: 8 } } },
+      landed: [{ point: 42, kind: 'render', calls: 2, observedReworkRounds: 1, reviewReceipts: 2, contextGrowth: -1 }],
+      usageReadings: { count: 0 },
+    })
+    await runClaudeLoad(args, io)
+    expect(io.log).toHaveBeenCalledWith('\nPlan usage: no readings')
+  }))
+
+  it('reads the optional file and prints both drops separately', withTranscripts(async (io) => {
+    const path = join(io.repoRoot, 'manual-readings.json')
+    writeFileSync(path, JSON.stringify([
+      { at: '2026-12-02', claudeWeeklyPct: 90, openaiReservePct: 40, resetAt: '2026-12-09' },
+      { at: '2026-12-07', claudeWeeklyPct: 50, openaiReservePct: 36, resetAt: '2026-12-09' },
+    ]))
+    await runClaudeLoad([...args, '--usage-readings', path], io)
+    expect(io.log).toHaveBeenCalledWith(expect.stringContaining('drop 40 percentage points'))
+    expect(io.log).toHaveBeenCalledWith('  OpenAI reserve: 36%, drop 4 percentage points')
+  }))
+})
