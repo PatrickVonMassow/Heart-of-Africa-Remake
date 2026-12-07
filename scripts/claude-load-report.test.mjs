@@ -91,7 +91,7 @@ describe('Claude load command', () => {
     const verificationDir = join(io.repoRoot, 'run-records')
     mkdirSync(verificationDir)
     const head = 'fedcba9'.padEnd(40, '0')
-    const run = { status: 'finished', exitCode: 0, suites: ['benchmark'], head, branch: 'feat/44-record', finishedAt: since + 8 }
+    const run = { status: 'finished', exitCode: 0, suites: ['benchmark'], head, branch: 'feat/44-record', finishedAt: since - 1 }
     writeFileSync(join(verificationDir, 'completed.run.json'), JSON.stringify(run))
     const pending = 'fedcbaa'.padEnd(40, '0')
     writeFileSync(join(verificationDir, 'pending.run.json'), JSON.stringify({

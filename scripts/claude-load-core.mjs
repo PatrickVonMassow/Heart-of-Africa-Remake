@@ -127,10 +127,10 @@ export function transcriptBrowserReceipts(content) {
 }
 
 /** Convert an existing browser run record to the same evidence as a transcript receipt. */
-export function browserRunEvidence(run, { since, until }) {
+export function browserRunEvidence(run, { until }) {
   if (run?.status !== 'finished' || !Number.isInteger(run.exitCode) || !Array.isArray(run.suites) ||
       !run.suites.length || !/^[a-f0-9]{7,40}$/.test(run.head ?? '') ||
-      !Number.isFinite(run.finishedAt) || run.finishedAt < since || run.finishedAt >= until) return null
+      !Number.isFinite(run.finishedAt) || run.finishedAt >= until) return null
   return { commit: run.head, branch: run.branch ?? '', at: run.finishedAt }
 }
 

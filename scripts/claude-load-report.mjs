@@ -80,7 +80,8 @@ async function readFileEvidence({ path, rel, scope }, { since, until }) {
         if (!previous || (previous[0].id !== id && previous[0].at <= at)) preceding.set(session, [call])
         else if (previous[0].id === id) previous.push(call)
       }
-    } else if (row.type === 'user' && at >= since && Array.isArray(row.message?.content)) {
+    } else if (row.type === 'user' && (at >= since || line.includes('── verify receipt ──')) &&
+        Array.isArray(row.message?.content)) {
       for (const block of row.message.content) {
         if (block?.type !== 'tool_result') continue
         if (!block.is_error && Array.isArray(block.content)) {
@@ -91,7 +92,7 @@ async function readFileEvidence({ path, rel, scope }, { since, until }) {
           Array.isArray(block.content) ? block.content.filter((part) => part?.type === 'text').map((part) => part.text).join('\n') : ''
         // A follow-up shell command can make a compound call fail after it has
         // printed a completed receipt. The receipt carries its own outcome.
-        if (content.includes('recorded: ')) {
+        if (at >= since && content.includes('recorded: ')) {
           const review = reviewCommands.get(block.tool_use_id)
           for (const receipt of transcriptReviewReceipts(content)) {
             const point = review?.commit.startsWith(receipt.commit) ? review.point : null
