@@ -19,6 +19,8 @@
 // Thresholds are first calibrations (OPEN: confirm on both backends against the
 // first live frames) and are exported for the unit test.
 
+import sharp from 'sharp'
+
 /** A flame pixel: bright, red-dominant (r >= g >= b) and SATURATED — sunlit
  *  dry grass is warm too, but its (r − b)/r stays under ~0.47. */
 export const FLAME_MIN_RED = 200
@@ -75,6 +77,27 @@ export function readFireFrame({ front, scar, unburnt, smoke }) {
   const r = (v) => Math.round(v * 1000) / 1000
   const brief = (s) => ({ luma: r(s.luma), warmth: r(s.warmth), flame: r(s.flameShare), smoke: r(s.smokeShare) })
   return { pass: failed.length === 0, failed, front: brief(front), scar: brief(scar), unburnt: brief(unburnt), smoke: brief(smoke) }
+}
+
+/** Read the four boxes from one shutter. Capture validity is independent of
+ *  the fire verdict, since the switched-off control expects a valid failure. */
+export async function readFireCapture(buffer, layout) {
+  const invalid = (reason) => ({ valid: false, pass: false, failed: [reason] })
+  if (!buffer) return invalid('no frame captured')
+  const { vw, vh, boxes } = layout
+  const image = sharp(buffer)
+  const { width, height } = await image.metadata()
+  if (width !== vw || height !== vh) return { ...invalid('capture does not match the crop viewport'), boxes, width, height }
+  const stats = {}
+  for (const k of ['front', 'scar', 'unburnt', 'smoke']) {
+    const b = boxes[k]
+    if (!b || b.left < 0 || b.top < 0 || b.width <= 0 || b.height <= 0 || b.left + b.width > width || b.top + b.height > height) {
+      return { ...invalid(`${k} crop off screen`), boxes }
+    }
+    const { data, info } = await image.clone().extract(b).toColourspace('srgb').raw().toBuffer({ resolveWithObject: true })
+    stats[k] = regionStats(data, info.channels)
+  }
+  return { valid: true, ...readFireFrame(stats), boxes }
 }
 
 /** Screen-space bounding box of projected points, clamped to the viewport;

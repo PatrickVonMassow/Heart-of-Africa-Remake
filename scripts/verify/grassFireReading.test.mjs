@@ -3,7 +3,8 @@
 // frame can lack it — above all the fire switched off (the negative control).
 
 import { describe, it, expect } from 'vitest'
-import { boxOf, readFireFrame, regionStats } from './grassFireReading.mjs'
+import sharp from 'sharp'
+import { boxOf, readFireCapture, readFireFrame, regionStats } from './grassFireReading.mjs'
 
 /** A crop of `n` pixels, `share` of them `a` and the rest `b` (RGB). */
 function crop(n, a, b = a, share = 1) {
@@ -64,5 +65,43 @@ describe('reading the burning grass in frame 131', () => {
     expect(boxOf([{ x: 10, y: 20 }, { x: 60, y: 50 }], 800, 600)).toEqual({ left: 10, top: 20, width: 50, height: 30 })
     expect(boxOf([{ x: -50, y: 20 }, { x: -10, y: 50 }], 800, 600)).toBeNull()
     expect(boxOf([{ x: 790, y: 590 }, { x: 900, y: 700 }], 800, 600)).toEqual({ left: 790, top: 590, width: 10, height: 10 })
+  })
+})
+
+describe('frame 131 capture validity', () => {
+  const layout = {
+    vw: 24,
+    vh: 6,
+    boxes: {
+      front: { left: 0, top: 0, width: 6, height: 6 },
+      scar: { left: 6, top: 0, width: 6, height: 6 },
+      unburnt: { left: 12, top: 0, width: 6, height: 6 },
+      smoke: { left: 18, top: 0, width: 6, height: 6 },
+    },
+  }
+  const png = (colors) => {
+    const row = Buffer.concat(colors.map((rgb) => crop(6, rgb)))
+    return sharp(Buffer.concat(Array(6).fill(row)), { raw: { width: 24, height: 6, channels: 3 } }).png().toBuffer()
+  }
+
+  it('uses the same boxes for a passing fire and a valid switched-off failure', async () => {
+    const drawn = await png([FLAME, SCAR, GRASS, SMOKE_OVER_SCAR])
+    const hidden = await png([GRASS, GRASS, GRASS, GRASS])
+    await expect(readFireCapture(drawn, layout)).resolves.toMatchObject({ valid: true, pass: true, boxes: layout.boxes })
+    await expect(readFireCapture(hidden, layout)).resolves.toMatchObject({
+      valid: true, pass: false, boxes: layout.boxes, failed: expect.arrayContaining(['no flame at the front']),
+    })
+  })
+
+  it('refuses a missing frame, a changed viewport, and an off-screen crop', async () => {
+    const hidden = await png([GRASS, GRASS, GRASS, GRASS])
+    await expect(readFireCapture(null, layout)).resolves.toMatchObject({ valid: false, failed: ['no frame captured'] })
+    await expect(readFireCapture(hidden, { ...layout, vw: 23 })).resolves.toMatchObject({
+      valid: false, failed: ['capture does not match the crop viewport'],
+    })
+    const boxes = { ...layout.boxes, smoke: null }
+    await expect(readFireCapture(hidden, { ...layout, boxes })).resolves.toMatchObject({
+      valid: false, failed: ['smoke crop off screen'],
+    })
   })
 })

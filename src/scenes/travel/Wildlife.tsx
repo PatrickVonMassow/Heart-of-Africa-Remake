@@ -270,7 +270,7 @@ import { VULTURE_SHAPE } from '../../render/vultureShape'
 import { birdLandStep, flockLandProgress, makeBirdLandState, type BirdLandPose, type BirdLandState, type Vec3 } from './vultureLanding'
 import { setGroundStains } from '../../render/groundStains'
 import { fireHalfWidth, fireHash, fireLocal, flameSlot, frontAlong, frontPoint, smokeFade, smokePhase } from './grassFireFront'
-import { setBurnScar } from './burnScarNode'
+import { setBurnScar, type BurnScarLook } from './burnScarNode'
 import { FIRE_FLAME_FADE_U, FIRE_FLAME_MAX, FIRE_SMOKE_MAX, fireFlameGeo, fireFlameMat, fireSmokeFade, fireSmokeGeo, fireSmokeMat } from './grassFireMaterials'
 import {
   feedCarcassScale,
@@ -994,6 +994,15 @@ const FIRE_TRAP_SECONDS = 3
 const FIRE_PLUNGE_SPEED = 5.5
 /** How long after burn-out the ember edge keeps glowing, seconds. */
 const FIRE_EMBER_AFTERGLOW = 8
+// Scratch for the single fire slot. setBurnScar copies these values into uniforms.
+const FIRE_SCAR_LOOK: BurnScarLook = {
+  scarStrength: 0,
+  emberStrength: 0,
+  edgeSoft: 0,
+  jag: 0,
+  darkness: 0,
+  emberDepth: 0,
+}
 /** Prey dodge an elephant only when it comes this close, and a touch slower
  *  than the elephant, so a head-on herd still tramples them now and then. */
 const PREY_PANIC_RADIUS = 3.2
@@ -4595,16 +4604,15 @@ function Herds() {
       const drawn = gf.drawn && f.mode !== 'idle'
       const burning = drawn && f.mode === 'burning'
       const sinceOut = f.mode === 'smoulder' ? gf.smoulderSeconds - f.timer : 0
-      setBurnScar(f, gf, {
-        // The scar holds while the fire burns and through the first 60 % of
-        // the smoulder, then fades out over the rest.
-        scarStrength: !drawn ? 0 : f.mode === 'burning' ? 1 : Math.min(1, f.timer / Math.max(1e-3, gf.smoulderSeconds * 0.4)),
-        emberStrength: !drawn ? 0 : burning ? 1 : Math.max(0, 1 - sinceOut / FIRE_EMBER_AFTERGLOW),
-        edgeSoft: gf.scarEdgeSoft,
-        jag: gf.scarJag,
-        darkness: gf.scarDarkness,
-        emberDepth: gf.emberDepth,
-      })
+      // The scar holds while the fire burns and through the first 60 % of
+      // the smoulder, then fades out over the rest.
+      FIRE_SCAR_LOOK.scarStrength = !drawn ? 0 : burning ? 1 : Math.min(1, f.timer / Math.max(1e-3, gf.smoulderSeconds * 0.4))
+      FIRE_SCAR_LOOK.emberStrength = !drawn ? 0 : burning ? 1 : Math.max(0, 1 - sinceOut / FIRE_EMBER_AFTERGLOW)
+      FIRE_SCAR_LOOK.edgeSoft = gf.scarEdgeSoft
+      FIRE_SCAR_LOOK.jag = gf.scarJag
+      FIRE_SCAR_LOOK.darkness = gf.scarDarkness
+      FIRE_SCAR_LOOK.emberDepth = gf.emberDepth
+      setBurnScar(f, gf, FIRE_SCAR_LOOK)
       const flames = fireFlames.current
       if (flames) {
         flames.visible = burning

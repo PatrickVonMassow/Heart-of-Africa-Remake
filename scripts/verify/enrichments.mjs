@@ -19,7 +19,7 @@ import { animalShare, readsAsAnimal, waterFloor } from './animalShare.mjs'
 import { FUSE_HARD, FUSE_TOLERANCE, judgeLabelFusion, mergeFusionReadings } from './labelFusion.mjs'
 import { frameShutter, captureFrame, capturePixels, waitForSceneReady, jumpBeside } from './frameSubject.mjs'
 import { snowFraction } from './snowMetric.mjs'
-import { boxOf, readFireFrame, regionStats } from './grassFireReading.mjs'
+import { boxOf, readFireCapture } from './grassFireReading.mjs'
 import { sectionGate } from './sections.mjs'
 import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
@@ -3556,6 +3556,7 @@ if (section('burning-grass')) {
   const AXIS = 14
   const stage = await page.evaluate(async (axis) => {
     window.__game.getState().debugJumpTo(13.5, 5.0) // Sahel savanna
+    window.__ui.getState().setTravelZoom(0.5)
     window.__ui.getState().setSeasonWetnessOverride(0)
     window.__balance.grassFire.drawn = true
     await window.__sleepSim(0.6) // sim-clock (point 249): the local herds must exist for the shove below
@@ -3589,6 +3590,10 @@ if (section('burning-grass')) {
     })
     out.frontAtShutter = f.front
     out.burning = f.mode === 'burning'
+    // Keep the fire at this position through both shutters, even if capture
+    // is slow in a whole-suite run. The wildlife and render loops keep ticking.
+    out.frontSpeed = window.__balance.grassFire.frontSpeed
+    if (out.burning) window.__balance.grassFire.frontSpeed = 0
     return out
   }, AXIS)
 
@@ -3618,7 +3623,6 @@ if (section('burning-grass')) {
     return {
       vw: window.innerWidth,
       vh: window.innerHeight,
-      mode: f.mode,
       front: pts([-1.2, 0.3], [-0.5 * hw, 0, 0.5 * hw], [0, g.flameHeight * 0.6], true),
       scar: pts(scarAlong, [-0.35 * scarHw, 0.35 * scarHw], [0], false),
       // West of the scar, toward the traveller (14 off the axis): the east side
@@ -3627,35 +3631,40 @@ if (section('burning-grass')) {
       smoke: pts([-5, -1.5], [-0.4 * hw, 0.4 * hw], [g.flameHeight + 0.5, g.flameHeight + 5], true),
     }
   })
-  const readFire = async (tag) => {
-    const c = await fireCrops()
-    const stats = {}
-    const boxes = {}
-    for (const k of ['front', 'scar', 'unburnt', 'smoke']) {
-      const b = boxOf(c[k], c.vw, c.vh)
-      boxes[k] = b
-      if (!b) return { pass: false, failed: [`${k} crop off screen`], boxes, mode: c.mode }
-      const buf = await capturePixels(page, `burning grass ${k} crop (${tag})`, { clip: { x: b.left, y: b.top, width: b.width, height: b.height } })
-      const { data, info } = await sharp(buf).raw().toBuffer({ resolveWithObject: true })
-      stats[k] = regionStats(data, info.channels)
+  let drawnFire = { valid: false, pass: false, failed: ['the line was not burning at the shutter'] }
+  let hiddenFire = { valid: false, pass: false, failed: ['positive capture unavailable'] }
+  try {
+    let layout
+    const frame = await shot('131-burning-grass', {
+      world: { lat: 13.5, lon: 5.0 }, label: 'the Sahel fire front burning', settle: false,
+    }, {
+      beforeCapture: async () => {
+        if (!stage.burning) return
+        const { vw, vh, ...points } = await fireCrops()
+        const boxes = Object.fromEntries(Object.entries(points).map(([k, pts]) => [k, boxOf(pts, vw, vh)]))
+        layout = { vw, vh, boxes }
+      },
+    })
+    if (stage.burning) drawnFire = await readFireCapture(frame, layout)
+    if (drawnFire.valid) {
+      await page.evaluate(async () => { window.__balance.grassFire.drawn = false; await window.__sleepSim(0.3) })
+      const hidden = await capturePixels(page, 'burning grass negative control')
+      hiddenFire = await readFireCapture(hidden, layout)
     }
-    return { ...readFireFrame(stats), boxes, mode: c.mode }
+  } finally {
+    await page.evaluate((speed) => {
+      window.__balance.grassFire.frontSpeed = speed
+      window.__balance.grassFire.drawn = true
+    }, stage.frontSpeed)
   }
-  // The fire as drawn, then the shutter at once — the front is still burning.
-  const drawnFire = stage.burning ? await readFire('drawn') : { pass: false, failed: ['the line was not burning at the shutter'] }
-  await shot('131-burning-grass', { world: { lat: 13.5, lon: 5.0 }, label: 'the Sahel fire front burning', settle: false })
-  // Negative control: the same crops with the fire's drawing switched off.
-  await page.evaluate(async () => { window.__balance.grassFire.drawn = false; await window.__sleepSim(0.3) })
-  const hiddenFire = stage.burning ? await readFire('switched off') : { pass: true, failed: ['not measured'] }
-  await page.evaluate(() => { window.__balance.grassFire.drawn = true })
   check(
     'frame 131 shows the burning fire: flame at the front, front brighter and warmer than the scar, scar darker than unburnt savanna, smoke behind the line (point 321)',
-    stage.burning && drawnFire.pass,
+    stage.burning && drawnFire.valid && drawnFire.pass,
     JSON.stringify({ frontAtShutter: stage.frontAtShutter, ...drawnFire }),
   )
   check(
     'the frame-131 fire reading FAILS with the fire switched off in the debug menu (point 321 negative control)',
-    stage.burning && !hiddenFire.pass,
+    stage.burning && hiddenFire.valid && !hiddenFire.pass,
     JSON.stringify(hiddenFire),
   )
 

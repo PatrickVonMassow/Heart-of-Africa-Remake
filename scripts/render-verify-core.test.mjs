@@ -4183,6 +4183,13 @@ describe('the shipped charge ledger', () => {
     expect(chargeFor(leak, { suite: 'polish-children', backend: 'webgl' })).toBeNull()
     expect(chargeFor(leak, { suite: 'polish-children', backend: 'webgpu' })).toBeNull()
   })
+
+  it('leaves a burning-grass frame failure uncharged on either backend', () => {
+    const fire = red('frame 131 shows the burning fire: flame at the front')
+    for (const backend of BACKENDS) {
+      expect(chargeFor(fire, { suite: 'enrichments', backend })).toBeNull()
+    }
+  })
 })
 
 describe('DELETED_NON_RENDER_VERIFY — a deletion is a change too (point 1135)', () => {
