@@ -27,7 +27,7 @@ function withTranscripts(run) {
       shape(-30, 'old', 'Read'), request(-25, 'old-request', 'old'), assistant('prewindow', -20, 2, 'old-request'),
       shape(1, 'new', 'Bash'), request(2, 'new-request', 'new'),
       assistant('one', 3, 5, 'new-request'), assistant('one', 4, 9, 'new-request'),
-      record(5, { type: 'user', message: { content: [{ type: 'tool_result', content: [
+      record(5, { type: 'user', message: { content: [{ type: 'tool_result', is_error: true, content: [
         '── verify receipt ── verify settlement ── GREEN (exit 0)',
         '   suites:  settlement',
         '   backend: WebGPU',

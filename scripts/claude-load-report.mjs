@@ -81,13 +81,15 @@ async function readFileEvidence({ path, rel, scope }, { since, until }) {
       }
     } else if (row.type === 'user' && at >= since && Array.isArray(row.message?.content)) {
       for (const block of row.message.content) {
-        if (block?.type !== 'tool_result' || block.is_error) continue
-        if (Array.isArray(block.content)) {
+        if (block?.type !== 'tool_result') continue
+        if (!block.is_error && Array.isArray(block.content)) {
           const picture = pictures.get(block.tool_use_id)
           if (picture && block.content.some((part) => part?.type === 'image')) picture.at = at
         }
         const content = typeof block.content === 'string' ? block.content :
           Array.isArray(block.content) ? block.content.filter((part) => part?.type === 'text').map((part) => part.text).join('\n') : ''
+        // A follow-up shell command can make a compound call fail after it has
+        // printed a completed receipt. The receipt carries its own outcome.
         if (content.includes('recorded: ')) {
           const review = reviewCommands.get(block.tool_use_id)
           for (const receipt of transcriptReviewReceipts(content)) {
