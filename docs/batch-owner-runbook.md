@@ -304,11 +304,31 @@ is `CLOSING_STEPS` in `scripts/closing-guard-core.mjs` and is driven with
 
 ## Board and owner-only operating hooks
 
-- Drain waiting findings (`node scripts/finding.mjs --drain` lists them from the
-  memory carrier) into the work order, commit and push main, then run
-  `node scripts/finding.mjs --drained "<title>" --point <N>` (or `--why` for a
-  backlog/duplicate drain). Queue waiting user requests (`--requests`) in this
-  order: `--show`, a verbatim append, `--appending "<title>" --point <N>`,
+- Update the board and focus when the current strand, status, or user-facing
+  promise changes and at required checkpoints. Use `board.mjs now` or `promote`
+  to edit, set focus, and publish together, and `board.mjs done … --next …` to
+  close and promote together. Use `board.mjs attest` when due. It rotates,
+  checks the published board, confirms matching focus, and records preparation
+  in one call. Use `focus.mjs confirm` for a due confirmation that the review
+  has yet to cover. Keep first-action publication, prompt and freshness checks,
+  and per-action preflight on their existing schedule.
+- Declare the complete set of in-flight jobs together when it changes or a
+  required lease renewal is due. Prepare and commit the boundary at the two
+  checkpoints above. Run independent read-only queries needed for the phase in
+  one tool call. Reuse the results until their inputs change, live evidence
+  can have aged, or a required checkpoint calls for a fresh read.
+- When queue inputs change, set a card's body, title, and estimate together with
+  `board-queue.mjs set`. Rebuild once after the edits and publish at the required
+  checkpoint. Use `--check` when a read-only preview is needed.
+- Use `node scripts/finding.mjs --drain` to list waiting findings and requests
+  together. Apply the CLAUDE.md §2 intake threshold before filing: queue only
+  reproducible player impact, security or data risk, a real blockade, or a
+  deletion or simplification. Commit and push a new work-order entry before
+  `--drained "<title>" --point <N>`. For other findings, record them in
+  `docs/backlog.md` and close with `--drained "<title>" --why "backlog: …"`.
+  Close duplicates with `--why "duplicate: …"` naming the existing record.
+  Queue waiting user requests in this order: `--show`, a verbatim append,
+  `--appending "<title>" --point <N>`,
   commit, push main, and only then `--queued` — it proves point N on
   origin/main and refuses otherwise. `node scripts/carrier-reconcile.mjs`
   re-checks every tick against TASKS.md + archive (doctor, session start and
