@@ -101,21 +101,6 @@ put it is the mistake this line exists to stop.
   Criticality: high - the game is unplayable on the user's weakest machine.
   Placement: directly after 1631, ahead of every other open point (user order 03.12.2026).
   Bundle: Steuerung & Performance.
-- [ ] 1492. On the low preset the task walker's head-load cone pierces the bundle at full kneel
-  (measured 09.11.2026 on feat/1301 43d129505, polish-villagers --section=village-walk, WebGPU).
-  With detailLevel low, at the first frame with `inhabitant.userData.kneel === 1` the task
-  walker still holds its bundle at chest height on the body axis, and the blue wrap cone's apex
-  sticks out through the box top, identically from both flanks
-  (verification/1301-village-kneel-low.png of that run). The skinned figure
-  (1432-village-load-set-down) holds it in front of the chest without contact.
-  Player impact: visible on the low preset at every set-down and pick-up.
-  Final state: at full kneel on the low preset no part of the figure's mesh intersects the load.
-  Test: Vitest geometry check of the low-preset kneel pose against the load box; picture on both
-  backends (polish-villagers --section=village-walk).
-  Refs: src/scenes/place/placeFigure.tsx, src/render/figureWalk.ts
-  Criticality: low — cosmetic, low preset only, but player-visible.
-  Bundle: Dorfleben.
-
 - [ ] 1494. An elephant-trampled animal dies on clean ground — no stain is pushed
   Final state: `npm test -- enrichments --section=elephant-trampling` is green on WebGPU: the trampled animal lies dead over a ground stain ("Elephant tramples a smaller animal (dead over a stain)").
   Observed problem: the section is red on origin/main 2c9fefacc (WebGPU, fresh detached tree, 09.11.2026 16:42) and twice on feat/453-lion-prey with "zebra, 0 stain(s)". The victim dies but no stain is pushed; the trampled body is the first natural zebra herds.zebra[0]. Point 453's diff touches neither trample nor stain code, so the red is owned by no point. Point 1205 (lion moves on) is a different check in the same section.
