@@ -563,12 +563,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1494": {
-      "at": "2026-11-09T17:04:52.102Z",
-      "why": "unowned trample-stain red in Tierverhalten; ordinary defect, behind the release front like its bundle siblings 1205/1290",
-      "origin": "machine",
-      "place": "last"
-    },
     "1496": {
       "at": "2026-11-10T01:14:30.050Z",
       "why": "Nacharbeit zu gelandetem 321 ohne Spielerblockade; steht hinter 1495, das Kontinentzoom und Dorfbild bricht",
@@ -896,7 +890,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-07T14:19:44.016Z",
+    "at": "2026-12-07T16:27:56.128Z",
     "points": [
       184,
       200,
@@ -1039,7 +1033,6 @@
       1484,
       1488,
       1493,
-      1494,
       1496,
       1497,
       1499,
@@ -1092,7 +1085,8 @@
       1627,
       1628,
       1629,
-      1632
+      1632,
+      1633
     ]
   }
 }
