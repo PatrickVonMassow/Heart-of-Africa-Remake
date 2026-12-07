@@ -1,14 +1,21 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { runClaudeLoad, wantsClaudeLoad } from './claude-load-report.mjs'
+import { withoutGitLocalEnvironment } from './repo-paths.mjs'
 
 const since = Date.parse('2026-12-01')
 const until = Date.parse('2026-12-08')
 const first = 'abcdefa'.padEnd(40, '0')
 const second = 'abcdefb'.padEnd(40, '0')
+const entryPoint = resolve('scripts/measure-task-cost.mjs')
+
+function fixtureGit(cwd) {
+  const env = withoutGitLocalEnvironment()
+  return (...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', windowsHide: true })
+}
 
 function withTranscripts(run) {
   return async () => {
@@ -62,10 +69,13 @@ describe('Claude load command', () => {
     expect(wantsClaudeLoad(args)).toBe(true)
   })
 
-  it('runs through the task-cost script entry point', withTranscripts(() => {
+  it('runs through the task-cost script entry point with isolated git and local inputs', withTranscripts(({ repoRoot }) => {
+    const git = fixtureGit(repoRoot)
+    git('init', '-q', '--template=', '-b', 'main')
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '-q', '--allow-empty', '-m', 'Fixture')
     const output = execFileSync(process.execPath, [
-      'scripts/measure-task-cost.mjs', '--since=1999-12-01', '--until=1999-12-08', '--json',
-    ], { encoding: 'utf8', windowsHide: true })
+      entryPoint, '--since=2999-12-01', '--until=2999-12-08', '--json',
+    ], { cwd: repoRoot, env: { ...withoutGitLocalEnvironment(), HOA_REPO_ROOT: repoRoot }, encoding: 'utf8', windowsHide: true })
     expect(JSON.parse(output)).toMatchObject({
       phase: 'baseline', mainSession: { calls: 0 }, landed: [],
     })
@@ -74,7 +84,9 @@ describe('Claude load command', () => {
   it('joins real transcript row shapes to landed commits and prints missing readings', withTranscripts(async (io) => {
     await runClaudeLoad([...args, '--json'], io)
     const report = JSON.parse(io.log.mock.calls[0][0])
-    expect(io.readMerges).toHaveBeenCalledWith({ since: '2026-12-01T00:00:00.000Z', includeCommits: true })
+    expect(io.readMerges).toHaveBeenCalledWith({
+      since: '2026-12-01T00:00:00.000Z', until: '2026-12-08T00:00:00.000Z', includeCommits: true,
+    })
     expect(report).toMatchObject({
       since, until, phase: 'Sol-driven suites',
       mainSession: { calls: 3, cacheWrite: 17 },

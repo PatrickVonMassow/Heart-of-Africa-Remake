@@ -90,9 +90,10 @@ const git = (args) =>
  * branch's FIRST commit to the merge, and the main-only commits that followed it before
  * the next merge — the bookkeeping no branch ever sees.
  */
-export function readMerges({ since = null, ref = 'main', includeCommits = false } = {}) {
+export function readMerges({ since = null, until = null, ref = 'main', includeCommits = false } = {}) {
   const args = ['log', '--first-parent', '--pretty=%H|%ct|%P|%s', ref]
   if (since) args.push(`--${includeCommits ? 'since-as-filter' : 'since'}=${since}`)
+  if (until) args.push(`--until=${until}`)
   const rows = git(args)
     .split('\n')
     .filter(Boolean)
@@ -101,8 +102,11 @@ export function readMerges({ since = null, ref = 'main', includeCommits = false 
       return { sha, at: Number(ct) * 1000, parents: parents.split(' ').filter(Boolean), subject: rest.join('|') }
     })
   const merges = []
+  const end = until ? Date.parse(until) : Infinity
   let mainSince = 0
   for (const row of rows) {
+    // Git's upper bound includes the cutoff second. The report's cutoff is exclusive.
+    if (row.at >= end) continue
     // The list runs newest first, so the plain commits seen BEFORE a merge are the ones
     // that followed it on main.
     if (row.parents.length < 2) {

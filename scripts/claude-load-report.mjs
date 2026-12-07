@@ -255,7 +255,7 @@ export async function runClaudeLoad(args, { repoRoot, readMerges, verificationDi
   })
   const window = loadWindow(values)
   const readings = readUsageReadings(values['usage-readings'] ?? join(repoRoot, 'local', 'usage-readings.json'))
-  const merges = readMerges({ since: iso(window.since), includeCommits: true })
+  const merges = readMerges({ since: iso(window.since), until: iso(window.until), includeCommits: true })
   const report = await collectClaudeLoad({ dir: transcriptDir(), merges, window, readings, verificationDir })
   if (values.json) console.log(JSON.stringify(report, null, 2))
   else printReport(report)
