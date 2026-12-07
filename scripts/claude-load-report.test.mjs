@@ -6,8 +6,8 @@ import { runClaudeLoad, wantsClaudeLoad } from './claude-load-report.mjs'
 
 const since = Date.parse('2026-12-01')
 const until = Date.parse('2026-12-08')
-const first = 'abcdefa0000000000000000000000000000000000'
-const second = 'abcdefb0000000000000000000000000000000000'
+const first = 'abcdefa'.padEnd(40, '0')
+const second = 'abcdefb'.padEnd(40, '0')
 
 function withTranscripts(run) {
   return async () => {
@@ -80,15 +80,22 @@ describe('Claude load command', () => {
   it('uses existing browser records to classify work verified outside Claude', withTranscripts(async (io) => {
     const verificationDir = join(io.repoRoot, 'run-records')
     mkdirSync(verificationDir)
-    const head = 'fedcba90000000000000000000000000000000000'
+    const head = 'fedcba9'.padEnd(40, '0')
     const run = { status: 'finished', exitCode: 0, suites: ['benchmark'], head, branch: 'feat/44-record', finishedAt: since + 8 }
     writeFileSync(join(verificationDir, 'completed.run.json'), JSON.stringify(run))
-    writeFileSync(join(verificationDir, 'pending.run.json'), JSON.stringify({ ...run, status: 'running' }))
+    const pending = 'fedcbaa'.padEnd(40, '0')
+    writeFileSync(join(verificationDir, 'pending.run.json'), JSON.stringify({
+      ...run, head: pending, branch: 'feat/45-pending', status: 'running',
+    }))
     const readMerges = () => [
       { sha: 'merge1', subject: "Merge branch 'feat/44-record'", mergedAt: since + 9, commits: [head] },
+      { sha: 'merge2', subject: "Merge branch 'feat/45-pending'", mergedAt: since + 8, commits: [pending] },
     ]
     await runClaudeLoad([...args, '--json'], { ...io, readMerges, verificationDir })
-    expect(JSON.parse(io.log.mock.calls[0][0]).landed).toMatchObject([{ point: 44, kind: 'render', calls: 0 }])
+    expect(JSON.parse(io.log.mock.calls[0][0]).landed).toMatchObject([
+      { point: 44, kind: 'render', calls: 0 },
+      { point: 45, kind: 'infra/doc', calls: 0 },
+    ])
   }))
 
   it('reads the optional file and prints both drops separately', withTranscripts(async (io) => {
