@@ -6875,6 +6875,28 @@ function LionHunt() {
     // The seasonal swim pace, the same the herds' flights use (fleeMove).
     const huntSwimPace = (x: number, z: number) => wadeSpeed(CROSS_SWIM_SPEED, flowFactorAtWorld(x, z))
 
+    // Close the distance to the near flank at a walk, including after a
+    // defence switches the hunter to the parent's body.
+    const approachFeedFlank = () => {
+      const flank = feedFlank(s.px, s.pz, s.lx, s.lz, FEED_FLANK_DIST)
+      const dx = flank.x - s.lx
+      const dz = flank.z - s.lz
+      const distance = Math.hypot(dx, dz)
+      if (distance < 1e-6) return true
+      const pace = swimBrakedPace(HUNT_LEAVE_SPEED, terrainAt(s.lx, s.lz), huntSwimPace(s.lx, s.lz))
+      const step = pace * dt
+      if (distance <= step) {
+        s.lx = flank.x
+        s.lz = flank.z
+        return true
+      }
+      s.lionHeading = Math.atan2(dx, dz)
+      s.lx += (dx / distance) * step
+      s.lz += (dz / distance) * step
+      return false
+    }
+    let atFeedFlank = false
+
     if (s.mode === 'idle') {
       // Idle clears any stale calf-hunt bookkeeping so a re-armed hunt starts clean.
       s.victim = null
@@ -7086,26 +7108,17 @@ function LionHunt() {
       s.mode = 'chase'
     } else if (s.mode === 'chase') {
       const v = s.victim
+      const settling = v && (v.dead || v.caught !== undefined)
       if (v) {
-        // Calf hunt: chase the actual fleeing calf (drawn by the herds). If it
-        // died or was seized before we reached it, close out into feed — or,
-        // for a crocodile's catch, into the walk-off.
-        if (v.dead || v.caught !== undefined) {
-          if (v.caughtBy === 'crocodile') {
-            // The crocodile stole the chase victim (point 194): §19.16 keeps the
-            // two systems apart — the lion never feeds on a croc kill (it sinks).
-            // Abort into the ordinary walk-off from where the predator stands,
-            // never feed on the sinking prey.
-            abortChaseIntoLeave(s, pos.x, pos.z)
-          } else {
-            // Feed on the body the hunter actually reached (a shield take
-            // switched the victim to the parent this frame): the prey point
-            // follows it now, so the pose is never drawn at the calf.
-            s.px = v.x
-            s.pz = v.z
-            const f = feedFlank(s.px, s.pz, s.lx, s.lz, FEED_FLANK_DIST)
-            s.lx = f.x
-            s.lz = f.z
+        if (v.gone || (v.dissolve !== undefined && v.dissolve <= 0) || v.caughtBy === 'crocodile' || isSinkingBody(v)) {
+          abortChaseIntoLeave(s, pos.x, pos.z)
+        } else if (settling) {
+          // A trample can kill the calf while the hunter is still far away.
+          // Keep the existing hunter on its approach until it reaches the body.
+          s.px = v.x
+          s.pz = v.z
+          atFeedFlank = approachFeedFlank()
+          if (atFeedFlank) {
             s.mode = 'feed'
             s.timer = 30
           }
@@ -7136,7 +7149,7 @@ function LionHunt() {
           s.pz = nz
         }
       }
-      if (s.mode === 'chase') {
+      if (s.mode === 'chase' && !settling) {
         const toX = s.px - s.lx
         const toZ = s.pz - s.lz
         const d = Math.hypot(toX, toZ)
@@ -7177,10 +7190,9 @@ function LionHunt() {
           }
           s.mode = 'feed'
           s.timer = v ? 30 : FEED_DURATION
-          const f = feedFlank(s.px, s.pz, s.lx, s.lz, FEED_FLANK_DIST)
-          s.lx = f.x
-          s.lz = f.z
         }
+      }
+      if (s.mode === 'chase' || s.mode === 'feed') {
         // Abort when the hunt strays beyond the visible surroundings — never
         // inside the view, so the animals do not vanish in sight (§19).
         if (Math.hypot(s.lx - pos.x, s.lz - pos.z) > offstageR) {
@@ -7199,13 +7211,10 @@ function LionHunt() {
         s.timer -= dt
         s.px = v.x
         s.pz = v.z
-        // Keep to the flank of the body being eaten, on the predator's own
-        // side (a victim switch — the charging parent taken in the calf's
-        // place — moves it only as far as the new body is from it).
-        const f = feedFlank(s.px, s.pz, s.lx, s.lz, FEED_FLANK_DIST)
-        s.lx = f.x
-        s.lz = f.z
-        if (v.dead) {
+        const herdsNow = ACTIVE_HERDS
+        const vIdx = herdsNow ? listIndexOf(SPECIES.map((sp) => herdsNow[sp]), v) : -1
+        atFeedFlank = vIdx >= 0 && !v.gone && approachFeedFlank()
+        if (v.dead && atFeedFlank) {
           if (v.dissolve === undefined) v.dissolve = CARCASS_DISSOLVE_SECONDS
           v.dissolve -= dt
           if (import.meta.env.DEV) SHRINK_FED.add(v) // the feeding predator is this shrink's actor (point 319)
@@ -7213,14 +7222,12 @@ function LionHunt() {
         // The feed never outlives its carcass (point 453): it ends when the
         // body has left the herds (culled, removed), when it has shrunk to the
         // remnant's size, or on the timer — never feeding over empty ground.
-        const herdsNow = ACTIVE_HERDS
-        const vIdx = herdsNow ? listIndexOf(SPECIES.map((sp) => herdsNow[sp]), v) : -1
         if (victimFeedEnds(v, vIdx >= 0, s.timer, CARCASS_DISSOLVE_SECONDS, balance.hunt.remnantScale)) {
           // A remnant stays behind only when a kill was actually eaten and its
           // body is still here — a feed that timed out over a rescued calf
           // leaves nothing (§19). The remnant replaces the shrunk body in
           // place: same species, spot and yaw; the body is consumed now.
-          if (v.dead && vIdx >= 0) {
+          if (v.dead && atFeedFlank) {
             v.dissolve = 0
             const remains = spawnRemnant(SPECIES[vIdx], { x: v.x, z: v.z, rot: v.rot, young: v.young }, seed)
             // The vigil follows the remains (point 121 (f)): the keeper's
@@ -7241,6 +7248,7 @@ function LionHunt() {
           s.victim = null
         }
       } else {
+        atFeedFlank = approachFeedFlank()
         s.timer -= dt
         if (genericFeedEnds(s.timer)) {
           // Carcass eaten down to the scrap: the lion moves on and the remnant
@@ -7340,7 +7348,7 @@ function LionHunt() {
         // reached in the water included.
         const swimY =
           lt.type === 'water' ? sheetAnchorY(waterSurfaceY(ll.lat, ll.lon, seed, lt.height), lt.height, 0.32) : ground
-        if (feeding) {
+        if (feeding && atFeedFlank) {
           // Feeding (design.md §19): stand at the carcass flank on the side it
           // came from (feedFlank), facing the body, head down, rhythmic
           // tearing dips instead of the chase pose.
