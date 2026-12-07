@@ -952,7 +952,7 @@ export function evaluate(input) {
     return block(
       `BATCH DASHBOARD OUT OF DATE: HEAD moved to ${head.slice(0, 7)} since the dashboard was ` +
         `last reviewed (${String(marker.head).slice(0, 7)}). Review ALL FOUR sections against the ` +
-        `current state (now-card, queue order, Erledigt), then ${REPUBLISH} ${marker.dashboardPath}.`,
+        `current state (now-card, Von dir zu klären, queue order, Erledigt), then ${REPUBLISH} ${marker.dashboardPath}.`,
     )
   }
 
