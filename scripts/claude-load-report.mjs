@@ -1,4 +1,5 @@
 // Claude load report: invoked through `node scripts/measure-task-cost.mjs --since <iso> --until <iso> [--phase <label>] [--json] [--usage-readings <file>]`; see docs/claude-load-baseline.md.
+import { createHash } from 'node:crypto'
 import { createReadStream, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -28,6 +29,13 @@ const optionNames = ['claude-load', 'since', 'until', 'phase', 'usage-readings']
 export const wantsClaudeLoad = (args) => args.some((arg) => optionNames.some((name) =>
   arg === `--${name}` || arg.startsWith(`--${name}=`)))
 
+const sha256 = (data) => createHash('sha256').update(data).digest('hex')
+
+function fingerprintFiles(digests) {
+  const entries = [...digests.keys()].sort().map((name) => [name, digests.get(name)])
+  return { files: entries.length, sha256: sha256(JSON.stringify(entries)) }
+}
+
 async function readFileEvidence({ path, rel, scope }, { since, until }) {
   const calls = []
   const preceding = new Map()
@@ -37,7 +45,10 @@ async function readFileEvidence({ path, rel, scope }, { since, until }) {
   const browserChecks = []
   const pictures = new Map()
   const reviewCommands = new Map()
-  const lines = createInterface({ input: createReadStream(path, { encoding: 'utf8' }), crlfDelay: Infinity })
+  const hash = createHash('sha256')
+  const input = createReadStream(path)
+  input.on('data', (bytes) => hash.update(bytes))
+  const lines = createInterface({ input, crlfDelay: Infinity })
   for await (const line of lines) {
     if (!/"(?:usage|api-request(?:-shape)?|tool_result)"/.test(line)) continue
     let row
@@ -111,10 +122,10 @@ async function readFileEvidence({ path, rel, scope }, { since, until }) {
 
   for (const previous of preceding.values()) calls.push(...previous)
   for (const call of calls) call.toolset = toolsets.get(requestShapes.get(call.request)) ?? null
-  return { calls, reviews, browserChecks, pictures: [...pictures.values()].filter((picture) => picture.at != null) }
+  return { calls, reviews, browserChecks, sha256: hash.digest('hex'), pictures: [...pictures.values()].filter((picture) => picture.at != null) }
 }
 
-function readBrowserChecks(dir, window) {
+function readBrowserChecks(dir, window, digests) {
   let files
   try {
     files = readdirSync(dir, { withFileTypes: true })
@@ -126,7 +137,9 @@ function readBrowserChecks(dir, window) {
   for (const file of files) {
     if (!file.isFile() || !file.name.endsWith('.run.json')) continue
     try {
-      const check = browserRunEvidence(JSON.parse(readFileSync(join(dir, file.name), 'utf8')), window)
+      const bytes = readFileSync(join(dir, file.name))
+      digests.set(file.name, sha256(bytes))
+      const check = browserRunEvidence(JSON.parse(bytes.toString('utf8')), window)
       if (check) checks.push(check)
     } catch (error) {
       // A partial or concurrently removed record supplies no completed receipt.
@@ -147,12 +160,15 @@ export async function collectClaudeLoad({ dir, merges, window, readings, verific
     }
   }
   const sources = listTranscripts(dir)
+  const transcriptDigests = new Map()
+  const browserDigests = new Map()
   const calls = []
   const reviews = []
-  const browserChecks = verificationDir ? readBrowserChecks(verificationDir, window) : []
+  const browserChecks = verificationDir ? readBrowserChecks(verificationDir, window, browserDigests) : []
   const pictures = []
   for (const source of sources) {
     const evidence = await readFileEvidence(source, window)
+    transcriptDigests.set(source.rel, evidence.sha256)
     calls.push(...evidence.calls)
     reviews.push(...evidence.reviews)
     browserChecks.push(...evidence.browserChecks)
@@ -192,6 +208,12 @@ export async function collectClaudeLoad({ dir, merges, window, readings, verific
   return {
     ...window,
     transcripts: sources.length,
+    inputs: {
+      transcripts: fingerprintFiles(transcriptDigests),
+      browserRunRecords: fingerprintFiles(browserDigests),
+      mergeHistorySha256: sha256(JSON.stringify(merges)),
+      usageReadingsSha256: sha256(JSON.stringify(readings)),
+    },
     mainSession: stats,
     otherClaudeCalls: inWindow.length - stats.calls,
     unmatchedMainCalls: stats.calls - rows.reduce((sum, row) => sum + row.calls, 0),

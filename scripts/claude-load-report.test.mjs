@@ -147,6 +147,32 @@ describe('Claude load command', () => {
     ])
   }))
 
+  it('fingerprints the bytes actually read, even when a change leaves the figures intact', withTranscripts(async (io) => {
+    mkdirSync(io.verificationDir)
+    const record = join(io.verificationDir, 'ignored.run.json')
+    writeFileSync(record, '{}')
+    const readReport = async () => {
+      await runClaudeLoad([...args, '--json'], io)
+      return JSON.parse(io.log.mock.lastCall[0])
+    }
+
+    const original = await readReport()
+    expect(await readReport()).toEqual(original)
+    expect(original.inputs.transcripts).toEqual({ files: 1, sha256: expect.stringMatching(/^[a-f0-9]{64}$/) })
+    expect(original.inputs.browserRunRecords).toEqual({ files: 1, sha256: expect.stringMatching(/^[a-f0-9]{64}$/) })
+
+    writeFileSync(record, '{}\n')
+    const changedRecord = await readReport()
+    expect(changedRecord.inputs.browserRunRecords.sha256).not.toBe(original.inputs.browserRunRecords.sha256)
+    expect(changedRecord.inputs.transcripts).toEqual(original.inputs.transcripts)
+    writeFileSync(join(io.repoRoot, 'fixture.jsonl'), '\n', { flag: 'a' })
+    const changedTranscript = await readReport()
+    expect(changedTranscript.inputs.transcripts.sha256).not.toBe(original.inputs.transcripts.sha256)
+    expect(changedTranscript.inputs.browserRunRecords).toEqual(changedRecord.inputs.browserRunRecords)
+    expect(changedTranscript.mainSession).toEqual(original.mainSession)
+    expect(changedTranscript.landed).toEqual(original.landed)
+  }))
+
   it('reads the optional file and prints both drops separately', withTranscripts(async (io) => {
     const path = join(io.repoRoot, 'manual-readings.json')
     writeFileSync(path, JSON.stringify([

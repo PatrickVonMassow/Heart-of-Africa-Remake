@@ -12,6 +12,19 @@ node scripts/measure-task-cost.mjs \
 The scan covered 2,514 transcript files. It recorded **7,513 main-session calls** at a mean context of **94,460.60 tokens**. Those calls read 699,331,452 cached tokens, wrote 10,336,011 cache tokens, and emitted 2,601,815 output tokens.
 The headline includes 1,438 calls outside attributed landed work. Other Claude sessions contributed 71 calls.
 
+### Replay fingerprints
+
+The review replay reproduced the published figures, including the 24 render and 10 infra/doc landings. Run the command with `--json` and compare its `inputs` to check for source drift.
+
+| Input | Files | SHA-256 |
+| --- | ---: | --- |
+| Transcripts | 2,514 | `3fe8ceebc55ba5b3d88840a0435b6cfd88919000c37342a3c93f1c4e18621053` |
+| Browser run records | 3,425 | `e45694023b4895bc125bba8e82d113fc0377fa493e1e55a6bd560304107874a8` |
+| Merge history returned by Git | — | `dfd3af621e3b653ec5d3c38ca15981667ae64f88b5044e3b4197a059d1488d27` |
+| Usage readings (empty array) | — | `4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945` |
+
+File fingerprints hash the JSON array of relative filename and byte-digest pairs, sorted by filename. The other fingerprints hash the JSON arrays the report uses. The file digests cover complete files, so an append outside the report window can change a digest while leaving the figures intact. A replay still requires access to the underlying inputs.
+
 ### Landed points
 
 | Cohort | Landed | With main-session calls | With review receipts |
