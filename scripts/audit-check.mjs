@@ -37,6 +37,8 @@ const TAR7_EXTRACT_IDS = [
   'GHSA-ph3c-p786-j4rp',
   'GHSA-xm6h-2993-3ch9',
   'GHSA-9hmx-4f52-v64x',
+  'GHSA-5qxq-cgm8-6j7r',
+  'GHSA-343g-5v7x-x325',
 ]
 
 // KNOWN + ACCEPTED advisories (no upstream fix, or a deferred fix). Re-check periodically.
