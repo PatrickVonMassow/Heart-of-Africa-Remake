@@ -2545,8 +2545,10 @@ if (section('village-walk')) {
   check(`low preset kneel: no drawn hand sinks into the ground, kneeling included (≤ ${FOOT_TOL.toFixed(3)} m, transformed hand geometry)`,
     lowKneel.kneelingHandsSeen > 0 && lowKneel.sunkHands !== null && lowKneel.sunkHands <= FOOT_TOL, JSON.stringify(lowKneel))
 
-  // Freeze the first full-kneel frame while the box is still in the air.
-  const heldBundle = await page.evaluate(holdWalkerFrame, { find: findBundleKneel.toString(), args: {}, frames: 7200 })
+  // Freeze the first full-kneel frame while the box is still in the air. The
+  // kneel sequence above ends as the walker rises, so this waits out a whole
+  // errand (home, inside, out again): 7200 frames measured short (RED 07.12.).
+  const heldBundle = await page.evaluate(holdWalkerFrame, { find: findBundleKneel.toString(), args: {}, frames: 21600 })
   check('low preset kneel: the bundle carrier was caught as it reached full kneel', heldBundle === true, '')
   if (heldBundle) {
     try {
