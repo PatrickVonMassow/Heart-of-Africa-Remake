@@ -1,4 +1,5 @@
 // Pure aggregation for the Claude load report. The CLI supplies the existing records.
+import { turnCost } from './measure-context-cost-core.mjs'
 const dateMs = (value) => typeof value === 'string' ? Date.parse(value) : NaN
 const percentage = (value) => Number.isFinite(value) && value >= 0 && value <= 100
 
@@ -65,4 +66,52 @@ export function summarizeCacheWrites(turns, { since, until, ttlMs = CACHE_TTL_MS
       cause, { tokens: value, share: total ? value / total : null },
     ])),
   }
+}
+
+export function summarizeCalls(turns) {
+  let context = 0
+  let cacheRead = 0
+  let cacheWrite = 0
+  let output = 0
+  for (const { usage = {} } of turns) {
+    context += turnCost(usage).contextTokens
+    cacheRead += usage.cache_read_input_tokens ?? 0
+    cacheWrite += usage.cache_creation_input_tokens ?? 0
+    output += usage.output_tokens ?? 0
+  }
+  return { calls: turns.length, meanContext: turns.length ? context / turns.length : null, cacheRead, cacheWrite, output }
+}
+
+/** Successful review receipts identify the candidate that actually received a verdict. */
+export function transcriptReviewReceipts(content) {
+  const receipts = []
+  for (const match of content.matchAll(/^recorded: ([a-f0-9]{7}) "[^\r\n]*" reviewed by [^\r\n]+? → (merge-with-fixes|do-not-merge|merge) \(review\)\r?$/gm)) {
+    receipts.push({ commit: match[1], verdict: match[2] })
+  }
+  return receipts
+}
+
+export function pointOfCommit(prefix, candidates) {
+  const matches = [...candidates].filter(([commit]) => commit.startsWith(prefix))
+  return matches.length === 1 ? matches[0][1] : null
+}
+
+export function summarizeLandedCalls({ landed, turns, reviews }) {
+  const turnsByPoint = new Map(landed.map(({ point }) => [point, []]))
+  for (const turn of turns) {
+    const calls = turnsByPoint.get(turn.point)
+    if (calls && turn.scope === 'top-level') calls.push(turn)
+  }
+
+  return landed.map(({ point, landedAt, ...landing }) => {
+    const calls = turnsByPoint.get(point).filter((turn) => turn.at <= landedAt)
+    const observed = reviews.filter((row) => row.point === point && row.at <= landedAt)
+    const reworked = new Set(observed.filter((row) => row.verdict !== 'merge').map((row) => row.commit))
+    return {
+      point, landedAt, ...landing,
+      ...summarizeCalls(calls),
+      reviewReceipts: new Set(observed.map((row) => row.commit)).size,
+      observedReworkRounds: reworked.size,
+    }
+  })
 }

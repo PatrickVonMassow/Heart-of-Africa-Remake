@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { CACHE_TTL_MS, recordedToolset, summarizeCacheWrites, summarizeUsageReadings } from './claude-load-core.mjs'
+import {
+  CACHE_TTL_MS, pointOfCommit, recordedToolset, summarizeCacheWrites, summarizeLandedCalls, summarizeUsageReadings,
+  transcriptReviewReceipts,
+} from './claude-load-core.mjs'
 
 const since = Date.parse('2026-12-01')
 const until = Date.parse('2026-12-08')
@@ -83,5 +86,37 @@ describe('cache-write attribution', () => {
     expect(recordedToolset([{ name: 'Bash' }, { name: 'Read' }, { name: 'Read' }])).toBe(stable)
     expect(recordedToolset([])).toBe('[]')
     expect(recordedToolset(undefined)).toBeNull()
+  })
+})
+
+describe('landed point transcript metrics', () => {
+  it('counts main-session calls through landing, keeping missing context explicit', () => {
+    const usage = { input_tokens: 4, cache_creation_input_tokens: 2, cache_read_input_tokens: 10, output_tokens: 7 }
+    const call = (point, at, scope) => ({ point, at, scope, usage })
+    const review = (point, commit, verdict, at = 2) => ({ point, commit, verdict, at })
+    expect(summarizeLandedCalls({
+      landed: [{ point: 1, landedAt: 4 }, { point: 2, landedAt: 6 }],
+      turns: [call(1, 3, 'top-level'), call(1, 3, 'subagent'), call(1, 4, 'top-level'), call(1, 5, 'top-level')],
+      reviews: [
+        review(1, 'a', 'merge-with-fixes'),
+        review(1, 'a', 'merge-with-fixes'),
+        review(1, 'b', 'merge'),
+        review(1, 'c', 'do-not-merge', 5),
+      ],
+    })).toEqual([
+      { point: 1, landedAt: 4, calls: 2, meanContext: 16, cacheRead: 20, cacheWrite: 4, output: 14, observedReworkRounds: 1, reviewReceipts: 2 },
+      { point: 2, landedAt: 6, calls: 0, meanContext: null, cacheRead: 0, cacheWrite: 0, output: 0, observedReworkRounds: 0, reviewReceipts: 0 },
+    ])
+  })
+
+  it('requires actual review receipts and rejects ambiguous commit prefixes', () => {
+    expect(transcriptReviewReceipts([
+      'command --verdict do-not-merge',
+      'recorded: abcdefa "Fix the tests" reviewed by Opus 5.5 → merge-with-fixes (review)',
+      'recorded: abcdefb "Fix the build" reviewed by Opus 5.5 → merge (examination)',
+    ].join('\n'))).toEqual([{ commit: 'abcdefa', verdict: 'merge-with-fixes' }])
+    const candidates = new Map([['abcdefaa', 1], ['abcdefab', 2], ['abcdefbb', 3]])
+    expect(pointOfCommit('abcdefa', candidates)).toBeNull()
+    expect(pointOfCommit('abcdefb', candidates)).toBe(3)
   })
 })
