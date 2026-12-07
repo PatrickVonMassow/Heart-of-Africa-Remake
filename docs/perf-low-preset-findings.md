@@ -76,17 +76,29 @@ effect of enabling GPU timestamp capture, including query writes and readback.
 Repeat in reverse order if the difference varies across runs. If a sweep
 stops, include the visible phase, the reason if known and the partial report.
 
-The comparison is pending. A confirmed render regression can then be
-bisected over `e503fac..c287381` with a common timing method and capture mode.
+The three same-build Intel Gen 8 WebGPU captures from 7 December 2026 cover
+all three modes.
+
+| Capture | Mode |
+|---|---|
+| `local/sehrLangsamerPC4.json` | Full |
+| `local/sehrLangsamerPC4TimestampsOnly.json` | Timestamps only |
+| `local/sehrLangsamerPC4BenchCaptureOff.json` | Off |
+
+Across the three captures, low savanna standing stays at 6.0–6.7 fps and
+low desert standing stays at 5.4–6.0 fps. The GPU `output` pass takes about
+142–157 ms in the timestamp-enabled captures. The off capture has no GPU
+timings by design. Turning capture off leaves the standing slowdown in
+place, ruling out capture as its cause. Desert draws roughly one third of
+savanna's triangles at comparable cost, which points to per-pixel work.
+The low-preset diagnosis measures which scene and rendering changes reduce
+that cost.
 
 ## Proposed split
 
-1. **Low scene GPU cost.** Capture all three low travel phases on the Intel
-   Gen 8 PC, with completion of the driving row as the first milestone. If the
-   full sweep aborts again, capture the same low driving route independently
-   with the same settle and sample counts. Attribute the costly scene draws
-   with controlled same-build probes that isolate terrain, dressing and other
-   scene or attachment costs one at a time.
+1. **Low scene GPU cost.** Use the dedicated low-preset diagnosis on the
+   Intel Gen 8 PC to compare scene and rendering changes against the low
+   baseline in each travel phase and in Cairo.
 2. **Low standing CPU.** Profile the standing update and scene-submit
    callbacks on the same PC. Identify which systems account for the measured
    CPU time and whether the older 51 ms median can be reproduced.
