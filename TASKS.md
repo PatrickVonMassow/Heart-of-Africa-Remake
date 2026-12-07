@@ -5236,3 +5236,18 @@ put it is the mistake this line exists to stop.
   Tests: the fire section of polish-settlement on both backends; Vitest for any changed shadow-toggle logic.
   Source: agent finding of 07.12.2026 18:00 UTC via the findings carrier (session unknown).
   Bundle: Testinfrastruktur.
+
+- [ ] 1635. Full enrichments run: an earlier section leaves the journal open over the burning-grass frame
+  MEASURED 07.12.2026 20:38 on WebGPU, full `enrichments` on main d65bb9e: frame `131-burning-grass` fails every fire probe (no flame at the front, front not brighter/warmer, scar not darker, no smoke) because the Journal panel is open and covers the right third where the front burns; the fire shows at its edge. The section alone ran green at 19:39.
+  Final state: the burning-grass frame is captured with the journal closed in a whole-suite run; the check is green on both backends.
+  Tests: full `enrichments` on both backends; frame 131 judged.
+  Source: agent finding of 07.12.2026 19:38 UTC via the findings carrier.
+  Bundle: Testinfrastruktur.
+
+- [ ] 1636. Full enrichments run: calf-crossing-flee arrival variant ends on a mountain cell
+  MEASURED 07.12.2026 20:38 on WebGPU, full `enrichments` on main d65bb9e: "with the traveller outside every ring the archived crossing arrives" fails — crossingEndedAt 0.18, atEnd toTarget 0.264, terrain mountain, dH 12.92 [--section=calf-crossing-flee].
+  Measure first: the section alone on WebGPU (order dependence like 1635?), then attribute to a product or check defect.
+  Final state: green on both backends, or charged to an owning open point with the cause named.
+  Tests: `enrichments --section=calf-crossing-flee` on both backends.
+  Source: agent finding of 07.12.2026 19:38 UTC via the findings carrier.
+  Bundle: Testinfrastruktur.
