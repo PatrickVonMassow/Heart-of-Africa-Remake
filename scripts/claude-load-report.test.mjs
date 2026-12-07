@@ -14,7 +14,17 @@ const entryPoint = resolve('scripts/measure-task-cost.mjs')
 
 function fixtureGit(cwd) {
   const env = withoutGitLocalEnvironment()
-  return (...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', windowsHide: true })
+  const git = (...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', windowsHide: true })
+  git('init', '-q', '--template=', '-b', 'main')
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '-q', '--allow-empty', '-m', 'Fixture')
+  return git
+}
+
+function commandReport(cwd, args) {
+  const output = execFileSync(process.execPath, [entryPoint, ...args, '--json'], {
+    cwd, env: { ...withoutGitLocalEnvironment(), HOA_REPO_ROOT: cwd }, encoding: 'utf8', windowsHide: true,
+  })
+  return JSON.parse(output)
 }
 
 function withTranscripts(run) {
@@ -52,7 +62,7 @@ function withTranscripts(run) {
       { sha: 'merge2', subject: "Merge branch 'feat/43-other'", mergedAt: until, commits: [] },
     ])
     try {
-      await run({ repoRoot: dir, readMerges, log })
+      await run({ repoRoot: dir, readMerges, log, readingsPath: join(dir, 'usage-readings.json'), verificationDir: join(dir, 'verify-logs') })
     } finally {
       log.mockRestore()
       vi.unstubAllEnvs()
@@ -70,15 +80,26 @@ describe('Claude load command', () => {
   })
 
   it('runs through the task-cost script entry point with isolated git and local inputs', withTranscripts(({ repoRoot }) => {
-    const git = fixtureGit(repoRoot)
-    git('init', '-q', '--template=', '-b', 'main')
-    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '-q', '--allow-empty', '-m', 'Fixture')
-    const output = execFileSync(process.execPath, [
-      entryPoint, '--since=2999-12-01', '--until=2999-12-08', '--json',
-    ], { cwd: repoRoot, env: { ...withoutGitLocalEnvironment(), HOA_REPO_ROOT: repoRoot }, encoding: 'utf8', windowsHide: true })
-    expect(JSON.parse(output)).toMatchObject({
+    fixtureGit(repoRoot)
+    expect(commandReport(repoRoot, ['--since=2999-12-01', '--until=2999-12-08'])).toMatchObject({
       phase: 'baseline', mainSession: { calls: 0 }, landed: [],
     })
+  }))
+
+  it('uses shared readings from a linked worktree and honors an explicit path', withTranscripts(({ repoRoot }) => {
+    const git = fixtureGit(repoRoot)
+    const worktree = join(repoRoot, 'worktree')
+    git('worktree', 'add', '-q', '--detach', worktree, 'main')
+    mkdirSync(join(repoRoot, 'local'))
+    mkdirSync(join(worktree, 'local'))
+    writeFileSync(join(worktree, 'local', 'usage-readings.json'), 'invalid')
+    const reading = { at: '2026-12-02', claudeWeeklyPct: 90, openaiReservePct: 40, resetAt: '2026-12-09' }
+    writeFileSync(join(repoRoot, 'local', 'usage-readings.json'), JSON.stringify([reading]))
+    writeFileSync(join(worktree, 'override.json'), JSON.stringify([{ ...reading, claudeWeeklyPct: 70 }]))
+
+    expect(commandReport(worktree, args).usageReadings).toMatchObject({ count: 1, latest: { claudeWeeklyPct: 90 } })
+    expect(commandReport(worktree, [...args, '--usage-readings', 'override.json']).usageReadings)
+      .toMatchObject({ count: 1, latest: { claudeWeeklyPct: 70 } })
   }))
 
   it('joins real transcript row shapes to landed commits and prints missing readings', withTranscripts(async (io) => {

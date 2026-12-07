@@ -3,6 +3,7 @@ import { createReadStream, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
+import { commonRepoPath } from './repo-paths.mjs'
 import { listTranscripts, transcriptDir } from './measure-context-cost.mjs'
 import { assignPoints, selectLandedPoints } from './measure-point-cost-core.mjs'
 import { classifyVerificationToolCall, foldResponseLines, taskOfBranch } from './measure-task-cost-core.mjs'
@@ -241,7 +242,11 @@ function printReport(report) {
   console.log(`  Cross-lane reserve: ${format(latest.openaiReservePct)}%, drop ${drop(openaiReserveDropPoints)}`)
 }
 
-export async function runClaudeLoad(args, { repoRoot, readMerges, verificationDir = join(repoRoot, 'local', 'verify-logs') }) {
+export async function runClaudeLoad(args, {
+  readMerges,
+  readingsPath = commonRepoPath('local', 'usage-readings.json'),
+  verificationDir = commonRepoPath('local', 'verify-logs'),
+}) {
   const { values } = parseArgs({
     args,
     options: {
@@ -254,7 +259,7 @@ export async function runClaudeLoad(args, { repoRoot, readMerges, verificationDi
     },
   })
   const window = loadWindow(values)
-  const readings = readUsageReadings(values['usage-readings'] ?? join(repoRoot, 'local', 'usage-readings.json'))
+  const readings = readUsageReadings(values['usage-readings'] ?? readingsPath)
   const merges = readMerges({ since: iso(window.since), until: iso(window.until), includeCommits: true })
   const report = await collectClaudeLoad({ dir: transcriptDir(), merges, window, readings, verificationDir })
   if (values.json) console.log(JSON.stringify(report, null, 2))
