@@ -20,7 +20,8 @@ import { createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { execFileSync } from 'node:child_process'
 import { runClaudeLoad, wantsClaudeLoad } from './claude-load-report.mjs'
-import { REPO_ROOT } from './repo-paths.mjs'
+import { join } from 'node:path'
+import { COMMON_REPO_ROOT, REPO_ROOT } from './repo-paths.mjs'
 import { listTranscripts, transcriptDir } from './measure-context-cost.mjs'
 import {
   COST_WEIGHTS,
@@ -130,7 +131,11 @@ const isMain = process.argv[1] && import.meta.url === new URL(`file://${process.
 
 if (isMain && wantsClaudeLoad(process.argv.slice(2))) {
   try {
-    await runClaudeLoad(process.argv.slice(2), { repoRoot: REPO_ROOT, readMerges })
+    await runClaudeLoad(process.argv.slice(2), {
+      repoRoot: REPO_ROOT,
+      readMerges,
+      verificationDir: join(COMMON_REPO_ROOT || REPO_ROOT, 'local', 'verify-logs'),
+    })
   } catch (error) {
     console.error(`measure-task-cost: ${error.message}`)
     process.exitCode = 1

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -75,6 +75,20 @@ describe('Claude load command', () => {
     })
     await runClaudeLoad(args, io)
     expect(io.log).toHaveBeenCalledWith('\nPlan usage: no readings')
+  }))
+
+  it('uses existing browser records to classify work verified outside Claude', withTranscripts(async (io) => {
+    const verificationDir = join(io.repoRoot, 'run-records')
+    mkdirSync(verificationDir)
+    const head = 'fedcba90000000000000000000000000000000000'
+    const run = { status: 'finished', exitCode: 0, suites: ['benchmark'], head, branch: 'feat/44-record', finishedAt: since + 8 }
+    writeFileSync(join(verificationDir, 'completed.run.json'), JSON.stringify(run))
+    writeFileSync(join(verificationDir, 'pending.run.json'), JSON.stringify({ ...run, status: 'running' }))
+    const readMerges = () => [
+      { sha: 'merge1', subject: "Merge branch 'feat/44-record'", mergedAt: since + 9, commits: [head] },
+    ]
+    await runClaudeLoad([...args, '--json'], { ...io, readMerges, verificationDir })
+    expect(JSON.parse(io.log.mock.calls[0][0]).landed).toMatchObject([{ point: 44, kind: 'render', calls: 0 }])
   }))
 
   it('reads the optional file and prints both drops separately', withTranscripts(async (io) => {

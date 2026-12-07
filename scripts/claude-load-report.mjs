@@ -1,4 +1,4 @@
-import { createReadStream, readFileSync } from 'node:fs'
+import { createReadStream, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
@@ -6,6 +6,7 @@ import { listTranscripts, transcriptDir } from './measure-context-cost.mjs'
 import { assignPoints, selectLandedPoints } from './measure-point-cost-core.mjs'
 import { classifyVerificationToolCall, foldResponseLines, taskOfBranch } from './measure-task-cost-core.mjs'
 import {
+  browserRunEvidence,
   classifyLanding,
   commandedReview,
   loadWindow,
@@ -109,7 +110,29 @@ async function readFileEvidence({ path, rel, scope }, { since, until }) {
   return { calls, reviews, browserChecks, pictures: [...pictures.values()].filter((picture) => picture.at != null) }
 }
 
-export async function collectClaudeLoad({ dir, merges, window, readings }) {
+function readBrowserChecks(dir, window) {
+  let files
+  try {
+    files = readdirSync(dir, { withFileTypes: true })
+  } catch (error) {
+    if (error.code === 'ENOENT') return []
+    throw error
+  }
+  const checks = []
+  for (const file of files) {
+    if (!file.isFile() || !file.name.endsWith('.run.json')) continue
+    try {
+      const check = browserRunEvidence(JSON.parse(readFileSync(join(dir, file.name), 'utf8')), window)
+      if (check) checks.push(check)
+    } catch (error) {
+      // A partial or concurrently removed record supplies no completed receipt.
+      if (!(error instanceof SyntaxError) && error.code !== 'ENOENT') throw error
+    }
+  }
+  return checks
+}
+
+export async function collectClaudeLoad({ dir, merges, window, readings, verificationDir }) {
   const landed = selectLandedPoints(merges.filter((merge) => merge.mergedAt >= window.since && merge.mergedAt < window.until), Infinity)
   const mergeBySha = new Map(merges.map((merge) => [merge.sha, merge]))
   const candidates = new Map()
@@ -122,7 +145,7 @@ export async function collectClaudeLoad({ dir, merges, window, readings }) {
   const sources = listTranscripts(dir)
   const calls = []
   const reviews = []
-  const browserChecks = []
+  const browserChecks = verificationDir ? readBrowserChecks(verificationDir, window) : []
   const pictures = []
   for (const source of sources) {
     const evidence = await readFileEvidence(source, window)
@@ -215,7 +238,7 @@ function printReport(report) {
   console.log(`  OpenAI reserve: ${format(latest.openaiReservePct)}%, drop ${drop(openaiReserveDropPoints)}`)
 }
 
-export async function runClaudeLoad(args, { repoRoot, readMerges }) {
+export async function runClaudeLoad(args, { repoRoot, readMerges, verificationDir = join(repoRoot, 'local', 'verify-logs') }) {
   const { values } = parseArgs({
     args,
     options: {
@@ -230,7 +253,7 @@ export async function runClaudeLoad(args, { repoRoot, readMerges }) {
   const window = loadWindow(values)
   const readings = readUsageReadings(values['usage-readings'] ?? join(repoRoot, 'local', 'usage-readings.json'))
   const merges = readMerges({ since: iso(window.since), includeCommits: true })
-  const report = await collectClaudeLoad({ dir: transcriptDir(), merges, window, readings })
+  const report = await collectClaudeLoad({ dir: transcriptDir(), merges, window, readings, verificationDir })
   if (values.json) console.log(JSON.stringify(report, null, 2))
   else printReport(report)
 }

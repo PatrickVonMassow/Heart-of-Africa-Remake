@@ -126,6 +126,14 @@ export function transcriptBrowserReceipts(content) {
   )].map((match) => ({ commit: match[1], branch: match[2] ?? '' }))
 }
 
+/** Convert an existing browser run record to the same evidence as a transcript receipt. */
+export function browserRunEvidence(run, { since, until }) {
+  if (run?.status !== 'finished' || !Number.isInteger(run.exitCode) || !Array.isArray(run.suites) ||
+      !run.suites.length || !/^[a-f0-9]{7,40}$/.test(run.head ?? '') ||
+      !Number.isFinite(run.finishedAt) || run.finishedAt < since || run.finishedAt >= until) return null
+  return { commit: run.head, branch: run.branch ?? '', at: run.finishedAt }
+}
+
 /** Render evidence needs a point in the worktree metadata or in a verification frame path. */
 export function picturePoint({ branch, cwd, path }) {
   const branchPoint = taskOfBranch(branch)
