@@ -8,8 +8,8 @@ import { UNMEASURED_SUITES, COUNTED_SUITE_FRAMES } from './run-wait-core.mjs'
 const source = readFileSync(new URL('./communication.mjs', import.meta.url), 'utf8')
 const driver = readFileSync(new URL('./communicationDriver.mjs', import.meta.url), 'utf8')
 describe('continuous communication route contract', () => {
-  it('is selectable as one indivisible section on either real backend', () => {
-    expect(listSections(source)).toEqual(['continuous-route'])
+  it('keeps the continuous route and HUD layout independently selectable on both backends', () => {
+    expect(listSections(source)).toEqual(['continuous-route', 'hud-notice-layout'])
     expect(DEV_SUITES).toContain('communication')
     for (const backend of ['webgl', 'webgpu']) {
       expect(laneFor('communication', backend)).toBe(backend)
@@ -24,9 +24,11 @@ describe('continuous communication route contract', () => {
   it('reserves setup writes for the pre-entry seam and never stages an observation', () => {
     const setupStart = source.indexOf('receipt.setup = await d.read')
     const setupEnd = source.indexOf('receipt.seed = receipt.setup.seed')
+    const layoutStart = source.indexOf("if (section('hud-notice-layout'))")
     expect(setupStart).toBeGreaterThan(0)
     expect(setupEnd).toBeGreaterThan(setupStart)
-    const continuous = source.slice(0, setupStart) + source.slice(setupEnd) + driver
+    expect(layoutStart).toBeGreaterThan(setupEnd)
+    const continuous = source.slice(0, setupStart) + source.slice(setupEnd, layoutStart) + driver
     expect(continuous).not.toMatch(/\.(?:setState|debugJumpTo|debugAddEquipment|enterPlace|leavePlace|hearUtterance|setUtteranceHypothesis|requestDrumMessage|handArtefactToChief|useCarriedForm|callChiefOut|dig|buy)\s*\(/)
     expect(continuous).not.toMatch(/__speech\.(?:speak|clear)|__placeCast|__chiefHome|__ambience\.(?:speak|start|refresh)/)
     expect(continuous).not.toMatch(/__placePlayer\.[\w]+\s*=/)
