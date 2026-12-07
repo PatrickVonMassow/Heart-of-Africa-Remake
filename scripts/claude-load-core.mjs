@@ -30,3 +30,39 @@ export function summarizeUsageReadings(readings, { since, until }) {
     openaiReserveDropPoints: previous ? previous.openaiReservePct - latest.openaiReservePct : null,
   }
 }
+
+export const CACHE_TTL_MS = 60 * 60 * 1000
+
+/** Compare available tool names as a set. Missing manifests supply no evidence. */
+export function recordedToolset(tools) {
+  if (!Array.isArray(tools) || tools.some((tool) => typeof tool?.name !== 'string')) return null
+  return JSON.stringify([...new Set(tools.map((tool) => tool.name))].sort())
+}
+
+export function summarizeCacheWrites(turns, { since, until, ttlMs = CACHE_TTL_MS }) {
+  const tokens = { sessionStart: 0, modelSwitch: 0, pause: 0, toolsetChange: 0, unattributed: 0 }
+  const previousBySession = new Map()
+  for (const turn of [...turns].sort((a, b) => a.at - b.at)) {
+    if (turn.at >= until) break
+    const previous = previousBySession.get(turn.session)
+    previousBySession.set(turn.session, turn)
+    if (turn.at < since) continue
+    const written = turn.usage?.cache_creation_input_tokens ?? 0
+    if (!written) continue
+
+    let cause = 'unattributed'
+    if (!previous) cause = 'sessionStart'
+    else if (turn.model && previous.model && turn.model !== previous.model) cause = 'modelSwitch'
+    else if (turn.at - previous.at > ttlMs) cause = 'pause'
+    else if (turn.toolset != null && previous.toolset != null && turn.toolset !== previous.toolset) cause = 'toolsetChange'
+    tokens[cause] += written
+  }
+  const total = Object.values(tokens).reduce((sum, value) => sum + value, 0)
+  return {
+    ttlMs,
+    total,
+    causes: Object.fromEntries(Object.entries(tokens).map(([cause, value]) => [
+      cause, { tokens: value, share: total ? value / total : null },
+    ])),
+  }
+}

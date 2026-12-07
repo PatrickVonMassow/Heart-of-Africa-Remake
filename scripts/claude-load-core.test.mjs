@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { summarizeUsageReadings } from './claude-load-core.mjs'
+import { CACHE_TTL_MS, recordedToolset, summarizeCacheWrites, summarizeUsageReadings } from './claude-load-core.mjs'
 
 const since = Date.parse('2026-12-01')
 const until = Date.parse('2026-12-08')
@@ -43,5 +43,45 @@ describe('prospective usage readings', () => {
     expect(() => summarizeUsageReadings(null, window)).toThrow('JSON array')
     expect(() => summarizeUsageReadings([reading('2026-12-01', 105, 30)], window)).toThrow('index 0')
     expect(() => summarizeUsageReadings([valid, valid], window)).toThrow('distinct')
+  })
+})
+
+describe('cache-write attribution', () => {
+  const turn = (offset, usage, model, toolset, session = 'one') => ({
+    at: since + offset, usage: { cache_creation_input_tokens: usage }, model, toolset, session,
+  })
+  const stable = recordedToolset([{ name: 'Read' }, { name: 'Bash' }])
+  const changed = recordedToolset([{ name: 'Read' }])
+
+  it('uses the preceding call across the window boundary and attributes each token once', () => {
+    const report = summarizeCacheWrites([
+      turn(3 * CACHE_TTL_MS, 40, 'b', changed),
+      turn(-1, 100, 'a', stable),
+      turn(1, 10, 'b', stable),
+      turn(2, 20, 'b', stable, 'two'),
+      turn(1 + CACHE_TTL_MS, 5, 'b', changed),
+      turn(2 + CACHE_TTL_MS, 25, 'b', null),
+      turn(until - since, 200, 'a', stable),
+    ], window)
+    expect(report.total).toBe(100)
+    expect(report.causes).toEqual({
+      sessionStart: { tokens: 20, share: 0.2 },
+      modelSwitch: { tokens: 10, share: 0.1 },
+      pause: { tokens: 40, share: 0.4 },
+      toolsetChange: { tokens: 5, share: 0.05 },
+      unattributed: { tokens: 25, share: 0.25 },
+    })
+  })
+
+  it('uses zero-write calls as predecessors and supports an overridden TTL', () => {
+    const report = summarizeCacheWrites([turn(0, 0), turn(5, 0), turn(12, 1)], { ...window, ttlMs: 6 })
+    expect(report.causes.pause.tokens).toBe(1)
+    expect(summarizeCacheWrites([], window).causes.pause.share).toBeNull()
+  })
+
+  it('canonicalizes recorded manifests and leaves missing manifests unknown', () => {
+    expect(recordedToolset([{ name: 'Bash' }, { name: 'Read' }, { name: 'Read' }])).toBe(stable)
+    expect(recordedToolset([])).toBe('[]')
+    expect(recordedToolset(undefined)).toBeNull()
   })
 })
