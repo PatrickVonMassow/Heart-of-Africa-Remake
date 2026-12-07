@@ -324,6 +324,28 @@ describe('interaction prompt (design.md §17)', () => {
 })
 
 describe('renderer warning (CLAUDE.md §3)', () => {
+  it.each([en, de])('keeps graphics and toast rows together in $lang', (strings) => {
+    useLocale.getState().setLang(strings.lang)
+    useUi.getState().setWebglFallback(true)
+    g().setToast(strings.toasts.pocSolved)
+    const { container, getByRole } = render(<Hud />)
+    const stack = container.querySelector('.hud-notice-stack')!
+    expect([...stack.children].map((row) => row.className)).toEqual(['renderer-warning', 'toast'])
+    expect(stack.children[0]).toHaveTextContent(strings.hud.webglFallback)
+    expect(stack.children[1]).toHaveTextContent(strings.toasts.pocSolved)
+
+    act(() => useUi.getState().setDeviceLost(true))
+    expect(stack.children[0]).toHaveClass('renderer-device-lost')
+    expect(stack.children[1]).toHaveTextContent(strings.toasts.pocSolved)
+
+    // Dismiss the device warning, then the restored fallback row.
+    const dismiss = () => fireEvent.click(getByRole('button', { name: strings.hud.webglFallbackDismiss }))
+    dismiss()
+    dismiss()
+    expect(stack.children).toHaveLength(1)
+    expect(stack.firstElementChild).toHaveClass('toast')
+  })
+
   it('shows the WebGL 2 fallback notice and hides it once dismissed', () => {
     useUi.getState().setWebglFallback(true)
     const { rerender } = render(<Hud />)
