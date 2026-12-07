@@ -94,8 +94,9 @@ below compares the new mode against the pre-1443 3.42 h.
     pair — adult-errands WebGL 2 ‖ villager-dress WebGPU reached 85.5 %. The
     bound stays at 1.
 - `POOL_CAP` and `DAEMON_POOL_CAP` stay at 3: no measurement supports a change.
-- The cloud switch stays on until the user orders it off, independent of the free
-  credits and their expiry (user 29.10.2026).
+- The cloud switch follows only a user order, independent of the free credits
+  and their expiry (user 29.10.2026); OFF since the user order of 23.11.2026
+  (`node scripts/cloud-switch.mjs --status`).
 - `batch-daemon` stays off while these bounds hold: its refill fills to
   `DAEMON_POOL_CAP` 3 and has no lower setting on its command line (measured
   26.10.2026). Starting it first needs that cap set to the bound.
@@ -135,8 +136,8 @@ directly as part of a work-order change, commit it in that same change. A user-o
 publication receipt keeps its required timing. Use the suite's measured duration
 for a wait declaration (`run-wait --plan`).
 
-**Kept unchanged.** Pool cap and `commission-guard`, cloud-switch ON, lane routing
-`default`, single owner and serial landing, boundary and ownership fence,
+**Kept unchanged.** Pool cap and `commission-guard`, cloud switch and lane routing
+as their `--status` records, single owner and serial landing, boundary and ownership fence,
 `run-wait` (a `running/-` hang is STALLED and diagnosed), `land-point.mjs`, local
 tier suites, both-backend picture check, cross-vendor review. Cloud green never
 stands in for a browser suite.
