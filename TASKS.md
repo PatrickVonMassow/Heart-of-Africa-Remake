@@ -104,6 +104,7 @@ put it is the mistake this line exists to stop.
   so the cost is per pixel, not geometry. Record these three runs in docs/perf-low-preset-findings.md as part of this point.
   Source: user request of 07.12.2026 15:12 UTC via the findings carrier (session unknown).
   Queue position: at the very front of the work order (user order 07.12.2026), ahead of point 1632; 1632 is resumed after this point lands and evaluates the user's single diagnosis run (its step 1 observer-effect question is answered: no observer effect).
+  Bundle: Steuerung & Performance.
 
 - [ ] 1632. Low preset reaches the frame-rate target on the very slow PC AWAITING-CONFIRMATION(2026-12-04; user-input: Gen-8-PC: F8 dreimal mit benchCapture=full, timestamps-only, off, hand back: die drei Benchmark-JSONs, where: Chat oder /backup/hoa, safe prepared state: Protokoll in docs/perf-low-preset-findings.md)
   Source: split from 1631 on 04.12.2026 (originally 1624; user order 03.12.2026 "Ja, als Auftrag
