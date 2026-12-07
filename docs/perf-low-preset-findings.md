@@ -94,6 +94,30 @@ savanna's triangles at comparable cost, which points to per-pixel work.
 The low-preset diagnosis measures which scene and rendering changes reduce
 that cost.
 
+## One-pass low-preset diagnosis
+
+On the Intel Gen 8 PC, open the game in Chrome with WebGPU and press
+**Shift+F8** from the running 3D view. Keep the tab in the foreground. The
+progress panel shows the current phase, probe and remaining time. Download
+the JSON at the end, or press Esc to stop and download the completed probes.
+If the tab closes during the run, reopen the same game origin with
+`?lowDiagnosis=report` to retrieve its last saved checkpoint.
+
+The run takes 60 sampled frames per probe after settling. The fixed frame
+budget is about 14 minutes at 6 fps before readiness waits and readbacks.
+Each phase ranks the probes by median frame time saved against its own
+low-preset baseline. The table gives measured FPS and CPU and GPU deltas.
+The rows include the counts above 30 fps and below 20 fps, and the report
+records frame gaps above 500 ms. Read GPU times alongside wall cadence when
+a probe reaches the display's refresh limit. A readiness timeout is marked
+on the affected row.
+
+The canvas-post probe keeps the scene target and a raw copy to the canvas
+while skipping grading, vignette and the output color transform. The
+empty-scene probe keeps the ordinary target and canvas path with the scene
+hidden. Cairo has its own buildings and figures probes. Its port layout has
+no separate local river draw.
+
 ## Proposed split
 
 1. **Low scene GPU cost.** Use the dedicated low-preset diagnosis on the
