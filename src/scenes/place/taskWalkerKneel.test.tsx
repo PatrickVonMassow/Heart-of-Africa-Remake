@@ -31,8 +31,9 @@ function bundleIntersections(figure: THREE.Object3D, bundle: THREE.Mesh): string
   return hits
 }
 
-it('keeps the low-preset task walker clear of the bundle throughout full kneel', async () => {
+it.each([30, 60, 120])('keeps the low-preset task walker clear of the bundle throughout full kneel at %i fps', async (fps) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.spyOn(Math, 'random').mockReturnValue(0.5)
   const scene = new THREE.Group()
   const canvas = document.createElement('canvas')
   const root = createRoot(canvas)
@@ -53,8 +54,8 @@ it('keeps the low-preset task walker clear of the bundle throughout full kneel',
     expect(bundle.geometry.type).toBe('BoxGeometry')
     let heldAtFullKneel = false
     let restedAtFullKneel = false
-    for (let frame = 1; frame <= 850; frame++) {
-      act(() => advance(frame / 60))
+    for (let frame = 1; frame <= 14 * fps; frame++) {
+      act(() => advance(frame / fps))
       if (figure.userData.kneel !== 1) {
         if (restedAtFullKneel) break
         continue

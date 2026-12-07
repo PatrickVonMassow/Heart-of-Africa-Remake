@@ -90,7 +90,10 @@ import {
   SPARE_JAR_LOCAL, aimFromShoulder, standJarLocal, toFigureFrame, standToWorld, standYaw, takeJarTravel, takePose,
 } from './waterStand'
 import { workSpan, workStop, type StopMode } from './taskWalkerStop'
-import { correctAim, gripPoints, handlingPose, LOAD_GROUND, loadHandling, loadPlacement, type LoadHandling, type V3 } from './taskWalkerLoad'
+import {
+  correctAim, gripPoints, handlingPose, LOAD_GROUND, loadHandling, loadPlacement,
+  PRIMITIVE_BUNDLE_GROUND, primitiveBundlePlacement, type LoadHandling, type V3,
+} from './taskWalkerLoad'
 import { approach, keptPace, setOffSpeed, steerHeading, wayHeading } from '../../render/figureWalk'
 import { TASK_BUNDLE, TASK_JAR, WALKER_BASKET, steadiedLoad, taskLoadShape, type TaskLoad } from './headLoads'
 import { RiverFishery, type FisheryFireEnv } from './RiverFishery'
@@ -2466,6 +2469,8 @@ export function TaskWalker({
   dumpId: string
 }) {
   const groundHeight = usePlaceGround()
+  const look = useContext(FigureLookContext)
+  const primitiveBundle = !look && carry === 'bundle'
   // ONE body that walks, kneels at its work and gets up again (work-order
   // "walking villagers", from point 350): never two figures swapped by
   // visibility, which made the kneel a pop between a standing and a squashed one.
@@ -2549,7 +2554,9 @@ export function TaskWalker({
         return o ? toV3(stand.worldToLocal(o.getWorldPosition(v))) : null
       })
       const hands = drawn[0] && drawn[1] ? ([drawn[0], drawn[1]] as [V3, V3]) : null
-      const placed = loadPlacement(h, toV3(hp), hands, carry, groundY)
+      const placed = primitiveBundle
+        ? primitiveBundlePlacement(h, hp, groundY)
+        : loadPlacement(h, hp, hands, carry, groundY)
       const aims = gripPoints(placed.planned, carry).map((t, i) => {
         const fix = (aimFix.current[i] = correctAim(aimFix.current[i], t, drawn[i], h.reach, dt))
         return { x: t.x + fix.x, y: t.y + fix.y, z: t.z + fix.z }
@@ -2562,7 +2569,7 @@ export function TaskWalker({
       inv.copy(crown.matrixWorld).invert().multiply(stand.matrixWorld).multiply(m)
       inv.decompose(g.position, g.quaternion, g.scale)
     }
-  }, [carry])
+  }, [carry, primitiveBundle])
   // The body it presents to the other inhabitants (point 578) — only while it is
   // out of its dwelling.
   const bodySet = useContext(InhabitantBodiesContext)
@@ -2627,8 +2634,9 @@ export function TaskWalker({
       // the terrain under the ground spot beside it, relative to its feet
       const c = Math.cos(s.yaw)
       const n = Math.sin(s.yaw)
-      const gx = s.x + LOAD_GROUND.x * c + LOAD_GROUND.z * n
-      const gz = s.z - LOAD_GROUND.x * n + LOAD_GROUND.z * c
+      const ground = primitiveBundle ? PRIMITIVE_BUNDLE_GROUND : LOAD_GROUND
+      const gx = s.x + ground.x * c + ground.z * n
+      const gz = s.z - ground.x * n + ground.z * c
       handle(stand, loadHandling(s.mode, s.timer, s.span), dt, groundHeight(gx, gz) - groundHeight(s.x, s.z))
       return
     }

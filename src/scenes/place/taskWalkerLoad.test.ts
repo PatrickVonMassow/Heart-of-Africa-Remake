@@ -8,7 +8,10 @@ import { TASK_LOAD_HANDLING as H, VILLAGER_MOTION } from '../../config/balance'
 import { approach } from '../../render/figureWalk'
 import { armDirection, REST_POSE, type FigurePose } from '../../render/gesture'
 import { FIGURE_LIMBS } from '../../render/figures'
-import { aimArm, gripPoints, handlingPose, LOAD_GROUND, loadGrip, loadHandling, loadPlacement, type V3 } from './taskWalkerLoad'
+import {
+  aimArm, gripPoints, handlingPose, LOAD_GROUND, loadGrip, loadHandling, loadPlacement,
+  PRIMITIVE_BUNDLE_GROUND, primitiveBundlePlacement, type V3,
+} from './taskWalkerLoad'
 import { workSpan, workStop, type StopMode, type WorkStopMode } from './taskWalkerStop'
 import type { TaskLoad } from './headLoads'
 
@@ -138,6 +141,16 @@ describe.each(['bundle', 'jar'] as const)('the task walker’s %s', (carry) => {
     expect(last.base).toEqual({ x: 0, y: 1.5, z: 0.02 })
     expect(frames.at(-2)!.hold).toBeLessThan(0.05)
   })
+})
+
+it('returns the primitive bundle to the crown and sets it on the terrain at its own ground spot', () => {
+  const head = { x: 0.02, y: 1.02, z: 0.07 }
+  for (const groundY of [-0.06, 0.05]) {
+    const placement = (down: number) => primitiveBundlePlacement({ down, hold: 1, reach: 1 }, head, groundY)
+    expect(placement(0)).toEqual({ base: head, planned: head, tilt: 0 })
+    const ground = { ...PRIMITIVE_BUNDLE_GROUND, y: groundY }
+    expect(placement(1)).toEqual({ base: ground, planned: ground, tilt: 1 })
+  }
 })
 
 describe('the arms aimed at the load', () => {
