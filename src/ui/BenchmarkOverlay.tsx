@@ -87,7 +87,9 @@ export function BenchmarkOverlay() {
     return (
       <div className="dialog-backdrop bench-backdrop">
         <div className="dialog bench-report">
-          <h3>{t.benchmark.doneTitle}</h3>
+          <h3>{report.diagnosis
+            ? report.recovered ? t.benchmark.diagnosisCheckpoint : t.benchmark.diagnosisResult
+            : t.benchmark.doneTitle}</h3>
           {report.invalidReason ? (
             <p className="bench-aborted bench-invalid">{t.benchmark.invalidNote(report.invalidReason)}</p>
           ) : (
@@ -124,11 +126,13 @@ export function BenchmarkOverlay() {
   return (
     <div className="dialog-backdrop bench-backdrop">
       <div className="dialog bench-progress">
-        <h3>{t.benchmark.title}</h3>
+        <h3>{progress.diagnosis ? t.benchmark.diagnosisTitle : t.benchmark.title}</h3>
         <p className="bench-config">
           {progress.config === null
             ? t.benchmark.warmup
-            : t.benchmark.config(progress.config, progress.configIndex, progress.configCount)}
+            : (progress.diagnosis ? t.benchmark.diagnosisProbe : t.benchmark.config)(
+              progress.config, progress.configIndex, progress.configCount,
+            )}
         </p>
         <p className="bench-phase">{t.benchmark.phase(phaseLabel(t, progress.phase))}</p>
         <div className="bench-bar">

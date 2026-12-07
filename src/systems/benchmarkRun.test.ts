@@ -3,6 +3,8 @@
 // reason and writes no rows, instead of publishing vsync-paced empty frames as
 // fps. R3F's frame hooks are replaced by a pump this test drives.
 
+import { Group, Scene } from 'three/webgpu'
+import { renderWithDiagnosis } from '../render/diagnosisRender'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { freshGame, withWorld } from '../test/store'
 import { useUi } from '../state/ui'
@@ -13,6 +15,10 @@ import { recordDeviceLost, resetGpuHealth } from '../render/gpuHealth'
 import { resetDevAsserts } from './devAssert'
 import type { BenchTimestampPool } from './benchmarkPasses'
 import { BENCH_CONFIGS, BENCH_PHASES, LOW_CONFIG_NAME, benchFrameCounts, type BenchReport } from './benchmark'
+
+import {
+  DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisFrameCounts, diagnosisProbes,
+} from './lowDiagnosis'
 
 const before = new Set<() => void>()
 const after = new Set<() => void>()
@@ -44,7 +50,7 @@ interface FakeGl {
   setPixelRatio(r: number): void
 }
 
-function fakeContext(drawCalls: number, placeMounted = () => useGame.getState().mode === 'place'): FakeGl {
+function fakeContext(drawCalls: number, placeMounted = () => useGame.getState().mode === 'place', liveScene?: Scene): FakeGl {
   let pixelRatio = 1
   const gl: FakeGl = {
     info: { frame: 0, render: { drawCalls, triangles: 1200 } },
@@ -64,7 +70,7 @@ function fakeContext(drawCalls: number, placeMounted = () => useGame.getState().
     children: [],
   }
   const clock = { elapsedTime: 0, getDelta: () => 0.016, getElapsedTime: () => 0 }
-  setRenderContext({ gl, scene, camera: {}, clock } as unknown as RenderContext)
+  setRenderContext({ gl, scene: liveScene ?? scene, camera: {}, clock } as unknown as RenderContext)
   return gl
 }
 
@@ -518,4 +524,98 @@ describe('render benchmark on a lost GPU device (point 507)', () => {
     expect(r.invalidReason).toContain('0 draw calls')
     expect(r.rows).toEqual([])
   })
+})
+
+function diagnosisContext() {
+  const scene = new Scene()
+  const travel = new Group()
+  const cairo = new Group()
+  for (const name of [
+    'travel-terrain', 'travel-dressing', 'travel-sea', 'travel-sky', 'travel-landmarks',
+    'travel-natural-sites', 'travel-rivers', 'traveller-root',
+  ]) {
+    const group = new Group()
+    group.name = name
+    travel.add(group)
+  }
+  for (const tag of ['ground-disc', 'dressing', 'sky', 'buildings', 'figures']) {
+    const group = new Group()
+    if (tag === 'ground-disc') group.name = tag
+    else group.userData.diagnosisGroup = tag
+    cairo.add(group)
+  }
+  scene.add(travel)
+  const unsubscribe = useGame.subscribe(({ mode }, previous) => {
+    if (mode === previous.mode) return
+    scene.remove(travel, cairo)
+    scene.add(mode === 'place' ? cairo : travel)
+  })
+  onTestFinished(() => {
+    unsubscribe()
+    localStorage.removeItem(LOW_DIAGNOSIS_CHECKPOINT)
+  })
+  return fakeContext(42, undefined, scene)
+}
+
+it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo rows', async () => {
+  const gl = diagnosisContext()
+  const original = useUi.getState()
+  useUi.setState({ detailLevel: 'high', subOneDprEnabled: false })
+  onTestFinished(() => useUi.setState({
+    detailLevel: original.detailLevel, subOneDprEnabled: original.subOneDprEnabled,
+  }))
+  const draws = () => {
+    expect(useUi.getState().detailLevel).toBe('low')
+    gl.info.frame++
+  }
+  await pump(startBenchmark({ diagnosis: true, short: true }), undefined,
+    () => renderWithDiagnosis(draws, draws, 1 / 60))
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.kind).toBe('low-preset-diagnosis')
+  expect(result.status).toBe('completed')
+  expect(result.rows.map((row: BenchReport['rows'][number]) => [row.phase, row.config])).toEqual(BENCH_PHASES.flatMap(
+    (phase) => diagnosisProbes(phase).map((probe) => [phase.name, probe.name]),
+  ))
+  expect(result.rows.every((row: BenchReport['rows'][number]) => row.frame.n === diagnosisFrameCounts(true).sample - 1)).toBe(true)
+  expect(result.rows.filter((row: BenchReport['rows'][number]) => row.config === DIAGNOSIS_BASELINE)
+    .map((row: BenchReport['rows'][number]) => [row.pixelRatio, row.place]))
+    .toEqual([[0.8, null], [0.8, null], [0.8, null], [0.8, 'cairo']])
+  expect(result.rows.find((row: BenchReport['rows'][number]) => row.config === 'dpr-0.4').pixelRatio).toBe(0.4)
+  expect(localStorage.getItem(LOW_DIAGNOSIS_CHECKPOINT)).toBe(useUi.getState().benchReport!.json)
+  expect(useUi.getState()).toMatchObject({ detailLevel: 'high', subOneDprEnabled: false, benchProgress: null })
+  expect(gl.getPixelRatio()).toBe(1)
+})
+
+it.each(['escape', 'device-loss', 'error'] as const)('keeps the previous probe when diagnosis stops on %s', async (reason) => {
+  diagnosisContext()
+  let injected = false
+  let duringProbe = 0
+  let now = 100
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  onTestFinished(() => clock.mockRestore())
+  await pump(startBenchmark({ diagnosis: true, short: true }), () => {
+    now += 600
+    if (injected || useUi.getState().benchProgress?.config !== 'hide-terrain' || ++duringProbe !== 3) return
+    const saved = JSON.parse(localStorage.getItem(LOW_DIAGNOSIS_CHECKPOINT)!)
+    expect(saved).toMatchObject({ status: 'running', rows: [{ config: DIAGNOSIS_BASELINE }] })
+    injected = true
+    if (reason === 'escape') useUi.getState().requestBenchAbort()
+    if (reason === 'device-loss') recordDeviceLost({ api: 'WebGPU', reason: 'unknown', message: 'Instance dropped' })
+  }, () => {
+    renderWithDiagnosis(() => {
+      if (injected && reason === 'error') throw new Error('test render failure')
+    }, () => {}, 1 / 60)
+  })
+  expect(injected).toBe(true)
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result).toMatchObject({
+    status: 'aborted', rows: [{ config: DIAGNOSIS_BASELINE }],
+    abort: { reason, phase: 'savanna-standing', probe: 'hide-terrain', stage: 'settle' },
+  })
+  expect(result.rows).toHaveLength(1)
+  expect(result.gaps).toContainEqual({
+    phase: 'savanna-standing', probe: DIAGNOSIS_BASELINE, stage: 'sample', frame: 1, ms: 600,
+  })
+  expect(localStorage.getItem(LOW_DIAGNOSIS_CHECKPOINT)).toBe(useUi.getState().benchReport!.json)
+  expect(useUi.getState().benchProgress).toBeNull()
 })

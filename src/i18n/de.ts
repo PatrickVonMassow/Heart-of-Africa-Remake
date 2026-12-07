@@ -354,6 +354,11 @@ export const de: Strings = {
 
   benchmark: {
     title: 'Grafik-Benchmark',
+    diagnosisTitle: 'Diagnose der niedrigen Grafikstufe',
+    diagnosisResult: 'Diagnosebericht zur niedrigen Grafikstufe',
+    diagnosisCheckpoint: 'Gespeicherter Diagnosebericht zur niedrigen Grafikstufe',
+    diagnosisNoCheckpoint: 'Es wurde kein gespeicherter Diagnosebericht zur niedrigen Grafikstufe gefunden.',
+    diagnosisProbe: (name, index, count) => `Messung ${index}/${count}: ${name}`,
     config: (name, index, count) => `Einstellung ${index}/${count}: ${name}`,
     warmup: 'Aufwärmdurchlauf (wird nicht gemessen)',
     phase: (name) => `Abschnitt: ${name}`,

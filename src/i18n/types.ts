@@ -317,6 +317,11 @@ export interface Strings {
   /** In-game render benchmark (design.md §21.1, F8). */
   benchmark: {
     title: string
+    diagnosisTitle: string
+    diagnosisResult: string
+    diagnosisCheckpoint: string
+    diagnosisNoCheckpoint: string
+    diagnosisProbe: (name: string, index: number, count: number) => string
     /** Line naming the running config, e.g. "Setting 3/10: ssao-off". */
     config: (name: string, index: number, count: number) => string
     /** The discarded warm-up pass ahead of the sweep. */

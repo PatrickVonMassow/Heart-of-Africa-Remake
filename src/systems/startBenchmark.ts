@@ -16,9 +16,10 @@
 import { useUi } from '../state/ui'
 import { useGame } from '../state/store'
 import { getStrings } from '../i18n'
+import { readDiagnosisCheckpoint } from './lowDiagnosis'
 
 /** Start the benchmark, or explain why it could not start. Never throws. */
-export async function startBenchmarkSafely(options: { short?: boolean } = {}): Promise<void> {
+export async function startBenchmarkSafely(options: { short?: boolean; diagnosis?: boolean } = {}): Promise<void> {
   const ui = useUi.getState()
   if (ui.benchProgress || ui.benchReport) return // already running or showing its report
   try {
@@ -37,4 +38,19 @@ export function benchmarkFromUrl(search: string): { start: boolean; short: boole
   const value = new URLSearchParams(search).get('bench')
   if (value === null) return { start: false, short: false }
   return { start: value !== '0' && value !== 'false', short: value === 'short' }
+}
+
+/** Open the latest checkpoint without starting another run. */
+export function openDiagnosisCheckpoint(search: string): boolean {
+  if (new URLSearchParams(search).get('lowDiagnosis') !== 'report') return false
+  const ui = useUi.getState()
+  if (ui.benchProgress || ui.benchReport) return true
+  try {
+    const file = readDiagnosisCheckpoint(window.localStorage)
+    if (file) ui.setBenchReport(file)
+    else useGame.getState().setToast(getStrings().benchmark.diagnosisNoCheckpoint)
+  } catch {
+    useGame.getState().setToast(getStrings().benchmark.diagnosisNoCheckpoint)
+  }
+  return true
 }

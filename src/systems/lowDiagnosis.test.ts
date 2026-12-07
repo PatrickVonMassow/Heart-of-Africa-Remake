@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BENCH_PHASES, frameStats, type BenchRow } from './benchmark'
 import {
   DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisFrameCounts, diagnosisInitialEstimate,
-  diagnosisProbes, diagnosisReportJson, diagnosisTotalFrames, recordDiagnosisGap, saveDiagnosisCheckpoint,
+  diagnosisProbes, diagnosisReportJson, diagnosisTotalFrames, readDiagnosisCheckpoint, recordDiagnosisGap, saveDiagnosisCheckpoint,
   type DiagnosisGap, type DiagnosisPosition,
 } from './lowDiagnosis'
 
@@ -82,7 +82,9 @@ describe('low-preset diagnosis', () => {
     saveDiagnosisCheckpoint(localStorage, diagnosisReportJson(partial, 'running', position, [], null))
     expect(JSON.parse(localStorage.getItem(LOW_DIAGNOSIS_CHECKPOINT)!).rows).toEqual(rows)
     saveDiagnosisCheckpoint(localStorage, diagnosisReportJson(partial, 'aborted', position, [], abort))
-    const saved = JSON.parse(localStorage.getItem(LOW_DIAGNOSIS_CHECKPOINT)!)
+    const file = readDiagnosisCheckpoint(localStorage)
+    expect(file).toMatchObject({ diagnosis: true, recovered: true, aborted: true })
+    const saved = JSON.parse(file!.json)
     expect(saved).toMatchObject({ rows, aborted: true, abort })
     expect(saved.summary).toContain(`Stopped at ${savanna.name} / flat-terrain / settle (${reason}): test interruption`)
     localStorage.removeItem(LOW_DIAGNOSIS_CHECKPOINT)

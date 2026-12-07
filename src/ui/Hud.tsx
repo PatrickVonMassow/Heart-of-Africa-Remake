@@ -25,7 +25,7 @@ import { StateDump } from './StateDump'
 import { BenchmarkOverlay } from './BenchmarkOverlay'
 import { TouchControls } from './TouchControls'
 import { dispatchSyntheticKey, keyPressSource, onKeyPress, onTouchEngage } from '../systems/input'
-import { benchmarkFromUrl, startBenchmarkSafely } from '../systems/startBenchmark'
+import { benchmarkFromUrl, openDiagnosisCheckpoint, startBenchmarkSafely } from '../systems/startBenchmark'
 import { getStrings, useStrings } from '../i18n'
 import { UNSTUCK_KEY_CODE, UNSTUCK_KEY_LABEL } from '../systems/unstuck'
 import { planCursorHint, type HintPlacement } from './cursorHintPlacement'
@@ -678,7 +678,13 @@ export function Hud() {
     // delivered build — the numbers must come from the player's own hardware —
     // so the runner is not dev-gated but imported LAZILY here, keeping it out
     // of the eager startup chunks (like the TTS stack).
-    const offF8 = onKeyPress('F8', () => void startBenchmarkSafely())
+    const offF8 = onKeyPress('F8', (event) => {
+      if (event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        void startBenchmarkSafely({ diagnosis: true })
+      } else {
+        void startBenchmarkSafely()
+      }
+    })
     // Shift + the twelve keys of the number row jump to the twelve months of
     // the current year, for stepping through the seasons (design.md §21.1);
     // the plain digits belong to the inventory.
@@ -756,6 +762,7 @@ export function Hud() {
   // entry point to hand a remote tester as a link. Fires once, after a short
   // settle so the scene and its streamed chunks are up.
   useEffect(() => {
+    if (openDiagnosisCheckpoint(window.location.search)) return
     const { start, short } = benchmarkFromUrl(window.location.search)
     if (!start) return
     const timer = window.setTimeout(() => void startBenchmarkSafely({ short }), 4000)

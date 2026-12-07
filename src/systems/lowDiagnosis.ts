@@ -1,4 +1,4 @@
-import { BENCH_PHASES, type BenchPhase, type BenchReport, type BenchRow } from './benchmark'
+import { BENCH_PHASES, benchFilename, type BenchPhase, type BenchReport, type BenchRow } from './benchmark'
 
 export const LOW_DIAGNOSIS_CHECKPOINT = 'hoa:low-diagnosis:latest'
 export const DIAGNOSIS_GAP_MS = 500
@@ -131,4 +131,29 @@ export function diagnosisReportJson(
 /** A checkpoint is replaced only once a fresh snapshot is ready to persist. */
 export function saveDiagnosisCheckpoint(storage: Pick<Storage, 'setItem'>, json: string): void {
   storage.setItem(LOW_DIAGNOSIS_CHECKPOINT, json)
+}
+
+export function diagnosisFilename(backend: string, date: Date): string {
+  return benchFilename(backend, date).replace('hoa-bench-', 'hoa-low-diagnosis-')
+}
+
+export function readDiagnosisCheckpoint(storage: Pick<Storage, 'getItem'>) {
+  const json = storage.getItem(LOW_DIAGNOSIS_CHECKPOINT)
+  if (json === null) return null
+  const report = JSON.parse(json) as {
+    kind?: string
+    status?: string
+    env?: { backend?: string; startedAt?: string }
+  } | null
+  if (report?.kind !== 'low-preset-diagnosis' || typeof report.env?.backend !== 'string' ||
+      typeof report.env.startedAt !== 'string') return null
+  const date = new Date(report.env.startedAt)
+  if (!Number.isFinite(date.getTime())) return null
+  return {
+    filename: diagnosisFilename(report.env.backend, date),
+    json,
+    diagnosis: true,
+    recovered: true,
+    aborted: report.status === 'aborted',
+  }
 }
