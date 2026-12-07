@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { findHeadCarrier, findMidStride, holdWalkerFrame } from './walkerShutter.mjs'
+import { findBundleKneel, findHeadCarrier, findMidStride, holdWalkerFrame } from './walkerShutter.mjs'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -64,4 +64,31 @@ it('holds a different walker mid-stride after the preferred walker stops', async
   expect(freeze).toHaveBeenCalledExactlyOnceWith(true)
   states[0].pause = 0
   expect(findMidStride(args)).toBe(0)
+})
+
+it('holds the bundle carrier as it reaches full kneel, even if it starts fully knelt', async () => {
+  const figure = { userData: { kneel: 1 } }
+  const load = { children: [{ geometry: { type: 'BoxGeometry' } }] }
+  const walker = {
+    visible: true,
+    getObjectByName: (name) => ({ inhabitant: figure, 'task-walker-load': load })[name],
+  }
+  const freeze = vi.fn()
+  vi.stubGlobal('window', {
+    __placeScene: { getObjectByName: () => walker },
+    __placeFreezeLife: freeze,
+  })
+  const pending = []
+  vi.stubGlobal('requestAnimationFrame', (tick) => pending.push(tick))
+  const held = holdWalkerFrame({ find: findBundleKneel.toString(), args: {}, frames: 2 })
+
+  expect(freeze).not.toHaveBeenCalled()
+  figure.userData.kneel = 0.9
+  pending.shift()()
+  await Promise.resolve()
+  expect(freeze).not.toHaveBeenCalled()
+  figure.userData.kneel = 1
+  pending.shift()()
+  expect(await held).toBe(true)
+  expect(freeze).toHaveBeenCalledExactlyOnceWith(true)
 })
