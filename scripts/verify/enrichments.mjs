@@ -2461,6 +2461,129 @@ if (section('elephant-trampling')) {
   check('the flee never teleports (no single-frame jump)', flee.maxStep < 2, JSON.stringify(flee))
 }
 
+// --- Section trample-feeder-walks-in (user report 10.11.2026) -----------------
+// A calf crushed under an elephant while a hunter is still on its way: the
+// hunter must WALK to the body on screen, never appear at it. Staged at the
+// report's reach (world x/z 290.95/-146.00): an elephant ring tramples a zebra,
+// and at the moment of death a lion is set chasing it from 12 units off.
+if (section('trample-feeder-walks-in')) {
+  await page.evaluate(() => window.__game.getState().debugJumpTo(14.6, 29.095))
+  await page
+    .waitForFunction(() => !!window.__wildlife?.herdsRef?.current, null, { timeout: 25000 })
+    .catch(() => {})
+  const stageFeeder = () => page.evaluate(async () => {
+    const [{ sampleTerrain }, { worldToLatLon }, { nearestStagingSpot }] = await Promise.all([
+      import('/src/world/terrain.ts'),
+      import('/src/world/geo.ts'),
+      import('/src/systems/debugEvents.ts'),
+    ])
+    const herds = window.__wildlife?.herdsRef?.current
+    if (!herds) return { ok: false, why: 'no herds built' }
+    window.__ui.getState().setTravelZoom(0.5)
+    const { pos, seed } = window.__game.getState()
+    const land = (x, z) => {
+      const t = sampleTerrain(worldToLatLon(x, z).lat, worldToLatLon(x, z).lon, seed).type
+      return t !== 'water' && t !== 'ocean'
+    }
+    const RING = 0.9
+    const LEAD = 12
+    const approach = Array.from({ length: 6 }, (_, k) => ({ dx: Math.sin(k * Math.PI / 3), dz: Math.cos(k * Math.PI / 3) }))
+    const spot = nearestStagingSpot(pos.x, pos.z, (x, z) =>
+      land(x, z) && land(x - LEAD, z) && approach.every(({ dx, dz }) =>
+        land(x + dx * RING, z + dz * RING) && land(x - dx * (6 - RING), z - dz * (6 - RING)),
+      ), { minRadius: 6, maxRadius: 16, ringStep: 2 },
+    )
+    if (!spot) return { ok: false, why: 'no dry patch for the trample cast' }
+    for (const herd of Object.values(herds)) {
+      for (const a of herd) a.gone = true
+      herd.length = 0
+    }
+    const ls = window.__lionHunt.state
+    ls.mode = 'idle'; ls.timer = 999; ls.victim = null; ls.victimHunt = false
+    const { x, z } = spot
+    const h = (px, pz) => sampleTerrain(worldToLatLon(px, pz).lat, worldToLatLon(px, pz).lon, seed).height
+    const victim = { x, z, y: h(x, z), rot: 0, scale: 1, phase: 0, young: true }
+    herds.zebra.push(victim)
+    for (const { dx, dz } of approach) {
+      const ex = x + dx * RING, ez = z + dz * RING, toward = Math.atan2(-dx, -dz)
+      herds.elephant.push({ x: ex, z: ez, y: h(ex, ez), rot: toward, heading: toward, scale: 1, phase: 0 })
+    }
+    if (!(await window.__pollSim(8, () => victim.dead === true))) return { ok: false, why: 'zebra survived 8 sim-s' }
+    if (victim.deathCause !== 'trample') return { ok: false, why: `zebra died of ${victim.deathCause ?? 'unknown cause'}` }
+    // The hunt was on when the elephants struck: the lion is still LEAD units off.
+    ls.predator = 'lion'
+    ls.mode = 'chase'; ls.victim = victim; ls.victimHunt = true
+    ls.lx = x - LEAD; ls.lz = z; ls.lionHeading = Math.PI / 2
+    ls.px = x; ls.pz = z; ls.timer = 0
+    window.__feederCast = { victim, x, z, startDist: LEAD }
+    return { ok: true, x, z }
+  })
+  // Walk the approach on the sim clock: every step at most the leave pace
+  // (4.5/s, plus sampling slack), never a jump onto the body.
+  const sampleApproach = (until) => page.evaluate(async (until) => {
+    const ls = window.__lionHunt.state
+    const { victim } = window.__feederCast
+    const out = { maxSpeed: 0, maxStep: 0, samples: 0, minDist: Infinity }
+    let last = { x: ls.lx, z: ls.lz, t: window.__simTime() }
+    await window.__pollSim(until === 'feed' ? 12 : 1.2, () => {
+      const now = window.__simTime()
+      const step = Math.hypot(ls.lx - last.x, ls.lz - last.z)
+      if (now - last.t > 1e-3) {
+        out.samples++
+        out.maxStep = Math.max(out.maxStep, step)
+        out.maxSpeed = Math.max(out.maxSpeed, step / (now - last.t))
+      }
+      last = { x: ls.lx, z: ls.lz, t: now }
+      const d = Math.hypot(ls.lx - victim.x, ls.lz - victim.z)
+      out.minDist = Math.min(out.minDist, d)
+      out.mode = ls.mode
+      out.dist = +d.toFixed(2)
+      return until === 'feed' ? ls.mode === 'feed' && d < 1 : false
+    })
+    out.maxSpeed = +out.maxSpeed.toFixed(2); out.maxStep = +out.maxStep.toFixed(2); out.minDist = +out.minDist.toFixed(2)
+    return out
+  }, until)
+  const cast = await stageFeeder()
+  check('a trampled calf is staged with a hunter still 12 units off (user report 10.11.2026)', cast.ok, cast.ok ? JSON.stringify(cast) : cast.why)
+  if (cast.ok) {
+    const early = await sampleApproach('mid')
+    check(
+      'one sim-second after the trample death the hunter is still walking in, not at the body',
+      early.mode === 'chase' && early.dist > 4 && early.maxSpeed <= 5.2,
+      JSON.stringify(early),
+    )
+    const walk = await sampleApproach('feed')
+    check(
+      'the hunter reaches the trampled body at a walk and feeds there — no jump onto the carcass',
+      walk.mode === 'feed' && walk.dist < 1 && walk.maxSpeed <= 5.2 && walk.maxStep < 1.5,
+      JSON.stringify(walk),
+    )
+  }
+  // The picture: re-staged, shot while the hunter is still on its way.
+  let shotCast = null
+  await captureFrame(page, OUT, '1499-feeder-walks-to-trampled-carcass', {
+    world: cast.ok ? { x: cast.x - 5, z: cast.z } : undefined,
+    label: 'a lion walking in toward a zebra calf trampled by elephants, the herd around the body',
+  }, {
+    beforeCapture: async () => {
+      shotCast = await stageFeeder()
+      if (shotCast.ok) await page.evaluate(() => window.__pollSim(0.8, () => false))
+    },
+  })
+  const shotState = await page.evaluate(() => {
+    const ls = window.__lionHunt.state
+    const v = window.__feederCast?.victim
+    return v ? { mode: ls.mode, dist: +Math.hypot(ls.lx - v.x, ls.lz - v.z).toFixed(2) } : null
+  })
+  check('the feeder frame shows the hunter on its approach, away from the body', !!shotState && shotState.dist > 4, JSON.stringify({ shotCast, shotState }))
+  await page.evaluate(() => {
+    const ls = window.__lionHunt.state
+    ls.mode = 'idle'; ls.timer = 60; ls.victim = null; ls.victimHunt = false
+    window.__feederCast = undefined
+    window.__ui.getState().setTravelZoom(1)
+  })
+}
+
 // --- Zoom-aware streaming despawn (point 5) ----------------------------------
 // Animals stay alive while they may be on screen and only despawn well beyond
 // the view; the kept radius scales with the bird's-eye zoom. Moves are made in
