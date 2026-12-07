@@ -202,18 +202,21 @@ function inputs() {
   const titles = parseTaskTitles(tasks)
   const known = [...knownTaskPoints(tasks)]
   const { now, inFlight } = activePoints(tasks, board)
+  const data = readData()
+  const gates = gateSets(tasks)
   // THE USER-WAIT CARDS ARE DERIVED FIRST (layer 2/3a): a gated point leaves
   // the queue only once its card is assembled in "Von dir zu klären".
-  const stored = normaliseQueueData(readData()).points
+  const stored = normaliseQueueData(data).points
   const germanTitles = Object.fromEntries(
     [...new Set([...Object.keys(stored), ...Object.keys(titles)])].map((n) => [n, stored[n]?.title || titles[n]]),
   )
   const userWait = derivedUserWaitCards(tasks, { titles: germanTitles, skip: now })
-  const derived = applyDerivedVdzk(board, userWait, { knownPoints: known, gated: gateSets(tasks).gated })
+  const derived = applyDerivedVdzk(board, userWait, { knownPoints: known, gated: gates.gated })
   const html = derived.html
   return {
     html,
     board,
+    data,
     userWait,
     removedManual: derived.removed,
     inFlight,
@@ -223,7 +226,7 @@ function inputs() {
     calibration: calibration(tasks),
     // The user gate (point 450): which points wait on the user, which he has
     // answered, and since when.
-    gates: gateSets(tasks),
+    gates,
     requests: carrierRequests(),
     // Erledigt is NOT excluded: a point there is closed, so it is not open, and
     // the open set already leaves it out. Excluding it too would hide a point
@@ -299,8 +302,8 @@ try {
         `${kept} already known (stored fields kept, empty ones filled from the board) → ${QUEUE_DATA_PATH}`,
     )
   } else if (cmd === '--check' || cmd === undefined) {
-    const { html, board, tasks, open, titles, exclude, requests, gates, calibration: measured, userWait, removedManual, inFlight } = inputs()
-    const built = buildQueueSection(html, { open, data: readData(), exclude, titles, requests, gates, calibration: measured })
+    const { html, board, data, tasks, open, titles, exclude, requests, gates, calibration: measured, userWait, removedManual, inFlight } = inputs()
+    const built = buildQueueSection(html, { open, data, exclude, titles, requests, gates, calibration: measured })
     const rendered = renderCardCriticalities(normaliseLineEndings(built.html), readTasksAll())
     const reportUserWait = () => {
       for (const kind of ['gate', 'malformed', 'maybe']) {

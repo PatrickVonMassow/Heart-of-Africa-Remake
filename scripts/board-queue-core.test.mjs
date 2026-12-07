@@ -7,7 +7,9 @@
 // dashboard-guard-core, which is right to block — a reader would see one point
 // as simultaneously in progress and waiting).
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { REPO_ROOT } from './repo-paths.mjs'
 import { auditDashboard, findTransliterations, parseQueuePoints, QUEUE_STUB_META } from './dashboard-guard-core.mjs'
@@ -91,6 +93,38 @@ const queuePointOccurrences = (html) => {
   const section = html.slice(start, end < 0 ? undefined : end)
   return [...section.matchAll(/class="num">\s*(\d+)/g)].map((m) => Number(m[1]))
 }
+
+it('renders combined card edits and derived user waits in one queue rebuild', () => {
+  const root = mkdtempSync(resolve(tmpdir(), 'hoa-board-queue-'))
+  const boardPath = resolve(root, '.batch-dashboard.html')
+  const run = (...args) => spawnSync(process.execPath, [resolve(REPO_ROOT, 'scripts/board-queue.mjs'), ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, HOA_REPO_ROOT: root, HOA_QUEUE_DATA_FILE: resolve(root, 'queue.json'), FINDINGS_MEMORY_DIR: root },
+  })
+  try {
+    writeFileSync(boardPath, board(''))
+    writeFileSync(resolve(root, 'TASKS.md'), `- [ ] 210. Active\n- [ ] 211. Ready\n${confirmationLine(212)}\n`)
+    const set = run('set', '211', 'Bereit zur Arbeit.', '--title', 'Nächster Punkt', '--estimate', '~2 h')
+    expect(set.status, set.stderr).toBe(0)
+    const gated = run('set', '212', '--title', 'Freigabe nötig')
+    expect(gated.status, gated.stderr).toBe(0)
+
+    const rebuild = run()
+    expect(rebuild.status, rebuild.stderr).toBe(0)
+    const rendered = readFileSync(boardPath, 'utf8')
+    expect(queuePointOccurrences(rendered)).toEqual([211])
+    expect(rendered).toContain('Nächster Punkt')
+    expect(rendered).toContain('Bereit zur Arbeit.')
+    expect(rendered).toContain('~2 h')
+    expect(rendered).toContain('Freigabe nötig')
+    const check = run('--check')
+    expect(check.status, check.stdout + check.stderr).toBe(0)
+    expect(check.stdout).toContain('(no change)')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 describe('normaliseQueueData — a hand-editable file must degrade, never throw', () => {
   it('keeps the prose and drops everything hostile', () => {
