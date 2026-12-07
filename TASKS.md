@@ -5236,3 +5236,12 @@ put it is the mistake this line exists to stop.
   Tests: Vitest for any changed scheduling logic; Playwright benchmark on WebGPU showing the shadow configs' settlement-standing cpu max; picture check of a settlement frame after the switch.
   Source: agent finding of 04.12.2026 03:21 UTC via the findings carrier (session unknown).
   Bundle: Steuerung & Performance.
+- [ ] 1634. Fire-shadows-off ring-stone check red on WebGPU in the settlement suite
+  With fire shadows forced off, the ground behind a ring stone must not be darker than beside it — or the check must be charged to the point that owns its red.
+
+  Observed: render-verify-guard 07.12.2026 19:00 — six recorded webgpu/polish-settlement runs red on 'fire shadows OFF (forced): the ground behind a ring stone is as lit as beside it', no cause recorded, no charge in scripts/render-verify-charges.mjs. Not caused by point 1633 (no settlement render change).
+  Measure first: `throttle-probe polish-settlement --section=<fire section> --runs 8` on WebGPU, then attribute (product defect: a shadow still cast with fire shadows off; or a check/crop defect) before changing code.
+  Final state: the check is green on both backends with the frame judged, or its red is charged to an owning open point with the cause named.
+  Tests: the fire section of polish-settlement on both backends; Vitest for any changed shadow-toggle logic.
+  Source: agent finding of 07.12.2026 18:00 UTC via the findings carrier (session unknown).
+  Bundle: Testinfrastruktur.
