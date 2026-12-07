@@ -12,16 +12,17 @@ const reading = (at, claudeWeeklyPct, openaiReservePct, resetAt = '2026-12-07') 
 })
 
 describe('prospective usage readings', () => {
-  it('uses the latest two readings in chronological order within the window', () => {
+  it('uses the first and last readings in the latest Claude cycle within the window', () => {
     const result = summarizeUsageReadings([
       reading('2026-12-04', 62, 33),
       reading('2026-12-08', 95, 50, '2026-12-14'),
       reading('2026-12-02', 80, 30),
-      reading('2026-12-01', 100, 40),
+      reading('2026-12-01', 100, 40, '2026-12-07T00:01:00Z'),
       reading('2026-11-30', 100, 40),
     ], window)
     expect(result).toMatchObject({
-      count: 3, claudeDropPoints: 18, openaiReserveDropPoints: -3,
+      count: 3, claudeDropPoints: 38, openaiReserveDropPoints: -3,
+      claudeBaseline: { at: since, claudeWeeklyPct: 100 },
       latest: { claudeWeeklyPct: 62, openaiReservePct: 33 },
     })
   })
@@ -32,6 +33,17 @@ describe('prospective usage readings', () => {
       reading('2026-12-07', 96, 29, '2026-12-14'),
     ], window)
     expect(result).toMatchObject({ claudeDropPoints: null, openaiReserveDropPoints: 4 })
+  })
+
+  it('starts fresh after a recorded reset even when the timestamps differ by a minute', () => {
+    const result = summarizeUsageReadings([
+      reading('2026-12-06', 5, 33),
+      reading('2026-12-07T00:00:00Z', 100, 29, '2026-12-07T00:01:00Z'),
+      reading('2026-12-07T00:00:30Z', 96, 27, '2026-12-07T00:01:00Z'),
+    ], window)
+    expect(result).toMatchObject({
+      claudeBaseline: { claudeWeeklyPct: 100 }, claudeDropPoints: 4, openaiReserveDropPoints: 2,
+    })
   })
 
   it('represents zero or one readings without inventing a drop', () => {

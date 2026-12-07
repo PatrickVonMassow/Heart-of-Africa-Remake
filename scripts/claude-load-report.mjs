@@ -231,15 +231,15 @@ function printReport(report) {
   for (const [cause, { tokens, share }] of Object.entries(report.cacheWrites.causes)) {
     console.log(`  ${cause}: ${format(tokens)} (${share == null ? 'n/a' : `${format(share * 100)}%`})`)
   }
-  const { previous, latest, claudeDropPoints, openaiReserveDropPoints } = report.usageReadings
+  const { previous, latest, claudeBaseline, claudeDropPoints, openaiReserveDropPoints } = report.usageReadings
   if (!latest) {
     console.log('\nPlan quota: no readings')
     return
   }
   const drop = (value) => value == null ? 'n/a' : `${format(value)} percentage points`
-  console.log(`\nPlan quota: ${previous ? `${iso(previous.at)} → ` : ''}${iso(latest.at)}`)
-  console.log(`  Claude weekly remaining: ${format(latest.claudeWeeklyPct)}%, resets ${iso(latest.resetAt)}, drop ${drop(claudeDropPoints)}`)
-  console.log(`  Cross-lane reserve: ${format(latest.openaiReservePct)}%, drop ${drop(openaiReserveDropPoints)}`)
+  console.log(`\nPlan quota at ${iso(latest.at)}`)
+  console.log(`  Claude weekly remaining: ${format(latest.claudeWeeklyPct)}%, resets ${iso(latest.resetAt)}, drop ${drop(claudeDropPoints)}${claudeBaseline ? ` since ${iso(claudeBaseline.at)}` : ''}`)
+  console.log(`  Cross-lane reserve: ${format(latest.openaiReservePct)}%, drop ${drop(openaiReserveDropPoints)}${previous ? ` since ${iso(previous.at)}` : ''}`)
 }
 
 export async function runClaudeLoad(args, {

@@ -4,7 +4,9 @@ import { taskOfBranch } from './measure-task-cost-core.mjs'
 const dateMs = (value) => typeof value === 'string' ? Date.parse(value) : NaN
 const percentage = (value) => Number.isFinite(value) && value >= 0 && value <= 100
 
-/** Compare the latest two manual readings in the report window, in percentage points. */
+const RESET_TOLERANCE_MS = 60 * 1000
+
+/** Measure Claude from the first reading in the latest observed cycle. */
 export function summarizeUsageReadings(readings, { since, until }) {
   if (!Array.isArray(readings)) throw new Error('usage readings must be a JSON array')
   const rows = readings.map((reading, index) => {
@@ -23,12 +25,19 @@ export function summarizeUsageReadings(readings, { since, until }) {
   const inWindow = rows.filter((row) => row.at >= since && row.at < until)
   const latest = inWindow.at(-1) ?? null
   const previous = inWindow.at(-2) ?? null
-  const sameWeek = previous && latest.resetAt === previous.resetAt
+  let claudeBaseline = null
+  for (let index = inWindow.length - 2; index >= 0; index--) {
+    const row = inWindow[index]
+    // Allow small differences in transcription without spanning a recorded reset.
+    if (row.resetAt <= latest.at || Math.abs(row.resetAt - latest.resetAt) > RESET_TOLERANCE_MS) break
+    claudeBaseline = row
+  }
   return {
     count: inWindow.length,
     previous,
     latest,
-    claudeDropPoints: sameWeek ? previous.claudeWeeklyPct - latest.claudeWeeklyPct : null,
+    claudeBaseline,
+    claudeDropPoints: claudeBaseline ? claudeBaseline.claudeWeeklyPct - latest.claudeWeeklyPct : null,
     openaiReserveDropPoints: previous ? previous.openaiReservePct - latest.openaiReservePct : null,
   }
 }

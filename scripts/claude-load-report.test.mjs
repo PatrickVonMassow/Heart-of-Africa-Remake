@@ -148,7 +148,7 @@ describe('Claude load command', () => {
       { at: '2026-12-07', claudeWeeklyPct: 50, openaiReservePct: 36, resetAt: '2026-12-09' },
     ]))
     await runClaudeLoad([...args, '--usage-readings', path], io)
-    expect(io.log).toHaveBeenCalledWith(expect.stringContaining('drop 40 percentage points'))
-    expect(io.log).toHaveBeenCalledWith('  Cross-lane reserve: 36%, drop 4 percentage points')
+    expect(io.log).toHaveBeenCalledWith(expect.stringContaining('drop 40 percentage points since 2026-12-02T00:00:00.000Z'))
+    expect(io.log).toHaveBeenCalledWith('  Cross-lane reserve: 36%, drop 4 percentage points since 2026-12-02T00:00:00.000Z')
   }))
 })
