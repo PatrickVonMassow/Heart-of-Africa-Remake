@@ -29,7 +29,6 @@ import { benchmarkFromUrl, openDiagnosisCheckpoint, startBenchmarkSafely } from 
 import { getStrings, useStrings } from '../i18n'
 import { UNSTUCK_KEY_CODE, UNSTUCK_KEY_LABEL } from '../systems/unstuck'
 import { planCursorHint, type HintPlacement } from './cursorHintPlacement'
-import { keepProjectedLabelsClear } from './hudLabelPlacement'
 
 function InventoryBar() {
   const t = useStrings()
@@ -321,21 +320,6 @@ function Toast() {
     )
   }
   return <div className="toast">{toast}</div>
-}
-
-function NoticeStack() {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (ref.current) return keepProjectedLabelsClear(ref.current)
-  }, [])
-  return (
-    <div className="hud-notice-stack" ref={ref}>
-      <RendererWarning />
-      <RendererUnavailableNotice />
-      <DeviceLostNotice />
-      <Toast />
-    </div>
-  )
 }
 
 /** Frame counter (FPS), top right; toggled in the debug menu (design.md §21). */
@@ -839,7 +823,12 @@ export function Hud() {
       {/* The benchmark's progress/result modal (design.md §21.1, F8). */}
       <BenchmarkOverlay />
       <SunblindVeil />
-      <NoticeStack />
+      <div className="hud-notice-stack">
+        <RendererWarning />
+        <RendererUnavailableNotice />
+        <DeviceLostNotice />
+        <Toast />
+      </div>
       <StartOverlay />
       <VictoryOverlay />
       <DefeatOverlay />

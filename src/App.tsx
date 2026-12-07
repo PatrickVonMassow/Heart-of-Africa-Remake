@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Canvas, extend, useThree, type ThreeToJSXElements } from '@react-three/fiber'
 import * as THREE from 'three/webgpu'
 import { useUi, effectiveDprCap } from './state/ui'
@@ -14,6 +14,7 @@ import { enableStagedTextureUpload } from './render/stagedTextureUpload'
 import { enableWebgpuPipelineReuse } from './render/webgpuPipelineReuse'
 import { hasWebgpuAdapter, renderSupportNow } from './render/renderSupport'
 import { armGpuHealth } from './render/gpuHealth'
+import { keepProjectedLabelsClear } from './render/hudLabelPlacement'
 import { Hud } from './ui/Hud'
 import { AmbienceController } from './ui/AmbienceController'
 
@@ -49,6 +50,12 @@ function RenderContextBridge() {
 }
 
 export default function App() {
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const stack = root.current?.querySelector<HTMLElement>('.hud-notice-stack')
+    if (stack) return keepProjectedLabelsClear(stack)
+  }, [])
+
   // The touch layer (point 84) tightens the HUD and honours the safe-area insets.
   const touchActive = useUi((s) => s.touchActive)
   // Graphics level (design.md §21, F9 / point 276 part B): the low preset caps
@@ -90,7 +97,7 @@ export default function App() {
     return () => clearTimeout(t)
   }, [])
   return (
-    <div className={touchActive ? 'game-root touch-active' : 'game-root'}>
+    <div ref={root} className={touchActive ? 'game-root touch-active' : 'game-root'}>
       {renderable && (
         <Canvas
           camera={{ fov: 50, near: 0.1, far: 2000, position: [0, 40, 20] }}
