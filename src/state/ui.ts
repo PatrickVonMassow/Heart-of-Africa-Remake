@@ -27,6 +27,7 @@ export const LABEL_MODIFIERS: readonly LabelModifier[] = ['ctrl', 'shift', 'alt'
 
 /** Progress of the running in-game benchmark (design.md §21.1, F8). */
 interface BenchProgress {
+  diagnosis?: boolean
   /** Config name, or null while the discarded warm-up pass runs. */
   config: string | null
   configIndex: number
@@ -40,6 +41,8 @@ interface BenchProgress {
 
 /** A finished benchmark report, ready to download or copy. */
 interface BenchReportFile {
+  diagnosis?: boolean
+  recovered?: boolean
   filename: string
   json: string
   aborted: boolean

@@ -3453,7 +3453,9 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
 
   return (
     <FigureCacheContext value={figureCache}><PlaceGroundContext.Provider value={ground}>
-      <SkyDome preset={sky} sunDirection={sun.disc} radius={400} />
+      <group userData={{ diagnosisGroup: 'sky' }}>
+        <SkyDome preset={sky} sunDirection={sun.disc} radius={400} />
+      </group>
       <PlaceRain wetness={placeWetness} sunDirection={sun.light} />
       <hemisphereLight ref={hemiRef} args={[sandy ? '#cfe2ee' : '#d8e2c2', '#8f7a55', PLACE_HEMI_INTENSITY]} />
       <directionalLight
@@ -3506,16 +3508,18 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
         />
       )}
 
-      {layout.interactives.map((it, i) => {
-        if (isPort) return <PortBuilding key={i} item={it} mats={mats} variant={i} />
-        // Village trading post: a plain hut labelled as the market.
-        if (it.type === 'market')
-          return <VillageHut key={i} x={it.pos[0]} z={it.pos[1]} r={2.6} h={2.8} label={getStrings().buildings.market} mats={mats} style={style} />
-        // Chief hut: larger village hut with regalia.
-        return (
-          <VillageHut key={i} x={it.pos[0]} z={it.pos[1]} r={3} h={3} label={interactiveLabel(getStrings(), 'chief')} mats={mats} style={style} chief />
-        )
-      })}
+      <group userData={{ diagnosisGroup: 'buildings' }}>
+        {layout.interactives.map((it, i) => {
+          if (isPort) return <PortBuilding key={i} item={it} mats={mats} variant={i} />
+          // Village trading post: a plain hut labelled as the market.
+          if (it.type === 'market')
+            return <VillageHut key={i} x={it.pos[0]} z={it.pos[1]} r={2.6} h={2.8} label={getStrings().buildings.market} mats={mats} style={style} />
+          // Chief hut: larger village hut with regalia.
+          return (
+            <VillageHut key={i} x={it.pos[0]} z={it.pos[1]} r={3} h={3} label={interactiveLabel(getStrings(), 'chief')} mats={mats} style={style} chief />
+          )
+        })}
+      </group>
 
       {/* The chief himself, once the use key has brought him out (design.md
           §12): he walks across to his drummer, stays his minute and walks home;
@@ -3538,11 +3542,13 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
         ))}
 
       {/* Non-enterable dwellings and outbuildings (design.md §2 lively settlements) */}
-      {layout.dwellings.map((d, i) => (
-        <Dwelling key={i} d={d} mats={mats} style={style} variant={i} plenty={marketPlenty} />
-      ))}
+      <group userData={{ diagnosisGroup: 'buildings' }}>
+        {layout.dwellings.map((d, i) => (
+          <Dwelling key={i} d={d} mats={mats} style={style} variant={i} plenty={marketPlenty} />
+        ))}
 
-      <Fences fences={layout.fences} mats={mats} />
+        <Fences fences={layout.fences} mats={mats} />
+      </group>
 
       {/* The walkable Giza plateau (design.md §4.4, point 273): the three great
           pyramids and the buried Sphinx as giant collidable monuments, and the
@@ -3576,9 +3582,11 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
           viewer standing between the fire and the ground. */}
       {isVillage && fireShadowsEnabled && shadowsEnabled && <PlayerShadowProxy player={player} />}
 
-      <PlaceFlora slots={layout.flora} style={sandy ? REGION_PLACE_STYLES.north : style} material={floraMaterial} geos={floraGeos} />
+      <group userData={{ diagnosisGroup: 'dressing' }}>
+        <PlaceFlora slots={layout.flora} style={sandy ? REGION_PLACE_STYLES.north : style} material={floraMaterial} geos={floraGeos} />
 
-      <GroundScatter placeId={place.id} seed={seed} isPort={sandy} grassFactor={style.grass} rocks={layout.rocks} radius={layout.radius} bank={layout.bank} />
+        <GroundScatter placeId={place.id} seed={seed} isPort={sandy} grassFactor={style.grass} rocks={layout.rocks} radius={layout.radius} bank={layout.bank} />
+      </group>
 
       {/* The two rocks the children's bank game runs between (work-order 687):
           one word calls at both — a class of thing, not the name of one boulder. */}
@@ -3592,33 +3600,35 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
       {/* Dust at a walker's feet on dry ground (design.md §19.10). */}
       {(isPort || isVillage) && <WalkerDust />}
       {(isPort || isVillage) && (
-        <PlaceLife
-          kind={isPort ? 'port' : 'village'}
-          size={place.size ?? 1}
-          seed={seed}
-          placeId={place.id}
-          style={style}
-          buildings={buildings}
-          playRocks={layout.playRocks}
-          playGround={layout.playGround}
-          loom={layout.loom}
-          rocks={layout.rocks}
-          climbRock={layout.climbRock}
-          firePos={VILLAGE_FIRE}
-          homes={homes}
-          errands={layout.errands}
-          digSites={layout.digSites}
-          bank={layout.bank}
-          waterPath={layout.waterPath}
-          waterStand={layout.waterStand}
-          pen={layout.pen}
-          colliders={layout.colliders}
-          radius={layout.radius}
-          observed={layout.observed}
-          onDigProgress={onDigProgress}
-          fisheryFire={{ thatchMat: mats.thatch, rainRef: placeWetness, peopleId: place.peopleId }}
-          fireOut={yardFireIsOut}
-        />
+        <group userData={{ diagnosisGroup: 'figures' }}>
+          <PlaceLife
+            kind={isPort ? 'port' : 'village'}
+            size={place.size ?? 1}
+            seed={seed}
+            placeId={place.id}
+            style={style}
+            buildings={buildings}
+            playRocks={layout.playRocks}
+            playGround={layout.playGround}
+            loom={layout.loom}
+            rocks={layout.rocks}
+            climbRock={layout.climbRock}
+            firePos={VILLAGE_FIRE}
+            homes={homes}
+            errands={layout.errands}
+            digSites={layout.digSites}
+            bank={layout.bank}
+            waterPath={layout.waterPath}
+            waterStand={layout.waterStand}
+            pen={layout.pen}
+            colliders={layout.colliders}
+            radius={layout.radius}
+            observed={layout.observed}
+            onDigProgress={onDigProgress}
+            fisheryFire={{ thatchMat: mats.thatch, rainRef: placeWetness, peopleId: place.peopleId }}
+            fireOut={yardFireIsOut}
+          />
+        </group>
       )}
 
       {/* The hypothesis over a speaker's head (design.md §13.4): mounted once,

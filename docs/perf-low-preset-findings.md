@@ -76,17 +76,53 @@ effect of enabling GPU timestamp capture, including query writes and readback.
 Repeat in reverse order if the difference varies across runs. If a sweep
 stops, include the visible phase, the reason if known and the partial report.
 
-The comparison is pending. A confirmed render regression can then be
-bisected over `e503fac..c287381` with a common timing method and capture mode.
+The three same-build Intel Gen 8 WebGPU captures from 7 December 2026 cover
+all three modes.
+
+| Capture | Mode |
+|---|---|
+| `local/sehrLangsamerPC4.json` | Full |
+| `local/sehrLangsamerPC4TimestampsOnly.json` | Timestamps only |
+| `local/sehrLangsamerPC4BenchCaptureOff.json` | Off |
+
+Across the three captures, low savanna standing stays at 6.0–6.7 fps and
+low desert standing stays at 5.4–6.0 fps. The GPU `output` pass takes about
+142–157 ms in the timestamp-enabled captures. The off capture has no GPU
+timings by design. Turning capture off leaves the standing slowdown in
+place, ruling out capture as its cause. Desert draws roughly one third of
+savanna's triangles at comparable cost, which points to per-pixel work.
+The low-preset diagnosis measures which scene and rendering changes reduce
+that cost.
+
+## One-pass low-preset diagnosis
+
+On the Intel Gen 8 PC, open the game in Chrome with WebGPU and press
+**Shift+F8** from the running 3D view. Keep the tab in the foreground. The
+progress panel shows the current phase, probe and remaining time. Download
+the JSON at the end, or press Esc to stop and download the completed probes.
+If the tab closes during the run, reopen the same game origin with
+`?lowDiagnosis=report` to retrieve its last saved checkpoint.
+
+The run takes 60 sampled frames per probe after settling. The fixed frame
+budget is about 14 minutes at 6 fps before readiness waits and readbacks.
+Each phase ranks the probes by median frame time saved against its own
+low-preset baseline. The table gives measured FPS and CPU and GPU deltas.
+The rows include the counts above 30 fps and below 20 fps, and the report
+records frame gaps above 500 ms. Read GPU times alongside wall cadence when
+a probe reaches the display's refresh limit. A readiness timeout is marked
+on the affected row.
+
+The canvas-post probe keeps the scene target and a raw copy to the canvas
+while skipping grading, vignette and the output color transform. The
+empty-scene probe keeps the ordinary target and canvas path with the scene
+hidden. Cairo has its own buildings and figures probes. Its port layout has
+no separate local river draw.
 
 ## Proposed split
 
-1. **Low scene GPU cost.** Capture all three low travel phases on the Intel
-   Gen 8 PC, with completion of the driving row as the first milestone. If the
-   full sweep aborts again, capture the same low driving route independently
-   with the same settle and sample counts. Attribute the costly scene draws
-   with controlled same-build probes that isolate terrain, dressing and other
-   scene or attachment costs one at a time.
+1. **Low scene GPU cost.** Use the dedicated low-preset diagnosis on the
+   Intel Gen 8 PC to compare scene and rendering changes against the low
+   baseline in each travel phase and in Cairo.
 2. **Low standing CPU.** Profile the standing update and scene-submit
    callbacks on the same PC. Identify which systems account for the measured
    CPU time and whether the older 51 ms median can be reproduced.

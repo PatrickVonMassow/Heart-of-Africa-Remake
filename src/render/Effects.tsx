@@ -33,6 +33,7 @@ import { useSceneSun } from './sceneSun'
 import { markFrameWork } from '../systems/longFrame'
 import { createScenePass } from './scenePass'
 import { createSceneFrame } from './sceneFrame'
+import { renderWithDiagnosis } from './diagnosisRender'
 import { markBenchmarkSceneStart } from './benchmarkFrame'
 import { useUi, effectiveSsao, effectiveTraa, effectiveBloom, effectiveEyeAdaptation, effectiveSunGlare } from '../state/ui'
 import { useGame } from '../state/store'
@@ -266,8 +267,19 @@ export function Effects() {
     // the first frame nor a rebuild applies a second jitter or advances twice.
     processing.outputNode = finalImage.context({ renderPipeline: null })
 
+    let rawCanvas: THREE.RenderPipeline | null = null
+    const renderRawCanvas = () => {
+      if (!rawCanvas) {
+        rawCanvas = new THREE.RenderPipeline(gl)
+        rawCanvas.outputNode = color
+        rawCanvas.outputColorTransform = false
+      }
+      sceneFrame.render(rawCanvas, null)
+    }
+
     const dispose = () => {
       processing.dispose()
+      rawCanvas?.dispose()
       for (const d of disposables) d.dispose()
     }
     const size = new THREE.Vector2()
@@ -281,7 +293,7 @@ export function Effects() {
       }
       sceneFrame.render(processing, commonPost.temporal)
     }
-    return { processing, dispose, render, features: { eyeAdaptation: eyeEnabled, sunGlare: glareEnabled } }
+    return { processing, dispose, render, renderRawCanvas, features: { eyeAdaptation: eyeEnabled, sunGlare: glareEnabled } }
   }, [gl, commonPost, sceneFrame, camera, eyeEnabled, glareEnabled])
 
   // useLayoutEffect (not useEffect): free the SUPERSEDED pipeline synchronously
@@ -314,7 +326,7 @@ export function Effects() {
   // Priority render: replaces R3F's default render with the post pipeline.
   useTimedFrame('render-submit', (_, delta) => {
     markBenchmarkSceneStart()
-    post.render(delta)
+    renderWithDiagnosis(post.render, post.renderRawCanvas, delta)
   }, POST_RENDER_PRIORITY)
 
   return null

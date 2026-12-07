@@ -14,9 +14,9 @@ import { useUi } from '../state/ui'
 import { useGame } from '../state/store'
 import { freshGame, withWorld } from '../test/store'
 
-const startBenchmark = vi.fn(() => Promise.resolve())
+const startBenchmark = vi.fn((_options: { diagnosis?: boolean }) => Promise.resolve())
 vi.mock('../systems/benchmarkRun', () => ({
-  startBenchmark: () => startBenchmark(),
+  startBenchmark: (options: { diagnosis?: boolean }) => startBenchmark(options),
 }))
 
 withWorld()
@@ -65,8 +65,8 @@ afterEach(() => {
   useUi.setState({ benchProgress: null, benchReport: null, benchAbort: false })
 })
 
-const keyDown = (code: string) => {
-  const event = new KeyboardEvent('keydown', { code, cancelable: true })
+const keyDown = (code: string, shiftKey = false) => {
+  const event = new KeyboardEvent('keydown', { code, cancelable: true, shiftKey })
   act(() => {
     window.dispatchEvent(event)
   })
@@ -82,7 +82,17 @@ describe('F8 benchmark shortcut (design.md §21.1)', () => {
     await act(async () => {
       await Promise.resolve()
     })
-    expect(startBenchmark).toHaveBeenCalledTimes(1)
+    expect(startBenchmark).toHaveBeenCalledExactlyOnceWith({})
+  })
+
+  it('uses Shift+F8 for diagnosis without starting the regular sweep', async () => {
+    render(<Hud />)
+    const event = keyDown('F8', true)
+    expect(event.defaultPrevented).toBe(true)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(startBenchmark).toHaveBeenCalledExactlyOnceWith({ diagnosis: true })
   })
 
   it('does not start a second run while one is in progress or its report is up', async () => {
@@ -138,6 +148,15 @@ describe('benchmark overlay (design.md §21.1, §17.4)', () => {
     expect(document.querySelector('.bench-phase')?.textContent).toBe(
       de.benchmark.phase(de.benchmark.phases.desertStanding),
     )
+  })
+
+  it('labels diagnosis progress, probe count and the saved report', () => {
+    render(<BenchmarkOverlay />)
+    act(() => useUi.getState().setBenchProgress({ ...progress, diagnosis: true }))
+    expect(document.querySelector('.bench-progress h3')?.textContent).toBe(en.benchmark.diagnosisTitle)
+    expect(document.querySelector('.bench-config')?.textContent).toBe(en.benchmark.diagnosisProbe('ssao-off', 3, 10))
+    act(() => useUi.getState().setBenchReport({ ...reportFile(), diagnosis: true, recovered: true }))
+    expect(document.querySelector('.bench-report h3')?.textContent).toBe(en.benchmark.diagnosisCheckpoint)
   })
 
   it('labels the discarded warm-up pass instead of a config', () => {

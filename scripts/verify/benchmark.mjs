@@ -38,7 +38,7 @@ await page.goto(BASE)
 await page.evaluate(() => localStorage.clear())
 await page.reload()
 await page.waitForFunction(() => window.__game && window.__ui && window.__renderer, null, { timeout: 60000 })
-await assertBackend(page)
+const { isWebGPU } = await assertBackend(page)
 await page.waitForTimeout(3000)
 await page.evaluate(() => {
   window.__game.getState().setJournalOpen(false)
@@ -60,6 +60,7 @@ const BEFORE = await page.evaluate(() => {
   const s = window.__ui.getState()
   const g = window.__game.getState()
   return {
+    detailLevel: s.detailLevel,
     ssaoEnabled: s.ssaoEnabled,
     traaEnabled: s.traaEnabled,
     shadowsEnabled: s.shadowsEnabled,
@@ -516,6 +517,7 @@ const after = await page.evaluate(() => {
   const s = window.__ui.getState()
   const g = window.__game.getState()
   return {
+    detailLevel: s.detailLevel,
     ssaoEnabled: s.ssaoEnabled,
     traaEnabled: s.traaEnabled,
     shadowsEnabled: s.shadowsEnabled,
@@ -572,6 +574,67 @@ check(
   `during ${JSON.stringify(abortedAt)}, after ${JSON.stringify(abortedAfter)}`,
 )
 await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })))
+
+// The separate low-only run uses the real Shift+F8 binding and every short probe.
+if (isWebGPU) {
+  await page.evaluate(() => {
+    const url = new URL(location.href)
+    url.searchParams.set('lowDiagnosis', 'short')
+    history.replaceState(history.state, '', url)
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F8', shiftKey: true }))
+  })
+  await page.waitForFunction(() => window.__ui.getState().benchProgress?.diagnosis === true, null, { timeout: 60000 })
+  check('Shift+F8 shows diagnosis progress', (await page.locator('.bench-progress').count()) === 1)
+  await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null, { timeout: ROUTE_BUDGET_MS })
+  const { diagnosis, saved, detailLevel, gpuTimestamps } = await page.evaluate(() => {
+    const state = window.__ui.getState()
+    return {
+      diagnosis: JSON.parse(state.benchReport.json),
+      saved: localStorage.getItem('hoa:low-diagnosis:latest') === state.benchReport.json,
+      detailLevel: state.detailLevel,
+      gpuTimestamps: window.__renderer.hasFeature('timestamp-query'),
+    }
+  })
+  const shared = [
+    'dpr-0.6', 'dpr-0.5', 'dpr-0.4', 'fog-haze-off', 'lighting-reduced', 'canvas-post-off', 'empty-scene',
+    'dpr-0.6-fog-canvas', 'dpr-0.5-flat-terrain-lighting',
+  ]
+  const travel = [
+    'low-baseline', 'hide-terrain', 'hide-dressing', 'hide-sea', 'hide-sky', 'hide-landmarks',
+    'hide-natural-sites', 'hide-rivers', 'hide-figures', 'flat-terrain', 'flat-sea', ...shared,
+  ]
+  const expected = new Map([
+    ['savanna-standing', travel],
+    ['desert-standing', travel],
+    ['savanna-driving', travel],
+    ['settlement-standing', [
+      'low-baseline', 'hide-terrain', 'hide-dressing', 'hide-sky', 'hide-buildings', 'hide-figures', 'flat-terrain', ...shared,
+    ]],
+  ])
+  check('low diagnosis completes in short mode', diagnosis.kind === 'low-preset-diagnosis' &&
+    diagnosis.status === 'completed' && diagnosis.short === true && diagnosis.preset === 'low',
+  JSON.stringify(diagnosis.abort))
+  for (const [phase, probes] of expected) {
+    const rows = diagnosis.rows.filter((row) => row.phase === phase)
+    const ranking = diagnosis.ranking.find((item) => item.phase === phase)
+    check(`low diagnosis measures and ranks every probe in ${phase}`,
+      rows.length === probes.length && probes.every((probe) => rows.some((row) => row.config === probe)) &&
+        ranking?.probes.length === probes.length && ranking.probes.every((row, i, ranks) =>
+          Number.isFinite(row.resultingFps) && (i === 0 || ranks[i - 1].frameSavedMs >= row.frameSavedMs)),
+      `${rows.length}/${probes.length} rows`)
+    const baseline = rows.find((row) => row.config === 'low-baseline')
+    const empty = rows.find((row) => row.config === 'empty-scene')
+    const dpr = rows.find((row) => row.config === 'dpr-0.4')
+    check(`low diagnosis renders the preset, DPR and empty floor in ${phase}`,
+      baseline?.pixelRatio === 0.8 && dpr?.pixelRatio === 0.4 && empty?.triangles < baseline.triangles &&
+        rows.every((row) => row.frame.n === diagnosis.frames.sample - 1 && row.frame.fps > 0 &&
+          row.cpu.median > 0 && row.place === (phase === 'settlement-standing' ? 'cairo' : null)))
+  }
+  check('low diagnosis reports GPU timing where timestamps exist',
+    gpuTimestamps ? diagnosis.rows.every((row) => row.gpu?.median > 0) : diagnosis.rows.every((row) => row.gpu === null))
+  check('low diagnosis saves its latest report and restores the original detail level', saved && detailLevel === BEFORE.detailLevel)
+  console.log(diagnosis.summary.join('\n'))
+}
 
 // The digest itself, so a suite run leaves the actual numbers behind (run-all
 // captures it in the run log; a direct run shows it on the console).

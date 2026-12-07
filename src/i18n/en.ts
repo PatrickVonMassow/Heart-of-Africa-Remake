@@ -355,6 +355,11 @@ export const en: Strings = {
 
   benchmark: {
     title: 'Render Benchmark',
+    diagnosisTitle: 'Low-preset diagnosis',
+    diagnosisResult: 'Low-preset diagnosis report',
+    diagnosisCheckpoint: 'Saved low-preset diagnosis report',
+    diagnosisNoCheckpoint: 'No saved low-preset diagnosis report was found.',
+    diagnosisProbe: (name, index, count) => `Probe ${index}/${count}: ${name}`,
     config: (name, index, count) => `Setting ${index}/${count}: ${name}`,
     warmup: 'Warm-up pass (not measured)',
     phase: (name) => `Section: ${name}`,
