@@ -32,6 +32,8 @@ The headline includes 1,438 calls outside attributed landed work. Other Claude s
 
 ### Main-session cache writes
 
+The recorded lifetime counters cover all 10,336,011 cache-write tokens in this window. All were recorded as one-hour writes.
+
 | Inferred cause | Tokens | Share |
 | --- | ---: | ---: |
 | Session start | 2,286,673 | 22.12% |
@@ -49,7 +51,7 @@ The headline includes 1,438 calls outside attributed landed work. Other Claude s
 - A render landing has a completed browser run bound to a landed branch commit, or a successful transcript image read with direct point evidence. Browser evidence comes from transcript receipts and existing `local/verify-logs/*.run.json` records in the shared checkout. The `infra/doc` cohort is the remaining landings, so missing verification evidence can affect the class counts.
 - Observed rework counts distinct candidates with successful `merge-with-fixes` or `do-not-merge` review receipts. A receipt joins through the branch commit history or an explicit point in the recorded review command. These figures are lower bounds because some reviews, especially of discarded candidates, lack a joinable receipt.
 - Context growth is the largest first-to-last context change across a point's uninterrupted main-session episodes with at least two calls. Only consecutive calls attributed to the same point in the same session form an episode. The median gives a size for the voluntary handover trial at point boundaries.
-- Cache-write shares are fractions of cache-write tokens. Each write takes the first applicable cause in this order: first recorded call of a session, model ID change, gap greater than the one-hour TTL, change in the recorded set of available tool names, then unattributed. The comparator includes the preceding call when it falls before the window. The cause is inferred from the transcript.
+- Cache-write shares are fractions of cache-write tokens. A session start or model ID change takes precedence for the whole call. For other calls, the report attributes the five-minute and one-hour portions to a pause when the gap since the preceding call exceeds their recorded lifetime. The gap suggests expiration. Remaining tokens go to a recorded toolset change if present, or to unattributed. The preceding call can fall before the window.
 
 ## Measuring a later phase
 

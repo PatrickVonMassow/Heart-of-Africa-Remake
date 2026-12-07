@@ -77,6 +77,11 @@ export function foldUsage(usages = []) {
   if (!list.length) return {}
   const folded = { ...list[0] }
   for (const field of USAGE_FIELDS) folded[field] = Math.max(...list.map((u) => lineUsage(u, field)))
+  // Keep the lifetime breakdown associated with the selected cache-write count.
+  delete folded.cache_creation
+  const cacheWrite = list.findLast((u) => lineUsage(u, 'cache_creation_input_tokens') === folded.cache_creation_input_tokens &&
+    u.cache_creation != null)
+  if (cacheWrite) folded.cache_creation = cacheWrite.cache_creation
   return folded
 }
 

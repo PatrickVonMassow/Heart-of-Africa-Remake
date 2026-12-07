@@ -35,7 +35,10 @@ function withTranscripts(run) {
     const record = (at, row) => ({ timestamp: new Date(since + at).toISOString(), sessionId: 'session', ...row })
     const assistant = (id, offset, cache, requestRef, content = []) => record(offset, {
       type: 'assistant', gitBranch: 'feat/42-test', requestRef,
-      message: { id, model: 'claude-test', usage: { input_tokens: 10, cache_creation_input_tokens: cache }, content },
+      message: {
+        id, model: 'claude-test', content,
+        usage: { input_tokens: 10, cache_creation_input_tokens: cache, cache_creation: { ephemeral_5m_input_tokens: cache } },
+      },
     })
     const shape = (offset, hash, name) => record(offset, {
       type: 'api-request-shape', shapeHash: hash, shape: { tools: [{ name }] },
@@ -112,7 +115,10 @@ describe('Claude load command', () => {
       since, until, phase: 'Sol-driven suites',
       mainSession: { calls: 3, cacheWrite: 17 },
       unmatchedMainCalls: 1,
-      cacheWrites: { causes: { toolsetChange: { tokens: 9 }, unattributed: { tokens: 8 } } },
+      cacheWrites: {
+        writtenByTtl: { fiveMinutes: 17, oneHour: 0, unknown: 0 },
+        causes: { toolsetChange: { tokens: 9 }, unattributed: { tokens: 8 } },
+      },
       landed: [{ point: 42, kind: 'render', calls: 2, observedReworkRounds: 1, reviewReceipts: 2, contextGrowth: -1 }],
       usageReadings: { count: 0 },
     })

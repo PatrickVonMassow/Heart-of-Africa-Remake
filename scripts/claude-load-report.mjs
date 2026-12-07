@@ -227,7 +227,8 @@ function printReport(report) {
       console.log(`    ${metric}: ${format(values.median)} / ${format(values.mean)} (n=${values.n})`)
     }
   }
-  console.log(`\nMain-session cache writes (TTL ${report.cacheWrites.ttlMs / 60_000} min)`)
+  const { fiveMinutes, oneHour, unknown } = report.cacheWrites.writtenByTtl
+  console.log(`\nMain-session cache writes (recorded TTL tokens: 5 min ${format(fiveMinutes)}, 1 hour ${format(oneHour)}, unknown ${format(unknown)})`)
   for (const [cause, { tokens, share }] of Object.entries(report.cacheWrites.causes)) {
     console.log(`  ${cause}: ${format(tokens)} (${share == null ? 'n/a' : `${format(share * 100)}%`})`)
   }

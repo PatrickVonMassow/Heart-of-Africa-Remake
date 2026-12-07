@@ -41,6 +41,12 @@ const NOW = 1_785_000_000_000
 const MIN = 60_000
 
 describe('foldUsage — the lines of ONE response do not repeat the same usage', () => {
+  it('keeps only a lifetime breakdown matching the folded write count', () => {
+    const partial = { cache_creation_input_tokens: 3, cache_creation: { ephemeral_1h_input_tokens: 3 } }
+    const final = { cache_creation_input_tokens: 7, cache_creation: { ephemeral_5m_input_tokens: 7 } }
+    expect(foldUsage([partial, final, { cache_creation_input_tokens: 7 }])).toMatchObject(final)
+    expect(foldUsage([partial, { cache_creation_input_tokens: 7 }])).not.toHaveProperty('cache_creation')
+  })
   // THE DEFECT THIS PINS (four-eyes review, 09.08.2026): `output_tokens` is a streamed
   // snapshot that GROWS across the lines of one response. Taking the first line — what
   // both measuring tools did — undercounted the measured output by 1,84×.

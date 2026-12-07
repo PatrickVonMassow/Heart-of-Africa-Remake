@@ -42,7 +42,8 @@ export function summarizeUsageReadings(readings, { since, until }) {
   }
 }
 
-export const CACHE_TTL_MS = 60 * 60 * 1000
+const FIVE_MINUTES_MS = 5 * 60 * 1000
+const ONE_HOUR_MS = 60 * 60 * 1000
 
 /** Compare available tool names as a set. Missing manifests supply no evidence. */
 export function recordedToolset(tools) {
@@ -50,8 +51,18 @@ export function recordedToolset(tools) {
   return JSON.stringify([...new Set(tools.map((tool) => tool.name))].sort())
 }
 
-export function summarizeCacheWrites(turns, { since, until, ttlMs = CACHE_TTL_MS }) {
+function cacheWriteLifetimes(usage, written) {
+  const five = usage.cache_creation?.ephemeral_5m_input_tokens ?? 0
+  const hour = usage.cache_creation?.ephemeral_1h_input_tokens ?? 0
+  if (!Number.isSafeInteger(five) || !Number.isSafeInteger(hour) || five < 0 || hour < 0 || five + hour > written) {
+    return { fiveMinutes: 0, oneHour: 0, unknown: written }
+  }
+  return { fiveMinutes: five, oneHour: hour, unknown: written - five - hour }
+}
+
+export function summarizeCacheWrites(turns, { since, until }) {
   const tokens = { sessionStart: 0, modelSwitch: 0, pause: 0, toolsetChange: 0, unattributed: 0 }
+  const writtenByTtl = { fiveMinutes: 0, oneHour: 0, unknown: 0 }
   const previousBySession = new Map()
   for (const turn of [...turns].sort((a, b) => a.at - b.at)) {
     if (turn.at >= until) break
@@ -61,16 +72,24 @@ export function summarizeCacheWrites(turns, { since, until, ttlMs = CACHE_TTL_MS
     const written = turn.usage?.cache_creation_input_tokens ?? 0
     if (!written) continue
 
-    let cause = 'unattributed'
-    if (!previous) cause = 'sessionStart'
-    else if (turn.model && previous.model && turn.model !== previous.model) cause = 'modelSwitch'
-    else if (turn.at - previous.at > ttlMs) cause = 'pause'
-    else if (turn.toolset != null && previous.toolset != null && turn.toolset !== previous.toolset) cause = 'toolsetChange'
-    tokens[cause] += written
+    const lifetimes = cacheWriteLifetimes(turn.usage, written)
+    for (const key of Object.keys(writtenByTtl)) writtenByTtl[key] += lifetimes[key]
+    if (!previous) {
+      tokens.sessionStart += written
+    } else if (turn.model && previous.model && turn.model !== previous.model) {
+      tokens.modelSwitch += written
+    } else {
+      const gap = turn.at - previous.at
+      const expired = (gap > FIVE_MINUTES_MS ? lifetimes.fiveMinutes : 0) +
+        (gap > ONE_HOUR_MS ? lifetimes.oneHour : 0)
+      tokens.pause += expired
+      const toolsetChanged = turn.toolset != null && previous.toolset != null && turn.toolset !== previous.toolset
+      tokens[toolsetChanged ? 'toolsetChange' : 'unattributed'] += written - expired
+    }
   }
   const total = Object.values(tokens).reduce((sum, value) => sum + value, 0)
   return {
-    ttlMs,
+    writtenByTtl,
     total,
     causes: Object.fromEntries(Object.entries(tokens).map(([cause, value]) => [
       cause, { tokens: value, share: total ? value / total : null },

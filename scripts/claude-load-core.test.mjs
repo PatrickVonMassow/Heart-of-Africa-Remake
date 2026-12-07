@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CACHE_TTL_MS, classifyLanding, commandedReview, loadWindow, picturePoint, pointOfCommit, recordedToolset, summarizeCacheWrites, summarizeClasses, summarizeLandedCalls, summarizeUsageReadings,
+  classifyLanding, commandedReview, loadWindow, picturePoint, pointOfCommit, recordedToolset, summarizeCacheWrites, summarizeClasses, summarizeLandedCalls, summarizeUsageReadings,
   transcriptBrowserReceipts, transcriptReviewReceipts,
 } from './claude-load-core.mjs'
 
@@ -62,20 +62,24 @@ describe('prospective usage readings', () => {
 })
 
 describe('cache-write attribution', () => {
+  const hour = 60 * 60 * 1000
+  const fiveMinutes = 5 * 60 * 1000
   const turn = (offset, usage, model, toolset, session = 'one') => ({
-    at: since + offset, usage: { cache_creation_input_tokens: usage }, model, toolset, session,
+    at: since + offset,
+    usage: { cache_creation_input_tokens: usage, cache_creation: { ephemeral_1h_input_tokens: usage } },
+    model, toolset, session,
   })
   const stable = recordedToolset([{ name: 'Read' }, { name: 'Bash' }])
   const changed = recordedToolset([{ name: 'Read' }])
 
   it('uses the preceding call across the window boundary and attributes each token once', () => {
     const report = summarizeCacheWrites([
-      turn(3 * CACHE_TTL_MS, 40, 'b', changed),
+      turn(3 * hour, 40, 'b', changed),
       turn(-1, 100, 'a', stable),
       turn(1, 10, 'b', stable),
       turn(2, 20, 'b', stable, 'two'),
-      turn(1 + CACHE_TTL_MS, 5, 'b', changed),
-      turn(2 + CACHE_TTL_MS, 25, 'b', null),
+      turn(1 + hour, 5, 'b', changed),
+      turn(2 + hour, 25, 'b', null),
       turn(until - since, 200, 'a', stable),
     ], window)
     expect(report.total).toBe(100)
@@ -88,10 +92,30 @@ describe('cache-write attribution', () => {
     })
   })
 
-  it('uses zero-write calls as predecessors and supports an overridden TTL', () => {
-    const report = summarizeCacheWrites([turn(0, 0), turn(5, 0), turn(12, 1)], { ...window, ttlMs: 6 })
-    expect(report.causes.pause.tokens).toBe(1)
+  it('uses zero-write predecessors and separate lifetimes within one write', () => {
+    const mixed = (offset, toolset) => ({
+      ...turn(offset, 10, 'a', toolset),
+      usage: { cache_creation_input_tokens: 10, cache_creation: { ephemeral_5m_input_tokens: 2, ephemeral_1h_input_tokens: 3 } },
+    })
+    const report = summarizeCacheWrites([
+      turn(0, 0, 'a', stable), turn(hour, 0, 'a', stable),
+      mixed(hour + fiveMinutes, stable), mixed(hour + 2 * fiveMinutes + 1, changed),
+      mixed(3 * hour, changed), { ...turn(5 * hour, 7, 'a', changed), usage: { cache_creation_input_tokens: 7 } },
+    ], window)
+    expect(report.total).toBe(37)
+    expect(report.writtenByTtl).toEqual({ fiveMinutes: 6, oneHour: 9, unknown: 22 })
+    expect(report.causes.pause.tokens).toBe(7)
+    expect(report.causes.toolsetChange.tokens).toBe(8)
+    expect(report.causes.unattributed.tokens).toBe(22)
     expect(summarizeCacheWrites([], window).causes.pause.share).toBeNull()
+  })
+
+  it('leaves inconsistent lifetime counters unknown', () => {
+    const inconsistent = turn(2 * hour, 4)
+    inconsistent.usage.cache_creation.ephemeral_5m_input_tokens = 1
+    const report = summarizeCacheWrites([turn(0, 0), inconsistent], window)
+    expect(report.writtenByTtl.unknown).toBe(4)
+    expect(report.causes.unattributed.tokens).toBe(4)
   })
 
   it('canonicalizes recorded manifests and leaves missing manifests unknown', () => {
