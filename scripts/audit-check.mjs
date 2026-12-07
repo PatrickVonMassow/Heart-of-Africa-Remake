@@ -51,6 +51,15 @@ const ALLOW = new Map([
       'browser bundle. The fix is tar 8 (major, outside ^7). Accepted 01.12.2026.',
   ],
   [
+    'GHSA-9239-v992-p74f',
+    'tar <8 unbounded memory allocation past maxDecompressionRatio (DoS): a ' +
+      'TRANSITIVE dep of kokoro-js (@huggingface/transformers -> onnxruntime-node, ' +
+      'which pins tar ^7). Only the onnxruntime-node install script runs it, on ' +
+      "onnxruntime's own HTTPS release download; a decompression bomb needs a " +
+      'hostile archive, and tar is not in the browser bundle. The fix is tar 8 ' +
+      '(major, outside ^7). Accepted 07.12.2026.',
+  ],
+  [
     'GHSA-f88m-g3jw-g9cj',
     'sharp/libvips (CVE-2026-33327/33328/35590/35591): a TRANSITIVE Node dep of ' +
       'kokoro-js (@huggingface/transformers). sharp is NOT in the browser bundle ' +
