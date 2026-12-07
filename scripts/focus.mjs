@@ -72,10 +72,8 @@ if (cmd === 'set') {
   writeJsonAtomic(FOCUS_PATH, { point, note, setAt: now, confirmedAt: now })
   // THE OTHER STORE OF THE SAME FACT MOVES WITH IT (ninth cross-vendor round).
   // `board.mjs focus` runs the shared transition and then calls this command,
-  // so a declaration written there is already correct and this rewrite is the
-  // same value again. Called DIRECTLY — which every session and script may do —
-  // it used to leave `declaration.focusPoint` on the old strand, a second copy
-  // of the focus that disagreed with the file. It is idempotent either way.
+  // so the declaration there already has the new focus. A direct call updates
+  // the declaration here when its focus differs.
   try {
     const declaration = readDeclaration()
     if (declaration && Number(declaration.focusPoint ?? null) !== Number(point)) {
@@ -121,11 +119,12 @@ if (cmd === 'confirm') {
 if (cmd === 'show') {
   const focus = readJson(FOCUS_PATH)
   const pending = readJson(PENDING_PATH)
+  const points = cardPoints()
   console.log(`declared focus : ${focus ? `${focus.point ?? '-'} — ${focus.note ?? ''}` : '<none>'}`)
   if (focus) {
     console.log(`last confirmed : ${new Date(focus.confirmedAt ?? focus.setAt ?? 0).toISOString()}`)
   }
-  console.log(`now-card points: ${cardPoints().size ? [...cardPoints()].join(', ') : '<none/unknown>'}`)
+  console.log(`now-card points: ${points.size ? [...points].join(', ') : '<none/unknown>'}`)
   console.log(`pivot check    : ${pending ? `PENDING (since ${new Date(pending.at ?? 0).toISOString()})` : 'clear'}`)
   process.exit(0)
 }

@@ -62,6 +62,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { REPO_ROOT } from './repo-paths.mjs'
 import {
   DECISION_RECORD_PREFIX,
@@ -337,18 +338,16 @@ function prepareActiveTransition({
 } = {}) {
   return () => {
     const declaration = readDeclaration()
+    let declarationChanged = false
     if (declaration) {
-      // EVERY transition is a write, so every transition migrates: a legacy
-      // item gets its resolved point RECORDED (fifth cross-vendor round), on
-      // the focus path as much as on an exit — the sixth round found the
-      // migration skipped when nothing exited. The exit then filters on the
-      // RECORDED point alone: nothing is probed, guessed or retired here —
-      // an unattributable item survives and the read side names the human
-      // way out.
-      writeDeclaration(transitionActiveDeclaration(declaration, {
+      // Resolve legacy evidence on focus changes and exits before comparing
+      // records, so an unchanged focus can still persist a legacy migration.
+      const next = transitionActiveDeclaration(declaration, {
         exitPoint,
         focusPoint: focusPoint === undefined ? declaration.focusPoint ?? null : focusPoint,
-      }))
+      })
+      declarationChanged = !isDeepStrictEqual(next, declaration)
+      if (declarationChanged) writeDeclaration(next)
     }
     try {
       if (focusPoint !== undefined) {
@@ -374,7 +373,7 @@ function prepareActiveTransition({
             `set ${focusPoint == null ? '-' : String(focusPoint)} "${note}"`,
         )
       }
-      if (declaration) {
+      if (declarationChanged) {
         try {
           writeDeclaration(declaration)
         } catch (rollbackError) {

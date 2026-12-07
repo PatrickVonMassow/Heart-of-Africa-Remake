@@ -10,7 +10,7 @@
 // dependency never proves the executed path.
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 
@@ -103,6 +103,18 @@ describe('board.mjs focus (spawned)', () => {
     expect(declaration.focusPoint).toBe(700)
     // Nothing else moves: a focus switch exits no strand.
     expect(declaration.evidence.map((item) => item.point)).toEqual([697, 700])
+  })
+
+  it('updates the focus note without rewriting an unchanged in-flight declaration', () => {
+    utimesSync(declarationPath(), 1, 1)
+    const r = runCli('board.mjs', 'focus', '697', 'updated note')
+
+    expect(r.stdout + r.stderr).toContain('focus declared: 697')
+    expect(readJson(focusPath()).note).toBe('updated note')
+    expect(statSync(declarationPath()).mtimeMs).toBe(1000)
+    const show = runCli('focus.mjs', 'show')
+    expect(show.status, show.stderr).toBe(0)
+    expect(show.stdout).toContain('now-card points: 697, 700')
   })
 
   it('rolls the declaration back when the focus step fails AFTER the declaration write', () => {
