@@ -109,7 +109,7 @@ export function burnEmberEmissive() {
   const d = SCAR_D as unknown as V4
   const depth = d.z
   const inBand = smoothstep(float(-0.3), float(0.05), dFront)
-    .mul(smoothstep(depth, float(0), dFront))
+    .mul(float(1).sub(smoothstep(float(0), depth, dFront)))
     .mul(smoothstep(float(0), float(0.8), b.y.sub(abs(across))))
   const flick = (mx_noise_float(vec3(positionWorld.xz.mul(1.3), time.mul(2.2))) as unknown as FloatNode).mul(0.3).add(0.85)
   const t = clamp(dFront.div(depth), float(0), float(1))

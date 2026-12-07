@@ -5,13 +5,29 @@
 // ground, which drew a hard-edged dark rectangle in the burning-grass frame;
 // the soft, curved scar itself is asserted in grassFireFront.test.ts.
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+import { smoothstep } from 'three/tsl'
 import { balance } from '../../config/balance'
-import { burnScarUniforms, setBurnScar } from './burnScarNode'
+import { burnEmberEmissive, burnScarUniforms, setBurnScar } from './burnScarNode'
 import { fireHalfWidth, fireLead } from './grassFireFront'
 
 const S = balance.grassFire
 const LOOK = { scarStrength: 1, emberStrength: 1, edgeSoft: S.scarEdgeSoft, jag: S.scarJag, darkness: S.scarDarkness, emberDepth: S.emberDepth }
+
+vi.mock('three/tsl', async (importOriginal) => {
+  const tsl = await importOriginal<typeof import('three/tsl')>()
+  return { ...tsl, smoothstep: vi.fn(tsl.smoothstep) }
+})
+
+it('builds the ember depth falloff with smoothstep edges in ascending order', () => {
+  const step = vi.mocked(smoothstep)
+  step.mockClear()
+  burnEmberEmissive()
+  // The second step spans from the line (0) to the positive depth uniform.
+  const [start, end] = step.mock.calls[1]
+  expect(start).toHaveProperty('node.value', 0)
+  expect(end).toHaveProperty('components', 'z')
+})
 
 describe('burn-scar uniforms', () => {
   it('pack the fire placement and the front shape the pure module computes', () => {
