@@ -48403,3 +48403,11 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Refs: src/scenes/place/placeFigure.tsx, src/render/figureWalk.ts
   Criticality: low — cosmetic, low preset only, but player-visible.
   Bundle: Dorfleben.
+
+- [x] 1494. An elephant-trampled animal dies on clean ground — no stain is pushed
+  Final state: `npm test -- enrichments --section=elephant-trampling` is green on WebGPU: the trampled animal lies dead over a ground stain ("Elephant tramples a smaller animal (dead over a stain)").
+  Observed problem: the section is red on origin/main 2c9fefacc (WebGPU, fresh detached tree, 09.11.2026 16:42) and twice on feat/453-lion-prey with "zebra, 0 stain(s)". The victim dies but no stain is pushed; the trampled body is the first natural zebra herds.zebra[0]. Point 453's diff touches neither trample nor stain code, so the red is owned by no point. Point 1205 (lion moves on) is a different check in the same section.
+  Player impact: a trampled animal lies on clean ground.
+  Test: the section above green; a Vitest case for the trample-to-stain path if the cause sits in browserless logic.
+  Source: picture check of the 453 landing session, 09.11.2026.
+  Bundle: Tierverhalten.

@@ -101,14 +101,6 @@ put it is the mistake this line exists to stop.
   Criticality: high - the game is unplayable on the user's weakest machine.
   Placement: directly after 1631, ahead of every other open point (user order 03.12.2026).
   Bundle: Steuerung & Performance.
-- [ ] 1494. An elephant-trampled animal dies on clean ground — no stain is pushed
-  Final state: `npm test -- enrichments --section=elephant-trampling` is green on WebGPU: the trampled animal lies dead over a ground stain ("Elephant tramples a smaller animal (dead over a stain)").
-  Observed problem: the section is red on origin/main 2c9fefacc (WebGPU, fresh detached tree, 09.11.2026 16:42) and twice on feat/453-lion-prey with "zebra, 0 stain(s)". The victim dies but no stain is pushed; the trampled body is the first natural zebra herds.zebra[0]. Point 453's diff touches neither trample nor stain code, so the red is owned by no point. Point 1205 (lion moves on) is a different check in the same section.
-  Player impact: a trampled animal lies on clean ground.
-  Test: the section above green; a Vitest case for the trample-to-stain path if the cause sits in browserless logic.
-  Source: picture check of the 453 landing session, 09.11.2026.
-  Bundle: Tierverhalten.
-
 - [ ] 1496. Grass fire: close the four cross-vendor review objections point 321 landed without
   Final state: the four objections of the GPT-6.1 Sol review of feat/321 b2023ba (passes 2/6/7, verdict merge-with-fixes) are fixed on main and `npm test -- enrichments --section=burning-grass` is green on both backends with the frame judged: (1) `src/scenes/travel/burnScarNode.ts` uses `1 - smoothstep(0, depth, dFront)` instead of the reversed-edge `smoothstep(depth, 0, dFront)`, which is undefined in GLSL; (2) the scar width derives from the swept curved front, so the flank ground the front passed is sooted too, pinned by a Vitest flank-coverage case; (3) the negative control in `scripts/verify/enrichments.mjs` reuses the positive crop boxes and requires valid on-screen captures instead of accepting off-screen crops after the sim advanced; (4) `src/scenes/travel/Wildlife.tsx` reuses one preallocated record instead of allocating a `setBurnScar` options object every frame.
   Observed problem: point 321 was landed on 10.11.2026 before these objections were fixed; the review had asked for the fixes and a both-backend rerun before landing.
