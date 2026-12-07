@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CACHE_TTL_MS, pointOfCommit, recordedToolset, summarizeCacheWrites, summarizeLandedCalls, summarizeUsageReadings,
-  transcriptReviewReceipts,
+  CACHE_TTL_MS, classifyLanding, pointOfCommit, recordedToolset, summarizeCacheWrites, summarizeClasses, summarizeLandedCalls, summarizeUsageReadings,
+  transcriptBrowserReceipts, transcriptReviewReceipts,
 } from './claude-load-core.mjs'
 
 const since = Date.parse('2026-12-01')
@@ -118,5 +118,41 @@ describe('landed point transcript metrics', () => {
     const candidates = new Map([['abcdefaa', 1], ['abcdefab', 2], ['abcdefbb', 3]])
     expect(pointOfCommit('abcdefa', candidates)).toBeNull()
     expect(pointOfCommit('abcdefb', candidates)).toBe(3)
+  })
+})
+
+describe('comparable landings', () => {
+  it('recognizes completed receipts with actual suites and a candidate', () => {
+    const receipt = (verdict, suites, head) => [
+      `── verify receipt ── verify settlement ── ${verdict}`,
+      `   suites:  ${suites}`,
+      '   backend: WebGPU',
+      `   HEAD:    ${head}`,
+    ].join('\n')
+    expect(transcriptBrowserReceipts([
+      receipt('GREEN (exit 0) after 55s', 'settlement', 'abcdefa (feat/1-example)'),
+      receipt('RED (exit 1)', 'settlement', 'abcdefb'),
+      receipt('GREEN (exit 0)', '(none recorded)', 'abcdefc'),
+      receipt('GREEN (exit 0)', 'settlement', 'unknown'),
+    ].join('\n'))).toEqual([{ commit: 'abcdefa', branch: 'feat/1-example' }, { commit: 'abcdefb', branch: '' }])
+  })
+
+  it('uses only evidence for the same point through landing', () => {
+    const checks = [{ point: 1, at: 2 }, { point: 2, at: 3 }]
+    expect(classifyLanding({ point: 1, landedAt: 2 }, checks)).toBe('render')
+    expect(classifyLanding({ point: 2, landedAt: 2 }, checks)).toBe('infra/doc')
+  })
+
+  it('reports the overall and per-class mean and midpoint median with sample sizes', () => {
+    const rows = [
+      { kind: 'render', calls: 5, meanContext: 100, reviewReceipts: 1 },
+      { kind: 'render', calls: 1, meanContext: 200, reviewReceipts: 0 },
+      { kind: 'infra/doc', calls: 0, meanContext: null, reviewReceipts: 1 },
+    ]
+    expect(summarizeClasses(rows)).toMatchObject({
+      overall: { points: 3, withCalls: 2, withReviewReceipts: 2, calls: { n: 3, median: 1, mean: 2 } },
+      render: { points: 2, calls: { n: 2, median: 3, mean: 3 } },
+      'infra/doc': { points: 1, meanContext: { n: 0, median: null, mean: null } },
+    })
   })
 })

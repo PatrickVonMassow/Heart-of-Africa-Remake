@@ -115,3 +115,40 @@ export function summarizeLandedCalls({ landed, turns, reviews }) {
     }
   })
 }
+
+/** Only completed browser receipts with both a suite and a candidate identify a landing. */
+export function transcriptBrowserReceipts(content) {
+  return [...content.matchAll(
+    /^── verify receipt ── [^\r\n]* ── (?:GREEN|RED) \(exit \d+\)[^\r\n]*\r?\n +suites: +(?!\s*\()[^\r\n]+\r?\n +backend:[^\r\n]*\r?\n +HEAD: +([a-f0-9]{7,40})(?: \(([^)]+)\))?\r?$/gm,
+  )].map((match) => ({ commit: match[1], branch: match[2] ?? '' }))
+}
+
+export function classifyLanding({ point, landedAt }, renderChecks) {
+  return renderChecks.some((check) => check.point === point && check.at <= landedAt) ? 'render' : 'infra/doc'
+}
+
+const medianAndMean = (values) => {
+  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b)
+  const n = sorted.length
+  if (!n) return { n, median: null, mean: null }
+  return {
+    n,
+    median: (sorted[Math.floor((n - 1) / 2)] + sorted[Math.floor(n / 2)]) / 2,
+    mean: sorted.reduce((sum, value) => sum + value, 0) / n,
+  }
+}
+
+export function summarizeClasses(rows) {
+  return Object.fromEntries(['overall', 'render', 'infra/doc'].map((kind) => {
+    const group = kind === 'overall' ? rows : rows.filter((row) => row.kind === kind)
+    const metrics = ['calls', 'meanContext', 'cacheRead', 'cacheWrite', 'output', 'observedReworkRounds']
+    return [kind, {
+      points: group.length,
+      withCalls: group.filter((row) => row.calls > 0).length,
+      withReviewReceipts: group.filter((row) => row.reviewReceipts > 0).length,
+      ...Object.fromEntries(metrics.map((metric) => [
+        metric, medianAndMean(group.map((row) => row[metric])),
+      ])),
+    }]
+  }))
+}
