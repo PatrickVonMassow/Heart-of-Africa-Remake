@@ -78,34 +78,6 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1633. One-pass low-preset diagnosis run on the very slow PC
-  User target (from point 1632): on low mostly above 30 fps, rarely below 20, on the user's very slow PC (Intel Gen 8, WebGPU).
-  Final state: one dedicated low-preset diagnosis run (own key, e.g. Shift+F8; F8 unchanged) delivers in ONE pass on the
-  very slow PC every attribution point 1632 needs, so the user no longer runs a series of benchmarks.
-  1. Scope: LOW preset only (real `QUALITY_PRESETS` low values), short probes (about 60 sampled frames after a short settle),
-     phases savanna-standing, desert-standing, savanna-driving and Cairo standing (new place phase). Total duration on the
-     slow PC at about 6 fps stays within roughly 10-15 minutes; progress bar with remaining-time estimate.
-  2. Single-lever ablation probes, each measured against the low baseline of the same phase (frame interval, CPU, GPU where
-     timestamps exist): hide one scene group at a time (terrain, dressing/flora, sea, sky, landmarks, natural sites, rivers,
-     figures; in Cairo the settlement buildings/figures); replace one material at a time with a flat cheap material
-     (terrain, sea at least) to separate geometry cost from shader cost; render pixel ratio 0.6 / 0.5 / 0.4 (fragment-bound
-     check); fog/climate haze off, lighting reduced, output transform / canvas post off; an empty-scene floor.
-  3. Combination probes: a few candidate fix combinations measured as a whole, so the report states the fps they would reach.
-  4. Robustness: the partial report is kept after every probe; an abort records its reason (Esc, device loss, error, stage
-     and phase); frame gaps above a threshold are recorded with phase, probe and frame.
-  5. Report: per phase a ranked table "probe -> saved ms / resulting fps" in the JSON and the summary text.
-  Out of scope: changing production presets (that stays point 1632, which evaluates this run's result).
-  Verifiable: Vitest for probe list, report assembly, partial-report-on-abort and duration estimate; Playwright benchmark
-  suite on WebGPU runs the diagnosis in short mode and asserts all phases and probes produce rows. Evidence: the user's
-  single run on the very slow PC.
-  Context: the three same-build captures of 07.12.2026 (local/sehrLangsamerPC4.json full, sehrLangsamerPC4TimestampsOnly.json,
-  sehrLangsamerPC4BenchCaptureOff.json) rule out a capture observer effect: low savanna/desert standing stay at 6.0-6.7 /
-  5.4-6.0 fps in all three modes (GPU output pass ~142-157 ms); desert with a third of savanna's triangles costs as much,
-  so the cost is per pixel, not geometry. Record these three runs in docs/perf-low-preset-findings.md as part of this point.
-  Source: user request of 07.12.2026 15:12 UTC via the findings carrier (session unknown).
-  Queue position: at the very front of the work order (user order 07.12.2026), ahead of point 1632; 1632 is resumed after this point lands and evaluates the user's single diagnosis run (its step 1 observer-effect question is answered: no observer effect).
-  Bundle: Steuerung & Performance.
-
 - [ ] 1632. Low preset reaches the frame-rate target on the very slow PC AWAITING-CONFIRMATION(2026-12-04; user-input: Gen-8-PC: F8 dreimal mit benchCapture=full, timestamps-only, off, hand back: die drei Benchmark-JSONs, where: Chat oder /backup/hoa, safe prepared state: Protokoll in docs/perf-low-preset-findings.md)
   Source: split from 1631 on 04.12.2026 (originally 1624; user order 03.12.2026 "Ja, als Auftrag
   einreihen, ganz vorne in der Queue").
