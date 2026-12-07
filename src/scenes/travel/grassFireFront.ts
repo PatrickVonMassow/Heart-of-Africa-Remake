@@ -92,9 +92,8 @@ export function frontLine(f: FirePlacement, s: FireShape, n: number): { x: numbe
   return out
 }
 
-/** The scar's outline as a closed polygon in world space: the burning line,
- *  flank to flank, then back down the far flank to the ignition edge and up the
- *  near one. The scar TRAILS the front: every vertex lies on or behind it. */
+/** A coarse scar outline in world space: the sampled burning line and straight
+ *  sides back to ignition. The shading mask follows the swept flanks below. */
 export function scarPolygon(f: FirePlacement, s: FireShape, n: number): { x: number; z: number }[] {
   const line = frontLine(f, s, n)
   // The scar's rear edge is the ignition line at its starting width; the flanks
@@ -104,10 +103,25 @@ export function scarPolygon(f: FirePlacement, s: FireShape, n: number): { x: num
   return [...line.map((p) => ({ x: p.x, z: p.z })), ...rear]
 }
 
-/** The local half-width of the SCAR at a given `along`: the fire was narrower
- *  when it passed there, so the flanks fan out from ignition to the front. */
+/** The width-proportional lead reduces how fast the tip advances as it widens.
+ *  Bound the divisor: once this constraint allows maxHalfWidth at along = 0,
+ *  the current front width already supplies the tighter bound everywhere. */
+export function scarFlankSlope(s: FireShape): number {
+  return Math.max(1 - s.headLead * s.spreadRate, s.startHalfWidth / s.maxHalfWidth)
+}
+
+/** Half-width swept by the curved front at a distance behind its head. */
 export function scarHalfWidthAt(along: number, front: number, s: FireShape): number {
-  return fireHalfWidth(Math.min(Math.max(0, along), front), s)
+  // At candidate width w, a tip first reaches w when the head has travelled
+  // (w - startHalfWidth) / spreadRate. Its along coordinate is the head's
+  // distance minus the lead, which is limited by both maxLead and headLead * w.
+  // Solve the two resulting bounds on w and limit them to today's front width.
+  const widthAtHead = s.startHalfWidth + Math.max(0, along) * s.spreadRate
+  return Math.min(
+    fireHalfWidth(front, s),
+    widthAtHead + s.maxLead * s.spreadRate,
+    widthAtHead / scarFlankSlope(s),
+  )
 }
 
 /** Calibration of the scar's soft, ragged edge (balance.grassFire). */

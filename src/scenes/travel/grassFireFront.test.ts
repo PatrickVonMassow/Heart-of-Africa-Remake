@@ -14,6 +14,7 @@ import {
   frontAlong,
   frontCurvature,
   frontLine,
+  frontPoint,
   scarCoverage,
   scarHalfWidthAt,
   scarPolygon,
@@ -107,9 +108,21 @@ describe('the scar trails the front', () => {
     expect(scarCoverage(f, S, EDGE, 1, beside.x, beside.z)).toBe(0)
   })
 
+  it.each([20, 37])('soots both flanks swept when the head was at %i', (earlierFront) => {
+    const f = at(S.maxFront)
+    for (const side of [-1, 1]) {
+      const tip = frontPoint(at(earlierFront), side, S)
+      const inside = fireWorld(f, tip.along, tip.across - side * 0.1)
+      const outside = fireWorld(f, tip.along, tip.across + side * 0.1)
+      expect(scarHalfWidthAt(tip.along, f.front, S)).toBeCloseTo(Math.abs(tip.across), 9)
+      expect(scarCoverage(f, S, EDGE, 1, inside.x, inside.z)).toBeGreaterThan(0)
+      expect(scarCoverage(f, S, EDGE, 1, outside.x, outside.z)).toBe(0)
+    }
+  })
+
   it('the rim is soft: coverage falls through intermediate values, never a hard step', () => {
     const f = at(30)
-    const hw = scarHalfWidthAt(12, 30, S) // the scar is as wide as the fire was there
+    const hw = scarHalfWidthAt(12, 30, S)
     const vals: number[] = []
     for (let k = -1.2; k <= 0.2; k += 0.1) {
       const p = fireWorld(f, 12, hw + k * S.scarEdgeSoft)

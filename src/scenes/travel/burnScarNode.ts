@@ -14,11 +14,11 @@
 
 import * as THREE from 'three/webgpu'
 import { abs, clamp, color, float, max, min, mix, mx_fractal_noise_float, mx_noise_float, positionWorld, smoothstep, time, uniform, vec3 } from 'three/tsl'
-import { fireHalfWidth, fireLead, SOOT_RGB, type FirePlacement, type FireShape } from './grassFireFront'
+import { fireHalfWidth, fireLead, scarFlankSlope, SOOT_RGB, type FirePlacement, type FireShape } from './grassFireFront'
 
 // Packed uniforms (one fire): A = (x, z, sin h, cos h), B = (front, half-width
 // at the front, lead, scar strength), C = (start half-width, spread rate, max
-// half-width, edge softness), D = (rim jag, darkness, ember depth, ember strength).
+// lead, edge softness), D = (rim jag, darkness, ember depth, ember strength).
 const A = new THREE.Vector4(0, 0, 0, 1)
 const B = new THREE.Vector4(0, 1, 0, 0)
 const C = new THREE.Vector4(1, 0, 1, 1)
@@ -27,6 +27,7 @@ const SCAR_A = uniform(A)
 const SCAR_B = uniform(B)
 const SCAR_C = uniform(C)
 const SCAR_D = uniform(D)
+const FLANK_SLOPE = uniform(1)
 
 /** What the frame hands the ground each tick. Strengths at 0 draw nothing. */
 export interface BurnScarLook {
@@ -44,13 +45,14 @@ export interface BurnScarLook {
 export function setBurnScar(f: FirePlacement, s: FireShape, look: BurnScarLook): void {
   A.set(f.x, f.z, Math.sin(f.heading), Math.cos(f.heading))
   B.set(f.front, fireHalfWidth(f.front, s), fireLead(f.front, s), Math.max(0, Math.min(1, look.scarStrength)))
-  C.set(s.startHalfWidth, s.spreadRate, s.maxHalfWidth, Math.max(1e-3, look.edgeSoft))
+  C.set(s.startHalfWidth, s.spreadRate, s.maxLead, Math.max(1e-3, look.edgeSoft))
   D.set(Math.max(0, look.jag), Math.max(0, Math.min(1, look.darkness)), Math.max(1e-3, look.emberDepth), Math.max(0, Math.min(1, look.emberStrength)))
+  FLANK_SLOPE.value = scarFlankSlope(s)
 }
 
 /** Read-only view of the packed uniforms (tests). */
-export function burnScarUniforms(): { a: THREE.Vector4; b: THREE.Vector4; c: THREE.Vector4; d: THREE.Vector4 } {
-  return { a: A, b: B, c: C, d: D }
+export function burnScarUniforms() {
+  return { a: A, b: B, c: C, d: D, flankSlope: FLANK_SLOPE.value }
 }
 
 // The published TSL typings are narrower than the runtime (groundStains.ts).
@@ -77,7 +79,9 @@ export function burnScarMask(): FloatNode {
   const c = SCAR_C as unknown as V4
   const d = SCAR_D as unknown as V4
   const soft = c.w
-  const scarHw = min(c.z, c.x.add(clamp(along, float(0), b.x).mul(c.y)))
+  // Same two bounds on the swept flank as scarHalfWidthAt.
+  const widthAtHead = c.x.add(max(float(0), along).mul(c.y))
+  const scarHw = min(b.y, min(widthAtHead.add(c.z.mul(c.y)), widthAtHead.div(FLANK_SLOPE)))
   const dSide = scarHw.sub(abs(across))
   const dBack = along.add(soft.mul(0.5))
   // One noise field frays the rim: the flanks and the rear wander by the full

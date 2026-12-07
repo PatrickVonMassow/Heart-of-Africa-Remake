@@ -9,7 +9,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { smoothstep } from 'three/tsl'
 import { balance } from '../../config/balance'
 import { burnEmberEmissive, burnScarUniforms, setBurnScar } from './burnScarNode'
-import { fireHalfWidth, fireLead } from './grassFireFront'
+import { fireHalfWidth, fireLead, scarFlankSlope } from './grassFireFront'
 
 const S = balance.grassFire
 const LOOK = { scarStrength: 1, emberStrength: 1, edgeSoft: S.scarEdgeSoft, jag: S.scarJag, darkness: S.scarDarkness, emberDepth: S.emberDepth }
@@ -32,7 +32,7 @@ it('builds the ember depth falloff with smoothstep edges in ascending order', ()
 describe('burn-scar uniforms', () => {
   it('pack the fire placement and the front shape the pure module computes', () => {
     setBurnScar({ x: 3, z: -7, heading: 1.1, front: 20 }, S, LOOK)
-    const { a, b, c, d } = burnScarUniforms()
+    const { a, b, c, d, flankSlope } = burnScarUniforms()
     expect([a.x, a.y]).toEqual([3, -7])
     expect(a.z).toBeCloseTo(Math.sin(1.1), 12)
     expect(a.w).toBeCloseTo(Math.cos(1.1), 12)
@@ -40,8 +40,9 @@ describe('burn-scar uniforms', () => {
     expect(b.y).toBeCloseTo(fireHalfWidth(20, S), 12)
     expect(b.z).toBeCloseTo(fireLead(20, S), 12)
     expect(b.w).toBe(1)
-    expect([c.x, c.y, c.z, c.w]).toEqual([S.startHalfWidth, S.spreadRate, S.maxHalfWidth, S.scarEdgeSoft])
+    expect([c.x, c.y, c.z, c.w]).toEqual([S.startHalfWidth, S.spreadRate, S.maxLead, S.scarEdgeSoft])
     expect([d.x, d.y, d.z, d.w]).toEqual([S.scarJag, S.scarDarkness, S.emberDepth, 1])
+    expect(flankSlope).toBe(scarFlankSlope(S))
   })
 
   it('zero strengths (idle or switched off) upload no scar and no glow', () => {
