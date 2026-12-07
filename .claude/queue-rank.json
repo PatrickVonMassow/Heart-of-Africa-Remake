@@ -874,6 +874,12 @@
       "why": "an unattributed suite red with no player report: it measures first and does not outrank the ready bundle work ahead of it",
       "origin": "machine",
       "place": "last"
+    },
+    "1635": {
+      "at": "2026-12-07T20:50:57.429Z",
+      "why": "test-infrastructure red of the full enrichments run; no player impact, worked in its bundle",
+      "origin": "machine",
+      "place": "last"
     }
   },
   "settled": {
