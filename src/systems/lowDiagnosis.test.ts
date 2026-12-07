@@ -37,7 +37,7 @@ describe('low-preset diagnosis', () => {
       'dpr-0.6-fog-canvas', 'dpr-0.5-flat-terrain-lighting',
     ])
     expect(diagnosisProbes(cairo).filter((probe) => probe.hide).map((probe) => probe.hide)).toEqual([
-      'terrain', 'dressing', 'sky', 'rivers', 'buildings', 'figures',
+      'terrain', 'dressing', 'sky', 'buildings', 'figures',
     ])
     expect(travel.slice(1, -2).every((probe) => Object.keys(probe).length === 2)).toBe(true)
     expect(travel.slice(-2).every((probe) => Object.keys(probe).length === 4)).toBe(true)
@@ -45,7 +45,7 @@ describe('low-preset diagnosis', () => {
 
   it('budgets 60 samples per probe and fits roughly 10–15 minutes at six frames per second', () => {
     expect(diagnosisFrameCounts(false).sample).toBe(60)
-    expect(diagnosisTotalFrames(false)).toBe(77 * 67)
+    expect(diagnosisTotalFrames(false)).toBe(76 * 67)
     expect(diagnosisInitialEstimate(false)).toBeGreaterThan(10 * 60_000)
     expect(diagnosisInitialEstimate(false)).toBeLessThan(15 * 60_000)
     expect(diagnosisInitialEstimate(true)).toBeLessThan(diagnosisInitialEstimate(false))

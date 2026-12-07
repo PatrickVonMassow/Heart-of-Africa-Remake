@@ -18,7 +18,7 @@ export interface DiagnosisProbe {
 }
 
 const travelGroups = ['terrain', 'dressing', 'sea', 'sky', 'landmarks', 'natural-sites', 'rivers', 'figures'] as const
-const cairoGroups = ['terrain', 'dressing', 'sky', 'rivers', 'buildings', 'figures'] as const
+const cairoGroups = ['terrain', 'dressing', 'sky', 'buildings', 'figures'] as const
 
 export function diagnosisProbes(phase: BenchPhase): DiagnosisProbe[] {
   return [
