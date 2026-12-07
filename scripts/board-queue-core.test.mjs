@@ -100,6 +100,7 @@ it('renders combined card edits and derived user waits in one queue rebuild', ()
   const run = (...args) => spawnSync(process.execPath, [resolve(REPO_ROOT, 'scripts/board-queue.mjs'), ...args], {
     cwd: root,
     encoding: 'utf8',
+    windowsHide: true,
     env: { ...process.env, HOA_REPO_ROOT: root, HOA_QUEUE_DATA_FILE: resolve(root, 'queue.json'), FINDINGS_MEMORY_DIR: root },
   })
   try {
