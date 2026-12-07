@@ -1,5 +1,6 @@
 // Pure aggregation for the Claude load report. The CLI supplies the existing records.
 import { turnCost } from './measure-context-cost-core.mjs'
+import { taskOfBranch } from './measure-task-cost-core.mjs'
 const dateMs = (value) => typeof value === 'string' ? Date.parse(value) : NaN
 const percentage = (value) => Number.isFinite(value) && value >= 0 && value <= 100
 
@@ -123,6 +124,23 @@ export function transcriptBrowserReceipts(content) {
   return [...content.matchAll(
     /^── verify receipt ── [^\r\n]* ── (?:GREEN|RED) \(exit \d+\)[^\r\n]*\r?\n +suites: +(?!\s*\()[^\r\n]+\r?\n +backend:[^\r\n]*\r?\n +HEAD: +([a-f0-9]{7,40})(?: \(([^)]+)\))?\r?$/gm,
   )].map((match) => ({ commit: match[1], branch: match[2] ?? '' }))
+}
+
+/** Render evidence needs a point in the worktree metadata or in a verification frame path. */
+export function picturePoint({ branch, cwd, path }) {
+  const branchPoint = taskOfBranch(branch)
+  const worktreePoint = cwd.replaceAll('\\', '/').match(/(?:^|\/)worktrees\/point-(\d+)(?:\/|$)/)?.[1]
+  const framePoint = String(path ?? '').replaceAll('\\', '/').match(/(?:^|\/)verification\/(\d+)[-_]/)?.[1]
+  const points = new Set([branchPoint, worktreePoint, framePoint].filter((point) => point != null).map(Number))
+  return points.size === 1 ? [...points][0] : null
+}
+
+/** A confirmed receipt can name a discarded candidate via an explicit review command. */
+export function commandedReview(command = '') {
+  const invocation = String(command).match(/\bnode\s+(?:\.\/)?scripts\/mechanism-review\.mjs\s+([^;&|\r\n]*)/)
+  const commit = invocation?.[1].match(/(?:^|\s)--record\s+([a-f0-9]{7,40})(?=\s|$)/)?.[1]
+  const point = invocation?.[1].match(/(?:^|\s)--point\s+(\d+)(?=\s|$)/)?.[1]
+  return commit && point ? { commit, point: Number(point) } : null
 }
 
 export function classifyLanding({ point, landedAt }, renderChecks) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CACHE_TTL_MS, classifyLanding, loadWindow, pointOfCommit, recordedToolset, summarizeCacheWrites, summarizeClasses, summarizeLandedCalls, summarizeUsageReadings,
+  CACHE_TTL_MS, classifyLanding, commandedReview, loadWindow, picturePoint, pointOfCommit, recordedToolset, summarizeCacheWrites, summarizeClasses, summarizeLandedCalls, summarizeUsageReadings,
   transcriptBrowserReceipts, transcriptReviewReceipts,
 } from './claude-load-core.mjs'
 
@@ -181,4 +181,17 @@ it('defaults to seven days ending at the chosen cutoff and labels independent ph
   expect(() => loadWindow({ since: '2026-12-08', until: '2026-12-08' })).toThrow('--since before --until')
   expect(() => loadWindow({ until: 'invalid' })).toThrow('valid')
   expect(() => loadWindow({ phase: ' ' })).toThrow('phase label')
+})
+
+it('requires direct point evidence on picture reads and refuses conflicting evidence', () => {
+  expect(picturePoint({ branch: 'main', cwd: '/repo', path: '/tmp/generic.png' })).toBeNull()
+  expect(picturePoint({ branch: 'main', cwd: '/repo', path: '/repo/verification/42-frame.png' })).toBe(42)
+  expect(picturePoint({ branch: 'main', cwd: '/repo/.claude/worktrees/point-42', path: '/tmp/generic.png' })).toBe(42)
+  expect(picturePoint({ branch: 'feat/43-other', cwd: '/repo', path: '/repo/verification/42-frame.png' })).toBeNull()
+})
+
+it('extracts an explicit point only from a review command naming the candidate', () => {
+  expect(commandedReview('cd /repo && node scripts/mechanism-review.mjs --record abcdefa --point 42'))
+    .toEqual({ commit: 'abcdefa', point: 42 })
+  expect(commandedReview('node scripts/mechanism-review.mjs --record abcdefa && echo --point 42')).toBeNull()
 })

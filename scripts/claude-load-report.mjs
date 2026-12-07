@@ -4,10 +4,12 @@ import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
 import { listTranscripts, transcriptDir } from './measure-context-cost.mjs'
 import { assignPoints, selectLandedPoints } from './measure-point-cost-core.mjs'
-import { classifyVerificationToolCall, foldResponseLines } from './measure-task-cost-core.mjs'
+import { classifyVerificationToolCall, foldResponseLines, taskOfBranch } from './measure-task-cost-core.mjs'
 import {
   classifyLanding,
+  commandedReview,
   loadWindow,
+  picturePoint,
   pointOfCommit,
   recordedToolset,
   summarizeCacheWrites,
@@ -31,6 +33,7 @@ async function readFileEvidence({ path, rel, scope }, { since, until }) {
   const reviews = []
   const browserChecks = []
   const pictures = new Map()
+  const reviewCommands = new Map()
   const lines = createInterface({ input: createReadStream(path, { encoding: 'utf8' }), crlfDelay: Infinity })
   for await (const line of lines) {
     if (!/"(?:usage|api-request(?:-shape)?|tool_result)"/.test(line)) continue
@@ -61,7 +64,14 @@ async function readFileEvidence({ path, rel, scope }, { since, until }) {
           .filter((block) => block?.type === 'tool_use')
           .map(({ id: toolId, name, input }) => ({ id: toolId, name, input }))
         for (const tool of call.tools) {
-          if (tool.id && classifyVerificationToolCall(tool) === 'eyes') pictures.set(tool.id, { id })
+          if (!tool.id) continue
+          if (classifyVerificationToolCall(tool) === 'eyes') {
+            const point = picturePoint({ ...call, path: tool.input?.file_path })
+            if (point != null) pictures.set(tool.id, { point })
+          } else if (tool.name === 'Bash') {
+            const review = commandedReview(tool.input?.command)
+            if (review) reviewCommands.set(tool.id, review)
+          }
         }
         calls.push(call)
       } else {
@@ -79,7 +89,11 @@ async function readFileEvidence({ path, rel, scope }, { since, until }) {
         const content = typeof block.content === 'string' ? block.content :
           Array.isArray(block.content) ? block.content.filter((part) => part?.type === 'text').map((part) => part.text).join('\n') : ''
         if (content.includes('recorded: ')) {
-          for (const receipt of transcriptReviewReceipts(content)) reviews.push({ ...receipt, at })
+          const review = reviewCommands.get(block.tool_use_id)
+          for (const receipt of transcriptReviewReceipts(content)) {
+            const point = review?.commit.startsWith(receipt.commit) ? review.point : null
+            reviews.push({ ...receipt, point, at })
+          }
         }
         if (content.includes('── verify receipt ──')) {
           for (const receipt of transcriptBrowserReceipts(content)) browserChecks.push({ ...receipt, at })
@@ -126,15 +140,24 @@ export async function collectClaudeLoad({ dir, merges, window, readings }) {
       .filter(Boolean)
     return { ...call, evidenceText: landingCommands.map((point) => `WORK-ORDER POINT ${point}`).join('\n') }
   }), landed.map(({ point }) => point))
-  const pointByCall = new Map(turns.map((call) => [call.id, call.point]))
   const renderChecks = [
-    ...browserChecks.map((check) => ({ ...check, point: pointOfCommit(check.commit, candidates) })),
-    ...pictures.map((check) => ({ ...check, point: pointByCall.get(check.id) })),
+    ...browserChecks.map((check) => {
+      const commitPoint = pointOfCommit(check.commit, candidates)
+      const branchPoint = taskOfBranch(check.branch)
+      return { ...check, point: branchPoint == null || branchPoint === commitPoint ? commitPoint : null }
+    }),
+    ...pictures,
   ]
   const rows = summarizeLandedCalls({
     landed: landed.map((landing) => ({ ...landing, kind: classifyLanding(landing, renderChecks) })),
     turns,
-    reviews: reviews.map((review) => ({ ...review, point: pointOfCommit(review.commit, candidates) })),
+    reviews: reviews.map((review) => {
+      const commitPoint = pointOfCommit(review.commit, candidates)
+      const point = commitPoint == null || review.point == null || commitPoint === review.point
+        ? commitPoint ?? review.point
+        : null
+      return { ...review, point }
+    }),
   })
   const stats = summarizeCalls(turns)
   return {
