@@ -2447,7 +2447,7 @@ function Well({ x, z }: { x: number; z: number }) {
  * well), kneels there working, and returns home. Door segments skip
  * collision like the Walkers.
  */
-function TaskWalker({
+export function TaskWalker({
   home,
   target,
   cloth,
