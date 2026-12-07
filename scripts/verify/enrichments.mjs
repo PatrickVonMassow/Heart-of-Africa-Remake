@@ -1859,64 +1859,67 @@ if (section('elephant-trampling')) {
   })
 
   // --- Elephant trampling (§7.1.12) --------------------------------------------
-  // Jump to open savanna, then ring a victim with elephants. Deterministic staging
-  // (point 177): the natural streaming spawn is NOT guaranteed to fill the plains
-  // under full-regression load, so the check no longer HOPES a prey herd appears —
-  // it injects a victim below if none did. Only wait for the herd store to build.
+  // Stage a live zebra near the traveller. A streamed herd can already contain
+  // carcasses or put its first zebra beyond the stain's streaming radius.
   await page.evaluate(() => window.__game.getState().debugJumpTo(-2.2, 34.8))
   await page
     .waitForFunction(() => !!window.__wildlife?.herdsRef?.current, null, { timeout: 25000 })
     .catch(() => {})
-  await page.waitForTimeout(600)
   const trample = await page.evaluate(async () => {
+    const [{ sampleTerrain }, { worldToLatLon }, { nearestStagingSpot }] = await Promise.all([
+      import('/src/world/terrain.ts'),
+      import('/src/world/geo.ts'),
+      import('/src/systems/debugEvents.ts'),
+    ])
     const w = window.__wildlife
     const herds = w?.herdsRef?.current
     if (!herds) return { ok: false, why: 'no herds built' }
-    let victimSpecies = ['zebra', 'antelope', 'giraffe'].find((sp) => herds[sp].length > 0)
-    let victim
-    if (victimSpecies) {
-      victim = herds[victimSpecies][0]
-    } else {
-      // Inject a plain zebra at the player's spot (point 177) rather than hoping
-      // the streaming spawned one. The ring below — six elephants at 0.9 bearing
-      // down on it — tramples it at once, exactly as it would a natural prey animal.
-      const terr = await import('/src/world/terrain.ts')
-      const geo = await import('/src/world/geo.ts')
-      const seed = window.__game.getState().seed
-      const pos = window.__game.getState().pos
-      const ll = geo.worldToLatLon(pos.x, pos.z)
-      const y = terr.sampleTerrain(ll.lat, ll.lon, seed).height
-      victim = { x: pos.x, z: pos.z, y, rot: 0, scale: 1, phase: 0 }
-      herds.zebra.push(victim)
-      victimSpecies = 'zebra'
+    const { pos, seed } = window.__game.getState()
+    const terrainAt = (x, z) => {
+      const { lat, lon } = worldToLatLon(x, z)
+      return sampleTerrain(lat, lon, seed)
     }
-    // Box the victim in with elephants BEARING DOWN on it (points 259/261/263):
-    // each is placed within trample range and HEADED STRAIGHT at the victim, so
-    // its per-frame step carries a velocity toward the victim — the point-259
-    // trampleKills direction condition — and the point-261 body collider EXEMPTS
-    // the victim it is about to trample instead of sliding it around the body
-    // (point 263). A stationary or away-facing ring would (correctly, post-259)
-    // trample nothing: the old rot=0 ring walked +z off the victim, never toward
-    // it. Six approach angles leave the boxed-in victim no gap to dodge into.
+    const isSavanna = (x, z) => terrainAt(x, z).type === 'savanna'
     const RING = 0.9
-    for (let k = 0; k < 6; k++) {
-      const ang = (k / 6) * Math.PI * 2
-      const ex = victim.x + Math.sin(ang) * RING
-      const ez = victim.z + Math.cos(ang) * RING
-      const toward = Math.atan2(victim.x - ex, victim.z - ez)
-      herds.elephant.push({ x: ex, z: ez, y: victim.y, rot: toward, heading: toward, scale: 1, phase: 0 })
+    const approach = Array.from({ length: 6 }, (_, k) => {
+      const angle = k * Math.PI / 3
+      return { dx: Math.sin(angle), dz: Math.cos(angle) }
+    })
+    // Both the starting cell and the elephant's six-unit steering probe need
+    // suitable ground. Keep the zebra beyond the traveller's shy radius.
+    const spot = nearestStagingSpot(pos.x, pos.z, (x, z) =>
+      isSavanna(x, z) && approach.every(({ dx, dz }) =>
+        isSavanna(x + dx * RING, z + dz * RING) && isSavanna(x - dx * (6 - RING), z - dz * (6 - RING)),
+      ), { minRadius: 8, maxRadius: 20, ringStep: 2 },
+    )
+    if (!spot) return { ok: false, why: 'no savanna patch for the trample cast' }
+    // Isolate the cast from existing predators and the herd instance caps.
+    for (const herd of Object.values(herds)) {
+      for (const a of herd) a.gone = true
+      herd.length = 0
     }
-    // Poll on the SIM clock (point 249): the ring closes at sim speed, so a
-    // wall-clock deadline starves when frames run long.
-    const dead = await window.__pollSim(8, () => victim.dead === true)
-    return dead
-      ? { ok: true, stains: w.stains.current.length, species: victimSpecies }
-      : { ok: false, why: 'no trample within 8 sim-s' }
+    const { x, z } = spot
+    const victim = { x, z, y: terrainAt(x, z).height, rot: 0, scale: 1, phase: 0 }
+    herds.zebra.push(victim)
+    for (const { dx, dz } of approach) {
+      const ex = x + dx * RING
+      const ez = z + dz * RING
+      const toward = Math.atan2(-dx, -dz)
+      herds.elephant.push({ x: ex, z: ez, y: terrainAt(ex, ez).height, rot: toward, heading: toward, scale: 1, phase: 0 })
+    }
+    const previousStains = new Set(w.stains.current)
+    if (!(await window.__pollSim(8, () => victim.dead === true))) {
+      return { ok: false, why: 'zebra survived 8 sim-s' }
+    }
+    if (victim.deathCause !== 'trample') return { ok: false, why: `zebra died of ${victim.deathCause ?? 'unknown cause'}` }
+    const stain = w.stains.current.find((s) => !previousStains.has(s) && s.x === victim.x && s.z === victim.z && s.r > 0)
+    if (!stain) return { ok: false, why: 'trampled zebra has no new stain at its death position' }
+    return { ok: true }
   })
   check(
     'Elephant tramples a smaller animal (dead over a stain)',
-    trample.ok === true && trample.stains >= 1,
-    trample.ok ? `${trample.species}, ${trample.stains} stain(s)` : trample.why,
+    trample.ok,
+    trample.ok ? 'zebra, new stain under carcass' : trample.why,
   )
   // TASKS pt. 12 / point 267: the blood soaks the GROUND, it is not a disc laid
   // over it. The old decal was a plane; on a slope the rising terrain poked
