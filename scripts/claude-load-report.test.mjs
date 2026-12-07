@@ -65,7 +65,7 @@ describe('Claude load command', () => {
   it('runs through the task-cost script entry point', withTranscripts(() => {
     const output = execFileSync(process.execPath, [
       'scripts/measure-task-cost.mjs', '--since=1999-12-01', '--until=1999-12-08', '--json',
-    ], { encoding: 'utf8' })
+    ], { encoding: 'utf8', windowsHide: true })
     expect(JSON.parse(output)).toMatchObject({
       phase: 'baseline', mainSession: { calls: 0 }, landed: [],
     })
@@ -116,6 +116,6 @@ describe('Claude load command', () => {
     ]))
     await runClaudeLoad([...args, '--usage-readings', path], io)
     expect(io.log).toHaveBeenCalledWith(expect.stringContaining('drop 40 percentage points'))
-    expect(io.log).toHaveBeenCalledWith('  OpenAI reserve: 36%, drop 4 percentage points')
+    expect(io.log).toHaveBeenCalledWith('  Cross-lane reserve: 36%, drop 4 percentage points')
   }))
 })

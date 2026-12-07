@@ -236,7 +236,7 @@ function printReport(report) {
   const drop = (value) => value == null ? 'n/a' : `${format(value)} percentage points`
   console.log(`\nPlan usage: ${previous ? `${iso(previous.at)} → ` : ''}${iso(latest.at)}`)
   console.log(`  Claude weekly remaining: ${format(latest.claudeWeeklyPct)}%, resets ${iso(latest.resetAt)}, drop ${drop(claudeDropPoints)}`)
-  console.log(`  OpenAI reserve: ${format(latest.openaiReservePct)}%, drop ${drop(openaiReserveDropPoints)}`)
+  console.log(`  Cross-lane reserve: ${format(latest.openaiReservePct)}%, drop ${drop(openaiReserveDropPoints)}`)
 }
 
 export async function runClaudeLoad(args, { repoRoot, readMerges, verificationDir = join(repoRoot, 'local', 'verify-logs') }) {

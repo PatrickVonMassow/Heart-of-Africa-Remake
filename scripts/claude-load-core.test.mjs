@@ -112,8 +112,8 @@ describe('landed point transcript metrics', () => {
   it('requires actual review receipts and rejects ambiguous commit prefixes', () => {
     expect(transcriptReviewReceipts([
       'command --verdict do-not-merge',
-      'recorded: abcdefa "Fix the tests" reviewed by Opus 5.5 → merge-with-fixes (review)',
-      'recorded: abcdefb "Fix the build" reviewed by Opus 5.5 → merge (examination)',
+      'recorded: abcdefa "Fix the tests" reviewed by Reviewer → merge-with-fixes (review)',
+      'recorded: abcdefb "Fix the build" reviewed by Reviewer → merge (examination)',
     ].join('\n'))).toEqual([{ commit: 'abcdefa', verdict: 'merge-with-fixes' }])
     const candidates = new Map([['abcdefaa', 1], ['abcdefab', 2], ['abcdefbb', 3]])
     expect(pointOfCommit('abcdefa', candidates)).toBeNull()
