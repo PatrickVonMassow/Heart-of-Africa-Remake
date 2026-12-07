@@ -6,6 +6,8 @@
 // the soft, curved scar itself is asserted in grassFireFront.test.ts.
 
 import { describe, it, expect, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { smoothstep } from 'three/tsl'
 import { balance } from '../../config/balance'
 import { burnEmberEmissive, burnScarUniforms, setBurnScar } from './burnScarNode'
@@ -30,6 +32,12 @@ it('builds the ember depth falloff with smoothstep edges in ascending order', ()
 })
 
 describe('burn-scar uniforms', () => {
+  it('passes the same module-level look record on every wildlife frame', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/scenes/travel/Wildlife.tsx'), 'utf8')
+    expect(source).toMatch(/^const FIRE_SCAR_LOOK: BurnScarLook = \{/m)
+    expect(source.match(/\bsetBurnScar\([^\n]*/g)).toEqual(['setBurnScar(f, gf, FIRE_SCAR_LOOK)'])
+  })
+
   it('pack the fire placement and the front shape the pure module computes', () => {
     setBurnScar({ x: 3, z: -7, heading: 1.1, front: 20 }, S, LOOK)
     const { a, b, c, d, flankSlope } = burnScarUniforms()
