@@ -880,10 +880,23 @@
       "why": "test-infrastructure red of the full enrichments run; no player impact, worked in its bundle",
       "origin": "machine",
       "place": "last"
+    },
+    "1636": {
+      "at": "2026-12-07T20:50:58.016Z",
+      "why": "test-infrastructure red of the full enrichments run; no player impact, worked in its bundle",
+      "origin": "machine",
+      "place": "last"
     }
   },
+  "boundary": {
+    "at": "2026-08-21T00:55:14.962Z",
+    "points": [
+      733
+    ],
+    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
+  },
   "settled": {
-    "at": "2026-12-07T19:05:33.192Z",
+    "at": "2026-12-07T20:50:58.019Z",
     "points": [
       184,
       200,
@@ -1077,14 +1090,17 @@
       1628,
       1629,
       1632,
-      1634
+      1634,
+      1635,
+      1636,
+      1637,
+      1638,
+      1639,
+      1640,
+      1641,
+      1642,
+      1643,
+      1644
     ]
-  },
-  "boundary": {
-    "at": "2026-08-21T00:55:14.962Z",
-    "points": [
-      733
-    ],
-    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   }
 }
