@@ -126,6 +126,7 @@ const POSITIONAL: Record<string, unknown[]> = {
   'prompts.enterPlace': ['Cairo'],
   'mapOverlay.explored': ['North', 50],
   'mapOverlay.plan': ['Cairo'],
+  'benchmark.diagnosisProbe': ['flat-terrain', 3, 76],
   'toasts.bought': ['Machete'],
   'toasts.discovered': ['Kilimanjaro'],
   'toasts.sold': ['Gold', 100],
@@ -190,8 +191,8 @@ describe('template-function callability (de and en behave alike)', () => {
     // with them). A drift here means a template was added/removed and this
     // suite should follow. Minus the one the murmured pointer at the knowing
     // people took with it on 07.09.2026, and the two obsolete chief hint templates.
-    // Plus the point-507 invalid-benchmark note.
-    expect(FUNCTION_PATHS.length).toBe(70)
+    // Plus the invalid-benchmark note and the low-diagnosis progress line.
+    expect(FUNCTION_PATHS.length).toBe(71)
   })
 
   it.each(FUNCTION_PATHS)('%s: renders in both languages (or throws in both)', (path) => {
