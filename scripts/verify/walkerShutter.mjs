@@ -1,4 +1,4 @@
-/** Run in the page. Hold life in the same frame that supplies the walker index. */
+/** Run in the page. Hold life in the same frame that matches the predicate. */
 export async function holdWalkerFrame({ find, args, frames }) {
   const pick = new Function('args', `return (${find})(args)`)
   for (let frame = 0; frame <= frames; frame++) {
@@ -45,4 +45,15 @@ export function findMidStride({ walkOnly, preferred }) {
   if (w.states[preferred] && midStride(w.states[preferred], preferred)) return preferred
   const i = w.states.findIndex(midStride)
   return i < 0 ? null : i
+}
+
+/** Match the first full-kneel frame of a visible primitive bundle carrier. */
+export function findBundleKneel(sample) {
+  const walker = window.__placeScene?.getObjectByName('village-task-walker')
+  const kneel = walker?.visible ? walker.getObjectByName('inhabitant')?.userData.kneel : undefined
+  const justKnelt = sample.previous < 1 && kneel === 1
+  sample.previous = kneel
+  if (!justKnelt) return null
+  const load = walker.getObjectByName('task-walker-load')
+  return load?.children.some((mesh) => mesh.geometry?.type === 'BoxGeometry') ? true : null
 }

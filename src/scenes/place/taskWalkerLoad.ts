@@ -72,6 +72,12 @@ export function loadHandling(mode: WorkStopMode | 'go' | 'inside', timer: number
 /** The spot beside the kneeling walker where the load stands, in its frame. */
 export const LOAD_GROUND: V3 = { x: H.ground.side, y: 0, z: H.ground.forward }
 
+/** Leave room for the primitive's floor-length wrap behind the box. */
+export const PRIMITIVE_BUNDLE_GROUND: V3 = {
+  ...LOAD_GROUND,
+  z: FIGURE_LIMBS.bodyRadius + TASK_BUNDLE.depth / 2 + H.gripClearance,
+}
+
 /** The load's half width across the hands and the height they grip it at. */
 export function loadGrip(carry: TaskLoad): { half: number; y: number } {
   if (carry === 'bundle') return { half: TASK_BUNDLE.width / 2, y: TASK_BUNDLE.height / 2 }
@@ -93,13 +99,33 @@ export function loadGrip(carry: TaskLoad): { half: number; y: number } {
 export function loadPlacement(h: LoadHandling, head: V3, hands: readonly [V3, V3] | null, carry: TaskLoad, groundY = 0): { base: V3; planned: V3; tilt: number } {
   const out = smooth(h.down * H.outFirst)
   const dn = smooth(h.down)
-  const planned = { x: mix(head.x, LOAD_GROUND.x, out), y: mix(head.y, LOAD_GROUND.y + groundY, dn), z: mix(head.z, LOAD_GROUND.z, out) }
+  const planned = plannedLoadBase(head, LOAD_GROUND, groundY, out, dn)
   const tilt = smooth(h.down * 2)
   const w = h.hold * smooth(Math.min(h.down, 1 - h.down) / H.handOver)
   if (!hands || w <= 0) return { base: planned, planned, tilt }
   const g = loadGrip(carry)
   const held = { x: (hands[0].x + hands[1].x) / 2, y: (hands[0].y + hands[1].y) / 2 - g.y, z: (hands[0].z + hands[1].z) / 2 }
   return { base: { x: mix(planned.x, held.x, w), y: mix(planned.y, held.y, w), z: mix(planned.z, held.z, w) }, planned, tilt }
+}
+
+function plannedLoadBase(head: V3, ground: V3, groundY: number, out: number, down: number): V3 {
+  return {
+    x: mix(head.x, ground.x, out),
+    y: mix(head.y, ground.y + groundY, down),
+    z: mix(head.z, ground.z, out),
+  }
+}
+
+/** The primitive's virtual hand targets draw the palms too close to the
+ *  wrap to use their midpoint. Give the box a forward path of its own. */
+export function primitiveBundlePlacement(h: LoadHandling, head: V3, groundY: number): ReturnType<typeof loadPlacement> {
+  const out = smooth(h.down * H.outFirst)
+  // Bring the box to chest height by the end of the brief kneel.
+  const down = smooth(h.down + h.down * (1 - h.down))
+  const planned = plannedLoadBase(head, PRIMITIVE_BUNDLE_GROUND, groundY, out, down)
+  // Peak at half a box depth, with zero offset at the crown and ground.
+  planned.z += (TASK_BUNDLE.depth / 2) * 4 * down * (1 - down)
+  return { base: planned, planned, tilt: smooth(h.down * 2) }
 }
 
 /** Where the two palms go on the load standing at `base` (left first): its
