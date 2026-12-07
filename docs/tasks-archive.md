@@ -48439,3 +48439,12 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Source: user request of 07.12.2026 15:12 UTC via the findings carrier (session unknown).
   Queue position: at the very front of the work order (user order 07.12.2026), ahead of point 1632; 1632 is resumed after this point lands and evaluates the user's single diagnosis run (its step 1 observer-effect question is answered: no observer effect).
   Bundle: Steuerung & Performance.
+
+- [x] 1496. Grass fire: close the four cross-vendor review objections point 321 landed without
+  Final state: the four objections of the GPT-6.1 Sol review of feat/321 b2023ba (passes 2/6/7, verdict merge-with-fixes) are fixed on main and `npm test -- enrichments --section=burning-grass` is green on both backends with the frame judged: (1) `src/scenes/travel/burnScarNode.ts` uses `1 - smoothstep(0, depth, dFront)` instead of the reversed-edge `smoothstep(depth, 0, dFront)`, which is undefined in GLSL; (2) the scar width derives from the swept curved front, so the flank ground the front passed is sooted too, pinned by a Vitest flank-coverage case; (3) the negative control in `scripts/verify/enrichments.mjs` reuses the positive crop boxes and requires valid on-screen captures instead of accepting off-screen crops after the sim advanced; (4) `src/scenes/travel/Wildlife.tsx` reuses one preallocated record instead of allocating a `setBurnScar` options object every frame.
+  Observed problem: point 321 was landed on 10.11.2026 before these objections were fixed; the review had asked for the fixes and a both-backend rerun before landing.
+  Player impact: (1) can render the scar edge wrongly on a driver that takes the undefined branch; (2) leaves unsooted strips at the flanks of a curved fire; (4) adds per-frame garbage.
+  Test: Vitest for the scar width; the burning-grass section on both backends.
+  Source: cross-vendor review of point 321, 09.11.2026; landing slip 10.11.2026.
+  Measured 10.11.2026: the whole enrichments pass on main 091e97140 failed frame 131 on both backends (no flame at the front, frontAtShutter 24.05) while the burning-grass section alone was green — the crop timing of objection 3; charged to this point in scripts/render-verify-charges.mjs.
+  Bundle: Wetter & Wasser.
