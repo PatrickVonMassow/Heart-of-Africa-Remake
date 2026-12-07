@@ -2139,7 +2139,7 @@ function PlaceMarker({ place }: { place: PlaceDef }) {
         <VillageMarker />
       )}
       {!enterHintShown && (
-        <Html center position={[0, 2.9, 0]} distanceFactor={60}>
+        <Html wrapperClass="projected-label" center position={[0, 2.9, 0]} distanceFactor={60}>
           <div className={`map-label${discovered ? '' : ' undiscovered'}`}>
             {discovered ? t.places[place.id] : t.unknownPlaces[place.kind]}
           </div>
@@ -2229,7 +2229,7 @@ function LandmarkLabels() {
         const p = latLonToWorld(it.lat, it.lon)
         const discovered = seen.includes(it.key)
         return (
-          <Html key={it.key} center position={[p.x, it.y, p.z]} distanceFactor={60}>
+          <Html key={it.key} wrapperClass="projected-label" center position={[p.x, it.y, p.z]} distanceFactor={60}>
             <div className={`map-label landmark${it.water ? ' water-label' : ''}${discovered ? '' : ' undiscovered'}`}>
               {discovered ? it.name : t.unknownPlaces[it.kind]}
             </div>
@@ -2267,7 +2267,7 @@ function CampMarkers() {
               <cylinderGeometry args={[0.09, 0.09, 2.0, 6]} />
               <meshStandardMaterial color="#7c5a34" roughness={0.95} />
             </mesh>
-            <Html center position={[0, 1.5, 0]} distanceFactor={60}>
+            <Html wrapperClass="projected-label" center position={[0, 1.5, 0]} distanceFactor={60}>
               <div className="map-label">{t.labels.camp}</div>
             </Html>
           </group>
@@ -2292,7 +2292,7 @@ function HiddenCross({ lat, lon, label, scale = 1 }: { lat: number; lon: number;
         <boxGeometry args={[2.4, 0.4, 0.4]} />
         <meshStandardMaterial color="#c0392b" />
       </mesh>
-      <Html center position={[0, 1.6, 0]} distanceFactor={60}>
+      <Html wrapperClass="projected-label" center position={[0, 1.6, 0]} distanceFactor={60}>
         <div className="map-label">{label}</div>
       </Html>
     </group>

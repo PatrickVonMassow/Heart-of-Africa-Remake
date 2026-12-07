@@ -184,7 +184,7 @@ function ActorLabelLayer() {
   return (
     <>
       {labels.map((label) => (
-        <Html key={label.key} center position={[label.x, label.y, label.z]}>
+        <Html key={label.key} wrapperClass="projected-label" center position={[label.x, label.y, label.z]}>
           <div className="map-label actor-label" style={{ transform: `translateY(${-(LABEL_RISE + label.lift)}px)` }}>
             {label.text}
           </div>

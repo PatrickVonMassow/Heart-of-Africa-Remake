@@ -64,7 +64,7 @@ function BorderLabels({ seed }: { seed: number }) {
   return (
     <>
       {visible.map((a) => (
-        <Html key={a.key} center position={[a.x, a.y, a.z]} distanceFactor={30} zIndexRange={[3, 0]}>
+        <Html key={a.key} wrapperClass="projected-label" center position={[a.x, a.y, a.z]} distanceFactor={30} zIndexRange={[3, 0]}>
           <div className="region-label">{t.regions[a.region]}</div>
         </Html>
       ))}

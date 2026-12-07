@@ -1509,6 +1509,11 @@ textarea {
 
 /* --- 3D map labels (drei Html) -------------------------------------------- */
 
+/* Move the projection wrapper in screen pixels, independent of drei's scale. */
+.projected-label {
+  translate: 0 var(--hud-label-shift, 0px);
+}
+
 .map-label {
   background: rgba(24, 18, 10, 0.75);
   border: 1px solid var(--hud-border);

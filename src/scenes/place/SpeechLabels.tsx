@@ -146,7 +146,7 @@ function SpeechLabelView({
       {/* Not centred: the bubble's bottom centre — its tail's tip — stands on
           the anchor, so the tail points down at this speaker's crown. */}
       <NoteFollower label={label} group={group} sizer={sizer} />
-      <Html style={TIP_ON_ANCHOR} zIndexRange={[20, 10]}>
+      <Html wrapperClass="projected-label" style={TIP_ON_ANCHOR} zIndexRange={[20, 10]}>
         <div ref={sizer} className="speech-distance">
           <SpeechLabelCard
             speakerId={label.speakerId}
