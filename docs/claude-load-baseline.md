@@ -40,7 +40,7 @@ The headline includes 1,438 calls outside attributed landed work. Other Claude s
 | Toolset change | 62,505 | 0.60% |
 | Unattributed | 7,644,683 | 73.96% |
 
-**Plan usage and OpenAI reserve** had no readings in this window.
+**Plan quota and cross-lane reserve** had no readings in this window.
 
 ## How to read the figures
 

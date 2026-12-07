@@ -1,3 +1,4 @@
+// Claude load report: invoked through `node scripts/measure-task-cost.mjs --since <iso> --until <iso> [--phase <label>] [--json] [--usage-readings <file>]`; see docs/claude-load-baseline.md.
 import { createReadStream, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -56,8 +57,9 @@ async function readFileEvidence({ path, rel, scope }, { since, until }) {
       const sessionBase = row.sessionId ?? rel.replace(/\.jsonl$/, '')
       const session = row.agentId ? `${sessionBase}/agent-${row.agentId}` : scope === 'subagent' ? rel : sessionBase
       const id = row.message.id ?? row.requestId ?? `${rel}:${row.uuid ?? at}`
+      const { usage, model } = row.message
       const call = {
-        id, at, session, usage: row.message.usage, model: row.message.model, request: row.requestRef,
+        id, at, session, usage, model, request: row.requestRef,
         scope: row.agentId ? 'subagent' : scope, file: rel, branch: row.gitBranch ?? '', cwd: row.cwd ?? '',
       }
       if (at >= since) {
@@ -230,11 +232,11 @@ function printReport(report) {
   }
   const { previous, latest, claudeDropPoints, openaiReserveDropPoints } = report.usageReadings
   if (!latest) {
-    console.log('\nPlan usage: no readings')
+    console.log('\nPlan quota: no readings')
     return
   }
   const drop = (value) => value == null ? 'n/a' : `${format(value)} percentage points`
-  console.log(`\nPlan usage: ${previous ? `${iso(previous.at)} → ` : ''}${iso(latest.at)}`)
+  console.log(`\nPlan quota: ${previous ? `${iso(previous.at)} → ` : ''}${iso(latest.at)}`)
   console.log(`  Claude weekly remaining: ${format(latest.claudeWeeklyPct)}%, resets ${iso(latest.resetAt)}, drop ${drop(claudeDropPoints)}`)
   console.log(`  Cross-lane reserve: ${format(latest.openaiReservePct)}%, drop ${drop(openaiReserveDropPoints)}`)
 }

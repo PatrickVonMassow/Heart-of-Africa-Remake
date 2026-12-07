@@ -33,8 +33,8 @@ function withTranscripts(run) {
         '   suites:  settlement',
         '   backend: WebGPU',
         '   HEAD:    abcdefa (feat/42-test)',
-        'recorded: abcdefa "Try the fix" reviewed by Opus → merge-with-fixes (review)',
-        'recorded: abcdefb "Finish the fix" reviewed by Opus → merge (review)',
+        'recorded: abcdefa "Try the fix" reviewed by Reviewer → merge-with-fixes (review)',
+        'recorded: abcdefb "Finish the fix" reviewed by Reviewer → merge (review)',
       ].join('\n') }] } }),
       assistant('two', 6, 8, 'new-request'),
       assistant('three', 9, 0, 'new-request'),
@@ -84,7 +84,7 @@ describe('Claude load command', () => {
       usageReadings: { count: 0 },
     })
     await runClaudeLoad(args, io)
-    expect(io.log).toHaveBeenCalledWith('\nPlan usage: no readings')
+    expect(io.log).toHaveBeenCalledWith('\nPlan quota: no readings')
   }))
 
   it('uses existing browser records to classify work verified outside Claude', withTranscripts(async (io) => {
