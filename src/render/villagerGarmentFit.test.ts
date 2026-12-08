@@ -92,3 +92,25 @@ it('takes excess radius out of the adult woman’s short skirt above the hem', (
   }
   expect(drawnIn).toBeGreaterThan(20)
 })
+
+it('shares the chest wrapper mid-panel between thighs, while keeping the waist wrapper on its own rigging', () => {
+  const person = gltfPerson(asset, 'female', 'adult')
+  const { hipY, kneeY, stature } = person.p
+  const left = asset.bones.indexOf('thigh.L')
+  const right = asset.bones.indexOf('thigh.R')
+  let softened = 0
+  for (const wear of ['chest', 'waist'] as const) {
+    const garment = layer('wrapLong', wear)
+    const raw = unaltered(person, garment)
+    const fitted = gltfGarment(asset, person, garment)!
+    const pos = raw.getAttribute('position')
+    for (let i = 0; i < pos.count; i++) {
+      const before = share(raw, i, left) - share(raw, i, right)
+      const after = share(fitted, i, left) - share(fitted, i, right)
+      if (wear === 'waist' || pos.getY(i) <= kneeY || pos.getY(i) >= hipY - 0.035 * stature) {
+        expect(after).toBeCloseTo(before, 6)
+      } else if (Math.abs(before) - Math.abs(after) > 0.15) softened++
+    }
+  }
+  expect(softened).toBeGreaterThan(30)
+})

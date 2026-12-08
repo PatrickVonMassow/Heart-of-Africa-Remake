@@ -51,6 +51,20 @@ function trunkSurface(body: THREE.BufferGeometry, bones: readonly string[], minY
   return { at, bodyJoints, bodyWeights, trunk }
 }
 
+function writeWeights(
+  joints: THREE.BufferAttribute,
+  weights: THREE.BufferAttribute,
+  vertex: number,
+  influences: Map<number, number>,
+): void {
+  const strongest = [...influences].sort((a, b) => b[1] - a[1]).slice(0, 4)
+  const total = strongest.reduce((sum, [, w]) => sum + w, 0)
+  for (let k = 0; k < 4; k++) {
+    joints.setComponent(vertex, k, strongest[k]?.[0] ?? 0)
+    weights.setComponent(vertex, k, (strongest[k]?.[1] ?? 0) / total)
+  }
+}
+
 /** Seat the upper rows of the existing breast cloth on the trunk. The rim
  * takes the underlying body's weights so that it follows the chest through
  * a bend. The correction fades into the original cut below the bust. */
@@ -86,12 +100,7 @@ export function seatBreastCloth(
         if (surface.trunk.has(bone)) addWeight(bone, surface.bodyWeights.getComponent(v, k) * bary.getComponent(j) * blend)
       }
     })
-    const strongest = [...influences].sort((a, b) => b[1] - a[1]).slice(0, 4)
-    const total = strongest.reduce((sum, [, w]) => sum + w, 0)
-    for (let k = 0; k < 4; k++) {
-      joints.setComponent(i, k, strongest[k]?.[0] ?? 0)
-      weights.setComponent(i, k, (strongest[k]?.[1] ?? 0) / total)
-    }
+    writeWeights(joints, weights, i, influences)
   }
   cloth.computeVertexNormals()
 }
@@ -167,12 +176,7 @@ export function hangRearHipFlap(cloth: THREE.BufferGeometry, bones: readonly str
       influence.set(bone, (influence.get(bone) ?? 0) + weight - transfer)
       influence.set(hips, (influence.get(hips) ?? 0) + transfer)
     }
-    const strongest = [...influence].sort((a, b) => b[1] - a[1]).slice(0, 4)
-    const total = strongest.reduce((sum, [, w]) => sum + w, 0)
-    for (let k = 0; k < 4; k++) {
-      joints.setComponent(i, k, strongest[k]?.[0] ?? 0)
-      weights.setComponent(i, k, (strongest[k]?.[1] ?? 0) / total)
-    }
+    writeWeights(joints, weights, i, influence)
   }
 }
 
@@ -200,4 +204,38 @@ export function fitShortSkirtHips(
     pos.setXYZ(i, x + inset * hit.inward.x, y, z + inset * hit.inward.z)
   }
   cloth.computeVertexNormals()
+}
+
+/** Share the chest wrapper's middle between the two thighs. Near the waist
+ * it still follows the trunk, and the hem has its own swing-leg weights. */
+export function drapeChestWrapper(
+  cloth: THREE.BufferGeometry,
+  bones: readonly string[],
+  hipY: number,
+  kneeY: number,
+  stature: number,
+): void {
+  const pos = cloth.getAttribute('position') as THREE.BufferAttribute
+  const joints = cloth.getAttribute('skinIndex') as THREE.BufferAttribute
+  const weights = cloth.getAttribute('skinWeight') as THREE.BufferAttribute
+  const left = bones.indexOf('thigh.L')
+  const right = bones.indexOf('thigh.R')
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i)
+    const blend = THREE.MathUtils.smoothstep(y, kneeY, kneeY + 0.07 * stature)
+      * (1 - THREE.MathUtils.smoothstep(y, hipY - 0.13 * stature, hipY - 0.035 * stature))
+    if (blend === 0) continue
+    const influence = new Map<number, number>()
+    for (let k = 0; k < 4; k++) {
+      const weight = weights.getComponent(i, k)
+      if (weight > 0) influence.set(joints.getComponent(i, k), weight)
+    }
+    const l = influence.get(left) ?? 0
+    const r = influence.get(right) ?? 0
+    if (l === r) continue
+    const transfer = (l - r) * blend * 0.4
+    influence.set(left, l - transfer)
+    influence.set(right, r + transfer)
+    writeWeights(joints, weights, i, influence)
+  }
 }
