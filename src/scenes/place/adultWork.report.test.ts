@@ -13,6 +13,7 @@ import * as collision from './collision'
 import * as routing from './routing'
 import * as inhabitants from './inhabitantBodies'
 import { insidePlace } from './boundary'
+import { errandStandingSpot } from './lifeSpots'
 import { keptPace, setOffSpeed, steerHeading, wayHeading } from '../../render/figureWalk'
 
 beforeAll(setupGeodata)
@@ -29,11 +30,11 @@ function sceneMovement() {
   expect(end).toBeGreaterThan(start)
   const movement = ts.transpile(source.slice(start, end) + '\n}', { target: ts.ScriptTarget.ES2022 })
   const deps = {
-    ...workApi, ...collision, ...routing, ...inhabitants, insidePlace, balance, keptPace, setOffSpeed, steerHeading, wayHeading,
+    ...workApi, ...collision, ...routing, ...inhabitants, insidePlace, balance, keptPace, setOffSpeed, steerHeading, wayHeading, errandStandingSpot,
     NPC_RADIUS: collision.WALKER_RADIUS, WAYPOINT_RADIUS: 1.2,
   }
   const move = new Function(...Object.keys(deps), 'env', `
-    const {people, spawnAnchors, work, idle, rand, namedPlaces, rim, colliders, radius, bank, observed,
+    const {people, spawnAnchors, work, idle, rand, namedPlaces, rim, colliders, closedPen, radius, bank, observed,
       nav, bodies, bodySet, separationWorld, yaws, faceTo, dt, cfg} = env;
     ${movement}
   `)
@@ -54,7 +55,7 @@ it.each([0.1, 1 / 30, 1 / 60, 1 / 107])('completes the first reported village wa
   const cfg = balance.villageLife.adultErrands
   const people = Array.from({ length: cfg.villagerCount }, (_, i) => {
     const a = i / cfg.villagerCount * Math.PI * 2
-    const [x, z] = collision.nudgeToFree(layout.colliders, Math.cos(a) * 7, Math.sin(a) * 7, collision.WALKER_RADIUS)
+    const [x, z] = errandStandingSpot(layout.colliders, Math.cos(a) * 7, Math.sin(a) * 7)
     return { x, z, free: true }
   })
   const work = workApi.createAdultWork(people.length, cfg)
