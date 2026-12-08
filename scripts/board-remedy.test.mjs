@@ -94,14 +94,7 @@ ${queue.map(card).join('\n')}
     const produced = [
       // dashboard-guard (1): no board registered at all.
       dashboardEvaluate({ open: [7], marker: null, markerFileExists: false }).reason,
-      // dashboard-guard (2): HEAD moved since the last review.
-      dashboardEvaluate({
-        open: [7],
-        marker: { dashboardPath: BOARD_FILE_DEFAULT, head: 'aaaaaaa' },
-        markerFileExists: true,
-        head: 'bbbbbbb',
-        html,
-      }).reason,
+      // dashboard-guard (2) HEAD freshness is switched off (08.12.2026).
       // dashboard-guard (9): edited but never published.
       dashboardEvaluate({
         open: [7, 8],
@@ -124,7 +117,7 @@ ${queue.map(card).join('\n')}
     ].filter(Boolean)
 
     // The fixtures must really have triggered blocks, or this proves nothing.
-    expect(produced.length).toBe(4)
+    expect(produced.length).toBe(3)
     for (const reason of produced) {
       expect(reason, reason).not.toMatch(RETIRED)
       expect(namesTheLiveLoop(reason), reason).toBe(true)

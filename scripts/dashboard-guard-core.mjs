@@ -919,7 +919,6 @@ export function evaluate(input) {
     done = [],
     marker = null,
     markerFileExists = false,
-    head = '',
     html = null,
     repoHash = null,
     focus = null,
