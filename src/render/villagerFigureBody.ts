@@ -24,6 +24,7 @@ import type { VillagerAsset } from './villagerAsset'
 import { bakeMorphs, legScale, morphInfluences, restBounds, restHeads, stylisePeaks } from './villagerBody'
 import { topoOrder } from './villagerAsset'
 import { applyGarmentMask, COVER_ATTRIBUTE, coverLining, decodeCover, GARMENT_PUSH_ATTRIBUTE, wornBits } from './villagerGarmentMask'
+import { drapeChestWrapper, fitShortSkirtHips, hangRearHipFlap, seatBreastCloth, seatLoinFlapBand } from './villagerGarmentFit'
 import { buildShells, cutBodyIndex, faceMasks, REGION_ATTRIBUTE, regionWords, shellBits, type BuiltShell } from './villagerShell'
 
 const DOWN = new THREE.Vector3(0, -1, 0)
@@ -653,6 +654,13 @@ export function gltfGarment(asset: VillagerAsset, person: GltfPerson, l: DressLa
     arr[k * 3 + 2] *= scale
     bottom = Math.min(bottom, arr[k * 3 + 1])
   }
+  if (l.form === 'breastCloth') seatBreastCloth(g, person.geometry, asset.bones, person.p.stature)
+  if (l.form === 'loinFlap') seatLoinFlapBand(g, person.geometry, asset.bones, person.p.hipY, person.p.stature)
+  if (l.form === 'loinFlap' || l.form === 'apron') hangRearHipFlap(g, asset.bones, person.p.hipY, person.p.stature)
+  if (l.form === 'skirtShort' && person.p.bust > 0) {
+    fitShortSkirtHips(g, person.geometry, asset.bones, person.p.hipY, person.p.stature)
+  }
+  if (l.form === 'wrapLong' && l.wear === 'chest') drapeChestWrapper(g, asset.bones, person.p.hipY, person.p.kneeY, person.p.stature)
   pos.needsUpdate = true
   const second = l.colour2 ?? mixHex(l.colour, '#000000', 0.35)
   const out = paintSurface(g, l.colour, surfaceOf(l, person.p, bottom), second, fibreOf(l))
