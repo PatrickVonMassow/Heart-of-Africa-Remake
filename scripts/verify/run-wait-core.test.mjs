@@ -408,7 +408,8 @@ describe('waitPlan — always the completion notification, then one receipt', ()
     expect(plan.shape).toBe('background')
     expect(plan.timeoutMs).toBe(BLOCKING_LIMIT_MS)
     expect(plan.message).toMatch(/run_in_background/)
-    expect(plan.message).toMatch(/--receipt <log>/)
+    expect(plan.message).toMatch(/notification[\s\S]*Then make ONE result call[\s\S]*--receipt <log>/)
+    expect(plan.message).not.toMatch(/run-wait\.mjs --await/)
     expect(plan.message).not.toMatch(/FOREGROUND/)
   })
 
@@ -421,7 +422,8 @@ describe('waitPlan — always the completion notification, then one receipt', ()
   it('refuses to invent an interval for an unmeasured selection', () => {
     const plan = waitPlan({ expectedMs: null })
     expect(plan.shape).toBe('background')
-    expect(plan.message).toMatch(/notification[\s\S]*--receipt <log>/)
+    expect(plan.message).toMatch(/notification[\s\S]*Then make ONE result call[\s\S]*--receipt <log>/)
+    expect(plan.message).not.toMatch(/run-wait\.mjs --await/)
   })
 
   // POINT 1137 — the advice the plan used to give for a whole `polish` pass:

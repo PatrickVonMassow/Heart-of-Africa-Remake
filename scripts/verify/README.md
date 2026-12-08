@@ -137,7 +137,8 @@ node scripts/verify/run-wait.mjs --await [<log>] [--timeout <s>]   # drain path 
 wait. Neither counts as a poll. Pass the log the run printed at its start
 (`full output → <log>`): without it both resolve the newest live run, which
 beside an overlapping run or a cache-hit receipt is not the one that was
-notified. An exit that left no receipt is judged by its exit code and that log,
+notified. A cache hit starts no run and prints `already green …, receipt <path>`;
+that named receipt is the result. An exit that left no receipt is judged by its exit code and that log,
 never by a fresh wait. Hang detection and the wait lease are unchanged.
 
 **A build log with no verify record** (a Blender build ending in `exit <code>`)

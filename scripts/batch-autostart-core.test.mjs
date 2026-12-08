@@ -980,7 +980,7 @@ describe('the resume prompt', () => {
     // and polling was the answer to that. It was the wrong answer: measured, the
     // poll loop cost 10.9 % of the weighted spend. Visibility now comes from the
     // hook-set in-flight marker; the wait rides on the completion notification.
-    expect(RESUME_PROMPT).toMatch(/IM\s+HINTERGRUND[\s\S]{0,80}run_in_background[\s\S]{0,40}Abschluss-Benachrichtigung EINEN Ergebnisaufruf[\s\S]{0,80}run-wait\.mjs --receipt <log>/)
+    expect(RESUME_PROMPT).toMatch(/IM\s+HINTERGRUND[\s\S]{0,80}run_in_background[\s\S]{0,40}nach der Abschluss-Benachrichtigung EINEN Ergebnisaufruf[\s\S]{0,80}run-wait\.mjs --receipt <log>/)
     expect(RESUME_PROMPT).not.toMatch(/WARTE\s+BLOCKIEREND|run-wait\.mjs --await/)
     expect(RESUME_PROMPT).toMatch(/Poll-Schleife ist verboten/)
     expect(RESUME_PROMPT).toMatch(/batch-in-flight\.mjs --waiting-on/)
