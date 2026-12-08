@@ -402,14 +402,22 @@ describe('the observed band a plan prints under its expectation (point 1083)', (
   })
 })
 
+/** Exactly one receipt invocation, after the notification, and no --await invocation. */
+function expectOneReceiptAfterNotification(message) {
+  const receipts = [...message.matchAll(/--receipt\b/g)]
+  expect(receipts).toHaveLength(1)
+  expect(message.indexOf('notification')).toBeGreaterThanOrEqual(0)
+  expect(receipts[0].index).toBeGreaterThan(message.indexOf('notification'))
+  expect(message).not.toMatch(/run-wait\.mjs\s+--await/)
+}
+
 describe('waitPlan — always the completion notification, then one receipt', () => {
   it('sends even a short run to the background and asks for ONE receipt call (point 1641)', () => {
     const plan = waitPlan({ expectedMs: 140_400 })
     expect(plan.shape).toBe('background')
     expect(plan.timeoutMs).toBe(BLOCKING_LIMIT_MS)
     expect(plan.message).toMatch(/run_in_background/)
-    expect(plan.message).toMatch(/notification[\s\S]*Then make ONE result call[\s\S]*--receipt <log>/)
-    expect(plan.message).not.toMatch(/run-wait\.mjs --await/)
+    expectOneReceiptAfterNotification(plan.message)
     expect(plan.message).not.toMatch(/FOREGROUND/)
   })
 
@@ -422,8 +430,7 @@ describe('waitPlan — always the completion notification, then one receipt', ()
   it('refuses to invent an interval for an unmeasured selection', () => {
     const plan = waitPlan({ expectedMs: null })
     expect(plan.shape).toBe('background')
-    expect(plan.message).toMatch(/notification[\s\S]*Then make ONE result call[\s\S]*--receipt <log>/)
-    expect(plan.message).not.toMatch(/run-wait\.mjs --await/)
+    expectOneReceiptAfterNotification(plan.message)
   })
 
   // POINT 1137 — the advice the plan used to give for a whole `polish` pass:
