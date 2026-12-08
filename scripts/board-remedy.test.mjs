@@ -94,7 +94,7 @@ ${queue.map(card).join('\n')}
     const produced = [
       // dashboard-guard (1): no board registered at all.
       dashboardEvaluate({ open: [7], marker: null, markerFileExists: false }).reason,
-      // dashboard-guard (2) HEAD freshness is switched off (08.12.2026).
+      // dashboard-guard (2) HEAD freshness is switched off (user approval 07.12.2026).
       // dashboard-guard (9): edited but never published.
       dashboardEvaluate({
         open: [7, 8],

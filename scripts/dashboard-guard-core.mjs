@@ -901,7 +901,7 @@ const ALLOW = { decision: 'allow' }
  *   open, done        parsed TASKS point numbers
  *   marker            dashboard-state.json content (or null)
  *   markerFileExists  the registered dashboardPath resolves to a real file
- *   head, html        current git HEAD; registered dashboard file content
+ *   html              registered dashboard file content
  *   repoHash          sha256 of the registered dashboard file (null: unreadable)
  *   focus             current-focus.json content (or null)
  *   pending           focus-check-pending.json content (or null)

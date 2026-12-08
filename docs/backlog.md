@@ -2644,10 +2644,6 @@ findings carrier 27, point boundary 24, focus reconcile 23, render verification
 22+6, unexplained red 18, batch progress 15, context hand-over 13.
 
 Switched off (user approval 07.12.2026):
-- **CI wait poll** (`ci-status-guard`, Stop hook): cut off this point on
-  08.12.2026 after three cross-vendor rounds each found a new release bypass
-  (report-only filtering, cached skips, stale pending counts); the guard stays
-  as on main and the release is filed as its own finding.
 - **Board HEAD freshness** (`dashboard-guard` invariant 2). Why: a moved HEAD
   forced a four-section re-review after every commit; the content invariants
   (stale queue, done-claims, now-card sync, publish parity) still judge the
@@ -2658,5 +2654,8 @@ Switched off (user approval 07.12.2026):
   effect: restore invariant 2 in `dashboard-guard-core.mjs`.
 
 Shortened, not switched off: the reply-header rejection is one line.
+Not switched off: the CI wait poll (`ci-status-guard`, Stop hook) stays as on
+main; its release was cut off this point on 08.12.2026 after three
+cross-vendor rounds each found a new bypass, and is point 1645.
 Kept as false-approval guards: render verification, unexplained red, done-claims.
 Remaining offenders (findings carrier, focus reconcile) are backlog candidates.
