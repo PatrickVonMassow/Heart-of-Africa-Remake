@@ -3481,8 +3481,8 @@ if (process.env.VERIFY_SECTION === 'garment-acceptance' && section('garment-acce
   // camera ring 7.5 m round the anchor open in front, behind and on at least
   // one flank — from the player's spot, on the first of 16 bearings.
   const LEAD = 6.5
-  const findTrack = () =>
-    page.evaluate((LEAD) => {
+  const findTrack = (avoid = null) =>
+    page.evaluate(({ lead, avoid }) => {
       const p = window.__placePlayer
       const open = (fx, fy, fz, tx, ty, tz, slack) => {
         const hit = window.__placeRayHit?.(tx, ty, tz, [fx, fy, fz])
@@ -3493,10 +3493,11 @@ if (process.env.VERIFY_SECTION === 'garment-acceptance' && section('garment-acce
           const look = p.yaw + (k * Math.PI) / 8
           const ax = p.x - Math.sin(look) * d
           const az = p.z - Math.cos(look) * d
+          if (avoid && Math.hypot(ax - avoid.x, az - avoid.z) < 3) continue
           for (const turn of [Math.PI / 2, -Math.PI / 2, 0, Math.PI]) {
             const yaw = look + turn
-            const sx = ax - Math.sin(yaw) * LEAD
-            const sz = az - Math.cos(yaw) * LEAD
+            const sx = ax - Math.sin(yaw) * lead
+            const sz = az - Math.cos(yaw) * lead
             const ex = ax + Math.sin(yaw) * 3
             const ez = az + Math.cos(yaw) * 3
             const track = [0.5, 1.2].every((y) =>
@@ -3515,7 +3516,7 @@ if (process.env.VERIFY_SECTION === 'garment-acceptance' && section('garment-acce
         }
       }
       return null
-    }, LEAD)
+    }, { lead: LEAD, avoid })
   // The camera `dist` from the frozen figure at `view` (either flank, small
   // turns allowed), with clear sight lines to its hips, chest and head; the
   // first spot the player really stands on and sees the figure from is used.
@@ -3571,6 +3572,26 @@ if (process.env.VERIFY_SECTION === 'garment-acceptance' && section('garment-acce
     return null
   }
 
+  const clearLineup = () => page.evaluate(() => {
+    window.__placeCameraLift = 0
+    window.__dressLineup(null)
+    window.__placeFreezeLife?.(false)
+  })
+  const atHome = (home) => page.evaluate((h) => Object.assign(window.__placePlayer, h), home)
+  const stageFigure = async (row, track, home) => {
+    await atHome(home)
+    await page.evaluate(({ track, fig }) => window.__dressLineup({ x: track.x, z: track.z, yaw: track.yaw, figures: [fig] }), { track, fig: row.fig })
+    const held = await stepUntil(() => window.__dressLineup?.state().frozen === true, null, 900)
+    const st = await page.evaluate(() => window.__dressLineup.state())
+    const f0 = st.figures[0]
+    if (!held || !f0) return { error: `the lineup never froze at its clip time (${JSON.stringify(st)})` }
+    if (row.fig.clip === 'kneel' && !(f0.kneel >= 0.999)) {
+      return { error: `the figure never knelt down (kneel ${f0.kneel})` }
+    }
+    const phase = row.fig.clip === 'dig' || row.fig.clip === 'kneel' || !f0.clock ? '' : ` held at phase ${(st.held?.phase ?? 0).toFixed(3)}`
+    return { fig: { x: f0.x, y: f0.y, z: f0.z, yaw: track.yaw, meshes: f0.meshes }, pose: row.fig.clip + phase }
+  }
+
   for (const place of PLACES) {
     const reportWorld = place === GARMENT_REPORT.place && VERIFY_SEED === GARMENT_REPORT.seed
     await goToPlace(place)
@@ -3596,57 +3617,59 @@ if (process.env.VERIFY_SECTION === 'garment-acceptance' && section('garment-acce
     let shots = 0
     const missed = []
     for (const row of ROWS) {
-      // back to the spot the track was chosen from, so it stays clear
-      await page.evaluate((h) => Object.assign(window.__placePlayer, { x: h.x, z: h.z, yaw: h.yaw }), home)
       const scale = row.fig.age === 'child' ? 0.55 : 1 // CHILD_FIGURE_SCALE
-      await page.evaluate(({ track, fig }) => window.__dressLineup({ x: track.x, z: track.z, yaw: track.yaw, figures: [fig] }), { track, fig: row.fig })
-      const held = await stepUntil(() => window.__dressLineup?.state().frozen === true, null, 900)
-      const st = await page.evaluate(() => window.__dressLineup.state())
-      const f0 = st.figures[0]
-      if (!held || !f0) {
-        missed.push(`${row.slug}: the lineup never froze at its clip time (${JSON.stringify(st)})`)
-        await page.evaluate(() => window.__dressLineup(null))
-        continue
-      }
-      // the figure's drawn place and heading, read off its group
-      const fig = { x: f0.x, y: f0.y, z: f0.z, yaw: track.yaw, meshes: f0.meshes }
-      if (row.fig.clip === 'kneel' && !(f0.kneel >= 0.999)) {
-        missed.push(`${row.slug}: the figure never knelt down (kneel ${f0.kneel})`)
-        await page.evaluate(() => window.__dressLineup(null))
-        await page.evaluate(() => window.__placeFreezeLife?.(false))
-        continue
-      }
-      const pose = `${row.fig.clip}${row.fig.clip === 'dig' || row.fig.clip === 'kneel' || !f0.clock ? '' : ` held at phase ${(st.held?.phase ?? 0).toFixed(3)}`}`
       try {
-        for (const view of row.views) {
+        let staged = await stageFigure(row, track, home)
+        if (staged.error) {
+          missed.push(`${row.slug}: ${staged.error}`)
+          continue
+        }
+        let triedAlternateTrack = false
+        // At 7 m a blocked fixed flank may use the other flank. The near
+        // fixed-flank row judges a specific sleeve, so it keeps its side.
+        const cameraFor = async (view, dist) => {
+          const cam = await placeCamera(staged.fig, scale, view, dist, row.flank)
+          return !cam && row.flank && dist > 4 ? placeCamera(staged.fig, scale, view, dist, -row.flank) : cam
+        }
+        views: for (const view of row.views) {
           for (const dist of row.dists ?? [3, 7]) {
-            let cam = await placeCamera(fig, scale, view, dist, row.flank)
-            // a fixed flank serves the 3 m far-sleeve frame; the 7 m frame
-            // judges no sleeve, so a blocked fixed flank takes the open one
-            if (!cam && row.flank && dist > 4) cam = await placeCamera(fig, scale, view, dist, -row.flank)
+            let cam = await cameraFor(view, dist)
+            if (!cam && dist > 4 && !triedAlternateTrack) {
+              triedAlternateTrack = true
+              await atHome(home)
+              const alternate = await findTrack(track)
+              if (alternate) {
+                await clearLineup()
+                staged = await stageFigure(row, alternate, home)
+                if (staged.error) {
+                  missed.push(`${row.slug} ${view} ${dist} m on alternate track: ${staged.error}`)
+                  break views
+                }
+                cam = await cameraFor(view, dist)
+                if (cam) console.log(`garment acceptance: ${place} ${row.slug} ${view} ${dist} m framed on alternate track`)
+              }
+            }
             if (!cam) {
               missed.push(`${row.slug} ${view} ${dist} m: no clear camera spot`)
               continue
             }
             await nextFrames(3)
             const name = `${row.prefix ?? '1347-accept'}-${row.slug}-${view}-${place}-${dist}m`
-            const subject = await page.evaluate(garmentFigureSubject, fig.meshes)
+            const subject = await page.evaluate(garmentFigureSubject, staged.fig.meshes)
             if (!subject) {
               missed.push(`${row.slug} ${view} ${dist} m: camera ray did not hit the projected figure`)
               continue
             }
             const captured = await frame(shot(name), {
               local: subject,
-              label: `${place}: acceptance row — ${row.text}; forced outfit ${row.fig.garments.join(' + ')}, ${pose}, ${VIEW_TEXT[view]}${cam.side !== (row.flank ?? 1) ? ' (other flank)' : ''}${cam.turn ? ` (turned ${cam.turn} rad for a clear line)` : ''} from ${dist} m`,
+              label: `${place}: acceptance row — ${row.text}; forced outfit ${row.fig.garments.join(' + ')}, ${staged.pose}, ${VIEW_TEXT[view]}${cam.side !== (row.flank ?? 1) ? ' (other flank)' : ''}${cam.turn ? ` (turned ${cam.turn} rad for a clear line)` : ''} from ${dist} m`,
             })
             if (captured) shots++
             else missed.push(`${row.slug} ${view} ${dist} m: shutter refused the figure`)
           }
         }
       } finally {
-        await page.evaluate(() => { window.__placeCameraLift = 0 })
-        await page.evaluate(() => window.__dressLineup(null))
-        await page.evaluate(() => window.__placeFreezeLife?.(false))
+        await clearLineup()
       }
     }
     check(`garment acceptance: ${place} staged every row`, missed.length === 0, `${shots} frames; missed: ${missed.join(' | ') || 'none'}`)
