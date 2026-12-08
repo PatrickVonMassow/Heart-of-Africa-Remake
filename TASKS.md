@@ -5137,3 +5137,10 @@ put it is the mistake this line exists to stop.
   Tests: a section check that asserts visible villager figures on both backends; the frame is judged on both backends.
   Source: agent finding of 08.12.2026 11:54 UTC via the findings carrier.
   Bundle: Dorfleben.
+
+- [ ] 1647. Handwriting frame 81 accepts a finished entry and, on WebGL 2, an undrawn scene
+  MEASURED 08.12.2026, `handwriting --section=entry-written`: on WebGPU (main d6c35b8eb and feat/519 alike) the `81-handwriting` shutter fires on a fully written entry with no `.writing-hand` visible (FPS 0-2), although the shot is aimed at `.journal .entry.writing` — a possible false approval of criterion 29's "visibly written by a hand" evidence; the 60 ms reveal interval (src/ui/JournalPanel.tsx:227) outlasts the short foodLow entry on a slow shutter. On WebGL 2 (feat/519 11e2f9bf2) the same frame shows the Cairo scene blank grey with only building labels, 2 FPS: the shutter fires before the scene has drawn.
+  Final state: the frame-81 shutter requires a visible `.writing-hand` mid-entry and a drawn scene behind the journal; otherwise the check is red.
+  Tests: `handwriting --section=entry-written` on both backends; frame 81 judged on both.
+  Source: two agent findings of 08.12.2026 19:12 UTC via the findings carrier.
+  Bundle: Testinfrastruktur.
