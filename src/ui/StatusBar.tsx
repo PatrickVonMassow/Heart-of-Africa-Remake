@@ -7,7 +7,7 @@
 // were removed (design.md §17/§11); coordinates are read on demand via the
 // position query (P).
 
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useGame, totalGifts } from '../state/store'
 import { START_YEAR } from '../config/balance'
 import { useStrings } from '../i18n'
@@ -30,11 +30,48 @@ function MovementPenalty() {
   const equipment = useGame((s) => s.equipment)
   const seed = useGame((s) => s.seed)
   const dialog = useUi((s) => s.dialog)
-  if (mode !== 'travel' || dialog) return null
-  const ll = worldToLatLon(pos.x, pos.z)
-  const reason = movementPenalty(sampleTerrain(ll.lat, ll.lon, seed).type, equipment)
-  if (!reason) return null
-  return <span className="movement-penalty">{t.hud.movementPenalty[reason]}</span>
+  const hintRef = useRef<HTMLSpanElement>(null)
+  let message: string | null = null
+  if (mode === 'travel' && !dialog) {
+    const ll = worldToLatLon(pos.x, pos.z)
+    const reason = movementPenalty(sampleTerrain(ll.lat, ll.lon, seed).type, equipment)
+    if (reason) message = t.hud.movementPenalty[reason]
+  }
+
+  useLayoutEffect(() => {
+    const hint = hintRef.current
+    const bar = hint?.closest('.status-bar')
+    if (!hint || !bar) return
+
+    let items: Element[] = []
+    const measure = () => {
+      const box = hint.getBoundingClientRect()
+      const overlaps = items.map((item) => {
+        const rect = item.getBoundingClientRect()
+        return rect.left < box.right && box.left < rect.right && rect.top < box.bottom && box.top < rect.bottom
+      })
+      items.forEach((item, index) => item.toggleAttribute('data-hint-overlap', overlaps[index]))
+    }
+    const resize = new ResizeObserver(measure)
+    const refresh = () => {
+      resize.disconnect()
+      items = Array.from(bar.querySelectorAll('.stat, .affliction-badge, .health-bar'))
+      for (const element of [bar, hint, ...items]) resize.observe(element)
+      measure()
+    }
+    refresh()
+    // Afflictions can add or replace badges even when their group's width is unchanged.
+    const badges = bar.querySelector('.health-status')
+    const mutation = new MutationObserver(refresh)
+    if (badges) mutation.observe(badges, { childList: true })
+    return () => {
+      mutation.disconnect()
+      resize.disconnect()
+      for (const item of items) item.removeAttribute('data-hint-overlap')
+    }
+  }, [message])
+
+  return message && <span ref={hintRef} className="movement-penalty">{message}</span>
 }
 
 // Narrow line-drawn symbols in the HUD's engraved style (stroke currentColor,

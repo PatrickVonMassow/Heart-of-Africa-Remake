@@ -985,6 +985,75 @@ if (section('region-border-labels')) {
   }
 }
 
+// --- Status bar yields to the centred canoe hint (§7.1.9) -------------------
+if (section('status-hint-overlap')) {
+  const original = await page.evaluate(() => {
+    const store = window.__game
+    const { equipment, money, foodDays, gifts, debugJumpTo } = store.getState()
+    debugJumpTo(24, 15) // Sahara, away from water and settlements
+    // Match the wide stat values in the original collision frames.
+    store.setState({ equipment: { ...equipment, canoe: 0, rope: 1 }, money: 100000, foodDays: 100000, gifts: { ...gifts, copper: 100000 } })
+    return { equipment, money, foodDays, gifts }
+  })
+  const setCanoe = (canoe) => page.evaluate((count) => {
+    const store = window.__game
+    store.setState({ equipment: { ...store.getState().equipment, canoe: count } })
+  }, canoe)
+  const hint = page.locator('.status-bar .movement-penalty')
+  const region = page.locator('.status-stats .stat').last()
+  for (const [lang, canoeText] of [['en', 'The canoe is dead weight'], ['de', 'Das Kanu']]) {
+    await page.evaluate((language) => window.__setLang(language), lang)
+    await page.waitForFunction((l) => document.documentElement.lang === l, lang)
+    const regionText = await region.textContent()
+    const before = await region.boundingBox()
+    check(`Status region is visible before the hint (${lang})`, before !== null && await region.isVisible(), regionText)
+    await setCanoe(1)
+    await hint.waitFor()
+
+    const layout = await hint.evaluate((element) => {
+      const bar = element.closest('.status-bar')
+      const box = element.getBoundingClientRect()
+      const br = bar.getBoundingClientRect()
+      const overlaps = (rect) => rect.left < box.right && box.left < rect.right && rect.top < box.bottom && box.top < rect.bottom
+      const items = [...bar.querySelectorAll('.stat, .affliction-badge, .health-bar')]
+      const wrongVisibility = items.filter((item) =>
+        (getComputedStyle(item).visibility === 'hidden') !== overlaps(item.getBoundingClientRect()))
+      const visibleText = []
+      const walker = document.createTreeWalker(bar, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent.trim() || element.contains(node) || getComputedStyle(node.parentElement).visibility !== 'visible') continue
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        if ([...range.getClientRects()].some(overlaps)) visibleText.push(node.textContent)
+      }
+      return {
+        centred: Math.abs(box.left + box.right - br.left - br.right) <= 2 && box.top >= br.top && box.bottom <= br.bottom,
+        wrongVisibility: wrongVisibility.map((item) => item.textContent || item.className),
+        visibleText,
+      }
+    })
+    check(`Canoe hint stays centred and bordered inside the status bar (${lang})`,
+      layout.centred && (await hint.textContent()).includes(canoeText) &&
+        await hint.evaluate((el) => getComputedStyle(el).borderTopStyle === 'solid'), JSON.stringify(layout))
+    check(`Only overlapping status items yield and no visible status text intersects the hint (${lang})`,
+      !await region.isVisible() && layout.wrongVisibility.length === 0 && layout.visibleText.length === 0, JSON.stringify(layout))
+    const frame = await shot(`551-status-hint-${lang}-${VERIFY_GL}`, {
+      element: '.movement-penalty', label: `the ${lang} canoe hint in the status bar`, sceneReady: true,
+    })
+    check(`Status hint picture captured (${lang})`, frame !== null)
+
+    await setCanoe(0)
+    await hint.waitFor({ state: 'detached' })
+    const restored = await region.boundingBox()
+    check(`Status region returns to its original box after the hint clears (${lang})`,
+      await region.isVisible() && await region.textContent() === regionText && JSON.stringify(restored) === JSON.stringify(before))
+  }
+  await page.evaluate((state) => {
+    window.__setLang('en')
+    window.__game.setState(state)
+  }, original)
+}
+
 // --- Canoe depiction: ridden on water, dragged on land (§7.1.4, design.md §7) --
 // With a canoe in the pack, travelling a water tile rides it (seated in the
 // hull); on land the explorer drags it behind him; with no canoe he just walks.
