@@ -2817,6 +2817,13 @@ the game (§9/§10 of design.md), are the same shelter drawn larger.
 crescent windbreak) is unread in a period source; Passarge's own dwelling
 chapter is the source that would settle it.
 
+### 8.10 The Ahaggar ehen
+
+| Use | Source and implementation | Evidence gap |
+| --- | --- | --- |
+| Tuareg household dwelling | Foucauld describes a sewn hide roof on two parallel wooden arches as one Kel Ahaggar form, with external poles and tension cords, and names a single doorway. Nicolaisen describes arched hide tents and shows the mat screen below the hide roof. The game uses a low, broad dark hide roof, a low perimeter mat screen with one doorway, and visible wooden poles and cords. [Foucauld, “tasdest”, vol. I, pp. 247–248](https://fr.wikisource.org/wiki/Page:Foucauld,_Dictionnaire_touareg.djvu/247), [door and sewn hide on p. 248](https://fr.wikisource.org/wiki/Page:Foucauld,_Dictionnaire_touareg.djvu/248), [Nicolaisen, *Structures politiques et sociales des Touaregs de l’Aïr et de l’Ahaggar*, pp. 76–77, fig. 12 on p. 76](https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers18-06/01733.pdf#page=73). | The sources document a screened perimeter and a doorway. Exact proportions, colour and pole count are simplified for the game. Leeward siting: no wind bearing in the game; doorway follows the settlement door logic, including clearance rotation. |
+| Port market `tent` | Traders use the existing conical canvas canopy. | |
+
 ## 9. Keeping the cook-fire alight in the rains (TASKS point 256)
 
 When this was written the game's §19.10 village fire burned unprotected
