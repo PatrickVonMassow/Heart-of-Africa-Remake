@@ -79,7 +79,7 @@ import {
   type EncounterWalker,
   type EncounterWorld,
 } from './encounters'
-import { escapeToFree, nudgeToFree, nudgeWhere, PLAYER_RADIUS, resolveMove, spawnPointFree, standingClear, tryNudgeToFree, WALKER_RADIUS, type CircleCollider, type Collider } from './collision'
+import { escapeToFree, nudgeWhere, PLAYER_RADIUS, resolveMove, spawnPointFree, standingClear, tryNudgeToFree, WALKER_RADIUS, type CircleCollider, type Collider } from './collision'
 import { utteranceOf } from '../../communication/lexicon'
 import { insidePlace, type ObservedGround } from './boundary'
 import { playRockFlank } from './playRockSurface'
@@ -199,7 +199,8 @@ import {
   LOW_DRUM,
   type DrumGeometry,
 } from './drummerPose'
-import { PORT_TALKERS, portTraderSpots, talkerStances, type TalkerStance, VILLAGE_SPOTS, villageAdultStations, villageHasWell, type PlayGround } from './lifeSpots'
+import { errandStandingSpot, PORT_TALKERS, portTraderSpots, talkerStances, type TalkerStance, VILLAGE_SPOTS, villageAdultStations, villageHasWell, type PlayGround } from './lifeSpots'
+import type { PlaceLayout } from './layout'
 import { HELPER_SIDE_OFFSET, WARP_STAKE_RADIUS, WEAVER_SIDE_OFFSET, type LoomStation } from './loom'
 import {
   createLoomWork,
@@ -2739,11 +2740,7 @@ interface HomeDef {
   door: [number, number]
 }
 
-interface PenDef {
-  x: number
-  z: number
-  r: number
-}
+type PenDef = NonNullable<PlaceLayout['pen']>
 
 interface WalkerState {
   mode: 'inside' | 'walk'
@@ -3253,6 +3250,7 @@ function ErrandVillagers({
   placeId,
   cloth,
   colliders,
+  closedPen,
   radius,
   bank,
   observed,
@@ -3267,6 +3265,7 @@ function ErrandVillagers({
   placeId: string
   cloth: string[]
   colliders: Collider[]
+  closedPen?: CircleCollider
   radius: number
   /** The settlement's river bank (work-order 482) — part of the walkable shape
    *  these villagers keep to, since the errands send them out onto it. */
@@ -3357,7 +3356,7 @@ function ErrandVillagers({
     const r = mulberry32((seed + 30011) >>> 0)
     const spawn = Array.from({ length: count }, (_, i) => {
       const a = (i / Math.max(1, count)) * Math.PI * 2
-      const [x, z] = nudgeToFree(colliders, Math.cos(a) * 7, Math.sin(a) * 7, NPC_RADIUS)
+      const [x, z] = errandStandingSpot(colliders, Math.cos(a) * 7, Math.sin(a) * 7, closedPen)
       return { x, z, free: true }
     })
     return {
@@ -3367,7 +3366,7 @@ function ErrandVillagers({
       work: createAdultWork(count, balance.villageLife.adultErrands, useGame.getState().villageDigProgress[placeId]),
       rand: r,
     }
-  }, [seed, count, colliders, placeId])
+  }, [seed, count, colliders, closedPen, placeId])
 
 
   // The settlement's free ground, sampled once per visit (work-order 482/483).
@@ -3599,7 +3598,7 @@ function ErrandVillagers({
           } else {
             const a = rand() * Math.PI * 2
             const d = 4 + rand() * Math.max(1, rim - 6)
-            const [x, z] = nudgeToFree(colliders, Math.cos(a) * d, Math.sin(a) * d, NPC_RADIUS)
+            const [x, z] = errandStandingSpot(colliders, Math.cos(a) * d, Math.sin(a) * d, closedPen)
             state.target = { x, z }
           }
         } else {
@@ -5015,6 +5014,7 @@ export function PlaceLife({
             seed={localSeed}
             cloth={style.cloth}
             colliders={colliders}
+            closedPen={pen?.closed ? pen : undefined}
             radius={radius}
             bank={bank}
             observed={observed}

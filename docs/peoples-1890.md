@@ -2789,8 +2789,8 @@ took about ten years, §4.0). The counts are calibratable guesses in
 `VILLAGE_CATTLE` (`src/config/balance.ts`): four head in a clean year, the
 shipped pen (r 3.4 m, shared with the goats) being the ceiling.
 
-**What the game simplifies.** The beast is one small lyre-horned Sanga type
-for all three peoples, in four coat colours; the Sanga hump is not modelled.
+**What the game simplifies.** The three peoples share one small Sanga type
+in four coat colours, with lyre-curved horns, a broad head and a shoulder hump.
 The goats keep their pen as before. The camel peoples' camels are not drawn
 in the village: no village camel exists (only Giza's standing camel), so that
 stays an open item rather than a new system.

@@ -2627,7 +2627,8 @@ if (section('kraal-cattle')) {
       const g = window.__game.getState()
       const year = new Date(Date.UTC(1890, 0, 1) + Math.floor(g.day) * 86400000).getUTCFullYear()
       const c = window.__placeCattle
-      return c ? { published: true, year, count: c.count, pen: c.pen, hold: c.hold, cattle: c.cattle } : { published: false, year, count: 0, pen: null, hold: 0, cattle: [] }
+      const adults = window.__placeErrands?.().villagers.map(({ x, z }) => ({ x, z })) ?? []
+      return c ? { published: true, year, count: c.count, pen: c.pen, hold: c.hold, cattle: c.cattle, adults } : { published: false, year, count: 0, pen: null, hold: 0, cattle: [], adults }
     })
   }
   /** Stand outside the pen on the side toward the village centre and look in. */
@@ -2680,6 +2681,9 @@ if (section('kraal-cattle')) {
   check('the Maasai kraal holds cattle in 1890 and visibly fewer in 1893 (point 359)', maasai1890.count > 0 && maasai1893.count < maasai1890.count, `${seen(maasai1890)} vs ${seen(maasai1893)}`)
   check('the Bemba village has no cattle in either year (point 359)', bemba1890.count === 0 && bemba1893.count === 0, `${seen(bemba1890)}, ${seen(bemba1893)}`)
   check('every beast stands inside its pen, clear of the fence (point 359)', kraals.every((r) => r.published && r.pen && inside(r)), JSON.stringify([zulu1890, maasai1890].map((r) => ({ hold: r.hold, at: r.cattle }))))
+  check('errand villagers start outside the closed kraal (point 1526)', kraals.every((r) =>
+    r.pen?.closed && r.adults.length > 0 && r.adults.every((a) => Math.hypot(a.x - r.pen.x, a.z - r.pen.z) >= r.pen.r)),
+  JSON.stringify(kraals.map(({ pen, adults }) => ({ pen, adults }))))
   // The place hops of this section with their grown census kinds (point 1566):
   // what a re-entry keeps resident beyond the previous village's reading.
   for (const line of await ownedHops('kraal-cattle')) console.log(`  ${line}`)

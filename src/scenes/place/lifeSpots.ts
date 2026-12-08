@@ -3,7 +3,7 @@
 // keep-clear zones in layout.ts).
 
 import { balance } from '../../config/balance'
-import { WALKER_RADIUS } from './collision'
+import { nudgeToFree, WALKER_RADIUS, type CircleCollider, type Collider } from './collision'
 import { hearthColliderRadius } from './hearth'
 import { mulberry32 } from '../../world/noise'
 import { ROCK_VILLAGE_ID } from '../../world/communicationRock'
@@ -43,6 +43,12 @@ export const VILLAGE_SPOTS = {
   pounder: [-7, 1.2] as [number, number],
   drummer: [-2.2, 0.2] as [number, number],
   well: [9, 8.5] as [number, number],
+}
+
+/** An errand starts and picks stroll destinations on the public side of a
+ * closed pen. The perimeter colliders alone also admit points inside it. */
+export function errandStandingSpot(colliders: Collider[], x: number, z: number, closedPen?: CircleCollider) {
+  return nudgeToFree(closedPen ? [...colliders, closedPen] : colliders, x, z, WALKER_RADIUS)
 }
 
 /** Where a talker of a conversing pair stands and which way it faces. */

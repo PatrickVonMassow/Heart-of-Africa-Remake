@@ -3,7 +3,6 @@
 // Nguni / Zulu and Maasai cattle are Sanga and zebu crosses, not European
 // breeds — built on the shared swept-tube ungulate plan, so it walks on the
 // same hip pivots and gait math as the goats (`GoatLeg`, `gaitRig`).
-// The cervico-thoracic hump of the Sanga is not modelled. // OPEN: hump shape.
 
 import * as THREE from 'three/webgpu'
 import { buildUngulateParts, DEFAULT_FAUNA_BODY_SEGMENTS, type UngulateSpec } from './faunaUngulates'
@@ -26,12 +25,14 @@ const CATTLE: UngulateSpec = {
   horns: true,
   seed: 359,
   bodyWidth: 0.92,
-  headLen: 2.5,
+  headLen: 2.3,
   headPitch: 1.05,
+  headWidth: 1.75,
+  shoulderHump: 0.62,
   ear: { len: 0.75, width: 0.3, spread: 1.45, back: 0.1 },
   tail: { len: 2.1, color: CATTLE_COATS[0], tip: '#1f1c19' },
-  hornForm: 'lyre',
-  hornLen: 2.6,
+  hornForm: 'cattle-lyre',
+  hornLen: 2.15,
   hornColor: '#d6cab0',
   hoofColor: '#2a2622',
   marking: 'none',

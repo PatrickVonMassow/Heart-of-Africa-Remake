@@ -14,6 +14,7 @@ import { mulberry32 } from '../../world/noise'
 import { createAdultWork, goalOf, stepAdultWork, taskOf, workArrivalRadius, type AdultWorkView } from './adultWork'
 import { insidePlace } from './boundary'
 import { escapeToFree, nudgeToFree, resolveMove, standingClear, WALKER_RADIUS, type Collider } from './collision'
+import { errandStandingSpot } from './lifeSpots'
 import { SEEDS, VILLAGES, sharedLayout } from './layoutHarness'
 import type { PlaceLayout } from './layout'
 import { digFurnitureColliders, digStandingPlaces } from './placeGround'
@@ -83,7 +84,9 @@ describe('the props set down beside a dig site are obstacles (point 1418)', () =
       let routes = 0
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * Math.PI * 2
-        const from = { x: Math.cos(a) * 7, z: Math.sin(a) * 7 }
+        const probe = [Math.cos(a) * 7, Math.sin(a) * 7] as const
+        const [x, z] = layout.pen?.closed ? errandStandingSpot(layout.colliders, ...probe, layout.pen) : probe
+        const from = { x, z }
         if (!standable(from.x, from.z)) continue
         for (const { at, pit } of goals) {
           const route = findPlaceRoute(nav, from, at)
@@ -140,9 +143,10 @@ describe('the props set down beside a dig site are obstacles (point 1418)', () =
       ...layout.digSites.map((d) => ({ x: d.x, z: d.z })),
       ...pastProps,
     ]
+    const closedPen = layout.pen?.closed ? layout.pen : undefined
     const people = Array.from({ length: cfg.villagerCount }, (_, i) => {
       const a = (i / cfg.villagerCount) * Math.PI * 2
-      const [x, z] = nudgeToFree(layout.colliders, Math.cos(a) * 7, Math.sin(a) * 7, NPC_RADIUS)
+      const [x, z] = errandStandingSpot(layout.colliders, Math.cos(a) * 7, Math.sin(a) * 7, closedPen)
       return { x, z, free: true }
     })
     const anchors = people.map((p) => [p.x, p.z] as const)
@@ -176,7 +180,7 @@ describe('the props set down beside a dig site are obstacles (point 1418)', () =
           else {
             const a = rand() * Math.PI * 2
             const d = 4 + rand() * Math.max(1, rim - 6)
-            const [x, z] = nudgeToFree(layout.colliders, Math.cos(a) * d, Math.sin(a) * d, NPC_RADIUS)
+            const [x, z] = errandStandingSpot(layout.colliders, Math.cos(a) * d, Math.sin(a) * d, closedPen)
             state.target = { x, z }
           }
         } else goal = state.target

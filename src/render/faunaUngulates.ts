@@ -43,6 +43,8 @@ export interface UngulateSpec extends QuadrupedSpec {
   headLen: number
   /** Angle of the face below the horizontal (rad). */
   headPitch: number
+  /** Multiplier for the head's lateral proportions. */
+  headWidth?: number
   /** Ears in headSize units; `spread` tilts them outward, `back` rearward (rad). */
   ear: { len: number; width: number; spread: number; back: number }
   /** Dark muzzle (zebra, gazelle nose). */
@@ -52,11 +54,13 @@ export interface UngulateSpec extends QuadrupedSpec {
   /** Tail; length in bodyR units, with an optional dark tuft/tip. */
   tail: { len: number; color: string; tip?: string; up?: boolean }
   /** Horn form when `horns` is set; length in headSize units. */
-  hornForm?: 'lyre' | 'swept'
+  hornForm?: 'lyre' | 'swept' | 'cattle-lyre'
   hornLen?: number
   hornColor?: string
   /** Torso width factor (1 = round; a goat is slab-sided). */
   bodyWidth?: number
+  /** Added height over the shoulder, in bodyR units. */
+  shoulderHump?: number
   /** Chin beard (goat). */
   beard?: string
   hoofColor: string
@@ -174,6 +178,7 @@ function ungulateBodyParts(s: UngulateSpec, segs: Segs): THREE.BufferGeometry[] 
   const w = s.bodyWidth ?? 1
   const sb = s.swayBack ?? 0
   const tuck = s.bellyTuck ?? 0
+  const hump = s.shoulderHump ?? 0
   const st = (z: number, y: number, rx: number, ry: number): SweepStation => ({ p: [0, backY + y * R, z], rx: rx * R * w, ry: ry * R })
   // Elliptical end cap: stations falling off as sqrt(1 - u²) from a full
   // section at `z0` over `len` (sign -1 toward the rump, +1 toward the breast).
@@ -191,8 +196,8 @@ function ungulateBodyParts(s: UngulateSpec, segs: Segs): THREE.BufferGeometry[] 
       // dips between the hips and the withers while the tucked-up belly
       // rises — a thinner barrel, not merely a lower one.
       st(0, -0.1 + (tuck - sb) / 2, 0.8, 0.86 - (sb + tuck) / 2),
-      st(halfL - 0.15 * R, -0.12, 0.76, 0.96),
-      st(halfL + 0.2 * R, -0.08, 0.66, 0.88),
+      st(halfL - 0.15 * R, -0.12 + hump / 2, 0.76, 0.96 + hump / 2),
+      st(halfL + 0.2 * R, -0.08 + hump / 4, 0.66, 0.88 + hump / 4),
       ...endCap(halfL + 0.2 * R, 0.55 * R, 1, -0.04, 0.66, 0.88),
     ],
     { radial: segs.body, rings: 20, capStart: true, capEnd: true },
@@ -219,15 +224,16 @@ function ungulateBodyParts(s: UngulateSpec, segs: Segs): THREE.BufferGeometry[] 
   // Head: poll, jowl, face, muzzle — the jowl sits low behind the face.
   const hd = L.headDir
   const hu = L.headUp
+  const hw = h * (s.headWidth ?? 1)
   const headAt = (f: number, drop: number) =>
     v3(L.poll.clone().addScaledVector(hd, f * s.headLen * h).addScaledVector(hu, -drop * h))
   const head = sweepTube(
     [
-      { p: headAt(0, 0), rx: 0.42 * h, ry: 0.48 * h },
-      { p: headAt(0.25, 0.12), rx: 0.48 * h, ry: 0.62 * h },
-      { p: headAt(0.55, 0.05), rx: 0.36 * h, ry: 0.42 * h },
-      { p: headAt(0.85, 0.02), rx: 0.32 * h, ry: 0.36 * h },
-      { p: headAt(1, 0.02), rx: 0.28 * h, ry: 0.3 * h },
+      { p: headAt(0, 0), rx: 0.42 * hw, ry: 0.48 * h },
+      { p: headAt(0.25, 0.12), rx: 0.48 * hw, ry: 0.62 * h },
+      { p: headAt(0.55, 0.05), rx: 0.36 * hw, ry: 0.42 * h },
+      { p: headAt(0.85, 0.02), rx: 0.32 * hw, ry: 0.36 * h },
+      { p: headAt(1, 0.02), rx: 0.28 * hw, ry: 0.3 * h },
     ],
     { radial: segs.body, rings: 10, capStart: true, capEnd: true },
   )
@@ -239,7 +245,7 @@ function ungulateBodyParts(s: UngulateSpec, segs: Segs): THREE.BufferGeometry[] 
   for (const side of [-1, 1]) {
     const eye = new THREE.SphereGeometry(0.11 * h, 8, 6)
     const at = L.poll.clone().addScaledVector(hd, 0.3 * s.headLen * h).addScaledVector(hu, 0.12 * h)
-    eye.translate(side * 0.4 * h, at.y, at.z)
+    eye.translate(side * 0.4 * hw, at.y, at.z)
     parts.push(tint(eye, '#16120f', 0.02, s.seed + 6))
   }
 
@@ -251,26 +257,27 @@ function ungulateBodyParts(s: UngulateSpec, segs: Segs): THREE.BufferGeometry[] 
     ear.rotateX(-s.ear.back)
     ear.rotateZ(-side * s.ear.spread)
     const at = L.poll.clone().addScaledVector(hu, 0.3 * h).addScaledVector(hd, 0.05 * s.headLen * h)
-    ear.translate(side * 0.28 * h, at.y, at.z)
+    ear.translate(side * 0.28 * hw, at.y, at.z)
     parts.push(tint(ear, headColor, 0.06, s.seed + 7))
   }
 
   if (s.horns && s.hornForm) {
     const len = (s.hornLen ?? 2) * h
-    const path: Array<[number, number]> =
-      s.hornForm === 'lyre'
-        ? // Up and back, the tips turning forward again: the gazelle lyre.
-          [[0, 0], [0.42, -0.2], [0.78, -0.18], [1, 0.02]]
-        : // Swept back over the neck: the goat's scimitar.
-          [[0, 0], [0.35, -0.22], [0.52, -0.58], [0.46, -0.92]]
+    const hornPaths = {
+      lyre: [[0, 0], [0.42, -0.2], [0.78, -0.18], [1, 0.02]],
+      swept: [[0, 0], [0.35, -0.22], [0.52, -0.58], [0.46, -0.92]],
+      // In the frontal plane: flare out from the poll, then turn the tips in.
+      'cattle-lyre': [[0, 0], [0.18, 0.61], [0.54, 0.88], [0.86, 0.68]],
+    }
     for (const side of [-1, 1]) {
       const horn = sweepTube(
-        path.map(([y, z], i) => ({ p: [0, y * len, z * len] as [number, number, number], rx: (0.1 - 0.025 * i) * len, ry: (0.1 - 0.025 * i) * len })),
+        hornPaths[s.hornForm].map(([y, z], i) => ({ p: [0, y * len, z * len], rx: (0.1 - 0.025 * i) * len, ry: (0.1 - 0.025 * i) * len })),
         { radial: segs.thin, rings: 7, capEnd: true },
       )
-      horn.rotateZ(-side * (s.hornForm === 'lyre' ? 0.16 : 0.32))
+      if (s.hornForm === 'cattle-lyre') horn.rotateY(side * Math.PI / 2)
+      else horn.rotateZ(-side * (s.hornForm === 'lyre' ? 0.16 : 0.32))
       const at = L.poll.clone().addScaledVector(hu, 0.32 * h).addScaledVector(hd, 0.12 * s.headLen * h)
-      horn.translate(side * 0.2 * h, at.y, at.z)
+      horn.translate(side * 0.2 * hw, at.y, at.z)
       parts.push(tint(horn, s.hornColor ?? '#4a3a26', 0.08, s.seed + 4))
     }
   }

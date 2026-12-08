@@ -4,7 +4,8 @@ import { expect, it, vi } from 'vitest'
 import { balance } from '../../config/balance'
 import { mulberry32 } from '../../world/noise'
 import { createAdultWork } from './adultWork'
-import { boxCollider, escapeToFree, nudgeToFree, spawnPointFree, WALKER_RADIUS, type Collider } from './collision'
+import { boxCollider, escapeToFree, spawnPointFree, WALKER_RADIUS, type Collider } from './collision'
+import { errandStandingSpot } from './lifeSpots'
 import { buildPlaceNavGrid } from './routing'
 
 const source = readFileSync('src/scenes/place/PlaceLife.tsx', 'utf8')
@@ -12,17 +13,17 @@ const source = readFileSync('src/scenes/place/PlaceLife.tsx', 'utf8')
 it('keeps each resolved spawn anchor after the villager walks away', () => {
   // Exercise the production memo, including its nudge, without mounting WebGPU.
   const start = source.indexOf('    const r = mulberry32((seed + 30011) >>> 0)')
-  const end = source.indexOf('\n  }, [seed, count, colliders, placeId])', start)
+  const end = source.indexOf('\n  }, [seed, count, colliders, closedPen, placeId])', start)
   expect(start).toBeGreaterThan(0)
   expect(end).toBeGreaterThan(start)
   const deps = {
-    mulberry32, nudgeToFree, createAdultWork, balance, NPC_RADIUS: WALKER_RADIUS,
+    mulberry32, errandStandingSpot, createAdultWork, balance,
     useGame: { getState: () => ({ villageDigProgress: {} }) },
   }
-  const spawn = new Function(...Object.keys(deps), 'seed', 'count', 'colliders', 'placeId',
+  const spawn = new Function(...Object.keys(deps), 'seed', 'count', 'colliders', 'closedPen', 'placeId',
     ts.transpile(source.slice(start, end), { target: ts.ScriptTarget.ES2022 }))
   const colliders = [{ x: 7, z: 0, r: 1 }]
-  const { people, spawnAnchors } = spawn(...Object.values(deps), 3321422240, 4, colliders, 'bambara-village')
+  const { people, spawnAnchors } = spawn(...Object.values(deps), 3321422240, 4, colliders, undefined, 'bambara-village')
   const expected = people.map(({ x, z }: { x: number; z: number }) => ({ x, z }))
   expect(spawnAnchors).toEqual(expected)
   expect(spawnAnchors[0]).not.toEqual({ x: 7, z: 0 })
