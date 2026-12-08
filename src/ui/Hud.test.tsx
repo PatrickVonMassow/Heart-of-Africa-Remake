@@ -324,8 +324,8 @@ describe('interaction prompt (design.md §17)', () => {
 })
 
 describe('renderer warning (CLAUDE.md §3)', () => {
-  it.each([en, de])('keeps graphics and toast rows together in $lang', (strings) => {
-    useLocale.getState().setLang(strings.lang)
+  it.each([['en', en], ['de', de]] as const)('keeps graphics and toast rows together in %s', (lang, strings) => {
+    useLocale.getState().setLang(lang)
     useUi.getState().setWebglFallback(true)
     g().setToast(strings.toasts.pocSolved)
     const { container, getByRole } = render(<Hud />)
