@@ -2667,3 +2667,7 @@ Remaining offenders (findings carrier, focus reconcile) are backlog candidates.
   would need an injectable state and fetch seam. Non-blocking; no false
   approval found. `classifyRuns` also undercounts `pendingCount` after branch
   scoping; the release is covered by `soleRun`, the count itself is cosmetic.
+- San shelter labels (08.12.2026, picture check of the San grass-shelter camp):
+  the San trade and chief spots are now open grass shelters but keep the
+  labels "Market Hut" and "Chief's Hut". Naming only; the San had no chiefs in
+  the Zulu sense, so a people-specific label wants a design decision first.
