@@ -115,6 +115,11 @@ textarea {
   white-space: nowrap;
 }
 
+/* Keep the original boxes available for measurement and preserve their slots. */
+.status-bar [data-hint-overlap] {
+  visibility: hidden;
+}
+
 /* Right zone: the health bar + affliction badges INSIDE the bar, where the
    journal panel can never cover them (design.md §17.1). margin-left: auto
    pushes the zone to the bar's right edge — the centred hints are absolutely
@@ -630,9 +635,7 @@ textarea {
   }
 }
 
-/* Reason for an active movement slowdown (design.md §11/§17): a right-aligned
-   item inside the status bar (margin-left:auto pushes it to the bar's right
-   end), not a panel floating over the scene. */
+/* Bordered reason for an active movement slowdown in the status bar's centre. */
 .status-bar .movement-penalty {
   margin-left: auto;
   align-self: center;

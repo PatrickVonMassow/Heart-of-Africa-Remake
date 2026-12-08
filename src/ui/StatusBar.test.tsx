@@ -3,14 +3,15 @@
 // checks (jsdom, no browser): localized labels, no permanent coordinate
 // display, and the movement-penalty hint rendered inside the bar. The
 // acceptance screenshots stay in Playwright.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { StatusBar } from './StatusBar'
 import { en } from '../i18n/en'
 import { de } from '../i18n/de'
 import { useLocale } from '../i18n'
 import { useUi } from '../state/ui'
-import { freshGame, withWorld, jumpTo, terrainAt, g, COORD } from '../test/store'
+import { freshGame, withWorld, jumpTo, terrainAt, g, useGame, COORD } from '../test/store'
 
 withWorld()
 
@@ -57,6 +58,67 @@ describe('StatusBar localization and symbols (design.md §17.1)', () => {
 })
 
 describe('movement-penalty hint (design.md §11/§17)', () => {
+  it.each(['en', 'de'] as const)('yields overlapping status items while the %s hint is visible', async (lang) => {
+    const t = lang === 'en' ? en : de
+    jumpTo(...COORD.desert)
+    useLocale.getState().setLang(lang)
+    const style = document.createElement('style')
+    style.textContent = readFileSync('src/index.css', 'utf8')
+    document.head.append(style)
+    let hintLeft = lang === 'en' ? 100 : 90
+    const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('.movement-penalty')) return new DOMRect(hintLeft, 0, 400 - 2 * hintLeft, 20)
+      if (this.getAttribute('title') === t.status.date) return new DOMRect(10, 0, 80, 20)
+      if (this.getAttribute('title') === t.status.region) return new DOMRect(95, 0, 50, 20)
+      if (this.matches('.affliction-badge')) return new DOMRect(275, 0, 50, 20)
+      if (this.matches('.health-bar')) return new DOMRect(330, 0, 60, 20)
+      return new DOMRect()
+    })
+    let resize = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resize = callback }
+      observe() {}
+      disconnect() {}
+    })
+    try {
+      render(<StatusBar />)
+      const region = screen.getByTitle(t.status.region)
+      const regionText = region.textContent
+      expect(region).toBeVisible()
+
+      act(() => g().debugAddEquipment('canoe'))
+      expect(screen.getByText(t.hud.movementPenalty.canoeOnLand)).toBeVisible()
+      expect(region).not.toBeVisible()
+      expect(screen.getByTitle(t.status.date)).toBeVisible()
+      expect(screen.getByTitle(t.hud.healthBar)).toBeVisible()
+
+      act(() => useGame.setState({ afflictions: { ...g().afflictions, dehydration: true } }))
+      const badge = screen.getByText(t.health.dehydration)
+      await waitFor(() => expect(badge).not.toBeVisible())
+
+      hintLeft = 145
+      resize()
+      expect(region).toBeVisible()
+      expect(badge).toBeVisible()
+
+      hintLeft = 85
+      resize()
+      expect(region).not.toBeVisible()
+      expect(screen.getByTitle(t.status.date)).not.toBeVisible()
+
+      act(() => useGame.setState({ equipment: { ...g().equipment, canoe: 0 } }))
+      expect(screen.queryByText(t.hud.movementPenalty.canoeOnLand)).not.toBeInTheDocument()
+      expect(region).toBeVisible()
+      expect(region.textContent).toBe(regionText)
+      expect(badge).toBeVisible()
+      expect(screen.getByTitle(t.status.date)).toBeVisible()
+    } finally {
+      vi.unstubAllGlobals()
+      rects.mockRestore()
+      style.remove()
+    }
+  })
+
   it('names the slowdown inside the status bar and clears with the relief item', () => {
     jumpTo(...COORD.jungle)
     expect(terrainAt(...COORD.jungle)).toBe('jungle')
