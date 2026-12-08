@@ -404,10 +404,11 @@ describe('the observed band a plan prints under its expectation (point 1083)', (
 
 /** Exactly one receipt invocation, after the notification, and no --await invocation. */
 function expectOneReceiptAfterNotification(message) {
-  const receipts = [...message.matchAll(/--receipt\b/g)]
-  expect(receipts).toHaveLength(1)
+  expect([...message.matchAll(/--receipt\b/g)]).toHaveLength(1)
+  const commands = [...message.matchAll(/node scripts\/verify\/run-wait\.mjs\s+--receipt\s+<log>/g)]
+  expect(commands).toHaveLength(1)
   expect(message.indexOf('notification')).toBeGreaterThanOrEqual(0)
-  expect(receipts[0].index).toBeGreaterThan(message.indexOf('notification'))
+  expect(commands[0].index).toBeGreaterThan(message.indexOf('notification'))
   expect(message).not.toMatch(/run-wait\.mjs\s+--await/)
 }
 
