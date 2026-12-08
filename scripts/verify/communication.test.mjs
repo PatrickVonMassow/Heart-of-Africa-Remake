@@ -128,3 +128,15 @@ it('draws the new HUD layout view before starting the short-lived toast at the s
   expect(sampledToast).toBeGreaterThan(toast)
   expect(geometry).toBeGreaterThan(sampledToast)
 })
+
+it('closes the Chief setup panels before preparing desktop and portrait evidence', () => {
+  const layout = source.slice(source.indexOf("if (section('hud-notice-layout'))"))
+  const chief = layout.indexOf("await d.wait(() => window.__chief?.phase === 'at-drummer')")
+  const close = layout.indexOf('await d.close()')
+  const noPanels = layout.indexOf("await d.wait(() => !document.querySelector('.journal, .dialog-backdrop')")
+  const viewports = layout.indexOf('await page.setViewportSize({ width, height })')
+  expect(chief).toBeGreaterThanOrEqual(0)
+  expect(close).toBeGreaterThan(chief)
+  expect(noPanels).toBeGreaterThan(close)
+  expect(viewports).toBeGreaterThan(noPanels)
+})

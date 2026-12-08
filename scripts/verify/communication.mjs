@@ -864,6 +864,9 @@ try {
       setChiefWalkState({ phase: 'at-drummer', progress: 1, at: speechClock() + 120, drumOnArrival: false })
     })
     await d.wait(() => window.__chief?.phase === 'at-drummer')
+    // Calling out the Chief adds an orientation entry and opens the journal.
+    await d.close()
+    await d.wait(() => !document.querySelector('.journal, .dialog-backdrop'), null, 5000)
     const scene = await waitForSceneReady(page, { mode: 'drawn' })
     assert(!scene.timedOut, scene.reason)
     if (receipt.backend.isWebGPU) {
