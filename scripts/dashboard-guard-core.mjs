@@ -947,14 +947,9 @@ export function evaluate(input) {
     )
   }
 
-  // (2) FRESHNESS — a moved HEAD means work happened since the last review.
-  if (head && marker.head && head !== marker.head) {
-    return block(
-      `BATCH DASHBOARD OUT OF DATE: HEAD moved to ${head.slice(0, 7)} since the dashboard was ` +
-        `last reviewed (${String(marker.head).slice(0, 7)}). Review ALL FOUR sections against the ` +
-        `current state (now-card, Von dir zu klären, queue order, Erledigt), then ${REPUBLISH} ${marker.dashboardPath}.`,
-    )
-  }
+  // (2) FRESHNESS by moved HEAD was switched off on 08.12.2026 (user approval
+  // 07.12.2026): it demanded a full re-review after every commit while the
+  // content invariants below already judge what the board says.
 
   const suppliedKnown = input?.knownPoints instanceof Set
     ? [...input.knownPoints]

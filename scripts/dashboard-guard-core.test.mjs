@@ -230,10 +230,8 @@ describe('evaluate — registration and freshness (pre-existing invariants)', ()
     expect(r.decision).toBe('block')
     expect(r.reason).toMatch(/NOT REGISTERED/)
   })
-  it('blocks when HEAD moved since the last review', () => {
-    const r = evaluate(green({ head: 'def5678' }))
-    expect(r.decision).toBe('block')
-    expect(r.reason).toMatch(/OUT OF DATE/)
+  it('allows a moved HEAD while the board content still holds', () => {
+    expect(evaluate(green({ head: 'def5678' })).decision).toBe('allow')
   })
   it('blocks a ticked point still sitting in the Warteschlange', () => {
     const r = evaluate(green({ html: boardHtml({ queue: [211, 204, 209] }) }))
@@ -1026,9 +1024,10 @@ describe('evaluate — invariant 8b wires the audit', () => {
 })
 
 describe('evaluate — check ordering and totality', () => {
-  it('reports content staleness before publish parity (fix first, publish once)', () => {
+  it('judges an unpublished edit after a moved HEAD by publish parity alone', () => {
     const r = evaluate(green({ head: 'def5678', repoHash: 'hash-2' }))
-    expect(r.reason).toMatch(/OUT OF DATE/)
+    expect(r.decision).toBe('block')
+    expect(r.reason).not.toMatch(/OUT OF DATE/)
   })
   it('reports the focus mismatch before publish parity', () => {
     const html = boardHtml({ nowPoint: 200, queue: [210, 211, 204] })
