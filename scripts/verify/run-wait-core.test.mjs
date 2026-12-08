@@ -402,12 +402,19 @@ describe('the observed band a plan prints under its expectation (point 1083)', (
   })
 })
 
-describe('waitPlan — blocking call or completion notification', () => {
-  it('blocks in the foreground for anything inside the harness call limit', () => {
+/** The wait advice is pinned VERBATIM (point 1641): one exact text leaves no
+ *  room for an early receipt, a second command or an --await invocation. */
+const BACKGROUND_WAIT_TEXT =
+  'launch it in the BACKGROUND (Bash run_in_background) and let the harness completion notification announce ' +
+  'the exit. Then make ONE result call with the log the run printed: ' +
+  '`node scripts/verify/run-wait.mjs --receipt <log>`. No --await, no polling.'
+
+describe('waitPlan — always the completion notification, then one receipt', () => {
+  it('sends even a short run to the background and asks for ONE receipt call (point 1641)', () => {
     const plan = waitPlan({ expectedMs: 140_400 })
-    expect(plan.shape).toBe('blocking')
-    expect(plan.timeoutMs).toBeLessThanOrEqual(BLOCKING_LIMIT_MS)
-    expect(plan.timeoutMs).toBeGreaterThan(140_400)
+    expect(plan.shape).toBe('background')
+    expect(plan.timeoutMs).toBe(BLOCKING_LIMIT_MS)
+    expect(plan.message).toBe(`expected 2m 20s — ${BACKGROUND_WAIT_TEXT}`)
   })
 
   it('sends a 42-minute LARGE run to the background, because no blocking call may take that long', () => {
@@ -417,7 +424,9 @@ describe('waitPlan — blocking call or completion notification', () => {
   })
 
   it('refuses to invent an interval for an unmeasured selection', () => {
-    expect(waitPlan({ expectedMs: null }).shape).toBe('background')
+    const plan = waitPlan({ expectedMs: null })
+    expect(plan.shape).toBe('background')
+    expect(plan.message).toBe(`nothing measured for this selection — ${BACKGROUND_WAIT_TEXT}`)
   })
 
   // POINT 1137 — the advice the plan used to give for a whole `polish` pass:
@@ -431,7 +440,7 @@ describe('waitPlan — blocking call or completion notification', () => {
   })
 
   it('leaves the plan alone where nothing measured that shape', () => {
-    expect(waitPlan({ expectedMs: 34_400, observedHighMs: null }).shape).toBe('blocking')
+    expect(waitPlan({ expectedMs: 34_400, observedHighMs: null }).expectedMs).toBe(34_400)
   })
 
   it('never lets a band SHORTEN a plan that is already longer', () => {
