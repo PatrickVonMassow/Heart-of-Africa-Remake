@@ -5228,3 +5228,11 @@ put it is the mistake this line exists to stop.
   Tests: `enrichments --section=calf-crossing-flee` on both backends.
   Source: agent finding of 07.12.2026 19:38 UTC via the findings carrier.
   Bundle: Testinfrastruktur.
+
+- [ ] 1646. WebGL 2: village figures not drawn in the Bambara place scene
+  MEASURED 08.12.2026 during the 1215 picture check: `communication --section=hud-notice-layout` on WebGL 2 (fc1491fab, frames `communication-webgl-1796730746996-hud-notices-*.png`, already in the round-2 frames `1796729258713`) shows the Bambara village with neither the Chief nor any villager, while the WebGPU frames of the same step show them. Not caused by 1215 (no figure code touched). That lane ran at 5-10 FPS.
+  Measure first: reproduce the section on WebGL 2 on main, and find out whether the figures are never built, culled, or drawn invisible (for example a TSL material that fails to compile on WebGL 2, or a load timeout).
+  Final state: the Chief and the villagers are drawn in the Bambara place scene on WebGL 2 as on WebGPU.
+  Tests: a section check that asserts visible villager figures on both backends; the frame is judged on both backends.
+  Source: agent finding of 08.12.2026 11:54 UTC via the findings carrier.
+  Bundle: Dorfleben.
