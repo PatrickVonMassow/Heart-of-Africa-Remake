@@ -48598,3 +48598,19 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   whole place grey, only name labels, 1 FPS; WebGPU on the same commit drew the full place.
   Refs: the place scene ground material, scripts/verify/flow.mjs start-journal shutter.
   Bundle: Siedlungsgeometrie.
+
+- [x] 1220. The WebGL 2 notice no longer covers the start journal's title.
+  PROBLEM, measured 26.09.2026 on main 96f8c1e: flow frame `verification/06-start-journal.png`
+  (WebGL 2) shows the dismissible compatibility notice drawn OVER the open journal panel, its
+  "Verstanden" button on the "Tagebuch" heading. The frame committed 8 days earlier shows the
+  notice behind the panel and the title readable.
+  FINAL STATE: at a WebGL 2 start with the journal open, the notice and the journal title are
+  both readable (neither covers the other); the notice stays dismissible.
+  Criticality: low — the journal title is hidden at every WebGL 2 start until dismissal.
+  Test: a Playwright layout check in the flow or layout suite asserting the notice's box does
+  not intersect the journal header on WebGL 2; picture check of 06-start-journal.
+  Also measured 01.10.2026 on feat/1219 (local/1219-no-context.png, mobile emulation): the
+  no-backend notice added by point 1219 sits over the journal heading and its tabs the same
+  way; the fix covers both notices.
+  Refs: the compatibility notice component, the journal panel, verification/06-start-journal.png.
+  Bundle: Steuerung & Performance.
