@@ -1864,9 +1864,10 @@ if (isMain) {
         `\nA stop would be BLOCKED. The wait itself checks out (${describeInFlight(g, g.declaration)}), but the ` +
           `agent pool runs below its cap and nothing says why.\n\n${slotsRemedy({ slots: g.slots ?? {}, cap: POOL_CAP })}`,
       )
-    } else {
-      console.log(`\nA stop would be BLOCKED (${verdict.why}).`)
-      if (!verbose) console.log(JSON.stringify({ ownerSessionId: sid || null, ...g }))
+    } else console.log(`\nA stop would be BLOCKED (${verdict.why}).`)
+    // A blocked verdict always carries its full diagnosis, terse or not.
+    if (!verbose && verdict.verdict !== 'none' && verdict.verdict !== 'allowed') {
+      console.log(JSON.stringify({ ownerSessionId: sid || null, maxAgeMs: maxAgeMs(), ...g }, null, 2))
     }
   } else if (argv[0] === '--waiting-on') {
     const waitingOn = String(argv[1] ?? '').trim()

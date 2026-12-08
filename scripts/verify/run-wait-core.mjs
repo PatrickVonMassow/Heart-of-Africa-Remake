@@ -693,13 +693,14 @@ export function formatReceipt(receipt, { verbose = false } = {}) {
   const out = []
   const verdict = r.exitCode === 0 ? 'GREEN' : 'RED'
   // Terse green (point 1640): one line with suite, backend, revision, verdict
-  // and log; a frame count off the table still prints. Red stays uncut below.
-  if (verdict === 'GREEN' && !verbose) {
+  // and log; a frame count off the table still prints. Red, or green with a
+  // failing list, stays uncut below.
+  if (verdict === 'GREEN' && !verbose && (r.failing ?? []).length === 0) {
     const framesOk = r.frames?.status === 'ok'
     return [
       `── verify receipt ── ${r.command || 'verify run'} ── GREEN` +
         `${r.durationMs === null || r.durationMs === undefined ? '' : ` ${formatDuration(r.durationMs)}`}` +
-        ` · ${r.suites?.length ? r.suites.join(', ') : '(no suites)'}` +
+        ` · ${r.suites?.length ? r.suites.join(', ') : '(no suites)'}${r.tier ? ` [tier ${r.tier}]` : ''}` +
         ` · ${r.backends?.length ? r.backends.join(' + ') : 'backend UNKNOWN'}` +
         ` · ${r.head ?? 'unknown'}${r.branch ? ` (${r.branch})` : ''}` +
         ` · ${framesOk ? r.frames.message : (r.frames?.message ?? 'frames: unknown')}` +

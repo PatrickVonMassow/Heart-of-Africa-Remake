@@ -557,6 +557,13 @@ describe('the completion receipt', () => {
     expect(lines[0]).toMatch(/frames: 16\/16/)
     expect(lines[0]).toMatch(/local\/verify-logs\/x\.log/)
   })
+
+  it('keeps the full receipt for a green exit that still names failing units', () => {
+    const odd = buildReceipt({ exitCode: 0, failing: [{ name: 'polish', details: ['frame drift'] }] })
+    const text = formatReceipt(odd).join('\n')
+    expect(text).toMatch(/failing \(1\), uncut/)
+    expect(text).toMatch(/frame drift/)
+  })
 })
 
 // A bounded wait on an arbitrary build log (point 1356): it ends DONE, STALLED or

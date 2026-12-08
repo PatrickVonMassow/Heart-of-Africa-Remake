@@ -87,6 +87,13 @@ describe('--plan: the decision that belongs BEFORE the run', () => {
 })
 
 describe('--await: one blocking call, and no poll counted', () => {
+  it('accepts --verbose before the mode and prints the full receipt', () => {
+    const { log } = fixture(finished)
+    const res = run(['--verbose', '--await', log])
+    expect(res.status).toBe(0)
+    expect(res.stdout).toMatch(/polls: {3}0 \(never polled\)/)
+  })
+
   it('returns the receipt at once when the run is already over', () => {
     const { log } = fixture(finished)
     const res = run(['--await', log])
