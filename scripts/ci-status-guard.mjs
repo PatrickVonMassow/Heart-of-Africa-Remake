@@ -61,6 +61,8 @@ import {
   renewCiWait,
   observeCiWait,
   sweepTargets,
+  stopMayReleaseWait,
+  launchDetached,
 } from './ci-status-guard-core.mjs'
 import {
   JOBS_PAGE_SIZE,
@@ -131,39 +133,17 @@ function mutateState(mutator, { now = Date.now(), waitMs = 2000 } = {}) {
 function startWaitObserver(wait) {
   const assessment = assessCiWait({ wait, probePid })
   if (!assessment.pending || !assessment.repair) return false
-  try {
-    const child = spawn(process.execPath, [SELF, '--observe', wait.wakeToken], {
-      cwd: REPO_ROOT,
-      detached: true,
-      windowsHide: true,
-      stdio: 'ignore',
-    })
-    child.unref()
-    return true
-  } catch {
-    return false
-  }
+  return launchDetached(spawn, process.execPath, [SELF, '--observe', wait.wakeToken], REPO_ROOT)
 }
 
 function requestSuccessor(wait) {
-  try {
-    const child = spawn(process.execPath, [
-      AUTOSTART,
-      '--immediate',
-      '--cause', 'ci-terminal',
-      '--wake-token', wait.wakeToken,
-      '--ci-result', wait.terminal?.verdict ?? wait.state,
-    ], {
-      cwd: REPO_ROOT,
-      detached: true,
-      windowsHide: true,
-      stdio: 'ignore',
-    })
-    child.unref()
-    return true
-  } catch {
-    return false
-  }
+  return launchDetached(spawn, process.execPath, [
+    AUTOSTART,
+    '--immediate',
+    '--cause', 'ci-terminal',
+    '--wake-token', wait.wakeToken,
+    '--ci-result', wait.terminal?.verdict ?? wait.state,
+  ], REPO_ROOT)
 }
 
 /** Keep the event-driven wake alive through a still-running predecessor. The
@@ -755,6 +735,7 @@ export async function gatherCiStatusInputs({ sessionId = '', readOnly = false } 
 
   // Charged reds are reported once per session (`chargedReport` in the state).
   let chargedDue = swept.charged ?? []
+  let observed = false
   if (!readOnly) {
     const persisted = mutateState((current) => {
       const report = chargedReportsDue(current.chargedReport, sessionId, swept.charged)
@@ -809,6 +790,15 @@ export async function gatherCiStatusInputs({ sessionId = '', readOnly = false } 
       })
     }
     startWaitObserver(durableWait)
+    // Measured, never assumed: a just-spawned observer counts on the next Stop.
+    observed = stopMayReleaseWait({
+      waitOnly: swept.waitOnly === true,
+      durableWait,
+      observerAlive: assessCiWait({ wait: durableWait, probePid }).observerAlive,
+      observations: swept.observations ?? [],
+      failedOpen: swept.failedOpen,
+      skipped: swept.skipped ?? [],
+    })
   }
 
   if (!readOnly && chargedDue.length > 0) {
@@ -835,7 +825,12 @@ export async function gatherCiStatusInputs({ sessionId = '', readOnly = false } 
       }
     }
   }
-  return { applicable: true, inputs: { decision: swept.decision, failedOpen: swept.failedOpen } }
+  // `observed` (stopMayReleaseWait): a pure wait held by a live observer needs
+  // no turn-end poll; the observer wakes a successor and a red then blocks.
+  return {
+    applicable: true,
+    inputs: { decision: swept.decision, observed, failedOpen: swept.failedOpen },
+  }
 }
 
 /** The run ids charged to `branch`'s open point; unreadable TASKS.md → none. */
@@ -1028,7 +1023,9 @@ async function main() {
     /* no/non-JSON stdin (manual run) — CI state is global truth, not session-local */
   }
   const gathered = await gatherCiStatusInputs({ sessionId })
-  const decision = gathered.applicable ? gathered.inputs?.decision : null
+  const inputs = gathered.applicable ? gathered.inputs : null
+  // Stop hook only: the preflight still refuses governed actions while CI runs.
+  const decision = inputs?.observed ? null : inputs?.decision
   if (decision) process.stdout.write(JSON.stringify({ decision: 'block', reason: decision }))
 }
 

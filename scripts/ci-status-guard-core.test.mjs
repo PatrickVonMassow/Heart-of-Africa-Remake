@@ -4,7 +4,10 @@
 import { describe, it, expect } from 'vitest'
 import { assessCiWait } from './batch-in-flight-core.mjs'
 import { ciTerminalPrompt, successorStartDecision, SUCCESSOR_TRIGGERS } from './batch-autostart-core.mjs'
+import { EventEmitter } from 'node:events'
 import {
+  stopMayReleaseWait,
+  launchDetached,
   acknowledgeCiWaitState,
   blockReason,
   cachedAnswer,
@@ -900,6 +903,18 @@ describe('sweepTargets', () => {
     expect(afterHandoff.decision).toContain('RED')
   })
 
+  it('marks a run still deciding as waitOnly, and a red beside it as a block', async () => {
+    const wait = await sweep({ targets: [headTarget], runsBySha: { [HEAD]: pendingRun(HEAD) } })
+    expect(wait.decision).toContain('NOT yet concluded')
+    expect(wait.waitOnly).toBe(true)
+    const red = await sweep({
+      targets: [headTarget, branchTarget],
+      runsBySha: { [HEAD]: pendingRun(HEAD), [BRANCH]: redRun(BRANCH) },
+    })
+    expect(red.decision).toContain('RED')
+    expect(red.waitOnly).toBe(false)
+  })
+
   it('alerts ONCE per (ref, sha) — the next turn on the same pair stays silent', async () => {
     const first = await sweep({ targets: [branchTarget], runsBySha: { [BRANCH]: redRun(BRANCH) } })
     expect(first.alerts).toHaveLength(1)
@@ -1453,5 +1468,117 @@ describe('charged reds', () => {
     const fresh = chargedReportsDue(repeat.next, 's2', c)
     expect(fresh.due).toEqual(c)
     expect(fresh.next).toEqual({ session: 's2', keys: [`${featTarget.ref}@${BRANCH}`] })
+  })
+})
+
+describe('stopMayReleaseWait — the Stop hook releases a pure wait only under a live observer', () => {
+  const obs = (ref, sha, runId, state = 'pending') => ({
+    target: { ref, sha },
+    classification: { state, workflowName: 'CI', runId, pendingCount: 1 },
+  })
+  const a = obs('refs/heads/main', 'aaa', 1)
+  const b = obs('refs/heads/feat/9-x', 'bbb', 2)
+  const durableWait = { state: 'pending', wakeToken: 'tok', identity: 'refs/heads/main:aaa:CI:1' }
+
+  it('releases when the live observer holds the only pending run', () => {
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [a] })).toBe(true)
+  })
+
+  it('keeps the block when the observer launch failed or the observer is dead', () => {
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: false, observations: [a] })).toBe(false)
+  })
+
+  it('keeps the block when the wake token belongs to an unrelated run', () => {
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [b] })).toBe(false)
+  })
+
+  it('keeps the block when a second ref is still pending beside the observed one', () => {
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [a, b] })).toBe(false)
+  })
+
+  it('keeps the block when a second workflow runs on the same sha (classifyRuns folds it)', () => {
+    const runs = [
+      run({ databaseId: 1, status: 'in_progress', conclusion: null, workflowName: 'CI' }),
+      run({ databaseId: 2, status: 'queued', conclusion: null, workflowName: 'Deploy' }),
+    ]
+    const classification = classifyRuns(runs, HEAD)
+    expect(classification.pendingCount).toBe(2)
+    const observation = { target: { ref: 'refs/heads/main', sha: HEAD }, classification }
+    const wait = { state: 'pending', wakeToken: 'tok', identity: ciWaitIdentity(observation) }
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait: wait, observerAlive: true, observations: [observation] })).toBe(false)
+    const single = { ...observation, classification: classifyRuns(runs.slice(0, 1), HEAD) }
+    const singleWait = { ...wait, identity: ciWaitIdentity(single) }
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait: singleWait, observerAlive: true, observations: [single] })).toBe(true)
+  })
+
+  it('counts same-named pending workflows separately', () => {
+    const runs = [
+      run({ databaseId: 1, status: 'in_progress', conclusion: null }),
+      run({ databaseId: 2, status: 'queued', conclusion: null }),
+    ]
+    expect(classifyRuns(runs, HEAD).pendingCount).toBe(2)
+  })
+
+  it('survives an asynchronous spawn error and reports a synchronous one', async () => {
+    const child = new EventEmitter()
+    child.unref = () => {}
+    expect(launchDetached(() => child, 'node', [], '.')).toBe(true)
+    await new Promise((done) => setImmediate(() => { child.emit('error', new Error('ENOENT')); done() }))
+    expect(launchDetached(() => { throw new Error('EAGAIN') }, 'node', [], '.')).toBe(false)
+  })
+
+  it('keeps the block for a cached or re-run wait that does not state its pending count', () => {
+    const cached = { ...a, classification: { ...a.classification, pendingCount: null } }
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [cached] })).toBe(false)
+  })
+
+  it('keeps the block for a pending or failed report-only ref beside the wait', () => {
+    const report = { ...obs('refs/heads/feat/9-x', 'bbb', 2), target: { ref: 'refs/heads/feat/9-x', sha: 'bbb', disposition: 'report' } }
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [a, report] })).toBe(false)
+    const reportRed = { ...report, classification: { ...report.classification, state: 'failed' } }
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [a, reportRed] })).toBe(false)
+  })
+
+  it('keeps the block when a ref was skipped on a cached answer or the wait itself is cached', () => {
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [a], skipped: ['x'] })).toBe(false)
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [{ ...a, cached: true }] })).toBe(false)
+  })
+
+  it('sweep: a cached red, a cached stale wait and a cached pending count never yield a releasable sweep', async () => {
+    const wait = { ref: 'origin/main', sha: HEAD, at: t(60) }
+    const other = { ref: 'origin/feat/x', sha: BRANCH, at: t(60) }
+    const runsBySha = { [HEAD]: pendingRun(HEAD) }
+    // Settled charged red and stood-down red cached with reason null: skipped, no block.
+    for (const entry of [
+      { state: 'failed', checkedAt: NOW - 1000, reason: 'r', runId: 42, branch: 'feat/x', settled: true },
+      { state: 'failed', checkedAt: NOW - 1000, reason: null, branch: 'feat/x' },
+    ]) {
+      const got = await sweep({
+        targets: [wait, other], runsBySha, cache: { [BRANCH]: entry },
+        chargedRuns: () => new Set(['feat/x:42', '42']),
+      })
+      expect(got.skipped).toEqual(['origin/feat/x'])
+      expect(got.waitOnly).toBe(true)
+      expect(stopMayReleaseWait({ waitOnly: got.waitOnly, durableWait: { state: 'pending', wakeToken: 'tok', identity: ciWaitIdentity(got.observations[0]) }, observerAlive: true, observations: got.observations, skipped: got.skipped })).toBe(false)
+    }
+    // A cached wait past its budget is skipped, not observed.
+    const stale = await sweep({
+      targets: [wait, other], runsBySha,
+      cache: { [BRANCH]: { state: 'pending', checkedAt: NOW - 1000, firstSeenAt: NOW - 10 * 60 * 60 * 1000, reason: 'p' } },
+    })
+    expect(stale.skipped).toEqual(['origin/feat/x'])
+    // An old cached pendingCount of 1 is marked cached and never releases.
+    const old = await sweep({
+      targets: [wait], cache: { [HEAD]: { state: 'pending', checkedAt: NOW - 1000, firstSeenAt: NOW - 1000, reason: 'p', runId: 1, workflowName: 'CI', pendingCount: 1 } },
+    })
+    expect(old.observations[0].cached).toBe(true)
+    expect(stopMayReleaseWait({ waitOnly: old.waitOnly, durableWait: { state: 'pending', wakeToken: 'tok', identity: ciWaitIdentity(old.observations[0]) }, observerAlive: true, observations: old.observations, skipped: old.skipped })).toBe(false)
+  })
+
+  it('keeps the block beside any other observation, a waived red, or a fail-open', () => {
+    const done = obs('refs/heads/feat/9-x', 'bbb', 2, 'failed')
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [a, done] })).toBe(false)
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [a], failedOpen: ['x'] })).toBe(false)
+    expect(stopMayReleaseWait({ waitOnly: false, durableWait, observerAlive: true, observations: [a] })).toBe(false)
   })
 })
