@@ -48574,3 +48574,13 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   so the heading is a yieldable element too. 1516's remedy (move the hint below the bar) is rejected by
   criterion 9. Added check: a Playwright layout check that, with a hint raised in play, the hint's box
   intersects no visible status-bar text box; picture-checked on both backends. 1215 stays separate.
+
+- [x] 1488. Villager clothing: one fix per listed defect, one final picture check (user order 05.11.2026; amends the working method of 1482 under 1487)
+  The 24-hour budget of 1487 did not limit precision: since 04.11 17:00, 34 of 57 main commits were bookkeeping ("Record the picture judgement / delegation / withdraw verdict ..."); the child hip cloth alone took nine commits on 05.11 morning. A time box cuts the list, it does not cut the per-candidate ritual. Replace the method of 1482:
+  1. Each defect on 1482's frozen list gets exactly ONE fix. All fixes land on the one branch; no picture judgement between them.
+  2. ONE final picture check at game distance, by eye, both backends: does it look right to a player, and is coverage met (see the companion request "No sensitive body part exposed from any view or pose" - its views and poses are part of this check).
+  3. A fix that fails that check is not iterated: it is reverted, the old state stays, the defect goes to docs/backlog.md. Exception: any coverage/exposure failure is never reverted to an exposing state; it keeps getting fixed until it holds.
+  4. No intermediate status/record commits on main; one closing commit with the result per defect.
+  5. 1341 is dropped (closed as cancelled). After 1482 clothing is done; 1379 stays only as its own later point.
+  Add as the FIRST item of 1482's frozen list: the kneeling Bambara woman whose white breast cloth stands off the torso as a stiff ring, so the overhead camera looks into it and the breast is bare. Evidence: /backup/hoa/local/BlosseBrueste.zip (seed 1768195175, place bambara-village, x/z -59.45/-130.99, webgpu, build 39e8ab8; user text "Man kann Frauen in den BH schauen.").
+  Bundle: Dorfleben.
