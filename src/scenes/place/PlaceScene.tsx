@@ -47,6 +47,8 @@ import { fireHasCookShelter, fireShelterResponse, shelteredFireRainFactor, yardF
 import { withFisheryMovers } from './fisheryColliders'
 import { withCattleBodies } from './cattleSpots'
 import { CookShelter } from './CookShelter'
+import { EhenTents } from './EhenTents'
+import { tentForm } from './ehen'
 import { flameGeometryLift, HEARTH_STONE_RADIUS, HEARTH_STONE_RING, HEARTH_TOP, VILLAGE_FLAME_HEIGHT, villageFlameScale } from './hearth'
 import { useColdCloaks, type ColdDress } from './useColdCloaks'
 import { elevationAt } from '../../world/geodata'
@@ -842,8 +844,8 @@ function Granary({ d, mats }: { d: DwellingDef; mats: PlaceMaterials }) {
   )
 }
 
-/** Canvas tent (ports: traders passing through). */
-function Tent({ d, mats }: { d: DwellingDef; mats: PlaceMaterials }) {
+/** Canvas canopy used by the port market traders. */
+function MarketAwning({ d, mats }: { d: DwellingDef; mats: PlaceMaterials }) {
   return (
     <group position={[d.x, 0, d.z]} rotation={[0, d.rot, 0]}>
       <mesh position={[0, d.h / 2, 0]} castShadow material={mats.cloth}>
@@ -1118,7 +1120,7 @@ function Dwelling({ d, mats, style, variant, plenty }: { d: DwellingDef; mats: P
     case 'granary':
       return <Granary d={d} mats={mats} />
     case 'tent':
-      return <Tent d={d} mats={mats} />
+      return <MarketAwning d={d} mats={mats} />
     case 'shelter':
       return <GrassShelter x={d.x} z={d.z} r={d.r} h={d.h} rot={d.rot} mats={mats} />
     case 'warehouse':
@@ -3510,6 +3512,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
   })
 
   if (!place || !layout || !groundPlate) return null
+  const hasEhen = tentForm(place) === 'ehen'
 
   return (
     <FigureCacheContext value={figureCache}><PlaceGroundContext.Provider value={ground}>
@@ -3618,9 +3621,12 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
 
       {/* Non-enterable dwellings and outbuildings (design.md §2 lively settlements) */}
       <group userData={{ diagnosisGroup: 'buildings' }}>
-        {layout.dwellings.map((d, i) => (
-          <Dwelling key={i} d={d} mats={mats} style={style} variant={i} plenty={marketPlenty} />
-        ))}
+        {hasEhen && <EhenTents dwellings={layout.dwellings} />}
+        {layout.dwellings.map((d, i) =>
+          d.kind === 'tent' && hasEhen ? null : (
+            <Dwelling key={i} d={d} mats={mats} style={style} variant={i} plenty={marketPlenty} />
+          ),
+        )}
 
         <Fences fences={layout.fences} mats={mats} />
       </group>
