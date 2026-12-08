@@ -157,7 +157,7 @@ describe.each(SEEDS)('layout invariants (seed %i)', (seed) => {
     '%s: follows its %s plan',
     (id, plan) => {
       const layout = sharedLayout(id, seed)
-      const huts = layout.dwellings.filter((d) => d.kind === 'hut' || d.kind === 'box' || d.kind === 'tent')
+      const huts = layout.dwellings.filter((d) => d.kind === 'hut' || d.kind === 'box' || d.kind === 'tent' || d.kind === 'shelter')
       expect(huts.length, `${id}: the village is inhabited`).toBeGreaterThanOrEqual(6)
       if (plan === 'ring') {
         // Central Cattle Pattern / enkang: cattle enclosure at the centre,
