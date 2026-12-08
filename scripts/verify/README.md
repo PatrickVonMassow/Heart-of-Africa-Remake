@@ -121,23 +121,21 @@ It answers from the measured medians of `docs/picture-check-cost.md` §1 (kept i
 lockstep by `run-wait-core.test.mjs`, which parses that table back out) and, under
 that, from the observed §7 band for this shape of run: how long the run is
 expected to take, how long it really took last time, how many frames it owes, and
-— the decision that matters — whether it may be **one blocking foreground call**
-at all, or is longer
-than a shell call may run and has to go to the **background**, where the harness'
-own completion notification announces the exit. That last decision is taken on
-the **§7 band** where one exists, not on the §1 plan (point 1137): a whole
-`polish` pass plans at 5 min 41 s and measures at 9.9–61.5, and advising a
-blocking call for it returns `STILL RUNNING` every time.
+and how to wait. The expectation follows the **§7 band** where one exists, not
+the shorter §1 plan (point 1137).
 
-**2. Await it.**
+**2. Start it in the background, read ONE receipt (point 1641).** Every browser
+suite is launched with Bash `run_in_background`; the harness completion
+notification announces the exit, and the session then makes one result call:
 
 ```
-node scripts/verify/run-wait.mjs --await [<log>] [--timeout <s>]   # ONE blocking call
-node scripts/verify/run-wait.mjs --receipt [<log>]                 # a finished run, again
+node scripts/verify/run-wait.mjs --receipt [<log>]                 # the one result call
+node scripts/verify/run-wait.mjs --await [<log>] [--timeout <s>]   # drain path only
 ```
 
-`--await` returns when the run is over and prints its receipt; neither counts as
-a poll, because nobody looked. With no `<log>` both resolve the newest run.
+`--await` stays for draining a run before a handover; it is not the everyday
+wait. Neither counts as a poll. With no `<log>` both resolve the newest run;
+hang detection and the wait lease are unchanged.
 
 **A build log with no verify record** (a Blender build ending in `exit <code>`)
 is awaited with `run-wait.mjs --await-log <log> [--done '<regex>'] [--timeout <s>]

@@ -120,13 +120,13 @@ export const RESUME_PROMPT =
   'repariert. ' +
   'Dashboard-Guard + ' +
   'prep-guard gruen halten, Vorarbeit waehrend jeder Validierung. WARTEN IST SICHTBAR, ABER NICHT DURCH ' +
-  'POLLEN (28.07.2026, praezisiert 10.08.2026): laeuft eine Suite oder baut ein delegierter Agent, WARTE ' +
-  'BLOCKIEREND — `node scripts/verify/run-wait.mjs --await` ist EIN Aufruf, der mit der Quittung des Laufs ' +
-  'zurueckkommt, und `--plan <tier>` sagt vorher, ob ein blockierender Aufruf ueberhaupt reicht. Eine ' +
+  'POLLEN (28.07.2026, praezisiert 10.08.2026): Browser-Suiten STARTEST DU IM HINTERGRUND ' +
+  '(Bash run_in_background) und machst nach der Abschluss-Benachrichtigung EINEN Ergebnisaufruf, ' +
+  '`node scripts/verify/run-wait.mjs --receipt`; ein delegierter Agent meldet sich ebenso selbst. Eine ' +
   'Poll-Schleife ist verboten: gemessen 10,9 % der gewichteten Ausgabe, laengste Kette 437 Antworten fuer ' +
   'ein Wort. Sichtbar bleibt die Wartestellung trotzdem — der PostToolUse-Hook setzt die ' +
   'In-Flight-Markierung, solange ein Lauf nachweislich laeuft, und nimmt sie zurueck, sobald er vorbei ist. ' +
-  'Dauert der Lauf laenger, als ein blockierender Aufruf dauern darf, deklariere die ' +
+  'Ohne Lauf-Benachrichtigung deklariere die ' +
   'Wartestellung mit `node scripts/batch-in-flight.mjs --waiting-on ...`. PUNKT-GRENZE (27.07.2026, ' +
   'zweiphasig seit Punkt 675): der Kontext ist der groesste Kostenfaktor des Batches — sobald der Punkt, ' +
   'den du gelandet hast, gemergt und abgehakt ist, fuehre `node scripts/batch-boundary.mjs --prepare ' +

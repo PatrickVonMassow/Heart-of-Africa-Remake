@@ -402,12 +402,14 @@ describe('the observed band a plan prints under its expectation (point 1083)', (
   })
 })
 
-describe('waitPlan — blocking call or completion notification', () => {
-  it('blocks in the foreground for anything inside the harness call limit', () => {
+describe('waitPlan — always the completion notification, then one receipt', () => {
+  it('sends even a short run to the background and asks for ONE receipt call (point 1641)', () => {
     const plan = waitPlan({ expectedMs: 140_400 })
-    expect(plan.shape).toBe('blocking')
-    expect(plan.timeoutMs).toBeLessThanOrEqual(BLOCKING_LIMIT_MS)
-    expect(plan.timeoutMs).toBeGreaterThan(140_400)
+    expect(plan.shape).toBe('background')
+    expect(plan.timeoutMs).toBe(BLOCKING_LIMIT_MS)
+    expect(plan.message).toMatch(/run_in_background/)
+    expect(plan.message).toMatch(/--receipt/)
+    expect(plan.message).not.toMatch(/FOREGROUND/)
   })
 
   it('sends a 42-minute LARGE run to the background, because no blocking call may take that long', () => {
@@ -431,7 +433,7 @@ describe('waitPlan — blocking call or completion notification', () => {
   })
 
   it('leaves the plan alone where nothing measured that shape', () => {
-    expect(waitPlan({ expectedMs: 34_400, observedHighMs: null }).shape).toBe('blocking')
+    expect(waitPlan({ expectedMs: 34_400, observedHighMs: null }).expectedMs).toBe(34_400)
   })
 
   it('never lets a band SHORTEN a plan that is already longer', () => {

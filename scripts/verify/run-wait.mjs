@@ -51,7 +51,6 @@ import {
   formatLogWaitReport,
   formatReceipt,
   hungMarkMs,
-  nextWaitMs,
   observedBand,
   planRun,
   pollBudget,
@@ -199,9 +198,6 @@ function doPlan(argv) {
   }
   if (plan.framesUnmeasured?.length > 0) console.log(`  frame count unknown for: ${plan.framesUnmeasured.join(', ')}`)
   console.log(`  HOW TO WAIT: ${how.message}`)
-  if (how.shape === 'blocking') {
-    console.log(`  first look after ${formatDuration(nextWaitMs({ polls: 0, expectedMs: plan.expectedMs }))} if you must look at all.`)
-  }
   return 0
 }
 
@@ -313,7 +309,7 @@ async function doAwait(logArg, timeoutS) {
   if (progressAt !== null) {
     console.log(
       `# STILL WORKING — last sign of life ${formatDuration(Date.now() - progressAt)} ago (its progress mark or ` +
-        'its log). Long is not hung: wait again rather than ending it.',
+        'its log). Long is not hung: let the completion notification carry it rather than ending it or awaiting again.',
     )
   }
   return 3
