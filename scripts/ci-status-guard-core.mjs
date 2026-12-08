@@ -224,9 +224,7 @@ export function classifyRuns(runs, headSha, gate = {}) {
       if (OK_CONCLUSIONS.has(conclusion)) success = r
       // unknown conclusion (stale, action_required, …) → counts as nothing (fail-open)
     }
-    // Counted over the raw runs: same-named workflows must not fold into one.
-    const pendingCount = mine.filter((r) => String(r?.status ?? '') !== 'completed').length
-    if (pending) return { state: 'pending', runId: runId(pending), workflowName: runName(pending), pendingCount }
+    if (pending) return { state: 'pending', runId: runId(pending), workflowName: runName(pending) }
     if (success) return { state: 'success', runId: runId(success), workflowName: runName(success) }
     return { state: 'none' }
   } catch {
@@ -469,36 +467,6 @@ export function observeCiWait(wait, classification, { now = Date.now() } = {}) {
 /** Reconcile one completed sweep with the durable wait under the state lock.
  * Terminal written by a concurrent observer outranks a stale pending response;
  * a genuinely new run identity can still begin the next wait. */
-/**
- * Whether the Stop hook may let the turn end on a pure CI wait. Only when a
- * measured-live observer holds the durable wait and every still-pending
- * observed run IS that wait: an unrelated wake token, a second pending ref or
- * workflow, or a failed observer launch keeps the block (cross-vendor review 08.12.2026).
- */
-/** Launch a detached child; its asynchronous `error` is swallowed so a failed
- * launch never crashes the Stop hook. False when spawn throws synchronously. */
-export function launchDetached(spawnFn, command, args, cwd) {
-  try {
-    const child = spawnFn(command, args, { cwd, detached: true, windowsHide: true, stdio: 'ignore' })
-    child.on('error', () => {})
-    child.unref()
-    return true
-  } catch {
-    return false
-  }
-}
-
-export function stopMayReleaseWait({ waitOnly, durableWait, observerAlive, observations = [], failedOpen = [] } = {}) {
-  if (waitOnly !== true || observerAlive !== true) return false
-  if (durableWait?.state !== 'pending' || !durableWait?.wakeToken || !durableWait?.identity) return false
-  // Deliberately coarse: EVERY observation of the sweep must be this one wait
-  // with exactly one unfinished run, and nothing failed open; any other ref,
-  // red, waived red or sibling run keeps the block.
-  if ((failedOpen ?? []).length > 0 || observations.length === 0) return false
-  return observations.every((item) => item?.classification?.state === 'pending' &&
-    item.classification.pendingCount === 1 && ciWaitIdentity(item) === durableWait.identity)
-}
-
 export function reconcileCiWait(previous, observations = [], options = {}) {
   try {
     const list = Array.isArray(observations) ? observations : []
@@ -967,10 +935,7 @@ export async function sweepTargets({
         if (gates) waiting ??= entry.reason
         observations.push({
           target,
-          classification: {
-            state: 'pending', runId: entry.runId ?? null, workflowName: entry.workflowName ?? null,
-            pendingCount: entry.pendingCount ?? null,
-          },
+          classification: { state: 'pending', runId: entry.runId ?? null, workflowName: entry.workflowName ?? null },
           firstSeenAt: waitStartedAt,
           observedAt: now,
           previousState: entry.state,
@@ -1032,7 +997,6 @@ export async function sweepTargets({
       nextCache[target.sha] = {
         state: 'pending', firstSeenAt: at, checkedAt: now, reason,
         runId: classification.runId ?? null, workflowName: classification.workflowName ?? null,
-        pendingCount: classification.pendingCount ?? null,
         ...keepRerunBudget,
       }
       continue
@@ -1137,9 +1101,6 @@ export async function sweepTargets({
 
   return {
     decision: block ?? waiting ?? null,
-    // True when the only reason to hold the turn is a run still deciding: a red
-    // or an uncharged failure always sets `block` and never yields `waitOnly`.
-    waitOnly: !block && Boolean(waiting),
     cache: nextCache,
     notified: nextNotified,
     famine: nextFamine,

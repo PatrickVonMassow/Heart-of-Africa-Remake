@@ -2644,14 +2644,10 @@ findings carrier 27, point boundary 24, focus reconcile 23, render verification
 22+6, unexplained red 18, batch progress 15, context hand-over 13.
 
 Switched off (user approval 07.12.2026):
-- **CI wait poll** (`ci-status-guard`, Stop hook only): a pure wait with a live
-  durable observer no longer blocks. Why: the observer already wakes a
-  successor on the verdict; the block was a full-context poll loop. Release
-  needs a measured-live observer holding every pending run
-  (`stopMayReleaseWait`); a failed launch, an unrelated token, a second
-  pending ref or workflow, any other observation in the sweep or a fail-open
-  still blocks, as do reds and the preflight. Veto effect: drop
-  the `observed` release in `ci-status-guard.mjs` `main()`.
+- **CI wait poll** (`ci-status-guard`, Stop hook): cut off this point on
+  08.12.2026 after three cross-vendor rounds each found a new release bypass
+  (report-only filtering, cached skips, stale pending counts); the guard stays
+  as on main and the release is filed as its own finding.
 - **Board HEAD freshness** (`dashboard-guard` invariant 2). Why: a moved HEAD
   forced a four-section re-review after every commit; the content invariants
   (stale queue, done-claims, now-card sync, publish parity) still judge the
