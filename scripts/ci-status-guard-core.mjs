@@ -491,9 +491,19 @@ export function launchDetached(spawnFn, command, args, cwd) {
 /** True only when GitHub reports exactly one run for the sha, all of it read,
  * and that run has not finished: no sibling, branch-scoped-away, unread-page or
  * oddly concluded run can then hide beside the wait. */
+const UNFINISHED_STATUSES = new Set(['queued', 'in_progress', 'waiting', 'pending', 'requested'])
 export function soleUnfinishedRun(runs) {
   return Array.isArray(runs) && runs.length === 1 && runs.totalCount === 1 &&
-    String(runs[0]?.status ?? '') !== 'completed'
+    UNFINISHED_STATUSES.has(String(runs[0]?.status ?? ''))
+}
+
+/** The stored wait, read before and after the observer's liveness probe, is
+ * still the very wait the sweep matched: same state, token and run identity on
+ * both reads, so no terminal verdict or renewal slipped in during the probe. */
+export function storedWaitStillHolds({ wait, before, after, observerAlive }) {
+  const same = (stored) => stored?.state === 'pending' && Boolean(wait?.wakeToken) &&
+    stored?.wakeToken === wait.wakeToken && Boolean(wait?.identity) && stored?.identity === wait.identity
+  return observerAlive === true && same(before) && same(after)
 }
 
 export function stopMayReleaseWait({ waitOnly, durableWait, observerAlive, observations = [], failedOpen = [], skipped = [] } = {}) {

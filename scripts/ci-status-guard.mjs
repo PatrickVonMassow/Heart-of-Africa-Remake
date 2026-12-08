@@ -62,6 +62,7 @@ import {
   observeCiWait,
   sweepTargets,
   stopMayReleaseWait,
+  storedWaitStillHolds,
   launchDetached,
 } from './ci-status-guard-core.mjs'
 import {
@@ -133,9 +134,9 @@ function mutateState(mutator, { now = Date.now(), waitMs = 2000 } = {}) {
 /** The wait as stored NOW: an observer that persisted a terminal verdict since
  * the snapshot must not lend its liveness to the stale pending copy. */
 function stillPendingWait(wait) {
-  const stored = readJson(STATE)?.ciWait
-  return stored?.state === 'pending' && stored?.wakeToken === wait?.wakeToken &&
-    assessCiWait({ wait: stored, probePid }).observerAlive === true
+  const before = readJson(STATE)?.ciWait
+  const observerAlive = assessCiWait({ wait: before, probePid }).observerAlive
+  return storedWaitStillHolds({ wait, before, after: readJson(STATE)?.ciWait, observerAlive })
 }
 
 function startWaitObserver(wait) {

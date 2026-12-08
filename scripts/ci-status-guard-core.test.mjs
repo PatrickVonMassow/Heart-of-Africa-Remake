@@ -8,6 +8,7 @@ import { EventEmitter } from 'node:events'
 import {
   stopMayReleaseWait,
   soleUnfinishedRun,
+  storedWaitStillHolds,
   launchDetached,
   acknowledgeCiWaitState,
   blockReason,
@@ -1546,6 +1547,21 @@ describe('stopMayReleaseWait — the Stop hook releases a pure wait only under a
     expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [{ ...a, soleRun: false }] })).toBe(false)
   })
 
+  it('rejects a run without a known unfinished status', () => {
+    expect(soleUnfinishedRun(Object.assign([run({ status: undefined, conclusion: null })], { totalCount: 1 }))).toBe(false)
+    expect(soleUnfinishedRun(Object.assign([run({ status: 'queued', conclusion: null })], { totalCount: 1 }))).toBe(true)
+  })
+
+  it('judges the stored wait on both sides of the liveness probe', () => {
+    const w = { state: 'pending', wakeToken: 'tok', identity: 'id1' }
+    expect(storedWaitStillHolds({ wait: w, before: w, after: w, observerAlive: true })).toBe(true)
+    expect(storedWaitStillHolds({ wait: w, before: w, after: w, observerAlive: false })).toBe(false)
+    expect(storedWaitStillHolds({ wait: w, before: w, after: { ...w, state: 'failed' }, observerAlive: true })).toBe(false)
+    expect(storedWaitStillHolds({ wait: w, before: { ...w, identity: 'id2' }, after: w, observerAlive: true })).toBe(false)
+    expect(storedWaitStillHolds({ wait: w, before: w, after: { ...w, identity: 'id2' }, observerAlive: true })).toBe(false)
+    expect(storedWaitStillHolds({ wait: w, before: null, after: w, observerAlive: true })).toBe(false)
+  })
+
   it('keeps the block for a pending or failed report-only ref beside the wait', () => {
     const report = { ...obs('refs/heads/feat/9-x', 'bbb', 2), target: { ref: 'refs/heads/feat/9-x', sha: 'bbb', disposition: 'report' } }
     expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [a, report] })).toBe(false)
@@ -1561,7 +1577,11 @@ describe('stopMayReleaseWait — the Stop hook releases a pure wait only under a
   it('sweep: a cached red, a cached stale wait and a cached pending count never yield a releasable sweep', async () => {
     const wait = { ref: 'origin/main', sha: HEAD, at: t(60) }
     const other = { ref: 'origin/feat/x', sha: BRANCH, at: t(60) }
-    const runsBySha = { [HEAD]: pendingRun(HEAD) }
+    const runsBySha = { [HEAD]: Object.assign(pendingRun(HEAD), { totalCount: 1 }) }
+    // The fresh wait alone is eligible, so only `skipped` can keep the block.
+    const alone = await sweep({ targets: [wait], runsBySha })
+    const aloneWait = { state: 'pending', wakeToken: 'tok', identity: ciWaitIdentity(alone.observations[0]) }
+    expect(stopMayReleaseWait({ waitOnly: alone.waitOnly, durableWait: aloneWait, observerAlive: true, observations: alone.observations, skipped: alone.skipped })).toBe(true)
     // Settled charged red and stood-down red cached with reason null: skipped, no block.
     for (const entry of [
       { state: 'failed', checkedAt: NOW - 1000, reason: 'r', runId: 42, branch: 'feat/x', settled: true },

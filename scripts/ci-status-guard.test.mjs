@@ -23,7 +23,7 @@ describe('the CI guard wires the durable observer', () => {
     // Nothing may widen the predicate: the call ends in the stored-wait check only.
     expect(code).toMatch(/skipped: swept\.skipped \?\? \[\],\n {4}\}\) && stillPendingWait\(durableWait\)\n/)
     expect(code.match(/\bobserved = (?!false\n)/g)?.length).toBe(1)
-    expect(code).toMatch(/stored\?\.state === 'pending' && stored\?\.wakeToken === wait\?\.wakeToken/)
+    expect(code).toMatch(/const before = readJson\(STATE\)\?\.ciWait\n {2}const observerAlive = assessCiWait\(\{ wait: before, probePid \}\)\.observerAlive\n {2}return storedWaitStillHolds\(\{ wait, before, after: readJson\(STATE\)\?\.ciWait, observerAlive \}\)\n\}/)
     expect(code).toMatch(/observerAlive: assessCiWait\(\{ wait: durableWait, probePid \}\)\.observerAlive/)
     expect(code).toMatch(/inputs\?\.observed \? null : inputs\?\.decision/)
   })
