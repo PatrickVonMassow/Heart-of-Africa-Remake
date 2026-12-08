@@ -75,3 +75,20 @@ it.each(['loinFlap', 'apron'] as const)('hangs the lower rear %s more from the p
   }
   expect(moved).toBeGreaterThan(15)
 })
+
+it('takes excess radius out of the adult woman’s short skirt above the hem', () => {
+  const person = gltfPerson(asset, 'female', 'adult')
+  const garment = layer('skirtShort')
+  const cloth = gltfGarment(asset, person, garment)!
+  const raw = unaltered(person, garment).getAttribute('position')
+  const fitted = cloth.getAttribute('position')
+  let drawnIn = 0
+  for (let i = 0; i < fitted.count; i++) {
+    const originalRadius = Math.hypot(raw.getX(i), raw.getZ(i))
+    const newRadius = Math.hypot(fitted.getX(i), fitted.getZ(i))
+    expect(newRadius).toBeLessThanOrEqual(originalRadius + 1e-6)
+    if (fitted.getY(i) <= person.p.hipY - 0.1 * person.p.stature) expect(newRadius).toBeCloseTo(originalRadius, 6)
+    if (originalRadius - newRadius > 0.008 * person.p.stature) drawnIn++
+  }
+  expect(drawnIn).toBeGreaterThan(20)
+})

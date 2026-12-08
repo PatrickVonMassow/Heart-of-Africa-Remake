@@ -1,11 +1,13 @@
 import * as THREE from 'three/webgpu'
 
 /** Sample the trunk cross-section at a garment vertex's height and bearing. */
-function trunkSurface(body: THREE.BufferGeometry, bones: readonly string[], minY: number, maxY: number, reach: number) {
+function trunkSurface(body: THREE.BufferGeometry, bones: readonly string[], minY: number, maxY: number, reach: number, includeThighs = false) {
   const bodyPos = body.getAttribute('position') as THREE.BufferAttribute
   const bodyJoints = body.getAttribute('skinIndex') as THREE.BufferAttribute
   const bodyWeights = body.getAttribute('skinWeight') as THREE.BufferAttribute
-  const trunk = new Set(['hips', 'spine', 'spine1', 'chest', 'neck'].map((name) => bones.indexOf(name)))
+  const names = ['hips', 'spine', 'spine1', 'chest', 'neck']
+  if (includeThighs) names.push('thigh.L', 'thigh.R')
+  const trunk = new Set(names.map((name) => bones.indexOf(name)))
   const index = body.getIndex()!
   const triangles: THREE.Triangle[] = []
   const corners: Array<readonly [number, number, number]> = []
@@ -172,4 +174,30 @@ export function hangRearHipFlap(cloth: THREE.BufferGeometry, bones: readonly str
       weights.setComponent(i, k, (strongest[k]?.[1] ?? 0) / total)
     }
   }
+}
+
+/** Remove excess ease over the short skirt's hips. Blend to the original
+ * hem so the thigh can still move under the skirt when the legs cross. */
+export function fitShortSkirtHips(
+  cloth: THREE.BufferGeometry,
+  body: THREE.BufferGeometry,
+  bones: readonly string[],
+  hipY: number,
+  stature: number,
+): void {
+  const pos = cloth.getAttribute('position') as THREE.BufferAttribute
+  const bottomOfFit = hipY - 0.1 * stature
+  const topOfFit = hipY + 0.12 * stature
+  const surface = trunkSurface(body, bones, bottomOfFit, topOfFit, stature, true)
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i)
+    const blend = THREE.MathUtils.smoothstep(y, bottomOfFit, hipY)
+    if (blend === 0 || y > topOfFit) continue
+    const hit = surface.at(x, y, z)
+    if (!hit) continue
+    const gap = Math.hypot(x, z) - Math.hypot(hit.target.x, hit.target.z)
+    const inset = Math.max(0, gap - 0.012 * stature) * blend * 0.7
+    pos.setXYZ(i, x + inset * hit.inward.x, y, z + inset * hit.inward.z)
+  }
+  cloth.computeVertexNormals()
 }
