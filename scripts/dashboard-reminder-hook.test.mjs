@@ -39,6 +39,18 @@ function callHook({ root, transcript, sessionId }) {
 }
 
 describe('the live attended reading hook', () => {
+  it('emits the same concise board hint across ordinary prompts', () => {
+    const f = fixture(10_000)
+    const first = callHook({ ...f, sessionId: 'attended-board' })
+    expect(first.status, first.stderr).toBe(0)
+    expect(first.stdout.trimEnd().split('\n')).toEqual([
+      '[context-level] Kopfzeilen-Suffix: · Kontext: 10.000 Tokens',
+      '[dashboard-reminder] Bei geändertem Batch-Zustand zuerst das Dashboard aktualisieren. ' +
+        'Siehe docs/batch-owner-runbook.md „Board and owner-only operating hooks“.',
+    ])
+    expect(callHook({ ...f, sessionId: 'attended-board' }).stdout).toBe(first.stdout)
+  })
+
   it('asks once above the ceiling and stays silent about it on the second prompt', () => {
     const f = fixture()
     const first = callHook({ ...f, sessionId: 'attended-a' })

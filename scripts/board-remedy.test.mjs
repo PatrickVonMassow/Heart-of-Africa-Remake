@@ -8,7 +8,7 @@
 // Three gates, matching the point's three verifiable conditions:
 //   (a) no remedy STRING in the board guard family mentions the retired path,
 //       proven by exercising the guards and reading what they actually print;
-//   (b) only the CANONICAL board file is measured;
+//   (b) the board resolves to its canonical file and prompts omit file age;
 //   (c) a grep-level count: zero references outside a clearly labelled legacy
 //       note.
 import { describe, it, expect } from 'vitest'
@@ -62,9 +62,6 @@ describe('board remedy texts (point 435)', () => {
   it('states the publish loop once, and it is the live transport', () => {
     expect(PUBLISH_CMD).toBe('node scripts/board-publish.mjs')
     expect(SYNCED_CMD).toBe('node scripts/dashboard-guard.mjs --synced')
-    // EDIT_CMD is pinned to a LITERAL too (four-eyes finding, 30.07.2026). The
-    // reminder builds its command list from the same constant it prints, so a
-    // wrong path here would be injected into every prompt with the suite green.
     expect(EDIT_CMD).toBe('node scripts/board.mjs')
     expect(REPUBLISH).toContain(PUBLISH_CMD)
     expect(REPUBLISH).toContain(SYNCED_CMD)
@@ -159,14 +156,15 @@ ${queue.map(card).join('\n')}
     }
   })
 
-  // (b) Only the canonical board file is measured.
-  it('the canonical board file is the only one measured', () => {
+  // (b) Prompts no longer measure the age of either board file.
+  it('resolves the canonical board path and leaves file age out of prompt output', () => {
     expect(BOARD_FILE_DEFAULT).toBe('.batch-dashboard.html')
     expect(boardFilePath({}).replace(/\\/g, '/')).toMatch(/\/\.batch-dashboard\.html$/)
     expect(boardFilePath({ dashboardPath: '.batch-dashboard.html' })).toBe(boardFilePath({}))
 
     const hook = readFileSync(join(SCRIPTS, 'dashboard-reminder-hook.mjs'), 'utf8')
-    expect(hook).toContain('boardFilePath')
+    expect(hook).not.toContain('boardFilePath')
+    expect(hook).not.toContain('mtime')
     // The scratchpad copy of the mirror era: neither statted nor recorded here.
     expect(hook).not.toContain('hoa-batch-dashboard.html')
     expect(hook).not.toContain('CLAUDE_SCRATCHPAD_DIR')

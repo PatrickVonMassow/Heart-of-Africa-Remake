@@ -1,33 +1,21 @@
-// Point 436 — the injected reminder may not restate what a gate enforces, and
-// may not drop what no gate can.
-//
-// This text is injected into EVERY user prompt, so it is the most expensive text
-// in the project. Most of it repeated rules that `board-structure-core` and
-// `dashboard-guard-core` already REFUSE to let past a publish. Both directions
-// need pinning: a shortening that dropped the remaining duty would be worse than
-// the repetition it removed.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import {
-  CONTRACT_MEMORY,
+  BOARD_REMINDER_TEXT,
   ATTENDED_CEILING_NOTICE_CHAR_BUDGET,
   CONTEXT_LEVEL_CHAR_BUDGET,
   ENFORCED_CLAIMS,
   PROMPT_CHAR_BUDGET,
   PROMPT_ENFORCED_CLAIMS,
   REMINDER_CHAR_BUDGET,
-  REMINDER_COMMANDS,
   STAND_DOWN_TEXT,
-  UNENFORCEABLE_DUTIES,
-  boardReminderText,
   attendedCeilingNoticeText,
   contextLevelSuffix,
   groupThousands,
   hookInjectionText,
-  promptInjectionText,
 } from './dashboard-reminder-core.mjs'
 import { parseContextTokens } from './context-watermark-core.mjs'
 import { REQUIRED_SECTIONS, structureViolations } from './board-structure-core.mjs'
@@ -39,7 +27,7 @@ const SCRIPTS = dirname(fileURLToPath(import.meta.url))
 
 describe('the injected board reminder (point 436)', () => {
   it('restates no rule a gate already enforces', () => {
-    const text = boardReminderText()
+    const text = BOARD_REMINDER_TEXT
     for (const claim of ENFORCED_CLAIMS) {
       expect(claim.pattern.test(text), `${claim.id} is enforced by ${claim.by} — do not restate it`).toBe(false)
     }
@@ -60,37 +48,23 @@ describe('the injected board reminder (point 436)', () => {
     expect(audit).toContain('auto-open')
   })
 
-  it('still carries every duty no mechanism can check', () => {
-    const text = boardReminderText()
-    for (const duty of UNENFORCEABLE_DUTIES) expect(text, duty).toContain(duty)
-  })
-
-  it('still hands over every command', () => {
-    const text = boardReminderText()
-    for (const cmd of REMINDER_COMMANDS) expect(text, cmd).toContain(cmd)
-  })
-
-  it('points at the ONE binding statement of the structure instead of repeating it', () => {
-    expect(boardReminderText()).toContain(CONTRACT_MEMORY)
-  })
-
-  it('appends the board-age note verbatim and stays inside its measured budget', () => {
-    expect(boardReminderText(' Letzte Dashboard-Dateiänderung vor ~4 min.')).toContain('vor ~4 min.')
-    // The measurement IS the point of this change: 2153 characters before.
-    expect(boardReminderText().length).toBeLessThanOrEqual(REMINDER_CHAR_BUDGET)
-    expect(REMINDER_CHAR_BUDGET).toBeLessThan(2153)
-  })
-
-  it('is what the hook actually injects — no second copy of the prose', () => {
-    const hook = readFileSync(join(SCRIPTS, 'dashboard-reminder-hook.mjs'), 'utf8')
-    expect(hook).toContain('process.stdout.write(hookInjectionText({ mtimeNote, contextTokens, ceilingNotice }))')
-    expect(hook).not.toContain('[dashboard-reminder] PFLICHT')
+  it('points to the owner-runbook section with the human checks and commands', () => {
+    expect(BOARD_REMINDER_TEXT).toContain('Bei geändertem Batch-Zustand zuerst das Dashboard aktualisieren')
+    expect(BOARD_REMINDER_TEXT).toContain('docs/batch-owner-runbook.md „Board and owner-only operating hooks“')
+    const runbook = readFileSync(join(SCRIPTS, '..', 'docs', 'batch-owner-runbook.md'), 'utf8')
+    const section = runbook.split('## Board and owner-only operating hooks\n')[1]?.split('\n## ')[0]
+    for (const duty of [
+      'Read the whole board', 'check every section against the current state', 'consistency', 'redundancy',
+      'in its own section', 'mobile portrait', 'Von dir zu klären', 'batch-dashboard-artifact',
+      'node scripts/board.mjs <cmd>', 'node scripts/board-publish.mjs', 'node scripts/board.mjs vdzk-add',
+    ]) expect(section, duty).toContain(duty)
+    expect(BOARD_REMINDER_TEXT.length).toBeLessThanOrEqual(REMINDER_CHAR_BUDGET)
   })
 })
 
 describe('the WHOLE per-prompt injection (point 440)', () => {
   it('restates no rule a gate already enforces', () => {
-    const text = promptInjectionText()
+    const text = hookInjectionText()
     for (const claim of PROMPT_ENFORCED_CLAIMS) {
       expect(claim.pattern.test(text), `${claim.id} is enforced by ${claim.by} — do not restate it`).toBe(false)
     }
@@ -118,18 +92,11 @@ describe('the WHOLE per-prompt injection (point 440)', () => {
   })
 
   it('holds the whole injection to its measured budget', () => {
-    // MEASURED before the cut: 1771 characters per prompt (139 timestamp line +
-    // 843 board obligation + 427 focus block + 358 banner + newlines).
-    const text = hookInjectionText({ contextTokens: Number.MAX_SAFE_INTEGER })
-    expect(text.length).toBeLessThanOrEqual(PROMPT_CHAR_BUDGET)
-    expect(hookInjectionText({ mtimeNote: ' Letzte Dashboard-Dateiänderung vor ~4 min.' })).toContain('vor ~4 min.')
+    for (const standDown of [false, true]) {
+      const text = hookInjectionText({ standDown, contextTokens: Number.MAX_SAFE_INTEGER })
+      expect(text.length).toBeLessThanOrEqual(PROMPT_CHAR_BUDGET)
+    }
     expect(CONTEXT_LEVEL_CHAR_BUDGET).toBeLessThanOrEqual(80)
-    expect(PROMPT_CHAR_BUDGET).toBeLessThan(1771)
-  })
-
-  it('still carries the board obligation — the cut removed restatement, not duty', () => {
-    for (const duty of UNENFORCEABLE_DUTIES) expect(promptInjectionText(), duty).toContain(duty)
-    for (const cmd of REMINDER_COMMANDS) expect(promptInjectionText(), cmd).toContain(cmd)
   })
 
   it('the hook no longer builds a timestamp of its own', () => {
@@ -202,8 +169,7 @@ describe('the context level in the answer header', () => {
   it('has the live hook read through the shared context parser and output the pure branch text', () => {
     const hook = readFileSync(join(SCRIPTS, 'dashboard-reminder-hook.mjs'), 'utf8')
     expect(hook).toContain("CONTEXT_CEILING_TOKENS, parseContextTokens } from './context-watermark-core.mjs'")
-    expect(hook).toContain('process.stdout.write(hookInjectionText({ standDown: true, contextTokens, ceilingNotice }))')
-    expect(hook).toContain('process.stdout.write(hookInjectionText({ mtimeNote, contextTokens, ceilingNotice }))')
+    expect(hook).toContain('process.stdout.write(hookInjectionText({ standDown, contextTokens, ceilingNotice }))')
   })
 
   it('asks the attended user for /clear in observe and armed mode without blocking the answer', () => {
