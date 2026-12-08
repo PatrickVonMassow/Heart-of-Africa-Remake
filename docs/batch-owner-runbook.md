@@ -329,7 +329,8 @@ request — no closing run, no approval beyond that request, and `closing-guard`
 does not gate it. Only the version tag itself is a release act.
 
 Freeze code during closing. Merge or park in-flight branches before it begins;
-no author work lands until the closing completes. The machine-readable sequence
+land no author work during closing and resume development only after it completes.
+The machine-readable sequence
 is `CLOSING_STEPS` in `scripts/closing-guard-core.mjs` and is driven with
 `--status` and `--step <id> --evidence <proof>`.
 

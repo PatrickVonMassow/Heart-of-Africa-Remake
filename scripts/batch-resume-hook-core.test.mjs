@@ -50,6 +50,15 @@ describe('ownerRunbookContext — role-specific policy stays with the owner', ()
   })
 })
 
+it('keeps the context fence inline and the closing freeze in force through the runbook link', () => {
+  const guide = readFileSync(new URL('../CLAUDE.md', import.meta.url), 'utf8')
+  const runbook = readFileSync(new URL('../docs/batch-owner-runbook.md', import.meta.url), 'utf8')
+  expect(guide).toMatch(/at its refusal mark start no\s+agents, suites, points, or authoring; finishing, reading, and the boundary\s+stay allowed\. Past 122k it refuses while the launcher is armed\./)
+  expect(guide).toMatch(/Freeze code during closing\. Follow\s+\[Release and closing\]\(docs\/batch-owner-runbook\.md#release-and-closing\)/)
+  const closing = runbook.split('## Release and closing\n')[1]?.split('\n## ')[0]
+  expect(closing).toMatch(/Merge or park in-flight branches before it begins;\s+land no author work during closing and resume development only after it completes\./)
+})
+
 describe('standDownKind — which of the four situations reached this branch', () => {
   it('THIS session is the responder when the watcher claim names its own claude process', () => {
     expect(standDownKind({ claim: watcherClaim(777), claimHonoured: true, ancestorPid: 777 })).toBe(
