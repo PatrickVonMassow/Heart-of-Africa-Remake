@@ -16,8 +16,9 @@ import {
   withCattleBodies,
   cattleLiveColliders,
 } from './cattleSpots'
-import type { CircleCollider, Collider } from './collision'
+import { WALKER_RADIUS, type CircleCollider, type Collider } from './collision'
 import { buildLayout, fenceColliders } from './layout'
+import { errandStandingSpot } from './lifeSpots'
 
 const REACH = cattleReach(buildCattleParts(0))
 const KRAAL_VILLAGES = PLACES.filter((p) => p.kind === 'village' && p.peopleId && cattleArrangement(p.peopleId) === 'kraal')
@@ -53,6 +54,8 @@ describe('the kraal herd stays inside its pen (every kraal village, several seed
         const run = fenceColliders(fence)
         expect(run).toHaveLength(expectedPanels)
         expect(run.every(panel => panel.kind === 'segment')).toBe(true)
+        const [adultX, adultZ] = errandStandingSpot(layout.colliders, 7, 0, pen.closed ? pen : undefined)
+        expect(Math.hypot(adultX - pen.x, adultZ - pen.z)).toBeGreaterThanOrEqual(pen.r + WALKER_RADIUS)
 
         const hold = cattleHoldRadius(pen, layout.colliders, REACH)
         expect(hold, 'the pen is too small for one beast').toBeGreaterThan(VILLAGE_CATTLE.moverRadius)
