@@ -1,5 +1,13 @@
 /* Global game styles: full-screen canvas plus DOM HUD overlays. */
 
+/* Journal handwriting ships with the game (OFL, licence beside the file);
+   subset to the language files' characters plus printable ASCII. */
+@font-face {
+  font-family: 'La Belle Aurore';
+  src: url('./assets/fonts/la-belle-aurore-journal.woff2') format('woff2');
+  font-display: block;
+}
+
 :root {
   --hud-bg: rgba(24, 18, 10, 0.82);
   --hud-border: rgba(212, 180, 120, 0.45);
@@ -832,7 +840,7 @@ textarea {
   font-size: 15.5px;
   line-height: 1.55;
   /* Handwritten presentation (design.md §16). */
-  font-family: 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', cursive;
+  font-family: 'La Belle Aurore', 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', cursive;
 }
 
 /* Handwriting animation (design.md §16): the hand writing the entry. */
@@ -1008,7 +1016,7 @@ textarea {
   border: 1px solid #b39a6c;
   border-radius: 3px;
   color: var(--paper-ink);
-  font: 14px 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', cursive;
+  font: 14px 'La Belle Aurore', 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', cursive;
 }
 
 .journal .observation .hypothesis:focus {
@@ -1070,7 +1078,7 @@ textarea {
   border: 1px dashed #b39a6c;
   border-radius: 3px;
   color: inherit;
-  font: 14px 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', cursive;
+  font: 14px 'La Belle Aurore', 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', cursive;
   overflow-wrap: anywhere;
 }
 
@@ -1096,7 +1104,7 @@ textarea {
   border: 1px solid #b39a6c;
   border-radius: 3px;
   color: var(--paper-ink);
-  font: 14px 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', cursive;
+  font: 14px 'La Belle Aurore', 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', cursive;
 }
 
 .dialog .drum-concept .utterance {
@@ -1684,7 +1692,7 @@ textarea {
 }
 
 .speech-label .reading {
-  font: 13px 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', cursive;
+  font: 13px 'La Belle Aurore', 'Segoe Script', 'Bradley Hand', 'Comic Sans MS', cursive;
   color: #f0e4c8;
   opacity: 0.85;
 }
