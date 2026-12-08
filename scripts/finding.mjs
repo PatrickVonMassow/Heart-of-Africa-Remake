@@ -307,7 +307,7 @@ if (has('--request')) {
   ensureIndexed()
   if (!deposited) {
     console.log(`request already filed: ${title}`)
-    console.log(`carrier: ${CARRIER}`)
+    if (process.argv.includes('--verbose')) console.log(`carrier: ${CARRIER}`) // terse by default (point 1640)
     process.exit(0)
   }
   const waiting = pendingRequests(readCarrier())
@@ -317,7 +317,7 @@ if (has('--request')) {
     fail(`"${cleanTitle}" was written but is not pending in the carrier on re-read — check ${CARRIER} by hand`)
   }
   console.log(`request deposited (${waiting.length} waiting): ${title}`)
-  console.log(`carrier: ${CARRIER}`)
+  if (process.argv.includes('--verbose')) console.log(`carrier: ${CARRIER}`) // terse by default (point 1640)
   // Said HERE rather than left to the reader: a deposit missing its why or the
   // user's own words still lands (dropping it would be the failure this carrier
   // ends), but the owner will have to guess exactly what it does not say.
@@ -445,7 +445,7 @@ if (has('--record')) {
   ensureIndexed()
   const pending = parseCarrier(readCarrier()).pending.length
   console.log(`finding recorded (${pending} waiting): ${title}`)
-  console.log(`carrier: ${CARRIER}`)
+  if (process.argv.includes('--verbose')) console.log(`carrier: ${CARRIER}`) // terse by default (point 1640)
   process.exit(0)
 }
 
