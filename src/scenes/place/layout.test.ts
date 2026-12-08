@@ -153,6 +153,19 @@ describe.each(SEEDS)('layout invariants (seed %i)', (seed) => {
     }
   })
 
+  it('the ehen approaches lie on the final layout facing', () => {
+    const tents = sharedLayout('tuareg-village', seed).dwellings.filter((d) => d.kind === 'tent')
+    expect(tents.length).toBeGreaterThan(0)
+    for (const d of tents) {
+      const dx = d.door[0] - d.x
+      const dz = d.door[1] - d.z
+      const distance = Math.hypot(dx, dz)
+      expect(distance).toBeGreaterThan(d.r * 1.3)
+      expect(dx / distance).toBeCloseTo(Math.sin(d.rot))
+      expect(dz / distance).toBeCloseTo(Math.cos(d.rot))
+    }
+  })
+
   it.each(VILLAGES.map((v) => [v.id, VILLAGE_PLANS[v.peopleId ?? '']] as const))(
     '%s: follows its %s plan',
     (id, plan) => {

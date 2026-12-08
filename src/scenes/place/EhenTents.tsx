@@ -15,6 +15,7 @@ export function EhenTents({ dwellings }: { dwellings: DwellingDef[] }) {
     const pose = new Object3D()
     tents.forEach((d, i) => {
       pose.position.set(d.x, 0, d.z)
+      // The screen opens on local +Z, the same axis layout uses for its door.
       pose.rotation.y = d.rot
       pose.scale.setScalar(d.r / EHEN_RADIUS)
       pose.updateMatrix()
