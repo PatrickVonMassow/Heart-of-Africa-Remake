@@ -16,11 +16,27 @@ describe('the CI guard wires the durable observer', () => {
     expect(code).toMatch(/gatherInFlight\(sessionId, \{ now, includeSlots: false \}\)/)
   })
 
+  it('releases the Stop hook only for a pure wait that a live observer will wake', () => {
+    // Behaviour lives in stopMayReleaseWait (core test); this pins the wiring:
+    // liveness is measured after the launch, not taken from the wake token.
+    expect(code).toMatch(/startWaitObserver\(durableWait\)\s*observed = stopMayReleaseWait\(/)
+    // Nothing may widen the predicate: the call ends in the stored-wait check only.
+    expect(code).toMatch(/skipped: swept\.skipped \?\? \[\],\n {4}\}\) && stillPendingWait\(durableWait\)\n/)
+    expect(code.match(/\bobserved = (?!false\n)/g)?.length).toBe(1)
+    expect(code).toMatch(/inputs: \{ decision: swept\.decision, observed, failedOpen: swept\.failedOpen \}/)
+    expect(code).toMatch(/const before = readJson\(STATE\)\?\.ciWait\n {2}const observerAlive = assessCiWait\(\{ wait: before, probePid \}\)\.observerAlive\n {2}return storedWaitStillHolds\(\{ wait, before, after: readJson\(STATE\)\?\.ciWait, observerAlive \}\)\n\}/)
+    expect(code).toMatch(/observerAlive: assessCiWait\(\{ wait: durableWait, probePid \}\)\.observerAlive/)
+    expect(code).toMatch(/inputs\?\.observed \? null : inputs\?\.decision/)
+  })
+
+  it('routes both detached launches through launchDetached', () => {
+    expect(code.match(/launchDetached\(spawn, process\.execPath/g)?.length).toBe(2)
+  })
+
   it('persists the renewable record before starting its detached observer', () => {
     expect(code).toMatch(/mutateState\([\s\S]*?reconcileCiWait\([\s\S]*?ciWait: nextWait/)
     expect(code).toMatch(/durableWait = persisted\?\.ciWait[\s\S]*?startWaitObserver\(durableWait\)/)
-    expect(code).toMatch(/spawn\(process\.execPath, \[SELF, '--observe', wait\.wakeToken\]/)
-    expect(code).toMatch(/detached: true/)
+    expect(code).toMatch(/launchDetached\(spawn, process\.execPath, \[SELF, '--observe', wait\.wakeToken\]/)
   })
 
   it('claims one observer durably and polls by bounded backoff past the interaction deadline', () => {
