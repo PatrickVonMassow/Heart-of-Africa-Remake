@@ -76,11 +76,11 @@ The Claude drop is the first reading minus the last within the latest observed r
 
 ## Connector removal
 
-On 2026-12-08 the claude.ai connectors Strava, Google Drive, Gmail and Google Calendar were disabled for this project through `disabledMcpServers` in the `/workspace/hoa` entry of the user-level `.claude.json` (outside the repository; Claude Docs stays enabled). Two fresh headless sessions on the same `main` commit (`d6161e718`), prompt "Reply with the single word ok. Use no tools.", measured the first call's context:
+On 2026-12-08 the claude.ai connectors Strava, Google Drive, Gmail and Google Calendar were disabled for this project through `disabledMcpServers` in the `/workspace/hoa` entry of the user-level `.claude.json` (outside the repository). Two fresh headless sessions on the same `main` commit (`d6161e718`), prompt "Reply with the single word ok. Use no tools.", measured the first call's context (transcripts `d9a413be` enabled, `d4fbbd3f` disabled; the disabled one still lists the Claude Docs tools):
 
 | Connectors | First-call context | Connector tool names in transcript |
 | --- | ---: | --- |
 | enabled | 43,411 tokens | present |
 | disabled | 41,744 tokens | absent |
 
-The prefix shrinks by **1,667 tokens (3.8 %)** per session start and stays smaller on every later call. Re-enable a connector by removing its name from that list or through `/mcp`.
+The first-call context shrank by **1,667 tokens (3.8 %)**. Later calls were not measured; the connector listings belong to the session prefix, so a similar saving per call is expected, not proven. Re-enable a connector by removing its name from that list.
