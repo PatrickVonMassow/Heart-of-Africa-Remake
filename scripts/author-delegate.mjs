@@ -16,10 +16,9 @@
 // It is the delegated-agent flow with the author swapped: an isolated worktree,
 // its own `feat/` branch, the point handed over as a BRIEF, atomic commits, and
 // the branch pushed the moment the run ends so nothing lives only here. What it
-// does NOT do is VERIFY its own work: the authoring model runs the three cheap
-// gates (test:unit, build, lint) and must name each in its report, which this
-// wrapper judges; the browser suites, the picture and the verdict are the
-// reviewing session's, and nothing here merges. The report ends by naming what that session owes.
+// does here includes the three authoring gates (test:unit, build, lint). At
+// offload the cross lane also runs covering browser suites in the feature worktree.
+// The main chain owns the picture verdict and landing.
 //
 // The decisions are pure and tested (author-delegate-core.mjs, author-routing-core.mjs);
 // this half does the process work, the git work and the push, and fails LOUD.
@@ -559,9 +558,9 @@ export const usage = ({ lane: role = '', model = '', reviewer = '' } = {}) =>
     '',
     `${model || 'The lane'} AUTHORS the point in THIS worktree, on THIS branch, committing at every step;`,
     'the branch is pushed for it while it works. It runs the three cheap gates (test:unit, build,',
-    'lint) on its own work and merges nothing: the browser suites, the picture and the landing',
-    `belong to the main-chain session that called it and the REVIEW to ${reviewer || 'a lane of the other vendor'}, which is what keeps`,
-    'two vendors on the point and neither reviewing itself.',
+    'lint) on its own work. At offload the cross lane runs covering browser tier suites in the',
+    'feature worktree and returns evidence paths and a board draft. The main chain keeps the picture',
+    `verdict and landing. The REVIEW belongs to ${reviewer || 'a lane of the other vendor'}.`,
     '',
     `Without --lane the routing decides the lane (${AUTHOR_ROLES.join(' or ')}; ${DEFAULT_AUTHOR_ROLE} when it names neither).`,
     `The script appends to local/<point>-${role || '<lane>'}-author.log in the main checkout (--log overrides it).`,
@@ -815,6 +814,7 @@ export async function runAuthoringCli({ argv = process.argv.slice(2) } = {}) {
     }
     // THE SHARE SETTING CAN KEEP THE CROSS LANE FROM AUTHORING (point 654's lever,
     // extended here to the biggest spender of the two vendors).
+    let offloadWork = false
     if (role === 'cross') {
       const share = currentSetting()
       if (share.problem) console.error(settingProblemLine(share, commandName))
@@ -831,6 +831,7 @@ export async function runAuthoringCli({ argv = process.argv.slice(2) } = {}) {
         )
         process.exit(3)
       }
+      offloadWork = effectiveRoute('worktree-suites', share).to === role
     }
 
     const findings = readFindings()
@@ -852,6 +853,7 @@ export async function runAuthoringCli({ argv = process.argv.slice(2) } = {}) {
       authorTrailer: config.trailer,
       reviewer: config.reviewer,
       laneDescription: config.laneDescription,
+      offloadWork,
     })
     const withheld = withheldEnvNames(process.env)
     if (dryRun) {
