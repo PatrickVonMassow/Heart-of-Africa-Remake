@@ -509,7 +509,7 @@ describe('the completion receipt', () => {
   it('is an object with every field a reader of a finished run needs', () => {
     expect(green.green).toBe(true)
     expect(green.frames.status).toBe('ok')
-    const text = formatReceipt(green).join('\n')
+    const text = formatReceipt(green, { verbose: true }).join('\n')
     expect(text).toMatch(/GREEN \(exit 0\)/)
     expect(text).toMatch(/world, flow/)
     expect(text).toMatch(/WebGL 2 \+ WebGPU/)
@@ -537,13 +537,25 @@ describe('the completion receipt', () => {
   })
 
   it('says so when the backend could not be established', () => {
-    const text = formatReceipt(buildReceipt({ exitCode: 0, backends: [] })).join('\n')
+    const text = formatReceipt(buildReceipt({ exitCode: 0, backends: [] }), { verbose: true }).join('\n')
     expect(text).toMatch(/backend: UNKNOWN/)
+    expect(formatReceipt(buildReceipt({ exitCode: 0, backends: [] })).join('\n')).toMatch(/backend UNKNOWN/)
   })
 
   it('reports a polled run as polled', () => {
-    const text = formatReceipt(buildReceipt({ exitCode: 0, polls: 3 })).join('\n')
+    const text = formatReceipt(buildReceipt({ exitCode: 0, polls: 3 }), { verbose: true }).join('\n')
     expect(text).toMatch(new RegExp(`polls: {3}3 of ${MAX_POLLS}`))
+  })
+
+  it('prints a green receipt as ONE line carrying suite, backend, revision, verdict and log', () => {
+    const lines = formatReceipt(green)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/GREEN/)
+    expect(lines[0]).toMatch(/world, flow/)
+    expect(lines[0]).toMatch(/WebGL 2 \+ WebGPU/)
+    expect(lines[0]).toMatch(/abc1234 \(feat\/592-await-the-wait\)/)
+    expect(lines[0]).toMatch(/frames: 16\/16/)
+    expect(lines[0]).toMatch(/local\/verify-logs\/x\.log/)
   })
 })
 

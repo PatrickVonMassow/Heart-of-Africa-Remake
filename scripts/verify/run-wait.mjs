@@ -175,8 +175,11 @@ function receiptOf(record) {
   })
 }
 
+// Terse green receipt unless --verbose (point 1640); a red receipt is always full.
+const VERBOSE = process.argv.includes('--verbose')
+
 function printReceipt(record) {
-  for (const line of formatReceipt(receiptOf(record))) console.log(line)
+  for (const line of formatReceipt(receiptOf(record), { verbose: VERBOSE })) console.log(line)
 }
 
 /** `--plan`: the decision that belongs BEFORE the run, not after it. */
