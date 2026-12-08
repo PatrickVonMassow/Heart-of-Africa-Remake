@@ -49,3 +49,29 @@ it('lays in the rear of the loin flap band, including its refined vertices', () 
     expect(refined).toBeGreaterThan(0)
   }
 })
+
+function share(geometry: ReturnType<typeof unaltered>, vertex: number, bone: number): number {
+  const joints = geometry.getAttribute('skinIndex')
+  const weights = geometry.getAttribute('skinWeight')
+  let sum = 0
+  for (let k = 0; k < 4; k++) if (joints.getComponent(vertex, k) === bone) sum += weights.getComponent(vertex, k)
+  return sum
+}
+
+it.each(['loinFlap', 'apron'] as const)('hangs the lower rear %s more from the pelvis, preserving the front and waist weights', (form) => {
+  const person = gltfPerson(asset, 'female', 'adult')
+  const garment = layer(form)
+  const cloth = gltfGarment(asset, person, garment)!
+  const original = unaltered(person, garment)
+  const parts = hipClothParts(original)
+  const rear = Math.max(...parts)
+  const hips = asset.bones.indexOf('hips')
+  let moved = 0
+  for (let i = 0; i < parts.length; i++) {
+    const before = share(original, i, hips)
+    const after = share(cloth, i, hips)
+    if (parts[i] !== rear) expect(after).toBeCloseTo(before, 6)
+    else if (after > before + 0.1) moved++
+  }
+  expect(moved).toBeGreaterThan(15)
+})

@@ -141,3 +141,35 @@ export function seatLoinFlapBand(
   }
   cloth.computeVertexNormals()
 }
+
+/** Let the rear flap fall from the seat through a dig. Its lower edge was
+ * driven by the thighs and trailed away when they folded forward. */
+export function hangRearHipFlap(cloth: THREE.BufferGeometry, bones: readonly string[], hipY: number, stature: number): void {
+  const pos = cloth.getAttribute('position') as THREE.BufferAttribute
+  const parts = hipClothParts(cloth)
+  const rear = parts.reduce((last, part) => Math.max(last, part), 0)
+  const hips = bones.indexOf('hips')
+  const thighs = new Set([bones.indexOf('thigh.L'), bones.indexOf('thigh.R')])
+  const joints = cloth.getAttribute('skinIndex') as THREE.BufferAttribute
+  const weights = cloth.getAttribute('skinWeight') as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    if (parts[i] !== rear) continue
+    const fall = THREE.MathUtils.smoothstep(hipY - pos.getY(i), -0.02 * stature, 0.08 * stature)
+    if (fall === 0) continue
+    const influence = new Map<number, number>()
+    for (let k = 0; k < 4; k++) {
+      const bone = joints.getComponent(i, k)
+      const weight = weights.getComponent(i, k)
+      if (weight <= 0) continue
+      const transfer = thighs.has(bone) ? weight * fall * 0.65 : 0
+      influence.set(bone, (influence.get(bone) ?? 0) + weight - transfer)
+      influence.set(hips, (influence.get(hips) ?? 0) + transfer)
+    }
+    const strongest = [...influence].sort((a, b) => b[1] - a[1]).slice(0, 4)
+    const total = strongest.reduce((sum, [, w]) => sum + w, 0)
+    for (let k = 0; k < 4; k++) {
+      joints.setComponent(i, k, strongest[k]?.[0] ?? 0)
+      weights.setComponent(i, k, (strongest[k]?.[1] ?? 0) / total)
+    }
+  }
+}
