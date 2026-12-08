@@ -12,7 +12,7 @@
 // guard BLOCKS the turn from ending until the assistant explicitly confirms or
 // re-declares its focus (scripts/focus.mjs) — enforcement, not a reminder.
 import fs from 'node:fs'
-import { PENDING_PATH, STATE_PATH, boardFilePath, readJson, writeJsonAtomic, mergeState } from './dashboard-state.mjs'
+import { PENDING_PATH, STATE_PATH, readJson, writeJsonAtomic, mergeState } from './dashboard-state.mjs'
 import { heldByOtherLiveOwner, readOwnerLock, withdrawHandover } from './batch-singleton.mjs'
 // The injected board obligation, in a pure module so its size is measurable and
 // its content testable (point 436).
@@ -167,30 +167,7 @@ if (sessionClass === CONTEXT_SESSION_CLASS.ATTENDED) {
   }
 }
 
-if (standDown) {
-  process.stdout.write(hookInjectionText({ standDown: true, contextTokens, ceilingNotice }))
-} else {
-// The age of the CANONICAL board file (point 435). It used to stat the
-// scratchpad copy of the retired mirror, which most sessions never write — so
-// the note was silent where it mattered and measured the wrong file where it
-// was not.
-let mtimeNote = ''
-try {
-  const board = boardFilePath()
-  if (fs.existsSync(board)) {
-    const age = Math.round((Date.now() - fs.statSync(board).mtimeMs) / 60000)
-    mtimeNote = ` Letzte Dashboard-Dateiänderung vor ~${age} min.`
-  }
-} catch {
-  // best effort — the reminder itself is the payload
-}
-// The armed focus reconcile is no longer ANNOUNCED here (point 440): the marker
-// written above is what binds, and dashboard-guard-core case (7) refuses the turn
-// end while it stands — naming `focus.mjs confirm`, `focus.mjs set`, the now-card
-// update, the republish and `--synced` in its own block text, which is read
-// exactly when it is needed instead of on every prompt.
-process.stdout.write(hookInjectionText({ mtimeNote, contextTokens, ceilingNotice }))
-}
+process.stdout.write(hookInjectionText({ standDown, contextTokens, ceilingNotice }))
 // The marker follows the successful stdout write. A process killed before the
 // person-facing instruction is injected must leave the next prompt able to ask.
 if (preparedNotice?.speak) markAttendedContextNotice(preparedNotice)

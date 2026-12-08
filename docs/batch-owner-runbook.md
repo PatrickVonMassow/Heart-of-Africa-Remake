@@ -339,6 +339,13 @@ is `CLOSING_STEPS` in `scripts/closing-guard-core.mjs` and is driven with
   point on main and delegate it. Do not fix it ad hoc or drop it. For a problem
   the user only describes or asks about, propose a solution and queue it only
   after the user’s OK in a later message, per CLAUDE.md §6.
+- On every batch-state change, update the dashboard first. Read the whole board
+  and check every section against the current state for currency, consistency,
+  and redundancy. Keep information in its own section and check mobile portrait
+  layout. Edit with `node scripts/board.mjs <cmd>` or publish with
+  `node scripts/board-publish.mjs`. Propose a structural change only as a
+  “Von dir zu klären” card using `node scripts/board.mjs vdzk-add`.
+  The structure contract is in the `batch-dashboard-artifact` memory.
 - Update the board and focus when the current strand, status, or user-facing
   promise changes and at required checkpoints. Use `board.mjs now` or `promote`
   to edit, set focus, and publish together, and `board.mjs done … --next …` to
