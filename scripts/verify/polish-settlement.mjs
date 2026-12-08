@@ -2689,5 +2689,70 @@ if (section('kraal-cattle')) {
   for (const line of await ownedHops('kraal-cattle')) console.log(`  ${line}`)
 }
 
+// The Ahaggar household tent at standing eye height, from the doorway side.
+if (section('tuareg-ehen')) {
+  await goToPlace('tuareg-village')
+  const camp = await page.evaluate(async () => {
+    const { standingClear, PLAYER_RADIUS } = await import('/src/scenes/place/collision.ts')
+    const { EHEN_HEIGHT } = await import('/src/scenes/place/ehen.ts')
+    const { dwellings, radius, colliders } = window.__placeLayout
+    const tents = dwellings.filter((d) => d.kind === 'tent')
+    const mesh = window.__placeScene.getObjectByName('ehen-tents')
+    if (!mesh?.isInstancedMesh || mesh.count !== tents.length || !tents.length) {
+      return { placed: tents.length, drawn: mesh?.count ?? 0 }
+    }
+
+    const slot = mesh.matrix.clone()
+    const aligned = tents.every((d, i) => {
+      mesh.getMatrixAt(i, slot)
+      const m = slot.elements
+      const dx = d.door[0] - m[12]
+      const dz = d.door[1] - m[14]
+      const front = Math.hypot(m[8], m[10])
+      const door = Math.hypot(dx, dz)
+      return Math.hypot(d.x - m[12], d.z - m[14]) < 0.001 &&
+        (dx * m[8] + dz * m[10]) / (front * door) > 0.999
+    })
+
+    // Stand on a clear approach to the doorway. A slight quarter angle keeps
+    // both the opening and the side poles in the frame.
+    for (const offset of [0.24, -0.24, 0]) {
+      for (const d of tents) {
+        const heading = d.rot + offset
+        const pointAt = (dist) => [d.x + Math.sin(heading) * dist, d.z + Math.cos(heading) * dist]
+        const clear = [2.4, 2.8, 3.2, 3.6, 4].every((dist) => {
+          const [x, z] = pointAt(dist)
+          return Math.hypot(x, z) < radius - 1 && standingClear(colliders, x, z, PLAYER_RADIUS)
+        })
+        if (!clear) continue
+        const [x, z] = pointAt(3.6)
+        const player = window.__placePlayer
+        Object.assign(player, { x, z, yaw: heading, pitch: -0.28 })
+        return { placed: tents.length, drawn: mesh.count, aligned, subject: { x: d.x, y: EHEN_HEIGHT / 2, z: d.z } }
+      }
+    }
+    return { placed: tents.length, drawn: mesh.count, aligned }
+  })
+  check('the camp draws each ehen with its opening on the settled door axis',
+    camp.placed > 0 && camp.drawn === camp.placed && camp.aligned, JSON.stringify(camp))
+  await nextFrames(3)
+  const shot = camp.subject && await frame(`415-tuareg-ehen-${VERIFY_GL}`, {
+    local: camp.subject, label: 'the Ahaggar ehen seen from its doorway approach',
+  })
+  check('the Ahaggar ehen is photographed from its walkable doorway approach', !!shot)
+
+  await goToPlace('cairo')
+  const market = await page.evaluate(() => {
+    const placed = window.__placeLayout.dwellings.filter((d) => d.kind === 'tent').length
+    let awnings = 0
+    window.__placeScene.traverse((o) => {
+      if (o.name === 'market-awning' && o.children[0]?.geometry?.type === 'ConeGeometry') awnings++
+    })
+    return { placed, awnings, ehen: !!window.__placeScene.getObjectByName('ehen-tents') }
+  })
+  check('port market tents still draw as canvas canopies',
+    market.placed > 0 && market.awnings === market.placed && !market.ehen, JSON.stringify(market))
+}
+
 await printHopOwners()
 await finishPolishSuite()

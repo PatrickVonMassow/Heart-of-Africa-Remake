@@ -847,7 +847,7 @@ function Granary({ d, mats }: { d: DwellingDef; mats: PlaceMaterials }) {
 /** Canvas canopy used by the port market traders. */
 function MarketAwning({ d, mats }: { d: DwellingDef; mats: PlaceMaterials }) {
   return (
-    <group position={[d.x, 0, d.z]} rotation={[0, d.rot, 0]}>
+    <group name="market-awning" position={[d.x, 0, d.z]} rotation={[0, d.rot, 0]}>
       <mesh position={[0, d.h / 2, 0]} castShadow material={mats.cloth}>
         <coneGeometry args={[d.r * 1.25, d.h, TESSELLATION.granary]} />
       </mesh>
