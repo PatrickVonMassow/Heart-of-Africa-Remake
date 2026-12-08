@@ -48659,3 +48659,36 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Test: a Vitest case on the cattle geometry parameters, plus the kraal-cattle frames of polish-settlement on both backends.
   Source: picture check of the 359 session, 15.11.2026 21:34.
   Bundle: Dorfleben.
+
+- [x] 415. The Tuareg tent reads as a heap of sand (29.07.2026, user in the Tuareg
+  village, North: "what are these cones supposed to be? Sand piles? They look more like
+  mini tents"). They ARE tents — `Tent` in `PlaceScene.tsx` is a single
+  `coneGeometry(r·1.25, h)` in the cloth material, a 0.45-unit pole and a small dark
+  entrance flap. Standing on pale sand in the pale cloth colour, a smooth tall cone
+  reads as a dune, and the flap is far too small to say otherwise. The user's reaction
+  is the correct one: nothing in the shape says "someone lives here".
+  THE REAL FORM IS ALMOST THE OPPOSITE, and it is what makes it readable: a Tuareg tent
+  (ehen) of that period is LOW and WIDE, not tall and pointed — mats or hides stretched
+  over an arched wooden frame, dark against the sand, with the long side open toward the
+  lee and the frame's poles and guy lines visible. Height well under a standing person,
+  width several times the height. RESEARCH IT FIRST against `docs/peoples-1890.md`
+  (Tuareg material is in §2.4 and §7.2) and record what the sources support before
+  modelling; where the evidence is thin, say so in the point rather than inventing
+  detail — the accuracy principle of this project applies to dwellings as much as to
+  clothing, and the guide's own rule is that a real system is never faked.
+  WHAT TO BUILD: replace the cone for the NORTH dwelling kind with the arched form —
+  a low curved shell, dark mat/hide colouring against the light ground, an open side,
+  and the frame legible at eye height (design.md §2.6 asks for structure and weathering
+  at eye height, which a smooth cone cannot carry). Keep it cheap: this is a village
+  dressing element and appears many times.
+  CHECK THE OTHER PEOPLES' TENTS at the same time: the `tent` kind is also used to dress
+  the market in other regions. Those are trade awnings, not dwellings, and must not
+  inherit the desert form — say which shape each use gets.
+  VERIFIABLE: pure Vitest on the geometry description (the north dwelling is wider than
+  it is tall, and the market awning is not the same part), plus the existing layout
+  tests. Live (`scripts/verify/polish.mjs`, BOTH backends, screenshot): the Tuareg
+  village photographed at eye height — the tents must be distinguishable from the ground
+  by colour as well as by shape, which is exactly what fails today.
+  DOCS in the same commit: `docs/peoples-1890.md` §8 (the research-to-game table) gains
+  the dwelling row for the Tuareg, per the standing rule that the implementation
+  sections move with the rendering.
