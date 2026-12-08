@@ -87,7 +87,7 @@ function monumentSilhouette(id: string): NeighbourSilhouette | null {
 
 // The plaster tone of the settlement houses (PlaceScene's plasterDark base).
 const SETTLEMENT_TONE = new THREE.Color('#d3c294')
-const ROUND_KINDS: ReadonlySet<DwellingDef['kind']> = new Set(['hut', 'granary', 'tent'])
+const ROUND_KINDS: ReadonlySet<DwellingDef['kind']> = new Set(['hut', 'granary', 'tent', 'shelter'])
 
 /** A settlement's building fabric as one solid per dwelling (metres). Round
  *  dwellings are cones over their footprint, every other kind a box of the

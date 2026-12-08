@@ -72,6 +72,14 @@ export const VILLAGE_PLANS: Record<string, VillagePlanKind> = {
   san: 'scatter',
 }
 
+/**
+ * Peoples whose camp is built of open-fronted grass shelters instead of huts
+ * with walls and a doorway: the San grass windscreen (*scherm*) over an open
+ * hearth (docs/peoples-1890.md §9; evidence THIN, no roof over the fire in any
+ * source). Their chief and trade spot take the same form, only larger.
+ */
+export const GRASS_SHELTER_PEOPLES: ReadonlySet<string> = new Set(['san'])
+
 export interface RegionPlaceStyle {
   /** Ground material palette: base, alt, patch. */
   ground: [string, string, string]

@@ -173,12 +173,13 @@ describe('no roof hangs into the camera over standable ground (work-order 349)',
     // The labels are worth nothing unless they come from EVERY cell: a reuse
     // that quietly skipped one would shrink the set below, not this count.
     expect(builtCells.size).toBe(PLACES.length * SEEDS.length)
-    // Nine building kinds plus the two enterable huts and the cook-shelter: if
+    // Ten building kinds plus the two enterable huts and the cook-shelter: if
     // a kind stops appearing, the sweep above silently stopped covering it.
     expect([...seenRoofNames].sort()).toEqual([
       'box house roof',
       'cook shelter',
       'granary cap',
+      'grass shelter',
       'hut roof',
       'mosque roof',
       'shed roof',

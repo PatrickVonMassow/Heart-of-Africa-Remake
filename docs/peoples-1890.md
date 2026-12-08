@@ -2795,6 +2795,28 @@ The goats keep their pen as before. The camel peoples' camels are not drawn
 in the village: no village camel exists (only Giza's standing camel), so that
 stays an open item rather than a new system.
 
+### 8.9 The San camp: grass shelters, not beehive huts (point 1521)
+
+**What the record carries.** For the San around 1890 this document holds the
+grass shelter (§4.1, the game's own vignette) and the grass windscreen
+(*scherm*) over an open hearth (§9.3): the standard picture of Kalahari camps,
+**THIN** — Passarge (1896–98, §7.3) puts the San at an open fire but the passages
+read do not describe the windscreen itself, and no source shows a roof over a
+San fire. The plan is design.md §4.5 `scatter`: loose family groups, no lanes,
+no shared fence.
+
+**What the game builds.** Every San residence is a low half-dome of bent sticks
+under grass, open on its front toward its family group (`shelter` in
+`src/scenes/place/layout.ts`, form in `roofClearance.ts` `SHELTER`): no wall and
+no doorway, unlike the region's walled beehive hut, which stays with the Zulu and
+Pedi. The family groups sit at uneven bearings and distances so the camp never
+reads as a ring. The chief's and trade spots, which every village carries for
+the game (§9/§10 of design.md), are the same shelter drawn larger.
+
+**What stays open.** The shelter's exact period form (closed half-dome vs.
+crescent windbreak) is unread in a period source; Passarge's own dwelling
+chapter is the source that would settle it.
+
 ## 9. Keeping the cook-fire alight in the rains (TASKS point 256)
 
 When this was written the game's §19.10 village fire burned unprotected
