@@ -101,20 +101,6 @@ put it is the mistake this line exists to stop.
   Criticality: high - the game is unplayable on the user's weakest machine.
   Placement: directly after 1631, ahead of every other open point (user order 03.12.2026).
   Bundle: Steuerung & Performance.
-- [ ] 1221. The Cairo place ground is no longer flat white at the start.
-  PROBLEM, measured 26.09.2026 on main 96f8c1e: in flow frame `verification/06-start-journal.png`
-  (WebGL 2, 1 FPS at the shutter) the whole foreground floor of the Cairo place is untextured
-  near-white; the frame committed 8–9 days earlier shows the same.
-  FINAL STATE: the cause is found — the shutter fires before the ground material is ready (a
-  check that does not reach its state) or a player really sees a white floor — and fixed; the
-  frame shows the textured place ground on both backends.
-  Criticality: medium — possibly the first view of the game has no ground texture.
-  Test: flow picture check of 06-start-journal on WebGL 2 and WebGPU.
-  Also measured 21.11.2026 (flow, WebGL 2, branch of the device-loss point at 04cd7a1b7): the
-  whole place grey, only name labels, 1 FPS; WebGPU on the same commit drew the full place.
-  Refs: the place scene ground material, scripts/verify/flow.mjs start-journal shutter.
-  Bundle: Siedlungsgeometrie.
-
 - [ ] 1220. The WebGL 2 notice no longer covers the start journal's title.
   PROBLEM, measured 26.09.2026 on main 96f8c1e: flow frame `verification/06-start-journal.png`
   (WebGL 2) shows the dismissible compatibility notice drawn OVER the open journal panel, its

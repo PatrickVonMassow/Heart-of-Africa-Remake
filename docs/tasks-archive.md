@@ -48584,3 +48584,17 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   5. 1341 is dropped (closed as cancelled). After 1482 clothing is done; 1379 stays only as its own later point.
   Add as the FIRST item of 1482's frozen list: the kneeling Bambara woman whose white breast cloth stands off the torso as a stiff ring, so the overhead camera looks into it and the breast is bare. Evidence: /backup/hoa/local/BlosseBrueste.zip (seed 1768195175, place bambara-village, x/z -59.45/-130.99, webgpu, build 39e8ab8; user text "Man kann Frauen in den BH schauen.").
   Bundle: Dorfleben.
+
+- [x] 1221. The Cairo place ground is no longer flat white at the start.
+  PROBLEM, measured 26.09.2026 on main 96f8c1e: in flow frame `verification/06-start-journal.png`
+  (WebGL 2, 1 FPS at the shutter) the whole foreground floor of the Cairo place is untextured
+  near-white; the frame committed 8–9 days earlier shows the same.
+  FINAL STATE: the cause is found — the shutter fires before the ground material is ready (a
+  check that does not reach its state) or a player really sees a white floor — and fixed; the
+  frame shows the textured place ground on both backends.
+  Criticality: medium — possibly the first view of the game has no ground texture.
+  Test: flow picture check of 06-start-journal on WebGL 2 and WebGPU.
+  Also measured 21.11.2026 (flow, WebGL 2, branch of the device-loss point at 04cd7a1b7): the
+  whole place grey, only name labels, 1 FPS; WebGPU on the same commit drew the full place.
+  Refs: the place scene ground material, scripts/verify/flow.mjs start-journal shutter.
+  Bundle: Siedlungsgeometrie.
