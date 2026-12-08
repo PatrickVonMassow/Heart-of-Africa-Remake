@@ -1,0 +1,418 @@
+{
+  "revision": "fc1491fabf45a1faaf1fc58dbcb1bb4c38f11371",
+  "evidencePrefix": "communication-webgl-1796730746996-",
+  "requestedBackend": "webgl",
+  "order": "message-first",
+  "status": "passed",
+  "step": "hud-notice-layout",
+  "frames": [
+    {
+      "name": "communication-webgl-1796730746996-hud-notices-desktop-en.png",
+      "step": "hud-notice-layout",
+      "subject": {
+        "element": ".renderer-warning",
+        "label": "graphics notice, success toast and Chief label"
+      },
+      "pageMs": 20371.70000000298
+    },
+    {
+      "name": "communication-webgl-1796730746996-hud-notices-desktop-de.png",
+      "step": "hud-notice-layout",
+      "subject": {
+        "element": ".renderer-warning",
+        "label": "graphics notice, success toast and Chief label"
+      },
+      "pageMs": 21630.09999999404
+    },
+    {
+      "name": "communication-webgl-1796730746996-hud-notices-portrait-en.png",
+      "step": "hud-notice-layout",
+      "subject": {
+        "element": ".renderer-warning",
+        "label": "graphics notice, success toast and Chief label"
+      },
+      "pageMs": 22698.09999999404
+    },
+    {
+      "name": "communication-webgl-1796730746996-hud-notices-portrait-de.png",
+      "step": "hud-notice-layout",
+      "subject": {
+        "element": ".renderer-warning",
+        "label": "graphics notice, success toast and Chief label"
+      },
+      "pageMs": 23810.20000000298
+    }
+  ],
+  "audio": [],
+  "events": [],
+  "errors": [],
+  "backend": {
+    "isWebGPU": false,
+    "compatibilityMode": false,
+    "coreFeatures": null,
+    "featureLevel": null
+  },
+  "hudNoticeLayouts": [
+    {
+      "view": "desktop",
+      "language": "en",
+      "notice": {
+        "x": 396.390625,
+        "y": 56,
+        "width": 647.203125,
+        "height": 44,
+        "top": 56,
+        "right": 1043.59375,
+        "bottom": 100,
+        "left": 396.390625
+      },
+      "toast": {
+        "x": 526.671875,
+        "y": 106,
+        "width": 386.640625,
+        "height": 30,
+        "top": 106,
+        "right": 913.3125,
+        "bottom": 136,
+        "left": 526.671875
+      },
+      "toastText": "Dummy message: the puzzle of this proof of concept is solved.",
+      "label": {
+        "x": 662.0079345703125,
+        "y": 142.53956604003906,
+        "width": 117.12890625,
+        "height": 54.95416259765625,
+        "top": 142.53956604003906,
+        "right": 779.1368408203125,
+        "bottom": 197.4937286376953,
+        "left": 662.0079345703125
+      },
+      "stack": {
+        "x": 396.390625,
+        "y": 56,
+        "width": 647.203125,
+        "height": 80,
+        "top": 56,
+        "right": 1043.59375,
+        "bottom": 136,
+        "left": 396.390625
+      },
+      "labelOnTop": true,
+      "noticeLines": [
+        {
+          "x": 413.390625,
+          "y": 70,
+          "width": 549.21875,
+          "height": 15,
+          "top": 70,
+          "right": 962.609375,
+          "bottom": 85,
+          "left": 413.390625
+        }
+      ],
+      "toastLines": [
+        {
+          "x": 543.671875,
+          "y": 113,
+          "width": 352.640625,
+          "height": 15,
+          "top": 113,
+          "right": 896.3125,
+          "bottom": 128,
+          "left": 543.671875
+        }
+      ],
+      "shift": 102,
+      "gap": 6
+    },
+    {
+      "view": "desktop",
+      "language": "de",
+      "notice": {
+        "x": 377.953125,
+        "y": 56,
+        "width": 684.078125,
+        "height": 44,
+        "top": 56,
+        "right": 1062.03125,
+        "bottom": 100,
+        "left": 377.953125
+      },
+      "toast": {
+        "x": 521.203125,
+        "y": 106,
+        "width": 397.578125,
+        "height": 30,
+        "top": 106,
+        "right": 918.78125,
+        "bottom": 136,
+        "left": 521.203125
+      },
+      "toastText": "Dummy-Meldung: Das Rätsel dieses Proof of Concept ist gelöst.",
+      "label": {
+        "x": 628.9672241210938,
+        "y": 142.53956604003906,
+        "width": 182.0357666015625,
+        "height": 54.954193115234375,
+        "top": 142.53956604003906,
+        "right": 811.0029907226562,
+        "bottom": 197.49375915527344,
+        "left": 628.9672241210938
+      },
+      "stack": {
+        "x": 377.953125,
+        "y": 56,
+        "width": 684.078125,
+        "height": 80,
+        "top": 56,
+        "right": 1062.03125,
+        "bottom": 136,
+        "left": 377.953125
+      },
+      "labelOnTop": true,
+      "noticeLines": [
+        {
+          "x": 394.953125,
+          "y": 70,
+          "width": 558.3125,
+          "height": 15,
+          "top": 70,
+          "right": 953.265625,
+          "bottom": 85,
+          "left": 394.953125
+        }
+      ],
+      "toastLines": [
+        {
+          "x": 538.203125,
+          "y": 113,
+          "width": 363.578125,
+          "height": 15,
+          "top": 113,
+          "right": 901.78125,
+          "bottom": 128,
+          "left": 538.203125
+        }
+      ],
+      "shift": 102,
+      "gap": 6
+    },
+    {
+      "view": "portrait",
+      "language": "en",
+      "notice": {
+        "x": 39,
+        "y": 56,
+        "width": 312,
+        "height": 66,
+        "top": 56,
+        "right": 351,
+        "bottom": 122,
+        "left": 39
+      },
+      "toast": {
+        "x": 58.5,
+        "y": 128,
+        "width": 273,
+        "height": 46,
+        "top": 128,
+        "right": 331.5,
+        "bottom": 174,
+        "left": 58.5
+      },
+      "toastText": "Dummy message: the puzzle of this proof of concept is solved.",
+      "label": {
+        "x": 136.0066375732422,
+        "y": 180.53958129882812,
+        "width": 117.12890625,
+        "height": 54.95416259765625,
+        "top": 180.53958129882812,
+        "right": 253.1355438232422,
+        "bottom": 235.49374389648438,
+        "left": 136.0066375732422
+      },
+      "stack": {
+        "x": 39,
+        "y": 56,
+        "width": 312,
+        "height": 118,
+        "top": 56,
+        "right": 351,
+        "bottom": 174,
+        "left": 39
+      },
+      "labelOnTop": true,
+      "noticeLines": [
+        {
+          "x": 56,
+          "y": 65,
+          "width": 161.546875,
+          "height": 15,
+          "top": 65,
+          "right": 217.546875,
+          "bottom": 80,
+          "left": 56
+        },
+        {
+          "x": 56,
+          "y": 81,
+          "width": 210.734375,
+          "height": 15,
+          "top": 81,
+          "right": 266.734375,
+          "bottom": 96,
+          "left": 56
+        },
+        {
+          "x": 56,
+          "y": 97,
+          "width": 170.21875,
+          "height": 15,
+          "top": 97,
+          "right": 226.21875,
+          "bottom": 112,
+          "left": 56
+        }
+      ],
+      "toastLines": [
+        {
+          "x": 77.96875,
+          "y": 135,
+          "width": 234.0625,
+          "height": 15,
+          "top": 135,
+          "right": 312.03125,
+          "bottom": 150,
+          "left": 77.96875
+        },
+        {
+          "x": 137.453125,
+          "y": 151,
+          "width": 115.09375,
+          "height": 15,
+          "top": 151,
+          "right": 252.546875,
+          "bottom": 166,
+          "left": 137.453125
+        }
+      ],
+      "shift": 129,
+      "gap": 6
+    },
+    {
+      "view": "portrait",
+      "language": "de",
+      "notice": {
+        "x": 39,
+        "y": 56,
+        "width": 312,
+        "height": 82,
+        "top": 56,
+        "right": 351,
+        "bottom": 138,
+        "left": 39
+      },
+      "toast": {
+        "x": 58.5,
+        "y": 144,
+        "width": 273,
+        "height": 46,
+        "top": 144,
+        "right": 331.5,
+        "bottom": 190,
+        "left": 58.5
+      },
+      "toastText": "Dummy-Meldung: Das Rätsel dieses Proof of Concept ist gelöst.",
+      "label": {
+        "x": 103.34659576416016,
+        "y": 196.53958129882812,
+        "width": 182.03570556640625,
+        "height": 54.95416259765625,
+        "top": 196.53958129882812,
+        "right": 285.3823013305664,
+        "bottom": 251.49374389648438,
+        "left": 103.34659576416016
+      },
+      "stack": {
+        "x": 39,
+        "y": 56,
+        "width": 312,
+        "height": 134,
+        "top": 56,
+        "right": 351,
+        "bottom": 190,
+        "left": 39
+      },
+      "labelOnTop": true,
+      "noticeLines": [
+        {
+          "x": 56,
+          "y": 65,
+          "width": 165.046875,
+          "height": 15,
+          "top": 65,
+          "right": 221.046875,
+          "bottom": 80,
+          "left": 56
+        },
+        {
+          "x": 56,
+          "y": 81,
+          "width": 180.015625,
+          "height": 15,
+          "top": 81,
+          "right": 236.015625,
+          "bottom": 96,
+          "left": 56
+        },
+        {
+          "x": 56,
+          "y": 97,
+          "width": 78.328125,
+          "height": 15,
+          "top": 97,
+          "right": 134.328125,
+          "bottom": 112,
+          "left": 56
+        },
+        {
+          "x": 56,
+          "y": 113,
+          "width": 127.953125,
+          "height": 15,
+          "top": 113,
+          "right": 183.953125,
+          "bottom": 128,
+          "left": 56
+        }
+      ],
+      "toastLines": [
+        {
+          "x": 91.75,
+          "y": 151,
+          "width": 206.484375,
+          "height": 15,
+          "top": 151,
+          "right": 298.234375,
+          "bottom": 166,
+          "left": 91.75
+        },
+        {
+          "x": 118.1875,
+          "y": 167,
+          "width": 153.609375,
+          "height": 15,
+          "top": 167,
+          "right": 271.796875,
+          "bottom": 182,
+          "left": 118.1875
+        }
+      ],
+      "shift": 137,
+      "gap": 6
+    }
+  ],
+  "incompleteAudio": [],
+  "firstHearings": [],
+  "video": "/workspace/hoa/.claude/worktrees/point-1215/verification/communication-webgl-1796730746996-video/page@4f9c8164b70a925dec2233c066bd4f45.webm"
+}
