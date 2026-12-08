@@ -3573,13 +3573,15 @@ if (process.env.VERIFY_SECTION === 'garment-acceptance' && section('garment-acce
 
   for (const place of PLACES) {
     const reportWorld = place === GARMENT_REPORT.place && VERIFY_SEED === GARMENT_REPORT.seed
-    if (reportWorld) await page.evaluate(({ x, z }) => window.__game.setState({ pos: { x, z } }), GARMENT_REPORT)
     await goToPlace(place)
     if (reportWorld) {
-      const state = await page.evaluate(() => {
+      const state = await page.evaluate(({ x, z }) => {
+        // Leaving the starting place sets a new world position. Restore the
+        // report's position once inside its settlement.
+        window.__game.setState({ pos: { x, z } })
         const { seed, placeId, pos } = window.__game.getState()
         return { seed, place: placeId, x: pos.x, z: pos.z }
-      })
+      }, GARMENT_REPORT)
       check('garment acceptance: Bambara report world and position', Object.keys(GARMENT_REPORT).every((key) => state[key] === GARMENT_REPORT[key]), JSON.stringify(state))
     }
     await page.evaluate(() => window.__ui.getState().setDetailLevel('medium'))
