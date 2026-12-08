@@ -48614,3 +48614,32 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   way; the fix covers both notices.
   Refs: the compatibility notice component, the journal panel, verification/06-start-journal.png.
   Bundle: Steuerung & Performance.
+
+- [x] 519. The journal's handwriting exists only on the author's own machine
+  (measured 05.08.2026 while verifying point 394 in this Linux container). The
+  journal's handwritten look (§16/§16.3, acceptance criterion 29) is asked for by
+  NAME alone: `font-family: 'Segoe Script', 'Bradley Hand', 'Comic Sans MS',
+  cursive` (`src/index.css:700`, and the observation input at :885). All three are
+  HOST fonts — Segoe Script ships with Windows, Bradley Hand with macOS, Comic Sans
+  with neither Linux nor Android. Where none is installed the browser falls back to
+  the generic `cursive`, which on this host resolves to DejaVu Sans: an upright
+  sans-serif. The chronicle then reads as plain text, the stroke-by-stroke reveal
+  writes in that plain text, and the whole conceit of a hand-written journal is gone
+  — for every player not on Windows or macOS, and for every verification frame
+  captured off such a host (which is why frames 81/82/83 regenerated in a container
+  are weaker evidence than the Windows-captured originals).
+  FINAL STATE: the handwriting SHIPS WITH THE GAME instead of being borrowed from
+  the host. One open-licence handwriting face is self-hosted as an `@font-face`
+  from a repository-local woff2 (subset to the characters the two language files
+  actually use, German umlauts and ß included), declared FIRST in both stacks with
+  today's host fonts kept behind it and generic `cursive` last. It loads from the
+  bundle like every other asset — never from a CDN, so the game's own look never
+  needs a network — and the licence text travels with the file. Its size is stated
+  in the commit that adds it, per the dependency-justification rule.
+  VERIFIABLE: pure Vitest that both stacks name the bundled family first and that an
+  `@font-face` rule defines it from a repository-local path (no `http(s):` source);
+  and a browser check on this container — which has none of the three system fonts —
+  that the journal's rendered text is actually drawn in the bundled face
+  (`document.fonts.check`) and measures a different width from the generic fallback,
+  so a silent fallback fails loudly instead of quietly producing plain text.
+  Screenshot 81 refreshed on the bundled face.
