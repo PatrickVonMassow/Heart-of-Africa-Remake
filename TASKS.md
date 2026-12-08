@@ -101,14 +101,6 @@ put it is the mistake this line exists to stop.
   Criticality: high - the game is unplayable on the user's weakest machine.
   Placement: directly after 1631, ahead of every other open point (user order 03.12.2026).
   Bundle: Steuerung & Performance.
-- [ ] 1526. Kraal cattle read as antelope
-  Seen 15.11.2026 on the point-359 frames 359-zulu-kraal-1890/1893 (WebGPU and WebGL 2, main e56c8f28c): several cattle carry long, straight, upright horns and a narrow head; they read as oryx or eland rather than Sanga/Nguni cattle (lyre-curved horns, broad head, hump). The Zulu pen's east side also shows an open stretch where a cow stands at the edge.
-  Player impact: a village herd looks like wild antelope standing in a pen.
-  Final state: the cattle in `src/render/cattle.ts` show curved horns, a broad head and a hump per the breeds docs/peoples-1890.md names; the pen reads closed or shows a deliberate gate.
-  Test: a Vitest case on the cattle geometry parameters, plus the kraal-cattle frames of polish-settlement on both backends.
-  Source: picture check of the 359 session, 15.11.2026 21:34.
-  Bundle: Dorfleben.
-
 - [ ] 415. The Tuareg tent reads as a heap of sand (29.07.2026, user in the Tuareg
   village, North: "what are these cones supposed to be? Sand piles? They look more like
   mini tents"). They ARE tents — `Tent` in `PlaceScene.tsx` is a single

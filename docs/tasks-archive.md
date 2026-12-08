@@ -48651,3 +48651,11 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Test: a Vitest sweep that the San layout uses its own dwelling type and plan, plus one first-person frame of the San village.
   Source: finding of the 348 session, 14.11.2026 18:43.
   Bundle: Siedlungsgeometrie.
+
+- [x] 1526. Kraal cattle read as antelope
+  Seen 15.11.2026 on the point-359 frames 359-zulu-kraal-1890/1893 (WebGPU and WebGL 2, main e56c8f28c): several cattle carry long, straight, upright horns and a narrow head; they read as oryx or eland rather than Sanga/Nguni cattle (lyre-curved horns, broad head, hump). The Zulu pen's east side also shows an open stretch where a cow stands at the edge.
+  Player impact: a village herd looks like wild antelope standing in a pen.
+  Final state: the cattle in `src/render/cattle.ts` show curved horns, a broad head and a hump per the breeds docs/peoples-1890.md names; the pen reads closed or shows a deliberate gate.
+  Test: a Vitest case on the cattle geometry parameters, plus the kraal-cattle frames of polish-settlement on both backends.
+  Source: picture check of the 359 session, 15.11.2026 21:34.
+  Bundle: Dorfleben.
