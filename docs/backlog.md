@@ -2659,3 +2659,10 @@ main; its release was cut off this point on 08.12.2026 after three
 cross-vendor rounds each found a new bypass, and is point 1645.
 Kept as false-approval guards: render verification, unexplained red, done-claims.
 Remaining offenders (findings carrier, focus reconcile) are backlog candidates.
+
+- CI Stop release (08.12.2026, cross review of the wait release): the wiring
+  test of `ci-status-guard.mjs` pins source text; a behavioural Stop-hook test
+  (held pure wait, actionable red, wait turning terminal during the probe)
+  would need an injectable state and fetch seam. Non-blocking; no false
+  approval found. `classifyRuns` also undercounts `pendingCount` after branch
+  scoping; the release is covered by `soleRun`, the count itself is cosmetic.
