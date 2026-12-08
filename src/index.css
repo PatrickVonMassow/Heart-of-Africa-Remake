@@ -679,6 +679,24 @@ textarea {
   pointer-events: none;
 }
 
+/* An open journal keeps its title clear (point 1220): the notices centre in the
+   scene left of the panel; a screen too narrow for that drops them to the
+   panel's foot, below its title and tabs. */
+.journal ~ .hud-notice-stack {
+  left: 12px;
+  right: calc(min(420px, 90vw) + 24px);
+  max-width: calc(100% - min(420px, 90vw) - 36px);
+}
+
+@media (max-width: 703px) {
+  .journal ~ .hud-notice-stack {
+    inset-inline: 0;
+    max-width: 80%;
+    top: auto;
+    bottom: 68px;
+  }
+}
+
 .hud-notice-stack > * {
   max-width: 100%;
   overflow-wrap: anywhere;

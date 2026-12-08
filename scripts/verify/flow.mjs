@@ -150,6 +150,32 @@ if (section('core-loop')) {
   // The world behind the journal is the game's first view (point 1221): wait for
   // it to be drawn, not only for the journal DOM.
   await shot('06-start-journal', { element: '.journal', label: 'the departure journal', sceneReady: true })
+  // The graphics notice leaves the journal's title and tabs readable and stays
+  // dismissible (point 1220), on the desktop and a phone-width viewport.
+  const noticeBefore = await page.evaluate(() => {
+    const ui = window.__ui.getState()
+    const before = { fallback: ui.webglFallback, dismissed: ui.webglWarningDismissed }
+    window.__ui.setState({ webglFallback: true, webglWarningDismissed: false })
+    return before
+  })
+  for (const [view, width, height] of [['desktop', 1280, 800], ['phone', 390, 844]]) {
+    await page.setViewportSize({ width, height })
+    await page.waitForFunction(() => document.querySelector('.journal ~ .hud-notice-stack .renderer-warning'))
+    const layout = await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => {
+      const box = (sel) => document.querySelector(sel).getBoundingClientRect()
+      const notice = box('.renderer-warning')
+      const head = [box('.journal header'), box('.journal .journal-tabs')]
+      const overlaps = head.some((b) => notice.left < b.right && b.left < notice.right && notice.top < b.bottom && b.top < notice.bottom)
+      const button = document.querySelector('.renderer-warning button').getBoundingClientRect()
+      const hit = document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2)
+      resolve({ overlaps, dismissible: !!hit?.closest('.renderer-warning button'),
+        inView: notice.left >= 0 && notice.right <= innerWidth && notice.bottom <= innerHeight })
+    }))))
+    check(`Graphics notice clear of the journal title on ${view}`, !layout.overlaps && layout.inView, JSON.stringify(layout))
+    check(`Graphics notice stays dismissible over the open journal on ${view}`, layout.dismissible)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.evaluate((s) => window.__ui.setState({ webglFallback: s.fallback, webglWarningDismissed: s.dismissed }), noticeBefore)
   await page.evaluate(() => window.__game.getState().setJournalOpen(false))
   await page.waitForTimeout(300)
 
