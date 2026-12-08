@@ -121,7 +121,7 @@ It answers from the measured medians of `docs/picture-check-cost.md` §1 (kept i
 lockstep by `run-wait-core.test.mjs`, which parses that table back out) and, under
 that, from the observed §7 band for this shape of run: how long the run is
 expected to take, how long it really took last time, how many frames it owes, and
-and how to wait. The expectation follows the **§7 band** where one exists, not
+how to wait. The expectation follows the **§7 band** where one exists, not
 the shorter §1 plan (point 1137).
 
 **2. Start it in the background, read ONE receipt (point 1641).** Every browser
@@ -129,13 +129,16 @@ suite is launched with Bash `run_in_background`; the harness completion
 notification announces the exit, and the session then makes one result call:
 
 ```
-node scripts/verify/run-wait.mjs --receipt [<log>]                 # the one result call
+node scripts/verify/run-wait.mjs --receipt <log>                   # the one result call
 node scripts/verify/run-wait.mjs --await [<log>] [--timeout <s>]   # drain path only
 ```
 
 `--await` stays for draining a run before a handover; it is not the everyday
-wait. Neither counts as a poll. With no `<log>` both resolve the newest run;
-hang detection and the wait lease are unchanged.
+wait. Neither counts as a poll. Pass the log the run printed at its start
+(`full output → <log>`): without it both resolve the newest live run, which
+beside an overlapping run or a cache-hit receipt is not the one that was
+notified. An exit that left no receipt is judged by its exit code and that log,
+never by a fresh wait. Hang detection and the wait lease are unchanged.
 
 **A build log with no verify record** (a Blender build ending in `exit <code>`)
 is awaited with `run-wait.mjs --await-log <log> [--done '<regex>'] [--timeout <s>]

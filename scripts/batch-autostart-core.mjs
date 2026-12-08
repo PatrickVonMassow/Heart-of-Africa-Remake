@@ -121,8 +121,8 @@ export const RESUME_PROMPT =
   'Dashboard-Guard + ' +
   'prep-guard gruen halten, Vorarbeit waehrend jeder Validierung. WARTEN IST SICHTBAR, ABER NICHT DURCH ' +
   'POLLEN (28.07.2026, praezisiert 10.08.2026): Browser-Suiten STARTEST DU IM HINTERGRUND ' +
-  '(Bash run_in_background) und machst nach der Abschluss-Benachrichtigung EINEN Ergebnisaufruf, ' +
-  '`node scripts/verify/run-wait.mjs --receipt`; ein delegierter Agent meldet sich ebenso selbst. Eine ' +
+  '(Bash run_in_background) und machst nach der Abschluss-Benachrichtigung EINEN Ergebnisaufruf mit dem ' +
+  'Log, das der Lauf gemeldet hat: `node scripts/verify/run-wait.mjs --receipt <log>`; ein delegierter Agent meldet sich ebenso selbst. Eine ' +
   'Poll-Schleife ist verboten: gemessen 10,9 % der gewichteten Ausgabe, laengste Kette 437 Antworten fuer ' +
   'ein Wort. Sichtbar bleibt die Wartestellung trotzdem — der PostToolUse-Hook setzt die ' +
   'In-Flight-Markierung, solange ein Lauf nachweislich laeuft, und nimmt sie zurueck, sobald er vorbei ist. ' +

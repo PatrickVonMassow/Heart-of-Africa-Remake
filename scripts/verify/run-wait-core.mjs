@@ -514,6 +514,14 @@ export function pollBudget({
  * cost repeat calls whenever a run outlived its estimate (532 run-wait calls in
  * seven days). `limitMs` stays as the --await budget for the drain path.
  */
+/** The one way every run is waited for (point 1641). The log is the one the run
+ *  printed at its start (`full output → <log>`): a bare --receipt resolves the
+ *  newest live run, which beside an overlapping run is not this one. */
+const BACKGROUND_WAIT =
+  'launch it in the BACKGROUND (Bash run_in_background) and let the harness completion notification announce ' +
+  'the exit. Then make ONE result call with the log the run printed: ' +
+  '`node scripts/verify/run-wait.mjs --receipt <log>`. No --await, no polling.'
+
 export function waitPlan({ expectedMs = null, limitMs = BLOCKING_LIMIT_MS, observedHighMs = null } = {}) {
   // THE EXPECTATION IS WHAT THE RUN REALLY COSTS (point 1137): where §7 measured
   // this shape of run, its high end outranks the shorter §1 median plan.
@@ -524,19 +532,14 @@ export function waitPlan({ expectedMs = null, limitMs = BLOCKING_LIMIT_MS, obser
     return {
       shape: 'background',
       expectedMs: null,
-      message:
-        'nothing measured for this selection — launch it in the BACKGROUND and let the completion ' +
-        'notification carry it; do not invent a poll interval.',
+      message: `nothing measured for this selection — ${BACKGROUND_WAIT}`,
     }
   }
   return {
     shape: 'background',
     expectedMs: expected,
     timeoutMs: limitMs,
-    message:
-      `expected ${formatDuration(expected)} — launch it in the BACKGROUND (Bash run_in_background) and let the ` +
-      'harness completion notification announce the exit. Then make ONE result call: ' +
-      '`node scripts/verify/run-wait.mjs --receipt`. No --await, no polling.',
+    message: `expected ${formatDuration(expected)} — ${BACKGROUND_WAIT}`,
   }
 }
 
