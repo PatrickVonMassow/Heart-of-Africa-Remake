@@ -127,10 +127,17 @@ describe('a non-owner deposits a request and the owner drains it', () => {
     expect(readFileSync(join(dir, 'findings-carrier.md'), 'utf8')).toContain('queued 481')
   })
 
-  it('keeps findings and requests apart in the drain report', () => {
+  it('lists findings and requests in one drain report and records a duplicate closure', () => {
     deposit()
     run(['--record', 'Ein Befund', '--detail', 'Belegt.', '--session', 'deadbeefcafe'])
-    expect(run(['--drain'])).toMatch(/1 waiting, 1 request\(s\), 0 landed/)
+    const report = run(['--drain'])
+    expect(report).toMatch(/1 waiting, 1 request\(s\), 0 landed/)
+    expect(report).toContain('Ein Befund')
+    expect(report).toContain('Anfragen aus einem Nebenfenster einreihen')
+
+    run(['--drained', 'Ein Befund', '--why', 'duplicate: point 481'])
+    expect(carrierText()).toContain('drained without a point: duplicate: point 481')
+    expect(run(['--drain'])).toMatch(/0 waiting, 1 request\(s\), 1 landed/)
   })
 
   it('counts a finding titled like a request head as a FINDING', () => {
