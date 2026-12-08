@@ -105,6 +105,33 @@ if (section('entry-written')) {
     `${early.len} → ${laterLen} chars`,
   )
   await shot('81-handwriting', { element: '.journal .entry.writing', label: 'the entry being written' })
+  // The handwriting ships with the game: the entry must be drawn in the bundled face,
+  // not a silent host fallback (this container has none of the host script fonts).
+  const face = await page.evaluate(async () => {
+    const p = document.querySelector('.journal .entry.writing p') ?? document.querySelector('.journal .entry p')
+    const cs = getComputedStyle(p)
+    await document.fonts.load(`${cs.fontSize} 'La Belle Aurore'`)
+    const width = (family) => {
+      const probe = document.createElement('span')
+      probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font-size:${cs.fontSize};font-family:${family}`
+      probe.textContent = 'Ich kam zurück und fand die Kraale leer — Größe, Übel'
+      document.body.append(probe)
+      const w = probe.getBoundingClientRect().width
+      probe.remove()
+      return w
+    }
+    return {
+      first: cs.fontFamily.split(',')[0].trim(),
+      loaded: document.fonts.check(`${cs.fontSize} 'La Belle Aurore'`),
+      bundled: width(cs.fontFamily),
+      generic: width('cursive'),
+    }
+  })
+  check(
+    'the journal is drawn in the bundled handwriting face',
+    /La Belle Aurore/.test(face.first) && face.loaded && Math.abs(face.bundled - face.generic) > 4,
+    `${face.first} loaded=${face.loaded} ${face.bundled.toFixed(0)}px vs cursive ${face.generic.toFixed(0)}px`,
+  )
   // Wait for the stroke animation to END (a fixed sleep undershoots when a loaded
   // headless main thread slows the reveal's timer under full-regression load).
   await page.waitForFunction(() => document.querySelectorAll('.journal .entry.writing').length === 0, null, { timeout: 25000 }).catch(() => {})
