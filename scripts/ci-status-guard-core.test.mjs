@@ -1472,7 +1472,7 @@ describe('charged reds', () => {
 describe('stopMayReleaseWait — the Stop hook releases a pure wait only under a live observer', () => {
   const obs = (ref, sha, runId, state = 'pending') => ({
     target: { ref, sha },
-    classification: { state, workflowName: 'CI', runId },
+    classification: { state, workflowName: 'CI', runId, pendingCount: 1 },
   })
   const a = obs('refs/heads/main', 'aaa', 1)
   const b = obs('refs/heads/feat/9-x', 'bbb', 2)
@@ -1492,6 +1492,26 @@ describe('stopMayReleaseWait — the Stop hook releases a pure wait only under a
 
   it('keeps the block when a second ref is still pending beside the observed one', () => {
     expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [a, b] })).toBe(false)
+  })
+
+  it('keeps the block when a second workflow runs on the same sha (classifyRuns folds it)', () => {
+    const runs = [
+      run({ databaseId: 1, status: 'in_progress', conclusion: null, workflowName: 'CI' }),
+      run({ databaseId: 2, status: 'queued', conclusion: null, workflowName: 'Deploy' }),
+    ]
+    const classification = classifyRuns(runs, HEAD)
+    expect(classification.pendingCount).toBe(2)
+    const observation = { target: { ref: 'refs/heads/main', sha: HEAD }, classification }
+    const wait = { state: 'pending', wakeToken: 'tok', identity: ciWaitIdentity(observation) }
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait: wait, observerAlive: true, observations: [observation] })).toBe(false)
+    const single = { ...observation, classification: classifyRuns(runs.slice(0, 1), HEAD) }
+    const singleWait = { ...wait, identity: ciWaitIdentity(single) }
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait: singleWait, observerAlive: true, observations: [single] })).toBe(true)
+  })
+
+  it('keeps the block for a cached or re-run wait that does not state its pending count', () => {
+    const cached = { ...a, classification: { ...a.classification, pendingCount: null } }
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [cached] })).toBe(false)
   })
 
   it('ignores concluded runs and never releases a red', () => {

@@ -24,6 +24,10 @@ describe('the CI guard wires the durable observer', () => {
     expect(code).toMatch(/inputs\?\.observed \? null : inputs\?\.decision/)
   })
 
+  it('swallows an asynchronous spawn error on both detached launches', () => {
+    expect(code.match(/child\.on\('error', \(\) => \{\}\)/g)?.length).toBe(2)
+  })
+
   it('persists the renewable record before starting its detached observer', () => {
     expect(code).toMatch(/mutateState\([\s\S]*?reconcileCiWait\([\s\S]*?ciWait: nextWait/)
     expect(code).toMatch(/durableWait = persisted\?\.ciWait[\s\S]*?startWaitObserver\(durableWait\)/)

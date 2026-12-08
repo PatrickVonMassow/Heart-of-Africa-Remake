@@ -139,6 +139,7 @@ function startWaitObserver(wait) {
       windowsHide: true,
       stdio: 'ignore',
     })
+    child.on('error', () => {}) // a failed launch must not crash the Stop hook
     child.unref()
     return true
   } catch {
@@ -160,6 +161,7 @@ function requestSuccessor(wait) {
       windowsHide: true,
       stdio: 'ignore',
     })
+    child.on('error', () => {}) // a failed launch must not crash the Stop hook
     child.unref()
     return true
   } catch {
