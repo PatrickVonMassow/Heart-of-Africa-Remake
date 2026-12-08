@@ -62,6 +62,7 @@ import {
   observeCiWait,
   sweepTargets,
   stopMayReleaseWait,
+  launchDetached,
 } from './ci-status-guard-core.mjs'
 import {
   JOBS_PAGE_SIZE,
@@ -132,41 +133,17 @@ function mutateState(mutator, { now = Date.now(), waitMs = 2000 } = {}) {
 function startWaitObserver(wait) {
   const assessment = assessCiWait({ wait, probePid })
   if (!assessment.pending || !assessment.repair) return false
-  try {
-    const child = spawn(process.execPath, [SELF, '--observe', wait.wakeToken], {
-      cwd: REPO_ROOT,
-      detached: true,
-      windowsHide: true,
-      stdio: 'ignore',
-    })
-    child.on('error', () => {}) // a failed launch must not crash the Stop hook
-    child.unref()
-    return true
-  } catch {
-    return false
-  }
+  return launchDetached(spawn, process.execPath, [SELF, '--observe', wait.wakeToken], REPO_ROOT)
 }
 
 function requestSuccessor(wait) {
-  try {
-    const child = spawn(process.execPath, [
-      AUTOSTART,
-      '--immediate',
-      '--cause', 'ci-terminal',
-      '--wake-token', wait.wakeToken,
-      '--ci-result', wait.terminal?.verdict ?? wait.state,
-    ], {
-      cwd: REPO_ROOT,
-      detached: true,
-      windowsHide: true,
-      stdio: 'ignore',
-    })
-    child.on('error', () => {}) // a failed launch must not crash the Stop hook
-    child.unref()
-    return true
-  } catch {
-    return false
-  }
+  return launchDetached(spawn, process.execPath, [
+    AUTOSTART,
+    '--immediate',
+    '--cause', 'ci-terminal',
+    '--wake-token', wait.wakeToken,
+    '--ci-result', wait.terminal?.verdict ?? wait.state,
+  ], REPO_ROOT)
 }
 
 /** Keep the event-driven wake alive through a still-running predecessor. The
@@ -819,6 +796,7 @@ export async function gatherCiStatusInputs({ sessionId = '', readOnly = false } 
       durableWait,
       observerAlive: assessCiWait({ wait: durableWait, probePid }).observerAlive,
       observations: (swept.observations ?? []).filter((item) => item?.target?.disposition !== 'report'),
+      failedOpen: swept.failedOpen,
     })
   }
 

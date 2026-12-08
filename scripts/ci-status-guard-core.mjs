@@ -203,14 +203,12 @@ export function classifyRuns(runs, headSha, gate = {}) {
     const newestPerWorkflow = newestPerWorkflowFrom(mine)
 
     let pending = null
-    let pendingCount = 0
     let success = null
     for (const r of newestPerWorkflow.values()) {
       const status = String(r?.status ?? '')
       const conclusion = String(r?.conclusion ?? '')
       if (status !== 'completed') {
         pending = r // queued / in_progress / waiting — CI still deciding
-        pendingCount += 1
         continue
       }
       if (FAILED_CONCLUSIONS.has(conclusion)) {
@@ -226,6 +224,8 @@ export function classifyRuns(runs, headSha, gate = {}) {
       if (OK_CONCLUSIONS.has(conclusion)) success = r
       // unknown conclusion (stale, action_required, …) → counts as nothing (fail-open)
     }
+    // Counted over the raw runs: same-named workflows must not fold into one.
+    const pendingCount = mine.filter((r) => String(r?.status ?? '') !== 'completed').length
     if (pending) return { state: 'pending', runId: runId(pending), workflowName: runName(pending), pendingCount }
     if (success) return { state: 'success', runId: runId(success), workflowName: runName(success) }
     return { state: 'none' }
@@ -475,13 +475,27 @@ export function observeCiWait(wait, classification, { now = Date.now() } = {}) {
  * observed run IS that wait: an unrelated wake token, a second pending ref or
  * workflow, or a failed observer launch keeps the block (cross-vendor review 08.12.2026).
  */
-export function stopMayReleaseWait({ waitOnly, durableWait, observerAlive, observations = [] } = {}) {
+/** Launch a detached child; its asynchronous `error` is swallowed so a failed
+ * launch never crashes the Stop hook. False when spawn throws synchronously. */
+export function launchDetached(spawnFn, command, args, cwd) {
+  try {
+    const child = spawnFn(command, args, { cwd, detached: true, windowsHide: true, stdio: 'ignore' })
+    child.on('error', () => {})
+    child.unref()
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function stopMayReleaseWait({ waitOnly, durableWait, observerAlive, observations = [], failedOpen = [] } = {}) {
   if (waitOnly !== true || observerAlive !== true) return false
   if (durableWait?.state !== 'pending' || !durableWait?.wakeToken || !durableWait?.identity) return false
-  const pending = observations.filter((item) => item?.classification?.state === 'pending')
-  // pendingCount 1: a second workflow running on the same sha is folded into
-  // one observation by classifyRuns and must not hide behind the observed one.
-  return pending.length > 0 && pending.every((item) =>
+  // Deliberately coarse: EVERY observation of the sweep must be this one wait
+  // with exactly one unfinished run, and nothing failed open; any other ref,
+  // red, waived red or sibling run keeps the block.
+  if ((failedOpen ?? []).length > 0 || observations.length === 0) return false
+  return observations.every((item) => item?.classification?.state === 'pending' &&
     item.classification.pendingCount === 1 && ciWaitIdentity(item) === durableWait.identity)
 }
 

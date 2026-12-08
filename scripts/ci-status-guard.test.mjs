@@ -24,15 +24,14 @@ describe('the CI guard wires the durable observer', () => {
     expect(code).toMatch(/inputs\?\.observed \? null : inputs\?\.decision/)
   })
 
-  it('swallows an asynchronous spawn error on both detached launches', () => {
-    expect(code.match(/child\.on\('error', \(\) => \{\}\)/g)?.length).toBe(2)
+  it('routes both detached launches through launchDetached', () => {
+    expect(code.match(/launchDetached\(spawn, process\.execPath/g)?.length).toBe(2)
   })
 
   it('persists the renewable record before starting its detached observer', () => {
     expect(code).toMatch(/mutateState\([\s\S]*?reconcileCiWait\([\s\S]*?ciWait: nextWait/)
     expect(code).toMatch(/durableWait = persisted\?\.ciWait[\s\S]*?startWaitObserver\(durableWait\)/)
-    expect(code).toMatch(/spawn\(process\.execPath, \[SELF, '--observe', wait\.wakeToken\]/)
-    expect(code).toMatch(/detached: true/)
+    expect(code).toMatch(/launchDetached\(spawn, process\.execPath, \[SELF, '--observe', wait\.wakeToken\]/)
   })
 
   it('claims one observer durably and polls by bounded backoff past the interaction deadline', () => {

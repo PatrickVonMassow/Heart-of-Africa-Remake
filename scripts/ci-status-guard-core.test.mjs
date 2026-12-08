@@ -4,8 +4,10 @@
 import { describe, it, expect } from 'vitest'
 import { assessCiWait } from './batch-in-flight-core.mjs'
 import { ciTerminalPrompt, successorStartDecision, SUCCESSOR_TRIGGERS } from './batch-autostart-core.mjs'
+import { EventEmitter } from 'node:events'
 import {
   stopMayReleaseWait,
+  launchDetached,
   acknowledgeCiWaitState,
   blockReason,
   cachedAnswer,
@@ -1509,14 +1511,31 @@ describe('stopMayReleaseWait — the Stop hook releases a pure wait only under a
     expect(stopMayReleaseWait({ waitOnly: true, durableWait: singleWait, observerAlive: true, observations: [single] })).toBe(true)
   })
 
+  it('counts same-named pending workflows separately', () => {
+    const runs = [
+      run({ databaseId: 1, status: 'in_progress', conclusion: null }),
+      run({ databaseId: 2, status: 'queued', conclusion: null }),
+    ]
+    expect(classifyRuns(runs, HEAD).pendingCount).toBe(2)
+  })
+
+  it('survives an asynchronous spawn error and reports a synchronous one', async () => {
+    const child = new EventEmitter()
+    child.unref = () => {}
+    expect(launchDetached(() => child, 'node', [], '.')).toBe(true)
+    await new Promise((done) => setImmediate(() => { child.emit('error', new Error('ENOENT')); done() }))
+    expect(launchDetached(() => { throw new Error('EAGAIN') }, 'node', [], '.')).toBe(false)
+  })
+
   it('keeps the block for a cached or re-run wait that does not state its pending count', () => {
     const cached = { ...a, classification: { ...a.classification, pendingCount: null } }
     expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [cached] })).toBe(false)
   })
 
-  it('ignores concluded runs and never releases a red', () => {
-    const done = obs('refs/heads/feat/9-x', 'bbb', 2, 'success')
-    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [a, done] })).toBe(true)
+  it('keeps the block beside any other observation, a waived red, or a fail-open', () => {
+    const done = obs('refs/heads/feat/9-x', 'bbb', 2, 'failed')
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [a, done] })).toBe(false)
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [a], failedOpen: ['x'] })).toBe(false)
     expect(stopMayReleaseWait({ waitOnly: false, durableWait, observerAlive: true, observations: [a] })).toBe(false)
   })
 })

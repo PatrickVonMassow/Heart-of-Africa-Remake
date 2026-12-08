@@ -2649,7 +2649,8 @@ Switched off (user approval 07.12.2026):
   successor on the verdict; the block was a full-context poll loop. Release
   needs a measured-live observer holding every pending run
   (`stopMayReleaseWait`); a failed launch, an unrelated token, a second
-  pending ref or workflow still blocks, as do reds and the preflight. Veto effect: drop
+  pending ref or workflow, any other observation in the sweep or a fail-open
+  still blocks, as do reds and the preflight. Veto effect: drop
   the `observed` release in `ci-status-guard.mjs` `main()`.
 - **Board HEAD freshness** (`dashboard-guard` invariant 2). Why: a moved HEAD
   forced a four-section re-review after every commit; the content invariants
