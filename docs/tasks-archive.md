@@ -48463,3 +48463,11 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   User approval 07.12.2026: "Ja, alle übergeben und dieses Paket vorne in der Queue einreihen lassen."
   Source: user request of 07.12.2026 20:27 UTC via the findings carrier (session 018a1c38).
   Bundle: Claude-Entlastung.
+
+- [x] 1638. Bundle routine bookkeeping per work phase
+  Problem: the Claude weekly volume runs out after ~2/3 of the week while OpenAI keeps ~30 % reserve; volume is driven by calls x context (last 7 days: 13,833 Opus calls, Ø 94k context, ~43k fixed base load per session, ~3,100 bookkeeping calls, 532 verify/run-wait calls). Package target: ~1/3 less Claude weekly consumption.
+  Final state: routine bookkeeping (board.mjs, focus.mjs, batch-in-flight.mjs, batch-boundary.mjs, board-queue.mjs, finding.mjs) runs per work phase, not per step: board/focus/in-flight/boundary are updated only on real state changes and at mandated checkpoints; independent read queries run in one call; unchanged results are reused until the next relevant mutation. Apply the existing finding-intake threshold and duplicate closing consistently. Where a merge of several calls into one existing command is a simplification, do it; no new abstraction. Mandatory checks and their timing stay. Measured by the baseline point: fewer bookkeeping calls per landed point.
+  Bounds: User order 07.12.2026: queue this whole package ("Claude-Entlastung") at the HEAD of the work order, in this order: Vorher/Nachher messen (baseline first), Buchhaltung bündeln, Grundlast kürzen, Knappe Ausgaben, Suiten im Hintergrund laufen lassen, Strava/Drive/Gmail/Calendar entfernen, Ablehnungsschleifen der Stop-Hooks abbauen, Mehr an OpenAI. Infrastructure freeze applies: simplifications and deletions only, no new guards/ledgers/routers. Required proof, render/mechanism evidence, post-merge gate, per-action preflight, cross-vendor review and §7.2 SUSPECT/red-run rules stay unchanged. The 122k context fence stays.
+  User approval 07.12.2026: "Ja, alle übergeben und dieses Paket vorne in der Queue einreihen lassen."
+  Source: user request of 07.12.2026 20:28 UTC via the findings carrier (session 018a1c38).
+  Bundle: Claude-Entlastung.
