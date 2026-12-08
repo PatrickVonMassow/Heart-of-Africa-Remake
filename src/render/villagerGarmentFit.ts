@@ -239,3 +239,33 @@ export function drapeChestWrapper(
     writeWeights(joints, weights, i, influence)
   }
 }
+
+/** Let each side of the front hem follow its own shin through a stride. The
+ * upper panel and the back of the wrapper retain their original drape. */
+export function followShinsAtWrapperHem(cloth: THREE.BufferGeometry, bones: readonly string[], kneeY: number, stature: number): void {
+  const pos = cloth.getAttribute('position') as THREE.BufferAttribute
+  const joints = cloth.getAttribute('skinIndex') as THREE.BufferAttribute
+  const weights = cloth.getAttribute('skinWeight') as THREE.BufferAttribute
+  const shinOf = new Map(['L', 'R'].map((side) => [bones.indexOf(`thigh.${side}`), bones.indexOf(`shin.${side}`)]))
+  let hem = Infinity
+  for (let i = 0; i < pos.count; i++) hem = Math.min(hem, pos.getY(i))
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i)
+    const front = THREE.MathUtils.smoothstep(z / Math.hypot(x, z), 0.1, 0.85)
+    const blend = front * (1 - THREE.MathUtils.smoothstep(y, hem, kneeY))
+    if (blend === 0) continue
+    const influence = new Map<number, number>()
+    for (let k = 0; k < 4; k++) {
+      const bone = joints.getComponent(i, k)
+      const weight = weights.getComponent(i, k)
+      if (weight <= 0) continue
+      const shin = shinOf.get(bone)
+      const transfer = shin === undefined ? 0 : weight * blend * 0.55
+      influence.set(bone, (influence.get(bone) ?? 0) + weight - transfer)
+      if (shin !== undefined) influence.set(shin, (influence.get(shin) ?? 0) + transfer)
+    }
+    writeWeights(joints, weights, i, influence)
+    pos.setZ(i, z + 0.009 * stature * blend)
+  }
+  cloth.computeVertexNormals()
+}

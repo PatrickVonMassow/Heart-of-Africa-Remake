@@ -107,10 +107,28 @@ it('shares the chest wrapper mid-panel between thighs, while keeping the waist w
     for (let i = 0; i < pos.count; i++) {
       const before = share(raw, i, left) - share(raw, i, right)
       const after = share(fitted, i, left) - share(fitted, i, right)
-      if (wear === 'waist' || pos.getY(i) <= kneeY || pos.getY(i) >= hipY - 0.035 * stature) {
+      if (pos.getY(i) >= kneeY && (wear === 'waist' || pos.getY(i) >= hipY - 0.035 * stature)) {
         expect(after).toBeCloseTo(before, 6)
-      } else if (Math.abs(before) - Math.abs(after) > 0.15) softened++
+      } else if (wear === 'chest' && pos.getY(i) > kneeY && Math.abs(before) - Math.abs(after) > 0.15) softened++
     }
   }
   expect(softened).toBeGreaterThan(30)
+})
+
+it.each(['chest', 'waist'] as const)('gives the %s wrapper’s front hem shin follow and room for the stride', (wear) => {
+  const person = gltfPerson(asset, 'female', 'adult')
+  const garment = layer('wrapLong', wear)
+  const raw = unaltered(person, garment)
+  const cloth = gltfGarment(asset, person, garment)!
+  const pos = raw.getAttribute('position')
+  const fitted = cloth.getAttribute('position')
+  let follows = 0
+  for (let i = 0; i < pos.count; i++) {
+    const depth = fitted.getZ(i) - pos.getZ(i)
+    if (pos.getZ(i) <= 0 || pos.getY(i) >= person.p.kneeY) expect(depth).toBeCloseTo(0, 7)
+    if (depth <= 0.004 * person.p.stature) continue
+    const shin = asset.bones.indexOf(pos.getX(i) > 0 ? 'shin.L' : 'shin.R')
+    if (share(cloth, i, shin) > share(raw, i, shin) + 0.1) follows++
+  }
+  expect(follows).toBeGreaterThan(10)
 })
