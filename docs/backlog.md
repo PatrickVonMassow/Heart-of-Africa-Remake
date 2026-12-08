@@ -2671,3 +2671,9 @@ Remaining offenders (findings carrier, focus reconcile) are backlog candidates.
   the San trade and chief spots are now open grass shelters but keep the
   labels "Market Hut" and "Chief's Hut". Naming only; the San had no chiefs in
   the Zulu sense, so a people-specific label wants a design decision first.
+- Journal dates vs status bar (08.12.2026, polish-settlement WebGPU frames
+  348-san-flame-on-hearth-rain and 135-fire-cook-shelter-rain on main
+  0312773): the status bar reads 15.01.1890 while the San and Bemba diary
+  entries are dated July 15, 1890 and the Tuareg entry January 15, 1890.
+  Likely test staging (the season sections set the date); becomes a point
+  only if a player can reach it.
