@@ -1014,9 +1014,11 @@ describe('the saved login', () => {
 // may not judge — and must recognise it BEFORE it spends an allowance on it. The
 // first lane of another vendor then reviews it through its own runtime.
 describe('a range the CROSS LANE authored', () => {
-  it('spends no codex call on its own work and runs the main chain through its runtime instead', () => {
+  it('sends a cross-authored range to the main reviewer even at offload', () => {
     writeFileSync(join(dir, 'calls.log'), '')
-    const r = run(['--sha', crossSha, '--point', '667', '--brief', 'judge the authoring lane'])
+    const routing = join(dir, 'offload-routing.json')
+    writeFileSync(routing, JSON.stringify({ setting: 'offload' }))
+    const r = run(['--sha', crossSha, '--point', '667', '--brief', 'judge the authoring lane'], { LANE_ROUTING_FILE: routing })
     expect(r.status, `${r.stdout}${r.stderr}`).toBe(0)
     // Not one codex call — not even the model-id probe: the question is answered from
     // the trailers, and paying for a review the cross lane may not give is the waste

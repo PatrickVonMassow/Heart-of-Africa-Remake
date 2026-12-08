@@ -7,7 +7,7 @@ import { AUTHORING_COMMISSION_KIND, AUTHORING_FRAMINGS, SCARCE_ESCALATION_ROUNDS
 import { AUTHOR_ROLES, uncommittedSummary } from './author-delegate-core.mjs'
 import { commitsSince, ledgerSnapshot, pushBranch, recordAuthoringCommission, restoreLedger, uncommittedNumstat } from './author-delegate.mjs'
 import { writeState as writeSwitchState } from './lane-switch-core.mjs'
-import { CROSS, SCARCE, trailerFor } from './model-lanes.mjs'
+import { CROSS, MAIN, SCARCE, trailerFor } from './model-lanes.mjs'
 
 const root = resolve(process.cwd())
 const script = resolve(root, 'scripts', 'author-delegate.mjs')
@@ -535,25 +535,27 @@ describe('pushBranch and the fast gate', () => {
 })
 
 describe('author-delegate --lane: one command for every authoring lane', () => {
-  function laneFixture(state = 'on') {
+  function laneFixture(state = 'on', routing = { setting: 'prefer-cross' }) {
     const dir = mkdtempSync(join(tmpdir(), 'hoa-author-lane-cli-'))
     dirs.push(dir)
     const records = join(dir, 'reviews.jsonl')
     const laneSwitch = join(dir, 'lane-switch.json')
     const findings = join(dir, 'findings.md')
+    const laneRouting = join(dir, 'lane-routing.json')
+    writeFileSync(laneRouting, JSON.stringify(routing))
     writeFileSync(records, '')
     writeFileSync(laneSwitch, JSON.stringify({ lanes: { scarce: writeSwitchState(state, { why: 'test decision', by: 'test', now: 1 }) } }))
     writeFileSync(findings, 'F1 | scripts/a.mjs | retain the invariant\n')
-    return { records, laneSwitch, findings }
+    return { records, laneSwitch, findings, laneRouting }
   }
 
-  function runLane(args, state = 'on') {
-    const files = laneFixture(state)
+  function runLane(args, state = 'on', routing) {
+    const files = laneFixture(state, routing)
     return spawnSync(process.execPath, [script, ...args.map((arg) => (arg === '<findings>' ? files.findings : arg))], {
       cwd: root,
       encoding: 'utf8',
       windowsHide: true,
-      env: { ...process.env, AUTHOR_REVIEW_RECORDS_FILE: files.records, LANE_SWITCH_FILE: files.laneSwitch, CLOUD_SWITCH_FILE: noCloudFile() },
+      env: { ...process.env, AUTHOR_REVIEW_RECORDS_FILE: files.records, LANE_SWITCH_FILE: files.laneSwitch, LANE_ROUTING_FILE: files.laneRouting, CLOUD_SWITCH_FILE: noCloudFile() },
     })
   }
 
@@ -620,6 +622,31 @@ describe('author-delegate --lane: one command for every authoring lane', () => {
     expect(result.status, result.stderr).toBe(0)
     expect(result.stdout).toContain(`codex exec --color never --dangerously-bypass-approvals-and-sandbox -m ${CROSS.modelId} -c model_reasoning_effort=${CROSS.reasoningEffort}`)
     expect(result.stdout).toContain(`Co-Authored-By: ${trailerFor('cross')}`)
+  })
+
+  it('commissions offload work only in the tool-enabled cross-lane prompt', () => {
+    const args = ['--point', '999991', '--findings', '<findings>', '--dry-run', '--anyway']
+    const cross = ['--lane', 'cross', ...args]
+    const offload = runLane(cross, 'on', { setting: 'offload' })
+    expect(offload.status, offload.stderr).toBe(0)
+    expect(offload.stdout).toContain('Run the covering browser tier suites')
+    expect(offload.stdout).toContain('Collect test, CI and picture evidence paths and prepare the board update text.')
+    expect(offload.stdout).toContain('When a run is red, diagnose it.')
+    expect(offload.stdout).toContain('The main chain keeps the bundle LARGE on main, the picture verdict, landing and board publication.')
+    expect(offload.stdout).toContain(`A session on ${MAIN.displayName} then REVIEWS`)
+    expect(offload.stdout).not.toContain('suites are NOT yours to run')
+
+    const outage = { outage: 'unreachable', since: Date.now(), probeAt: Date.now() + 600_000 }
+    for (const [command, routing] of [
+      [cross, { setting: 'prefer-cross' }],
+      [cross, { setting: 'offload', fallback: outage }],
+      [['--lane', 'scarce', ...args], { setting: 'offload' }],
+    ]) {
+      const result = runLane(command, 'on', routing)
+      expect(result.status, result.stderr).toBe(0)
+      expect(result.stdout).toContain('suites are NOT yours to run')
+      expect(result.stdout).not.toContain('Collect test, CI and picture evidence paths')
+    }
   })
 
   it('does not let --anyway bypass the shared lane switch', () => {

@@ -41,9 +41,12 @@ import {
 const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const legacySettingFor = (setting) => Object.keys(LEGACY.routingSettings).find((key) => LEGACY.routingSettings[key] === setting)
 
+const OFFLOAD_KINDS = ['worktree-suites', 'evidence', 'board-text']
+const EXISTING_CROSS_KINDS = ['review', ...ASK_KINDS, 'author']
+
 describe('the settings themselves', () => {
-  it('are ordered from the least cross-lane work to the most, with the default in the middle', () => {
-    expect(SETTINGS).toEqual(['main-only', 'default', 'prefer-cross'])
+  it('are ordered from the least cross-lane work to the most, with the default unchanged', () => {
+    expect(SETTINGS).toEqual(['main-only', 'default', 'prefer-cross', 'offload'])
     expect(DEFAULT_SETTING).toBe('default')
     for (const s of SETTINGS) expect(SETTING_NOTES[s]).toBeTruthy()
     expect(NEVER_ROUTED.length).toBeGreaterThan(0)
@@ -52,7 +55,7 @@ describe('the settings themselves', () => {
   it('carry every kind that can actually be routed, and no kind nothing can', () => {
     // `author` joined the table when scripts/author-delegate.mjs made it routable
     // (point 667) — the switch's biggest lever, and the reason it exists.
-    expect(KINDS).toEqual(['review', ...ASK_KINDS, 'author'])
+    expect(KINDS).toEqual([...EXISTING_CROSS_KINDS, ...OFFLOAD_KINDS])
     for (const kind of KINDS) expect(KIND_NOTES[kind]).toBeTruthy()
   })
 
@@ -76,16 +79,27 @@ describe('routing', () => {
   it('sends review and enumerate to the cross lane at default, keeping the other kinds on the main chain', () => {
     expect(routeFor('review', 'default')).toBe('cross')
     expect(routeFor('enumerate', 'default')).toBe('cross')
-    for (const kind of ['diagnose', 'audit', 'explain', 'author']) expect(routeFor(kind, 'default'), kind).toBe('main')
+    for (const kind of ['diagnose', 'audit', 'explain', 'author', ...OFFLOAD_KINDS]) expect(routeFor(kind, 'default'), kind).toBe('main')
     expect(kindsToLane('cross', 'default')).toEqual(['review', 'enumerate'])
-    expect(kindsToLane('main', 'default')).toEqual(['diagnose', 'audit', 'explain', 'author'])
+    expect(kindsToLane('main', 'default')).toEqual(['diagnose', 'audit', 'explain', 'author', ...OFFLOAD_KINDS])
     expect(kindsToLane('scarce', 'default')).toEqual([])
     expect(() => kindsToLane('nobody', 'default')).toThrow()
   })
 
-  it('sends every read-only kind to the cross lane at prefer-cross', () => {
-    for (const kind of KINDS) expect(routeFor(kind, 'prefer-cross')).toBe('cross')
-    expect(kindsToLane('cross', 'prefer-cross')).toEqual(KINDS)
+  it('adds only the three offload kinds and restores the existing routes at prefer-cross', () => {
+    expect(kindsToLane('cross', 'offload')).toEqual([...EXISTING_CROSS_KINDS, ...OFFLOAD_KINDS])
+    const restored = step('offload', 'less').to
+    expect(kindsToLane('cross', restored)).toEqual(EXISTING_CROSS_KINDS)
+    for (const setting of ['main-only', 'default', restored]) {
+      for (const kind of OFFLOAD_KINDS) expect(routeFor(kind, setting)).toBe('main')
+    }
+  })
+
+  it('keeps main-chain responsibilities outside the cross routes at offload', () => {
+    for (const kind of ['picture verdict', 'landing', 'board publication', 'bundle LARGE on main', 'reviewing the cross lane’s own authoring']) {
+      expect(routeFor(kind, 'offload')).toBe('main')
+      expect(NEVER_ROUTED.join(' ')).toContain(kind)
+    }
   })
 
   it('sends NOTHING to the cross lane at main-only — the reviews included, that being the point', () => {
@@ -110,10 +124,11 @@ describe('routing', () => {
     expect(routeFor('', 'prefer-cross')).toBe('main')
   })
 
-  it('routes AUTHORING only at prefer-cross — the lane the operator can turn off', () => {
+  it('routes AUTHORING from prefer-cross — the lane the operator can turn off', () => {
     // The whole cross-lane authoring hangs off this row (point 667): at the two
     // lower settings the work stays on the main chain, exactly as it did before.
     expect(routeFor('author', 'prefer-cross')).toBe('cross')
+    expect(routeFor('author', 'offload')).toBe('cross')
     expect(routeFor('author', 'default')).toBe('main')
     expect(routeFor('author', 'main-only')).toBe('main')
     // …and an unusable state falls back to the setting that spends nothing new.
@@ -121,7 +136,7 @@ describe('routing', () => {
   })
 
   it('offers the whole table, so no consumer has to keep its own copy', () => {
-    const table = routingTable('prefer-cross')
+    const table = routingTable('offload')
     expect(table.map((r) => r.kind)).toEqual(KINDS)
     for (const row of table) expect(row.to).toBe('cross')
   })
@@ -129,13 +144,15 @@ describe('routing', () => {
 
 describe('stepping the ladder', () => {
   it('moves one setting per step, in both directions', () => {
+    expect(step('prefer-cross', 'more')).toMatchObject({ to: 'offload', changed: true })
+    expect(step('offload', 'less')).toMatchObject({ to: 'prefer-cross', changed: true })
     expect(step('default', 'more')).toMatchObject({ to: 'prefer-cross', changed: true })
     expect(step('default', 'less')).toMatchObject({ to: 'main-only', changed: true })
     expect(step('main-only', 'more')).toMatchObject({ to: 'default', changed: true })
   })
 
   it('stops at each end instead of wrapping around to the opposite vendor', () => {
-    expect(step('prefer-cross', 'more')).toMatchObject({ to: 'prefer-cross', changed: false, atEnd: true })
+    expect(step('offload', 'more')).toMatchObject({ to: 'offload', changed: false, atEnd: true })
     expect(step('main-only', 'less')).toMatchObject({ to: 'main-only', changed: false, atEnd: true })
   })
 
@@ -202,10 +219,11 @@ describe('what it says', () => {
   it('states in ONE line what goes where', () => {
     const line = statusLine('default')
     expect(line.split('\n')).toHaveLength(1)
-    expect(line).toBe(`lane-routing: default — to ${CROSS.displayName}: review, enumerate · to the main chain: diagnose, audit, explain, author`)
-    expect(SETTING_NOTES.default).toContain('reviews and enumerate to the cross lane; diagnose, audit, explain and author to the main chain')
+    expect(line).toBe(`lane-routing: default — to ${CROSS.displayName}: review, enumerate · to the main chain: diagnose, audit, explain, author, worktree-suites, evidence, board-text`)
+    expect(SETTING_NOTES.default).toContain('reviews and enumerate go to the cross lane')
     expect(statusLine('main-only')).toContain(`to ${CROSS.displayName}: nothing`)
-    expect(statusLine('prefer-cross')).toMatch(/to the main chain: nothing/)
+    expect(statusLine('prefer-cross')).toContain('to the main chain: worktree-suites, evidence, board-text')
+    expect(statusLine('offload')).toMatch(/to the main chain: nothing/)
   })
 
   // Audit finding, 12.08.2026: presented bare, a safe setting reads as the operator's
@@ -256,9 +274,10 @@ describe('the board note', () => {
 
   it('replaces a stale note rather than stacking one on the other', () => {
     const once = applyFooterNote(footer('Stand: x · 3 offene Punkte'), 'prefer-cross')
-    const twice = applyFooterNote(once, 'main-only')
+    const twice = applyFooterNote(once, 'offload')
     expect(twice.match(/Lane-Routing:/g)).toHaveLength(1)
-    expect(twice).toContain('main-only')
+    expect(twice).toContain(`Lane-Routing: offload — zusätzlich zu prefer-cross übernimmt ${CROSS.displayName} Browser-Suiten im Feature-Worktree, die Belegsammlung und den Entwurf der Board-Aktualisierung`)
+    expect(applyFooterNote(twice, 'prefer-cross')).toBe(once)
     expect(applyFooterNote(twice, 'default')).not.toMatch(/Lane-Routing/)
   })
 
