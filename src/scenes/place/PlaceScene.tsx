@@ -217,6 +217,7 @@ import {
   HUT_STILT_BASE,
   PLACE_CAMERA_NEAR,
   SHED_ROOF,
+  SHELTER,
   hutWallHeight,
 } from './roofClearance'
 import { cylinderArgs, hutWallParts } from './hutDoor'
@@ -860,6 +861,62 @@ function Tent({ d, mats }: { d: DwellingDef; mats: PlaceMaterials }) {
   )
 }
 
+/**
+ * San grass shelter (point 1521): a low half-dome of bent sticks under grass,
+ * open on its front (+Z) — no wall, no doorway. Its underside is the
+ * `shelterRoof` profile the collider set reads (roofClearance.ts).
+ */
+function GrassShelter({
+  x,
+  z,
+  r,
+  h,
+  rot,
+  label,
+  mats,
+}: {
+  x: number
+  z: number
+  r: number
+  h: number
+  rot: number
+  label?: string
+  mats: PlaceMaterials
+}) {
+  // Three.js sphere azimuth: z = r·sin(phi), so the gap centred on +Z sits at phi = π/2.
+  const phiStart = Math.PI / 2 + SHELTER.open / 2
+  const phiLength = Math.PI * 2 - SHELTER.open
+  // Bent ribs framing the opening and crossing the dome.
+  const ribs = [phiStart, phiStart + phiLength, phiStart + phiLength / 2]
+  return (
+    <group position={[x, 0, z]} rotation={[0, rot, 0]}>
+      <mesh name="hut-roof" scale={[1, h / r, 1]} castShadow receiveShadow material={mats.thatch}>
+        <sphereGeometry args={[r, 14, 7, phiStart, phiLength, 0, Math.PI / 2]} />
+      </mesh>
+      {ribs.map((phi, i) => (
+        <mesh
+          key={i}
+          scale={[1, h / r, 1]}
+          rotation={[0, Math.PI + phi, 0]}
+          castShadow
+          material={mats.wood}
+        >
+          <torusGeometry args={[r * 1.01, 0.035, 4, 12, Math.PI / 2]} />
+        </mesh>
+      ))}
+      {/* Grass bedding on the open floor. */}
+      <mesh position={[0, 0.03, r * 0.1]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow material={mats.thatch}>
+        <circleGeometry args={[r * 0.75, 10]} />
+      </mesh>
+      {label && (
+        <PlaceHtml wrapperClass="projected-label" center position={[0, h + 0.7, 0]} distanceFactor={18}>
+          <div className="map-label">{label}</div>
+        </PlaceHtml>
+      )}
+    </group>
+  )
+}
+
 /** Long harbor warehouse with a wide gate. */
 function Warehouse({ d, mats }: { d: DwellingDef; mats: PlaceMaterials }) {
   const w = d.r * 2
@@ -1062,6 +1119,8 @@ function Dwelling({ d, mats, style, variant, plenty }: { d: DwellingDef; mats: P
       return <Granary d={d} mats={mats} />
     case 'tent':
       return <Tent d={d} mats={mats} />
+    case 'shelter':
+      return <GrassShelter x={d.x} z={d.z} r={d.r} h={d.h} rot={d.rot} mats={mats} />
     case 'warehouse':
       return <Warehouse d={d} mats={mats} />
     case 'stall':
@@ -3512,6 +3571,21 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
       <group userData={{ diagnosisGroup: 'buildings' }}>
         {layout.interactives.map((it, i) => {
           if (isPort) return <PortBuilding key={i} item={it} mats={mats} variant={i} />
+          // A shelter camp's chief and trade spot: larger grass shelters, open
+          // toward the place centre like the huts' doors.
+          if (it.shelter)
+            return (
+              <GrassShelter
+                key={i}
+                x={it.pos[0]}
+                z={it.pos[1]}
+                r={SHELTER.r * SHELTER.interactiveScale}
+                h={SHELTER.h * SHELTER.interactiveScale}
+                rot={Math.atan2(it.pos[0], it.pos[1]) + Math.PI}
+                label={it.type === 'market' ? getStrings().buildings.market : interactiveLabel(getStrings(), 'chief')}
+                mats={mats}
+              />
+            )
           // Village trading post: a plain hut labelled as the market.
           if (it.type === 'market')
             return <VillageHut key={i} x={it.pos[0]} z={it.pos[1]} r={2.6} h={2.8} label={getStrings().buildings.market} mats={mats} style={style} />

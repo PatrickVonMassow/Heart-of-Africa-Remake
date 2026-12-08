@@ -82,6 +82,16 @@ export const HUT_FINIAL_Y: Record<'cone' | 'tallCone', number> = { cone: 1.12, t
 /** The two round huts the player can ENTER, at the size PlaceScene draws them. */
 export const CHIEF_HUT = { r: 3, h: 3 }
 export const MARKET_HUT = { r: 2.6, h: 2.8 }
+/** San grass shelter (point 1521): a low half-dome of bent sticks under grass,
+ *  open on its front (+Z) over the family hearth. Dwelling base radius and
+ *  height (calibratable stylization); `open` is the front gap in radians; the
+ *  chief's and trade shelters scale the dome up by `interactiveScale`. */
+export const SHELTER = { r: 1.25, h: 1.35, open: Math.PI * 0.7, interactiveScale: 1.7 }
+
+/** A half-dome's underside: an ellipsoid of radius `r` and height `h`. */
+export function shelterRoof(what: string, x: number, z: number, r: number, h: number): PlaceRoof {
+  return discRoof(what, x, z, r, (dist) => h * Math.sqrt(Math.max(0, 1 - (dist / r) ** 2)))
+}
 
 /** Wall height of a hut of nominal height `h` (a dome's wall is lower). */
 export function hutWallHeight(roof: HutRoof, h: number): number {
@@ -291,6 +301,8 @@ export function dwellingRoofProfile(d: DwellingDef, style: RegionPlaceStyle): Pl
       return slabRoof('mosque roof', d.x, d.z, d.rot, d.r, d.r * MOSQUE_ROOF.depth, MOSQUE_ROOF.y)
     case 'shed':
       return shedRoofProfile(d)
+    case 'shelter':
+      return shelterRoof('grass shelter', d.x, d.z, d.r, d.h)
     default:
       return { ...hutRoofProfile(style.roof, d.r, d.h, style.stilts), x: d.x, z: d.z }
   }
@@ -316,6 +328,7 @@ function interactiveRoofs(it: Interactive, style: RegionPlaceStyle, port: boolea
     ]
   }
   const hut = it.type === 'market' ? MARKET_HUT : CHIEF_HUT
+  if (it.shelter) return [shelterRoof('grass shelter', x, z, SHELTER.r * SHELTER.interactiveScale, SHELTER.h * SHELTER.interactiveScale)]
   return [{ ...hutRoofProfile(style.roof, hut.r, hut.h, style.stilts), x, z }]
 }
 

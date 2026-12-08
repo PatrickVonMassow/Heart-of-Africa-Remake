@@ -6,11 +6,11 @@
 
 import { placeById } from '../../world/geo'
 import { mulberry32 } from '../../world/noise'
-import { REGION_PLACE_STYLES, VILLAGE_PLANS, type RegionPlaceStyle } from './regionStyles'
+import { GRASS_SHELTER_PEOPLES, REGION_PLACE_STYLES, VILLAGE_PLANS, type RegionPlaceStyle } from './regionStyles'
 import { LOOM_SPOT, PORT_TALKERS, VILLAGE_SPOTS, portAdultStations, childPlayGround, villageAdultStations, villageKeepClearSpots, villageLifeProps, villageLifeFootprints, villageHasWell, type PlayGround } from './lifeSpots'
 import { placeLoom, stationGround, PLAZA_SIGHT_HALF_WIDTH, WARP_BODY_RADIUS, WEAVER_BODY_RADIUS, type LoomStation } from './loom'
 import { boxCollider, nudgeToFree, spawnPointFree, standingClear, PLAYER_RADIUS, WALKER_RADIUS, CHIEF_BODY_RADIUS, type Collider } from './collision'
-import { CHIEF_HUT, MARKET_HUT, dwellingRoofProfile, hutRoofProfile, roofStandOff } from './roofClearance'
+import { CHIEF_HUT, MARKET_HUT, SHELTER, dwellingRoofProfile, hutRoofProfile, roofStandOff } from './roofClearance'
 import { windingPoints, laneSlots, closestOnPolyline, bendAround, type LaneSlot } from './lanePlan'
 import { buildGizaLayout } from './gizaSite'
 import { buildAbuSimbelLayout } from './abuSimbelSite'
@@ -58,10 +58,12 @@ export interface Interactive {
   door?: [number, number]
   /** Yaw of the building (port trade houses front their lane with the door side). */
   rot?: number
+  /** Drawn as an open-fronted grass shelter, not a walled hut (GRASS_SHELTER_PEOPLES). */
+  shelter?: boolean
 }
 
 /** Non-enterable dwellings and outbuildings (design.md §2 lively settlements). */
-export type DwellingKind = 'hut' | 'box' | 'granary' | 'tent' | 'warehouse' | 'stall' | 'shed' | 'tower' | 'mosque'
+export type DwellingKind = 'hut' | 'box' | 'granary' | 'tent' | 'warehouse' | 'stall' | 'shed' | 'tower' | 'mosque' | 'shelter'
 
 export interface DwellingDef {
   x: number
@@ -391,6 +393,15 @@ export const WATER_PATH_WIDTH = 1.6
  *  and the `FirePit` the scene draws read the same spot. */
 export const VILLAGE_FIRE: [number, number] = [-3.5, 2.5]
 
+/** `n` bearings around the camp with uneven gaps (each 0.45-1.6x the even
+ *  share), in a random rotation — loose family groups, not a ring. */
+export function unevenBearings(rand: () => number, n: number): number[] {
+  const gaps = Array.from({ length: n }, () => 0.45 + rand() * 1.15)
+  const sum = gaps.reduce((a, b) => a + b, 0)
+  let a = rand() * Math.PI * 2
+  return gaps.map((g) => (a += (g / sum) * Math.PI * 2))
+}
+
 /**
  * Circular collider radius of a dwelling — the wall body it is drawn with,
  * WIDENED where the building's own roof overhang would otherwise let the camera
@@ -401,6 +412,7 @@ const DWELLING_BODY: Partial<Record<DwellingKind, (d: DwellingDef) => number>> =
   hut: (d) => d.r + 0.3,
   granary: () => 1.2,
   tent: (d) => d.r * 1.3,
+  shelter: (d) => d.r + 0.25,
   stall: () => 1.35,
   shed: (d) => d.r + 0.35,
   tower: (d) => d.r + 0.4,
@@ -947,7 +959,8 @@ export function buildLayout(placeId: string, seed: number): PlaceLayout {
       const facing = Math.atan2(p[0], p[1]) + Math.PI
       return [p[0] + Math.sin(facing) * CHIEF_DOOR_REACH, p[1] + Math.cos(facing) * CHIEF_DOOR_REACH]
     }
-    interactives.push({ type: 'chief', pos: chiefPos, door: hutDoor(chiefPos) })
+    const shelter = GRASS_SHELTER_PEOPLES.has(place.peopleId ?? '') || undefined
+    interactives.push({ type: 'chief', pos: chiefPos, door: hutDoor(chiefPos), shelter })
     // The trading post's spot follows the people's plan (design.md §4.5) so
     // it never sits inside the plan's house band or on its lane.
     const villagePlan = VILLAGE_PLANS[place.peopleId ?? ''] ?? 'compound'
@@ -1004,7 +1017,7 @@ export function buildLayout(placeId: string, seed: number): PlaceLayout {
       }
       if (!fitted) throw new Error(`${placeId}: no trading-post spot clear of the adult stations`)
     }
-    interactives.push({ type: 'market', pos: marketPos, door: hutDoor(marketPos) })
+    interactives.push({ type: 'market', pos: marketPos, door: hutDoor(marketPos), shelter })
     // The retired village elder's two position draws (point 1052). The whole
     // settlement is generated from ONE seeded stream, so dropping them
     // reshuffles every village: measured, that walls the Tuareg thorn gate
@@ -1579,12 +1592,16 @@ export function buildLayout(placeId: string, seed: number): PlaceLayout {
       // Dispersed camp: loose family groups of tents/small huts with
       // irregular spacing — no lanes of its own beyond the common paths, no
       // shared fence.
-      const kind: DwellingKind = place.peopleId === 'tuareg' ? 'tent' : 'hut'
+      const shelterCamp = GRASS_SHELTER_PEOPLES.has(place.peopleId ?? '')
+      const kind: DwellingKind = place.peopleId === 'tuareg' ? 'tent' : shelterCamp ? 'shelter' : 'hut'
       const groups = 4 + (rand() < 0.5 ? 1 : 0)
+      // A shelter camp's family groups sit at uneven bearings and distances, so
+      // the camp never reads as a ring around a centre (point 1521).
+      const bearings = shelterCamp ? unevenBearings(rand, groups) : null
       let placed = 0
       for (let g = 0; g < groups; g++) {
-        const ga = (g / groups) * Math.PI * 2 + 0.7 + (rand() - 0.5) * 0.5
-        const gr = 9.5 + rand() * 8
+        const ga = bearings ? bearings[g] : (g / groups) * Math.PI * 2 + 0.7 + (rand() - 0.5) * 0.5
+        const gr = shelterCamp ? 8.5 + rand() * 11 : 9.5 + rand() * 8
         const gx = Math.cos(ga) * gr
         const gz = Math.sin(ga) * gr
         const members = 2 + Math.floor(rand() * 3)
@@ -1592,9 +1609,10 @@ export function buildLayout(placeId: string, seed: number): PlaceLayout {
         for (let t = 0; t < members * 8 && seated < members && placed < style.dwellingCount + 2; t++) {
           const x = jitter(gx, 8)
           const z = jitter(gz, 8)
-          const r = kind === 'tent' ? 1.3 : 1.2 + rand() * 0.3
+          const r = kind === 'tent' ? 1.3 : kind === 'shelter' ? SHELTER.r + rand() * 0.3 : 1.2 + rand() * 0.3
           if (!isFree(x, z, 3.6, r) || onLane(x, z, r)) continue
-          addDwelling(kind, x, z, faceTo(x, z, gx, gz) + (rand() - 0.5) * 0.8, r, kind === 'tent' ? 1.6 : 1.5 + rand() * 0.3)
+          const h = kind === 'tent' ? 1.6 : kind === 'shelter' ? SHELTER.h + rand() * 0.2 : 1.5 + rand() * 0.3
+          addDwelling(kind, x, z, faceTo(x, z, gx, gz) + (rand() - 0.5) * 0.8, r, h)
           placed++
           seated++
         }
@@ -2365,7 +2383,7 @@ export function buildLayout(placeId: string, seed: number): PlaceLayout {
     // unbuilt, whole. The landmarks and the functional huts still hold.
     const households = new Map<Collider, Household>()
     for (const d of dwellings) {
-      if (d.kind !== 'hut' && d.kind !== 'box' && d.kind !== 'tent' && !householdOf.has(d)) continue
+      if (d.kind !== 'hut' && d.kind !== 'box' && d.kind !== 'tent' && d.kind !== 'shelter' && !householdOf.has(d)) continue
       const household = householdOf.get(d) ?? { dwellings: [d], fences: [], paths: [], errands: [] }
       const body = dwellingBodies.get(d)
       if (body && !plazaYielding.has(body)) households.set(body, household)
@@ -2434,7 +2452,7 @@ export function buildLayout(placeId: string, seed: number): PlaceLayout {
         return [...compoundHouseholds].filter((h) => !leaving.has(h)).length >= COMPOUND_MIN
       }
       const gone = new Set([...leaving].flatMap((h) => h.dwellings))
-      const left = dwellings.filter((d) => (d.kind === 'hut' || d.kind === 'box' || d.kind === 'tent') && !gone.has(d))
+      const left = dwellings.filter((d) => (d.kind === 'hut' || d.kind === 'box' || d.kind === 'tent' || d.kind === 'shelter') && !gone.has(d))
       if (left.length < VILLAGE_MIN_DWELLINGS) return false
       return villagePlan !== 'ksar' || left.filter((d) => d.kind === 'box').length >= KSAR_MIN_HOUSES
     }
