@@ -135,7 +135,9 @@ async function fetchWithTimeout(url, ms = FETCH_TIMEOUT_MS) {
   }
 }
 
-const args = process.argv.slice(2)
+// Terse by default (point 1640): success is one line; --verbose restores the detail.
+const VERBOSE = process.argv.includes('--verbose')
+const args = process.argv.slice(2).filter((a) => a !== '--verbose')
 const lockedByCaller = args.length === 1 && args[0] === '--locked'
 
 /**
@@ -261,7 +263,7 @@ if (args.includes('--check')) {
   process.exitCode = v.verdict === 'behind' || v.verdict === 'unreachable' || !expectedFile ? 1 : 0
 } else {
   if (args.length > 0 && !lockedByCaller) {
-    console.error('usage: node scripts/board-publish.mjs [--check | --url]')
+    console.error('usage: node scripts/board-publish.mjs [--check | --url] [--verbose]')
     process.exit(1)
   }
   if (lockedByCaller) {
@@ -437,11 +439,11 @@ if (repoBytes !== original) {
   // Atomic (point 443, four-eyes F3) — and this one writes the very file the
   // next lines read, hash and push to the public page.
   writeTextAtomic(boardFile, repoBytes)
-  if (repoBytes.includes('data-state="stub"') && !original.includes('data-state="stub"')) {
+  if (VERBOSE && repoBytes.includes('data-state="stub"') && !original.includes('data-state="stub"')) {
     console.log('current-work section reconciled to the active-work record')
   }
-  if (footerRefreshed) console.log(`footer refreshed: ${open.length} open point(s)`)
-  if (upgradeNowCards(original) !== original) console.log('current-work card(s) lifted into the numbered chip')
+  if (VERBOSE && footerRefreshed) console.log(`footer refreshed: ${open.length} open point(s)`)
+  if (VERBOSE && upgradeNowCards(original) !== original) console.log('current-work card(s) lifted into the numbered chip')
 }
 
 // ONE read of the board from here on: the gates below, the bytes that go out and
@@ -513,7 +515,9 @@ if (blockers.bodyless.length || blockers.overlong.length) {
 // session must simply not be able to publish these unknowingly.
 try {
   const report = boardTitleReport(repoBytes, parseTaskTitles(tasksText))
-  if (report.untranslated.length) {
+  if (report.untranslated.length && !VERBOSE) {
+    console.error(`board-publish: ${report.untranslated.length} card(s) carry an English title (--verbose lists them)`)
+  } else if (report.untranslated.length) {
     console.error(`board-publish: point(s) ${report.untranslated.join(', ')} still carry the ENGLISH work-order`)
     console.error(`  headline as their card title. Give them German ones: ${TITLE_CMD}`)
   }
@@ -585,6 +589,8 @@ try {
 // (four-eyes finding 5).
 mergeState(pagesPublishPatch({ fileHash: sha256(repoBytes), fingerprint, focusHead }))
 console.log(`board PUBLISHED (${fingerprint}) — commit ${commit.slice(0, 12)} on ${BOARD_REF}`)
-console.log(`  live in seconds, cached up to ${Math.round(LIVE_GRACE_MS / 60000)} min: ${BOARD_PAGE_URL}`)
-console.log('  verify the live content: node scripts/board-publish.mjs --check')
+if (VERBOSE) {
+  console.log(`  live in seconds, cached up to ${Math.round(LIVE_GRACE_MS / 60000)} min: ${BOARD_PAGE_URL}`)
+  console.log('  verify the live content: node scripts/board-publish.mjs --check')
+}
 }
