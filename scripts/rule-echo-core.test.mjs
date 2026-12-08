@@ -508,7 +508,7 @@ describe('the real placement of a stamp (review round 8)', () => {
 
   it('accepts a quote from the policy text it marks', () => {
     expect(
-      quoteIsInFile(hookText, 'makes that cut from point text and recorded review history', { id: 'model-policy' }).ok,
+      quoteIsInFile(hookText, 'Pause if the serving model is outside it.', { id: 'model-policy' }).ok,
     ).toBe(true)
   })
 

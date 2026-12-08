@@ -27,25 +27,17 @@
 import { CLAIM_BY } from './chat-watcher-core.mjs'
 import { CLAIM_MAX_AGE_MS } from './batch-claim-core.mjs'
 import { humanText } from './request-approval-guard-core.mjs'
-import { usageSynopsis } from './cli-usage.mjs'
 
 const OWNER_OWNERSHIP = new Set(['acquired-spawn', 'acquired', 'mine'])
 
 /** Where the dispatcher's runbook lives; the hook names it, it no longer pastes it. */
 export const OWNER_RUNBOOK_DOC = 'docs/batch-owner-runbook.md'
 
-/**
- * The batch dispatcher is pointed at its runbook only after this SessionStart
- * has proved ownership, so a stand-down session never inherits it. Only the
- * pointer is injected: the pasted 9 KB body pushed the whole hook output past
- * the harness's 2 KB preview, so it never reached context anyway
- * (docs/context-cut-list-1209.md U160).
- */
-export function ownerRunbookContext(ownership, runbookText) {
+/** Point only a proven owner at the procedures needed for its next action. */
+export function ownerRunbookContext(ownership) {
   if (!OWNER_OWNERSHIP.has(ownership)) return ''
-  const body = String(runbookText ?? '').trim()
-  if (!body) return ''
-  return ` OWNER-ONLY BATCH RUNBOOK: read ${OWNER_RUNBOOK_DOC} before dispatching.`
+  return ` Check git status for work already underway. Before dispatching, read ${OWNER_RUNBOOK_DOC} ` +
+    '“Dispatch and landing” and “Authoring and four eyes”. Before ending, read “Boundary, lease, claims, and wake-up”.'
 }
 
 /** At most a handful of numbers, then a count — the headline may not grow with the queue. */
@@ -156,18 +148,12 @@ export function standDownKind({ lock = null, claim = null, claimHonoured = false
  */
 function wayBack(sessionId, takeUpMin) {
   return (
-    'THE WAY BACK: if the user says they are back and want the batch worked HERE, run ' +
-    `\`node scripts/batch-claim.mjs --session ${sessionId}\` — that claims the batch, the owning session ` +
-    'releases it at its next CLEAN turn end (never mid-merge, never with a delegated agent or a ' +
-    'verification still running), and re-running the SAME command takes it. Nothing else is needed from ' +
-    'the user. THE CLOCK, stated rather than hidden: while a LIVE owner holds the lock the claim does NOT ' +
-    'expire — it holds for as long as THIS window is open and is ignored the moment it closes. With NO live ' +
-    `owner it is honoured for ${takeUpMin} min FROM WHEN IT WAS RECORDED, and after that the ordinary handover ` +
-    'takes over so the batch is never left ownerless. Once the owner has RELEASED for it the claim can never be ' +
-    'honoured a second time, but the freed lock stays RESERVED for this window while it is open — no launcher ' +
-    `tick and no other session takes it at a turn end — for up to ${takeUpMin} min from the release. Re-run the command ` +
-    'within that window; miss it and the ordinary handover applies, and you simply claim again against the new ' +
-    'owner. To inspect: `node scripts/batch-claim.mjs --status`.'
+    'If the user requests this window, run ' +
+    `\`node scripts/batch-claim.mjs --session ${sessionId}\` and rerun it after the owner’s clean release. ` +
+    'While a live owner holds the lock, the claim lasts while this window is open. ' +
+    `With no live owner, the claim lasts ${takeUpMin} min from recording. After release it is spent, and the lock is ` +
+    `reserved for this open window for ${takeUpMin} min from release. If that expires, claim again. ` +
+    'Inspect with `node scripts/batch-claim.mjs --status`.'
   )
 }
 
@@ -181,8 +167,7 @@ const NOT_THE_WORKER =
  * THE WHOLE STAND-DOWN MESSAGE. PURE — nothing is read; `now` defaults to the
  * clock only when not injected.
  *
- * Returns { kind, text }. The text is the body only; the hook prefixes its own
- * header (the open-point count and the model policy).
+ * Returns { kind, text } for the observed ownership state.
  */
 export function standDownMessage({
   sessionId = '',
@@ -341,18 +326,14 @@ export const BATCH_START_WORD = 'continue'
 
 /**
  * The opening of an OWNER's SessionStart text. PURE. Only a session that already
- * held the lock (`mine`) is reminded of the standing instruction; a launcher
- * spawn names its launcher instead. No other ownership value exists here.
+ * held the lock (`mine`) has no new launcher evidence to report.
  */
 export function ownerStartText({ ownership, startEvidence = '' } = {}) {
   if (ownership === 'mine') {
-    return (
-      'Standing user instruction: continue the batch autonomously, point by point, then the Closing steps — ' +
-      'without waiting for the user to say "continue".'
-    )
+    return 'This session owns the batch. Continue autonomously, point by point, then Closing (CLAUDE.md §9).'
   }
   const measured = startEvidence || 'the launcher recorded no start evidence'
-  return `Resumed by the OS autostart launcher. Launcher start evidence: ${measured}.`
+  return `This session owns the batch. Launcher start evidence: ${measured}. Continue autonomously.`
 }
 
 /**
@@ -361,11 +342,9 @@ export function ownerStartText({ ownership, startEvidence = '' } = {}) {
  */
 export function uninvitedSessionMessage({ sessionId = '' } = {}) {
   return (
-    'The batch is AVAILABLE (no live owner), but this session was NOT invited to own it: no launcher ' +
-    'reservation was converted for it and it held no batch lock before. It does NOT own the batch. ' +
-    `Orientation only: the open points above, \`node scripts/point-brief.mjs <N>\` for a spec, ${OWNER_RUNBOOK_DOC} ` +
-    `for how the batch runs. Answer the user normally. The user starts the batch with the word "${BATCH_START_WORD}"; ` +
-    `only then take it with \`node scripts/batch-claim.mjs --take --session ${sessionId}\`.`
+    'The batch is AVAILABLE (no live owner). This session was NOT invited and does NOT own it. ' +
+    `Answer the user normally. If the user says "${BATCH_START_WORD}", run ` +
+    `\`node scripts/batch-claim.mjs --take --session ${sessionId}\`.`
   )
 }
 
@@ -438,58 +417,4 @@ export function freeLockDeclinedLine({ sessionId = '' } = {}) {
     `own the batch; answer the user normally. If the user wants the batch here, they say "${BATCH_START_WORD}"; ` +
     `only then take it with \`node scripts/batch-claim.mjs --take --session ${sessionId}\`.`
   )
-}
-
-/**
- * One line over the agent worktrees `git worktree list --porcelain` names (the
- * main checkout excluded), or '' when there are none or the text is unreadable.
- */
-export function worktreeSummaryLine(porcelain = '', mainRoot = '') {
-  const trees = []
-  for (const block of String(porcelain ?? '').split(/\n\s*\n/)) {
-    const path = /^worktree (.+)$/m.exec(block)?.[1]?.trim()
-    if (!path || path === mainRoot) continue
-    const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1]?.trim() ?? (/^detached$/m.test(block) ? 'detached' : '?')
-    trees.push(`${path} [${branch}]`)
-  }
-  return trees.length ? `Worktrees (${trees.length}): ${trees.join(', ')}` : ''
-}
-
-/**
- * The SessionStart command synopsis: the usage lines (scripts/cli-usage.mjs)
- * plus the worktree line, at most 15 lines. A throwing `synopsis` omits the
- * synopsis — the caller reports that on stderr — and the resume text stands.
- */
-export function commandSynopsisText({ synopsis, worktreeLine = '' } = {}) {
-  const lines = [...synopsis(), ...(worktreeLine ? [worktreeLine] : [])].slice(0, 15)
-  return lines.join('\n')
-}
-
-/**
- * The command synopsis appended to the start text, so the first call carries the
- * syntax instead of a `--help` round-trip. Every failure omits only its own part:
- * a git error drops the worktree line, a usage error drops the synopsis (stderr
- * line via `say`), and the resume text is printed either way. `git` is the
- * caller's execFileSync; nothing here runs without it.
- */
-export function commandSynopsis({ synopsis = usageSynopsis, git = null, root = '', say = console.error } = {}) {
-  let worktreeLine = ''
-  try {
-    const porcelain = git('git', ['worktree', 'list', '--porcelain'], {
-      windowsHide: true,
-      cwd: root,
-      encoding: 'utf8',
-      timeout: 5000,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-    worktreeLine = worktreeSummaryLine(porcelain, root)
-  } catch {
-    /* git unreadable — the worktree line is omitted */
-  }
-  try {
-    return `\n${commandSynopsisText({ synopsis, worktreeLine })}`
-  } catch (e) {
-    say(`[batch-resume] command synopsis omitted: ${(e && e.message) || e}`)
-    return ''
-  }
 }

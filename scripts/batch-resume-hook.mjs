@@ -57,36 +57,26 @@ import {
   spawnTokenProof,
   standDownMessage,
   uninvitedSessionMessage,
-  commandSynopsis,
 } from './batch-resume-hook-core.mjs'
 import { gatedPoints } from './user-gate-core.mjs'
 import { MANDATE_MAX_AGE_MS, resumeRepairMandate } from './batch-doctor-core.mjs'
 import { consumeMandateMarker } from './batch-doctor-states.mjs'
 import { isPaused, pauseReason } from './batch-lock.mjs'
 import { currentLaneState } from './lane-switch.mjs'
-import { servingPolicyLine } from './lane-switch-core.mjs'
+import { servingChain } from './lane-switch-core.mjs'
 import { currentVenue } from './cloud-switch.mjs'
-import { venueInstruction } from './cloud-switch-core.mjs'
 
-/** The cloud switch's routing sentence; a failure to read it never costs the session start. */
-function cloudVenueLine() {
-  try {
-    return venueInstruction(currentVenue())
-  } catch (error) {
-    return `CLOUD SWITCH UNREADABLE (${error?.message ?? error}) — authoring delegations run locally.`
-  }
-}
 import { REPO_ROOT, repoPath } from './repo-paths.mjs'
 import { noteHandoverAttributionSuccessorStart } from './handover-attribution.mjs'
 import { reconcileHookLine } from './carrier-reconcile-core.mjs'
 
-const OWNER_RUNBOOK_PATH = join(REPO_ROOT, 'docs', 'batch-owner-runbook.md')
-
-function readOwnerRunbook() {
+function cloudVenueLine() {
   try {
-    return readFileSync(OWNER_RUNBOOK_PATH, 'utf8')
+    const { venue, notice } = currentVenue()
+    if (venue === 'cloud') return 'Claude-lane authoring: cloud. Start via the runbook’s “Throughput with cloud authoring”.'
+    return `Authoring: local worktrees.${notice ? ` ${notice} See node scripts/cloud-switch.mjs --status.` : ''}`
   } catch {
-    return ''
+    return 'Cloud switch unreadable; use local authoring. Inspect with node scripts/cloud-switch.mjs --status.'
   }
 }
 
@@ -255,32 +245,6 @@ try {
   console.log(`[batch-resume] ${reconcileHookLine({ ran: false, error: (e && e.message) || String(e) })}`)
 }
 
-// Condensed per docs/context-cut-list-1209.md (U158/U159): the workflow rules
-// CLAUDE.md §6/§9 and docs/batch-owner-runbook.md already carry are named, not
-// restated; what only this text carried stays in it.
-const RESUME_BODY =
-  'Continue the batch autonomously per CLAUDE.md §6 and TASKS.md, ONE stretch of work per session ' +
-  '(POINT BOUNDARY below); branch workflow, landing and CLOSING FREEZE: CLAUDE.md §6/§9 and the ' +
-  'owner runbook. MAXIMAL DELEGATION: delegate implementation and infra/guard/doc/dashboard work to ' +
-  'at most 3 concurrent WORKTREE-ISOLATED agents on NON-OVERLAPPING files under the model policy ' +
-  '(throttle DOWN if report volume threatens context, never up; tightly-coupled same-file points go ' +
-  'TOGETHER on ONE branch sequentially); the main session keeps picture verification (backends per ' +
-  'CLAUDE.md §6), the serial merge -> fast-gate -> tick -> deploy -> cleanup, and the board publish. ' +
-  'Every defect the user ORDERS fixed on the deployed build is APPENDED as its own ready TASKS point on ' +
-  'main and delegated (append-and-defer), never fixed ad hoc or dropped; a problem the user only ' +
-  'describes or asks about gets a proposed solution and is queued only after the user\'s OK in a later message. ' +
-  'POINT BOUNDARY: once the point you were landing is LANDED (merged and ticked), run ' +
-  '`node scripts/batch-boundary.mjs --prepare <point>`, its bookkeeping, then `--commit <point>` as ' +
-  'the LAST repository action, and END THE SESSION instead of starting the next point; the context ' +
-  'watermark ends it the same way (`--prepare --context` / `--commit --context`). A delegated author ' +
-  'still building does NOT hold the boundary — its pushed declaration transfers at the commit; if ' +
-  '`node scripts/batch-in-flight.mjs --status` shows one left for YOU, ADOPT it first ' +
-  '(`node scripts/batch-in-flight.mjs --adopt`) and act on it before taking a new point. ' +
-  'batch-progress-guard permits the stop only against that verified condition and an armed launcher. ' +
-  'First check git status AND the checked-out branch above for work already underway; do not ' +
-  'double-start regressions. This session now holds the batch lock (.claude/batch-lock.json); the ' +
-  'PostToolUse heartbeat keeps it fresh while you work.'
-
 try {
   const tasks = readFileSync(repoPath('TASKS.md'), 'utf8')
   // Unticked point lines, MINUS the ones the user explicitly deferred: a point
@@ -302,41 +266,12 @@ try {
     if (gatedNums.length) console.log(allGatedMessage(gatedNums))
   } else {
     const nums = open.map((l) => l.match(/\d+/)[0])
-    const scarceState = currentLaneState()
-    // Model policy (point 309, user 25.07.2026): the 24.07 session silently
-    // degraded to Haiku and wrecked three points — name the authoring policy at
-    // every session start; the model-guard Stop hook enforces it at the first
-    // forbidden commit.
-    // The policy wording also NAMES THE COMMISSION COMMAND (point 1077,
-    // 09.09.2026): the cut ran and the command did not — 280 of 379 open points
-    // were routed to the cross lane and one was commissioned in three days, while
-    // fourteen cross-lane reviews landed. Announcing the routing without its command
-    // is what the measurement found. Kept out of the stamped block below, where
-    // nothing but the stamp may stand.
-    const header =
-      openPointsHeadline(nums, { gated: gatedNums }) +
-
-      // rule:model-policy@0c63d429
-      'MODEL POLICY (CLAUDE.md §6): AUTHORING HAS THREE LANES (role records in scripts/model-lanes.mjs). ' +
-      'scripts/author-routing-core.mjs makes that cut from point text and recorded review history; ' +
-      'a point\'s `Author lane:` tag stays an operator decision (ordinary-lane tags yield only to a ' +
-      'reached scarce-lane escalation threshold in scripts/author-routing-core.mjs). scripts/lane-routing.mjs --status says what routes now; ' +
-      'an UNREACHABLE cross lane (exhausted volume included) authors on the main chain instead of ' +
-      'waiting. REVIEW is CROSS-VENDOR (scripts/cross-review.mjs for main-chain work, the main chain ' +
-      'for cross-lane work); no model reviews its own. A CROSS-LANE POINT IS COMMISSIONED, NOT ' +
-      'WRITTEN HERE: node scripts/author-delegate.mjs --lane cross --point <N> in its worktree, then review, suites, ' +
-      'picture, landing (docs/lane-routing.md, "Routed and not commissioned"). ' +
-      (scarceState.ok ? servingPolicyLine(scarceState) : `SCARCE-LANE SWITCH UNKNOWN: ${scarceState.problem}`) +
-      // Where authoring delegations start (point 1230): the cloud switch's routing read.
-      ` ${cloudVenueLine()}`
     const now = Date.now()
     if (isPaused()) {
       const why = pauseReason()
       console.log(
-        `${header} The batch is PAUSED by the user (.claude/batch-paused${why ? `: ${why}` : ''}). ` +
-          'Do NOT auto-resume — wait for an explicit go from the user. When the user ' +
-          'says to continue, clear the pause marker (scripts/batch-lock.mjs clearPaused, ' +
-          'or delete .claude/batch-paused) before resuming.',
+        `[batch-resume] PAUSED${why ? `: ${why}` : ''}. Wait for the user’s explicit go, then clear ` +
+          '.claude/batch-paused before resuming.',
       )
     } else {
       // A compaction is the one trusted transition event: ordinary guards can
@@ -460,9 +395,6 @@ try {
       // so a stood-down window never starts mending a tree it may not touch.
       const mandate = ownsBatch(ownership) ? resumeRepairMandate(readRepoVerdict()) : null
       const repoLine = mandate ? ` ${mandate}` : ''
-      const ownerContext = ownsBatch(ownership)
-        ? ownerRunbookContext(ownership, readOwnerRunbook())
-        : ''
       // A successor's lock says whether the PARENT process was inactive; it says
       // nothing about that parent's delegated children. Ask the declaration
       // through the exact `--agent-check` verdict before the orientation uses any
@@ -482,14 +414,22 @@ try {
       const agentLine = agentOrientation ? ` ${agentOrientation}` : ''
       if (ownsBatch(ownership)) {
         const opening = ownerStartText({ ownership, startEvidence: auth?.startReason })
-        const noIdle = ownership === 'mine' ? '' : ' Do NOT idle-stop (the batch-progress-guard enforces this).'
+        const ownerContext = ownerRunbookContext(ownership)
+        const scarceState = currentLaneState()
+
+        // rule:model-policy@0c63d429
+        const serving = scarceState.ok
+          ? `Serving chain: ${servingChain(scarceState).join(' → ')}. Pause if the serving model is outside it.`
+          : `Scarce-lane switch unknown: ${scarceState.problem}`
+
         console.log(
-          `${header} ${gitStanding()}${repoLine} ${opening} ${RESUME_BODY}${noIdle}${agentLine}${ownerContext}${commandSynopsis({ git: execFileSync, root: REPO_ROOT })}`,
+          `${openPointsHeadline(nums, { gated: gatedNums })}${gitStanding()}${repoLine} ${opening}${agentLine} ` +
+            `${serving} ${cloudVenueLine()}${ownerContext}`,
         )
       } else if (!invitation && reservationDecision({ assessment: reservation }).acquire && !ownerAlive(readOwnerLock())) {
         // Uninvited and nobody holds the batch: orient, name the way in, take nothing.
         noteSessionStandDown(sessionId, { processIdentity: sessionProcess, lock: readOwnerLock(), claim, now })
-        console.log(`${header} ${gitStanding()} ${uninvitedSessionMessage({ sessionId })}${commandSynopsis({ git: execFileSync, root: REPO_ROOT })}`)
+        console.log(`[batch-resume] ${uninvitedSessionMessage({ sessionId })}`)
       } else {
         // THE STAND-DOWN NAMES ITS SITUATION FIRST (four-eyes review 29.07.2026).
         // Five situations reach this branch and they need different words — most
@@ -516,7 +456,7 @@ try {
           claim,
           now,
         })
-        console.log(`${header} ${stand.text}`)
+        console.log(`[batch-resume] ${stand.text}`)
       }
     }
   }
