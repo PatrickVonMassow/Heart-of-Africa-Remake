@@ -78,7 +78,7 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1632. Low preset reaches the frame-rate target on the very slow PC AWAITING-CONFIRMATION(2026-12-04; user-input: Gen-8-PC: F8 dreimal mit benchCapture=full, timestamps-only, off, hand back: die drei Benchmark-JSONs, where: Chat oder /backup/hoa, safe prepared state: Protokoll in docs/perf-low-preset-findings.md)
+- [ ] 1632. Low preset reaches the frame-rate target on the very slow PC AWAITING-CONFIRMATION(2026-12-08; user-input: Gen-8-PC: im Spiel Shift+F8 drücken, Low-Diagnose, etwa 15 min, Tab im Vordergrund, hand back: das Diagnose-JSON, where: Chat oder /backup/hoa, safe prepared state: Die drei Capture-JSONs vom 07.12. sind ausgewertet, Capture ist nicht die Ursache Ablauf in docs/perf-low-preset-findings.md)
   Source: split from 1631 on 04.12.2026 (originally 1624; user order 03.12.2026 "Ja, als Auftrag
   einreihen, ganz vorne in der Queue").
   User target: on low mostly above 30 fps, rarely below 20.
