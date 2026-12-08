@@ -78,14 +78,6 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1645. Release a pure CI wait at turn end under a live observer
-  Problem: 107 of 496 measured turn-end rejections (46 sessions since 04.12.2026) are `ci-status-guard` Stop blocks on a pure CI wait, i.e. a full-context poll loop although a durable observer already wakes a successor on the verdict.
-  Final state: the Stop hook releases a turn end only when every observed run in the sweep is a pending wait held by a measured-live observer; any red, report-only pending/failed ref, cached skip, stale pending count, second workflow, fail-open or preflight still blocks. Cut off point 1643 on 08.12.2026 after three cross-vendor rounds each found a new bypass (report-only filtering in `ci-status-guard.mjs`, cached red/pending skips without an observation, pre-existing `pendingCount` cache entries); start from branch state 0cc5e33 and `docs/four-eyes/1643-cross-round3.md`. Veto effect: drop the release in `ci-status-guard.mjs` `main()`.
-  Bounds: Infrastructure freeze applies: a simplification of an existing guard, no new guard. Cross-vendor review stays mandatory; a red verdict for a false-approval path blocks the merge.
-  User approval 07.12.2026: "Meine Freigabe für Z3, Z5 und Z9 gebe ich hiermit."
-  Source: finding "CI-Stop-Guard: reine Warte mit lebendem Beobachter freigeben" (08.12.2026), cut off point 1643.
-  Bundle: Claude-Entlastung.
-
 - [ ] 1632. Low preset reaches the frame-rate target on the very slow PC AWAITING-CONFIRMATION(2026-12-04; user-input: Gen-8-PC: F8 dreimal mit benchCapture=full, timestamps-only, off, hand back: die drei Benchmark-JSONs, where: Chat oder /backup/hoa, safe prepared state: Protokoll in docs/perf-low-preset-findings.md)
   Source: split from 1631 on 04.12.2026 (originally 1624; user order 03.12.2026 "Ja, als Auftrag
   einreihen, ganz vorne in der Queue").
