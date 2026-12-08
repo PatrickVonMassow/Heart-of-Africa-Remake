@@ -1416,8 +1416,10 @@ export function buildLayout(placeId: string, seed: number): PlaceLayout {
         kind: style.fence === 'none' ? 'thorn' : style.fence,
         posts: fenceRing(0, 0.5, R + 4, 1.25, gates),
       })
-      pen = { x: 6.8, z: 2.2, r: 3.4 }
-      fences.push({ kind: 'woven', posts: fenceRing(pen.x, pen.z, pen.r, 0.85, [[Math.PI, 0.35]]) })
+      // Keep the closed livestock ring clear of the plaza talkers: station
+      // clearance would otherwise pull panels out of the side of the kraal.
+      pen = { x: 6.8, z: 0, r: 3.4 }
+      fences.push({ kind: 'woven', posts: fenceRing(pen.x, pen.z, pen.r, 0.85, []) })
       errands.push([pen.x - pen.r - 0.8, pen.z])
     } else if (plan === 'street') {
       // Congo-basin street village: ONE cleared, swept axis with two facing

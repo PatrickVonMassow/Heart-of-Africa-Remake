@@ -17,7 +17,7 @@ import {
   cattleLiveColliders,
 } from './cattleSpots'
 import type { CircleCollider, Collider } from './collision'
-import { buildLayout } from './layout'
+import { buildLayout, fenceColliders } from './layout'
 
 const REACH = cattleReach(buildCattleParts(0))
 const KRAAL_VILLAGES = PLACES.filter((p) => p.kind === 'village' && p.peopleId && cattleArrangement(p.peopleId) === 'kraal')
@@ -43,6 +43,17 @@ describe('the kraal herd stays inside its pen (every kraal village, several seed
         const pen = layout.pen
         expect(pen, 'kraal village without a pen').not.toBeNull()
         if (!pen) return
+        const fence = layout.fences.find(({ kind, posts }) =>
+          kind === 'woven' && posts.length > 0 &&
+          posts.every(([x, z]) => Math.abs(Math.hypot(x - pen.x, z - pen.z) - pen.r) < 1e-6),
+        )
+        expect(fence, 'kraal village without a woven pen fence').toBeDefined()
+        if (!fence) return
+        const expectedPanels = Math.round(2 * Math.PI * pen.r / 0.85)
+        const run = fenceColliders(fence)
+        expect(run).toHaveLength(expectedPanels)
+        expect(run.every(panel => panel.kind === 'segment')).toBe(true)
+
         const hold = cattleHoldRadius(pen, layout.colliders, REACH)
         expect(hold, 'the pen is too small for one beast').toBeGreaterThan(VILLAGE_CATTLE.moverRadius)
         const anchors = cattleAnchors(seed, VILLAGE_CATTLE.fullHerd, pen, hold, layout.colliders)
