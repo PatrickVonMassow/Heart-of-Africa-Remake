@@ -1506,7 +1506,7 @@ describe('stopMayReleaseWait — the Stop hook releases a pure wait only under a
     ]
     const classification = classifyRuns(runs, HEAD)
     expect(classification.pendingCount).toBe(2)
-    const observation = { target: { ref: 'refs/heads/main', sha: HEAD }, classification }
+    const observation = { target: { ref: 'refs/heads/main', sha: HEAD }, classification, soleRun: true }
     const wait = { state: 'pending', wakeToken: 'tok', identity: ciWaitIdentity(observation) }
     expect(stopMayReleaseWait({ waitOnly: true, durableWait: wait, observerAlive: true, observations: [observation] })).toBe(false)
     const single = { ...observation, classification: classifyRuns(runs.slice(0, 1), HEAD), soleRun: true }
@@ -1560,6 +1560,8 @@ describe('stopMayReleaseWait — the Stop hook releases a pure wait only under a
     expect(storedWaitStillHolds({ wait: w, before: { ...w, identity: 'id2' }, after: w, observerAlive: true })).toBe(false)
     expect(storedWaitStillHolds({ wait: w, before: w, after: { ...w, identity: 'id2' }, observerAlive: true })).toBe(false)
     expect(storedWaitStillHolds({ wait: w, before: null, after: w, observerAlive: true })).toBe(false)
+    expect(storedWaitStillHolds({ wait: w, before: { ...w, wakeToken: 'other' }, after: w, observerAlive: true })).toBe(false)
+    expect(storedWaitStillHolds({ wait: w, before: w, after: { ...w, wakeToken: 'other' }, observerAlive: true })).toBe(false)
   })
 
   it('keeps the block for a pending or failed report-only ref beside the wait', () => {
