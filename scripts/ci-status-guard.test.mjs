@@ -20,6 +20,10 @@ describe('the CI guard wires the durable observer', () => {
     // Behaviour lives in stopMayReleaseWait (core test); this pins the wiring:
     // liveness is measured after the launch, not taken from the wake token.
     expect(code).toMatch(/startWaitObserver\(durableWait\)\s*observed = stopMayReleaseWait\(/)
+    // Nothing may widen the predicate: the call ends in the stored-wait check only.
+    expect(code).toMatch(/skipped: swept\.skipped \?\? \[\],\n {4}\}\) && stillPendingWait\(durableWait\)\n/)
+    expect(code.match(/\bobserved = (?!false\n)/g)?.length).toBe(1)
+    expect(code).toMatch(/stored\?\.state === 'pending' && stored\?\.wakeToken === wait\?\.wakeToken/)
     expect(code).toMatch(/observerAlive: assessCiWait\(\{ wait: durableWait, probePid \}\)\.observerAlive/)
     expect(code).toMatch(/inputs\?\.observed \? null : inputs\?\.decision/)
   })

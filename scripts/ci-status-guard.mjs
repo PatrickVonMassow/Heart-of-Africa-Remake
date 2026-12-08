@@ -130,6 +130,14 @@ function mutateState(mutator, { now = Date.now(), waitMs = 2000 } = {}) {
   }
 }
 
+/** The wait as stored NOW: an observer that persisted a terminal verdict since
+ * the snapshot must not lend its liveness to the stale pending copy. */
+function stillPendingWait(wait) {
+  const stored = readJson(STATE)?.ciWait
+  return stored?.state === 'pending' && stored?.wakeToken === wait?.wakeToken &&
+    assessCiWait({ wait: stored, probePid }).observerAlive === true
+}
+
 function startWaitObserver(wait) {
   const assessment = assessCiWait({ wait, probePid })
   if (!assessment.pending || !assessment.repair) return false
@@ -267,9 +275,11 @@ async function fetchRuns(repo, headSha) {
   )
   if (!res || res.status !== 200) return null
   let runs
+  let totalCount = null
   try {
     const data = JSON.parse(res.body)
     runs = Array.isArray(data?.workflow_runs) ? data.workflow_runs : null
+    totalCount = Number.isSafeInteger(data?.total_count) ? data.total_count : null
   } catch {
     return null
   }
@@ -288,7 +298,9 @@ async function fetchRuns(repo, headSha) {
       return null
     }
   })
-  return statuses ? withGateStatuses(runs, statuses) : null
+  if (!statuses) return null
+  // `totalCount` lets the Stop release see a run on an unread page.
+  return Object.assign(withGateStatuses(runs, statuses), { totalCount })
 }
 
 /** Dispatch the one failed-jobs re-run selected by the pure classifier. A 201
@@ -798,7 +810,7 @@ export async function gatherCiStatusInputs({ sessionId = '', readOnly = false } 
       observations: swept.observations ?? [],
       failedOpen: swept.failedOpen,
       skipped: swept.skipped ?? [],
-    })
+    }) && stillPendingWait(durableWait)
   }
 
   if (!readOnly && chargedDue.length > 0) {

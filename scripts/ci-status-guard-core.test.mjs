@@ -7,6 +7,7 @@ import { ciTerminalPrompt, successorStartDecision, SUCCESSOR_TRIGGERS } from './
 import { EventEmitter } from 'node:events'
 import {
   stopMayReleaseWait,
+  soleUnfinishedRun,
   launchDetached,
   acknowledgeCiWaitState,
   blockReason,
@@ -1475,6 +1476,7 @@ describe('stopMayReleaseWait — the Stop hook releases a pure wait only under a
   const obs = (ref, sha, runId, state = 'pending') => ({
     target: { ref, sha },
     classification: { state, workflowName: 'CI', runId, pendingCount: 1 },
+    soleRun: true,
   })
   const a = obs('refs/heads/main', 'aaa', 1)
   const b = obs('refs/heads/feat/9-x', 'bbb', 2)
@@ -1506,7 +1508,7 @@ describe('stopMayReleaseWait — the Stop hook releases a pure wait only under a
     const observation = { target: { ref: 'refs/heads/main', sha: HEAD }, classification }
     const wait = { state: 'pending', wakeToken: 'tok', identity: ciWaitIdentity(observation) }
     expect(stopMayReleaseWait({ waitOnly: true, durableWait: wait, observerAlive: true, observations: [observation] })).toBe(false)
-    const single = { ...observation, classification: classifyRuns(runs.slice(0, 1), HEAD) }
+    const single = { ...observation, classification: classifyRuns(runs.slice(0, 1), HEAD), soleRun: true }
     const singleWait = { ...wait, identity: ciWaitIdentity(single) }
     expect(stopMayReleaseWait({ waitOnly: true, durableWait: singleWait, observerAlive: true, observations: [single] })).toBe(true)
   })
@@ -1530,6 +1532,18 @@ describe('stopMayReleaseWait — the Stop hook releases a pure wait only under a
   it('keeps the block for a cached or re-run wait that does not state its pending count', () => {
     const cached = { ...a, classification: { ...a.classification, pendingCount: null } }
     expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [cached] })).toBe(false)
+  })
+
+  it('releases only when GitHub reports exactly one, fully read, unfinished run', () => {
+    const one = Object.assign([run({ databaseId: 1, status: 'in_progress', conclusion: null })], { totalCount: 1 })
+    expect(soleUnfinishedRun(one)).toBe(true)
+    // A second run on an unread page, a branch-scoped sibling, or an oddly
+    // concluded workflow beside the pending one all break the sole-run rule.
+    expect(soleUnfinishedRun(Object.assign([...one], { totalCount: 2 }))).toBe(false)
+    expect(soleUnfinishedRun([...one])).toBe(false)
+    expect(soleUnfinishedRun(Object.assign([...one, run({ databaseId: 2, conclusion: 'action_required' })], { totalCount: 2 }))).toBe(false)
+    expect(soleUnfinishedRun(Object.assign([run({ databaseId: 1 })], { totalCount: 1 }))).toBe(false)
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [{ ...a, soleRun: false }] })).toBe(false)
   })
 
   it('keeps the block for a pending or failed report-only ref beside the wait', () => {

@@ -488,6 +488,14 @@ export function launchDetached(spawnFn, command, args, cwd) {
   }
 }
 
+/** True only when GitHub reports exactly one run for the sha, all of it read,
+ * and that run has not finished: no sibling, branch-scoped-away, unread-page or
+ * oddly concluded run can then hide beside the wait. */
+export function soleUnfinishedRun(runs) {
+  return Array.isArray(runs) && runs.length === 1 && runs.totalCount === 1 &&
+    String(runs[0]?.status ?? '') !== 'completed'
+}
+
 export function stopMayReleaseWait({ waitOnly, durableWait, observerAlive, observations = [], failedOpen = [], skipped = [] } = {}) {
   if (waitOnly !== true || observerAlive !== true) return false
   if (durableWait?.state !== 'pending' || !durableWait?.wakeToken || !durableWait?.identity) return false
@@ -497,7 +505,8 @@ export function stopMayReleaseWait({ waitOnly, durableWait, observerAlive, obser
   // too, a ref skipped on a cached answer is unobserved, and a cached pending
   // count may predate the raw-run count, so only fresh observations release.
   if ((failedOpen ?? []).length > 0 || (skipped ?? []).length > 0 || observations.length === 0) return false
-  return observations.every((item) => item?.cached !== true && item?.classification?.state === 'pending' &&
+  return observations.every((item) => item?.cached !== true && item?.soleRun === true &&
+    item?.classification?.state === 'pending' &&
     item.classification.pendingCount === 1 && ciWaitIdentity(item) === durableWait.identity)
 }
 
@@ -1004,7 +1013,10 @@ export async function sweepTargets({
     const gate = { branch: targetBranch(target) }
     const classification = classifyRuns(runs, target.sha, gate)
     const verdict = refVerdict({ state: classification.state, at, now })
-    observations.push({ target, classification, firstSeenAt: at, observedAt: now, previousState: entry?.state ?? null, verdict })
+    observations.push({
+      target, classification, firstSeenAt: at, observedAt: now, previousState: entry?.state ?? null, verdict,
+      soleRun: soleUnfinishedRun(runs),
+    })
     dirty = true
 
     if (verdict === 'green') {
