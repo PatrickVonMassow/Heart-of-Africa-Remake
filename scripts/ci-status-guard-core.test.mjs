@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest'
 import { assessCiWait } from './batch-in-flight-core.mjs'
 import { ciTerminalPrompt, successorStartDecision, SUCCESSOR_TRIGGERS } from './batch-autostart-core.mjs'
 import {
+  stopMayReleaseWait,
   acknowledgeCiWaitState,
   blockReason,
   cachedAnswer,
@@ -1465,5 +1466,37 @@ describe('charged reds', () => {
     const fresh = chargedReportsDue(repeat.next, 's2', c)
     expect(fresh.due).toEqual(c)
     expect(fresh.next).toEqual({ session: 's2', keys: [`${featTarget.ref}@${BRANCH}`] })
+  })
+})
+
+describe('stopMayReleaseWait — the Stop hook releases a pure wait only under a live observer', () => {
+  const obs = (ref, sha, runId, state = 'pending') => ({
+    target: { ref, sha },
+    classification: { state, workflowName: 'CI', runId },
+  })
+  const a = obs('refs/heads/main', 'aaa', 1)
+  const b = obs('refs/heads/feat/9-x', 'bbb', 2)
+  const durableWait = { state: 'pending', wakeToken: 'tok', identity: 'refs/heads/main:aaa:CI:1' }
+
+  it('releases when the live observer holds the only pending run', () => {
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [a] })).toBe(true)
+  })
+
+  it('keeps the block when the observer launch failed or the observer is dead', () => {
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: false, observations: [a] })).toBe(false)
+  })
+
+  it('keeps the block when the wake token belongs to an unrelated run', () => {
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [b] })).toBe(false)
+  })
+
+  it('keeps the block when a second ref is still pending beside the observed one', () => {
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [a, b] })).toBe(false)
+  })
+
+  it('ignores concluded runs and never releases a red', () => {
+    const done = obs('refs/heads/feat/9-x', 'bbb', 2, 'success')
+    expect(stopMayReleaseWait({ waitOnly: true, durableWait, observerAlive: true, observations: [a, done] })).toBe(true)
+    expect(stopMayReleaseWait({ waitOnly: false, durableWait, observerAlive: true, observations: [a] })).toBe(false)
   })
 })

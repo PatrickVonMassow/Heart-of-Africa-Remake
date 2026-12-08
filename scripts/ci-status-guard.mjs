@@ -61,6 +61,7 @@ import {
   renewCiWait,
   observeCiWait,
   sweepTargets,
+  stopMayReleaseWait,
 } from './ci-status-guard-core.mjs'
 import {
   JOBS_PAGE_SIZE,
@@ -776,7 +777,6 @@ export async function gatherCiStatusInputs({ sessionId = '', readOnly = false } 
       }
     })
     const durableWait = persisted?.ciWait ?? null
-    observed = Boolean(durableWait?.state === 'pending' && durableWait?.wakeToken)
 
     const owner = readOwnerLock()
     for (const observation of (swept.observations ?? []).filter((item) => item?.target?.disposition !== 'report')) {
@@ -811,6 +811,13 @@ export async function gatherCiStatusInputs({ sessionId = '', readOnly = false } 
       })
     }
     startWaitObserver(durableWait)
+    // Measured, never assumed: a just-spawned observer counts on the next Stop.
+    observed = stopMayReleaseWait({
+      waitOnly: swept.waitOnly === true,
+      durableWait,
+      observerAlive: assessCiWait({ wait: durableWait, probePid }).observerAlive,
+      observations: (swept.observations ?? []).filter((item) => item?.target?.disposition !== 'report'),
+    })
   }
 
   if (!readOnly && chargedDue.length > 0) {
@@ -837,11 +844,11 @@ export async function gatherCiStatusInputs({ sessionId = '', readOnly = false } 
       }
     }
   }
-  // A pure wait with a live durable observer needs no turn-end poll: the
-  // observer wakes a successor once the run concludes, and a red then blocks.
+  // `observed` (stopMayReleaseWait): a pure wait held by a live observer needs
+  // no turn-end poll; the observer wakes a successor and a red then blocks.
   return {
     applicable: true,
-    inputs: { decision: swept.decision, waitOnly: swept.waitOnly === true, observed, failedOpen: swept.failedOpen },
+    inputs: { decision: swept.decision, observed, failedOpen: swept.failedOpen },
   }
 }
 
@@ -1037,7 +1044,7 @@ async function main() {
   const gathered = await gatherCiStatusInputs({ sessionId })
   const inputs = gathered.applicable ? gathered.inputs : null
   // Stop hook only: the preflight still refuses governed actions while CI runs.
-  const decision = inputs?.waitOnly && inputs?.observed ? null : inputs?.decision
+  const decision = inputs?.observed ? null : inputs?.decision
   if (decision) process.stdout.write(JSON.stringify({ decision: 'block', reason: decision }))
 }
 

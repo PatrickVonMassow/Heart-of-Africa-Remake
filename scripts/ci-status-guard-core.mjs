@@ -467,6 +467,19 @@ export function observeCiWait(wait, classification, { now = Date.now() } = {}) {
 /** Reconcile one completed sweep with the durable wait under the state lock.
  * Terminal written by a concurrent observer outranks a stale pending response;
  * a genuinely new run identity can still begin the next wait. */
+/**
+ * Whether the Stop hook may let the turn end on a pure CI wait. Only when a
+ * measured-live observer holds the durable wait and every still-pending
+ * observed run IS that wait: an unrelated wake token, a second pending ref or
+ * a failed observer launch keeps the block (cross-vendor review 08.12.2026).
+ */
+export function stopMayReleaseWait({ waitOnly, durableWait, observerAlive, observations = [] } = {}) {
+  if (waitOnly !== true || observerAlive !== true) return false
+  if (durableWait?.state !== 'pending' || !durableWait?.wakeToken || !durableWait?.identity) return false
+  const pending = observations.filter((item) => item?.classification?.state === 'pending')
+  return pending.length > 0 && pending.every((item) => ciWaitIdentity(item) === durableWait.identity)
+}
+
 export function reconcileCiWait(previous, observations = [], options = {}) {
   try {
     const list = Array.isArray(observations) ? observations : []

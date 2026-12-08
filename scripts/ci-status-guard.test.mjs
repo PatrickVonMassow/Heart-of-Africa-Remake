@@ -17,8 +17,11 @@ describe('the CI guard wires the durable observer', () => {
   })
 
   it('releases the Stop hook only for a pure wait that a live observer will wake', () => {
-    expect(code).toMatch(/observed = Boolean\(durableWait\?\.state === 'pending' && durableWait\?\.wakeToken\)/)
-    expect(code).toMatch(/inputs\?\.waitOnly && inputs\?\.observed \? null : inputs\?\.decision/)
+    // Behaviour lives in stopMayReleaseWait (core test); this pins the wiring:
+    // liveness is measured after the launch, not taken from the wake token.
+    expect(code).toMatch(/startWaitObserver\(durableWait\)\s*observed = stopMayReleaseWait\(/)
+    expect(code).toMatch(/observerAlive: assessCiWait\(\{ wait: durableWait, probePid \}\)\.observerAlive/)
+    expect(code).toMatch(/inputs\?\.observed \? null : inputs\?\.decision/)
   })
 
   it('persists the renewable record before starting its detached observer', () => {
