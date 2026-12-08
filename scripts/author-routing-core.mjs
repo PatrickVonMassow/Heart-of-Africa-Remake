@@ -4,8 +4,8 @@
 // chain authors by routing default and runs the batch, the cross-vendor lane reviews,
 // and the scarce lane authors tagged points and router escalations. This file is the
 // CUT: from the point's own text it names the lane a point belongs to when the share
-// switch (lane-routing-core.mjs) lets the cross lane author at all — only at
-// `prefer-cross`; at `default` and `main-only` scripts/author-delegate.mjs keeps a
+// switch (lane-routing-core.mjs) lets the cross lane author at all — at
+// `prefer-cross` and `offload`; at `default` and `main-only` scripts/author-delegate.mjs keeps a
 // cross-cut point in the main chain unless `--anyway`. How full each pool is on a
 // given day is not a reason this file knows about (cross-vendor audit 17.08.2026). An
 // UNREACHABLE cross lane authors on the main chain rather than waiting (user
@@ -14,12 +14,11 @@
 //   cross  The cut's lane for the points the cross lane may author once the share
 //          switch admits it — since 18.08.2026 including the HARD and CRITICAL ones
 //          (difficult, complex, error-prone or tagged HIGH criticality). Where it
-//          authors, the main chain reviews, runs the suites, judges the picture and
-//          lands.
+//          authors, the main chain reviews, judges the picture and lands. Feature-worktree
+//          suites go to the cross lane at `offload`.
 //   main   Only by tag, override, or while the cloud switch routes the unmarked
 //          work there. A point whose VERIFICATION is the work no longer stays here
-//          (point 1602): the main chain still drives its suites and judges its
-//          picture, but the cross lane authors it like any other point.
+//          (point 1602): the cross lane authors it like any other point.
 //   scarce The §6 escalation for tagged points and a reached review-round threshold,
 //          when the shared switch admits it. A point's tag, a caller override and
 //          the automatic boundary all consult that same decision.

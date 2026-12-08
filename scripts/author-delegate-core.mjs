@@ -6,8 +6,8 @@
 //
 // `scripts/cross-review.mjs` and `scripts/ask-lane.mjs` send the cross lane work it may
 // only READ. This lane sends it work it WRITES: a point, on its own branch, in its
-// own worktree, committed step by step. The main chain then reviews it, runs the suites,
-// judges the picture and lands it — CLAUDE.md §6's cross-vendor review, never by an
+// own worktree, committed step by step. At offload it also runs the feature-worktree
+// suites. The main chain reviews it, judges the picture and lands it — CLAUDE.md §6's cross-vendor review, never by an
 // author of the range, which keeps two vendors on a point wherever both are
 // reachable and lets neither review itself (the outage fallback in lane-routing-core is the named exception).
 //

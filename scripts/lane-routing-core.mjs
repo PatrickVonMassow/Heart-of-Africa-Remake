@@ -7,7 +7,8 @@
 // commit trailer. Point 667 then added the `author` kind, and with it the machinery a role
 // swap needs — the cross lane stands in the author allowlist (scripts/model-guard-core.mjs),
 // the `commit-msg` hook takes its trailer, and where the cross lane authored, the MAIN
-// CHAIN reviews, runs the suites, judges the picture and lands.
+// CHAIN reviews, judges the picture and lands. Offload moves the feature-worktree suites,
+// evidence collection and board-text preparation to the cross lane.
 //
 // The switch says where work SHOULD go; it does not know whether the lane answers.
 // An UNREACHABLE cross lane — an exhausted allowance included — authors on the main chain
