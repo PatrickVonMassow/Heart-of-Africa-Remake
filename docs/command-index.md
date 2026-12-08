@@ -104,7 +104,7 @@
 | `board-origin-core.mjs` | THE ORIGIN LINE of a board card: when a point was filed and by whom. | — |
 | `board-origin.mjs` | The side-effectful half of the origin line (core: board-origin-core.mjs): one `git log` pass over TASKS.md finds the commit that first added each point. | — |
 | `board-probe-core.mjs` | THE BOARD REACHABILITY PROBE — pure decision core (point 562). | — |
-| `board-publish.mjs` | THE BOARD TRANSPORT (point 400, delta D) — the board goes live from a script, so EVERY session can publish it, and comes back over plain HTTPS, so a check can read the PAGE rather than a record of an attempt. | usage: node scripts/board-publish.mjs [--check \| --url] |
+| `board-publish.mjs` | THE BOARD TRANSPORT (point 400, delta D) — the board goes live from a script, so EVERY session can publish it, and comes back over plain HTTPS, so a check can read the PAGE rather than a record of an attempt. | usage: node scripts/board-publish.mjs [--check \| --url] [--verbose] |
 | `board-queue-core.mjs` | Pure core of the DERIVED QUEUE (point 400, delta C). | — |
 | `board-queue.mjs` | THE QUEUE GENERATOR (point 400, delta C) — rebuild the Warteschlange from the work order plus the board's own prose, instead of maintaining it card by card. | usage: board-queue.mjs set <N> ["<text>"] [--title …] [--estimate "~2 h"] [--if-estimate "~old h"] [--text-stdin]<br>usage: board-queue.mjs [--check] \| set <N> ["<text>"] [--title …] [--estimate …] [--if-estimate …] [--text-stdin] \| import |
 | `board-refresher-core.mjs` | The board's self-refresh, as VERSIONED source (point 419 b). | — |
