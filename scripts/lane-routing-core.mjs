@@ -26,19 +26,19 @@ import { OUTAGE_OUTCOMES } from './cross-review-core.mjs'
 import { mainCheckoutFrom } from './main-checkout-core.mjs'
 
 /**
- * The three settings, ordered from the least cross-lane work to the most. The order IS the
+ * The settings, ordered from the least cross-lane work to the most. The order IS the
  * semantics: `--more` steps one to the right, `--less` one to the left, so a user who
  * only remembers "more to the cross lane" never has to remember the names.
  * Writers emit only these; older spellings are read through LEGACY.routingSettings.
  */
-export const SETTINGS = Object.freeze(['main-only', 'default', 'prefer-cross'])
+export const SETTINGS = Object.freeze(['main-only', 'default', 'prefer-cross', 'offload'])
 
 /**
  * What an ABSENT file routes as — not the project's standing policy.
  *
  * The name is a file-format default, and the two are different things (cross-vendor
  * audit, 17.08.2026): the standing policy then had the cross lane authoring the points — the
- * hard and critical ones included — which only `prefer-cross` routes. A checkout that never set the switch therefore
+ * hard and critical ones included — which `prefer-cross` routes. A checkout that never set the switch therefore
  * runs BELOW the standing policy rather than at it — deliberately, because an unset file
  * spends the cross lane only on reviews and enumerate halves, never on authoring
  * nobody chose.
@@ -69,7 +69,7 @@ export const SAFE_SETTING = 'main-only'
 /**
  * The setting a value is TREATED as. PURE.
  *
- * One rule everywhere: a value that is not one of the three is an anomaly, and an anomaly
+ * One rule everywhere: an unrecognised value is an anomaly, and an anomaly
  * is read as the safe setting. It used to fall back to the default, which routes reviews and enumerate
  * to the cross lane — so a garbled setting spent the second vendor's allowance (audit, 12.08.2026).
  */
@@ -121,7 +121,7 @@ export function settingPathFrom(gitCommonDir, repoRoot, { sep = '/' } = {}) {
  * single item of the spend, so the switch that exists to move load between the two lanes
  * would be missing its biggest lever without it.
  */
-export const KINDS = Object.freeze(['review', ...ASK_KINDS, 'author'])
+export const KINDS = Object.freeze(['review', ...ASK_KINDS, 'author', 'worktree-suites', 'evidence', 'board-text'])
 
 /** The kinds `scripts/ask-lane.mjs` carries (review has its own command). */
 const READ_ONLY_KINDS = Object.freeze([...ASK_KINDS])
@@ -133,37 +133,47 @@ export const KIND_NOTES = Object.freeze({
   enumerate: 'risk, test-case and option lists (a blind-parallel half)',
   explain: 'what a subsystem does, where something is handled',
   author: 'authoring a point, the hard and critical ones included (scripts/author-delegate.mjs)',
+  'worktree-suites': "run the covering browser tier suites in the point's feature worktree (scripts/author-delegate.mjs)",
+  evidence: 'collect test, CI and picture evidence paths for the point',
+  'board-text': 'prepare the board update text for the main chain to publish',
+})
+
+const PREFER_CROSS_ROUTES = Object.freeze({
+  review: 'cross', diagnose: 'cross', audit: 'cross', enumerate: 'cross', explain: 'cross', author: 'cross',
 })
 
 /**
- * What each setting routes where. The table is DATA rather than three `if`s because
- * every consumer — the command, the brief, the board note, the tests — reads the same
- * one, which is the point's "read this file rather than keeping their own copy".
+ * What each setting routes where. Missing entries stay on the main chain.
+ * The command, brief, board note and tests use the same routing table.
  */
 const ROUTING = Object.freeze({
   'main-only': Object.freeze({ review: 'main', diagnose: 'main', audit: 'main', enumerate: 'main', explain: 'main', author: 'main' }),
   default: Object.freeze({ review: 'cross', diagnose: 'main', audit: 'main', enumerate: 'cross', explain: 'main', author: 'main' }),
-  'prefer-cross': Object.freeze({ review: 'cross', diagnose: 'cross', audit: 'cross', enumerate: 'cross', explain: 'cross', author: 'cross' }),
+  'prefer-cross': PREFER_CROSS_ROUTES,
+  offload: Object.freeze({ ...PREFER_CROSS_ROUTES, 'worktree-suites': 'cross', evidence: 'cross', 'board-text': 'cross' }),
 })
 
 /** One line per setting, saying what it is FOR — printed by `--status` and by `--help`. */
 export const SETTING_NOTES = Object.freeze({
   'main-only': "the escape hatch when the cross lane's allowance is the short one — nothing goes to the cross lane",
-  default: 'reviews and enumerate to the cross lane; diagnose, audit, explain and author to the main chain',
-  'prefer-cross': 'every read-only kind AND the authoring of every point the cut does not keep here — the hard and critical ones included — goes to the cross lane; the main chain reviews it, runs the suites, judges the picture and lands',
+  default: 'reviews and enumerate go to the cross lane. The main chain handles the other kinds.',
+  'prefer-cross': 'the cross lane takes reviews, read-only asks and point authoring according to the existing lane cut. The main chain handles suites, evidence and board text.',
+  offload: 'extends prefer-cross with covering browser tier suites in the feature worktree, evidence collection and board-text preparation through the tool-enabled authoring launcher',
 })
 
 /** WHAT IS NEVER ROUTED, whatever the setting says. Printed, so nobody has to ask. */
 export const NEVER_ROUTED = Object.freeze([
-  'REVIEWING what the cross lane itself authored — no model reviews its own work',
-  'driving the browser suites and JUDGING the picture — also for a point the cross lane authored',
+  'reviewing the cross lane’s own authoring',
+  'the picture verdict',
+  'the bundle LARGE on main',
+  'board publication',
   'the landing (scripts/land-point.mjs) and the main session bookkeeping',
 ])
 
 /** The largest instant a JS `Date` can represent — beyond it `toISOString()` throws. */
 const MAX_TIMESTAMP = 8.64e15
 
-/** A value that is one of the three settings, or null. PURE. The writers' gate: new spellings only. */
+/** A recognised setting or null. PURE. The writers' gate accepts current spellings only. */
 export function normaliseSetting(value) {
   const v = String(value ?? '').trim().toLowerCase()
   return SETTINGS.includes(v) ? v : null
@@ -398,13 +408,15 @@ export function briefLine(state) {
   // A FALLBACK SAYS IT IS ONE (audit, 12.08.2026). Presented bare, a safe setting reads
   // as the operator's choice, and nobody repairs the file it actually came from.
   const mark = corrupt ? ' (FALLBACK — the share state file is unusable; repair it with `node scripts/lane-routing.mjs --set <setting>`)' : ''
-  if (value === 'prefer-cross') {
+  if (value === 'prefer-cross' || value === 'offload') {
     // The brief speaks to a DELEGATED agent, which is authoring already — so it is told
     // about the reading kinds it can hand over, not about the authoring lane it is in.
     return (
-      `- LANE ROUTING is at \`prefer-cross\`: hand ${kindsToLane('cross', value).filter((k) => READ_ONLY_KINDS.includes(k)).join('/')} to ` +
+      `- LANE ROUTING is at \`${value}\`: hand ${kindsToLane('cross', value).filter((k) => READ_ONLY_KINDS.includes(k)).join('/')} to ` +
       '`node scripts/ask-lane.mjs --lane cross --kind <kind> --brief "…"` (material on stdin) instead of doing it in your own\n' +
-      `  context. You keep the gates, the suites and the pictures; a read-only ask writes no commit.${mark}`
+      (value === 'offload'
+        ? '  context. The tool-enabled cross-lane authoring launcher carries worktree-suites, evidence and board-text. The main chain keeps the picture verdict, landing, board publication, review of cross-lane authoring and the bundle LARGE on main.'
+        : `  context. You keep the gates, the suites and the pictures; a read-only ask writes no commit.${mark}`)
     )
   }
   if (value === 'main-only') {
@@ -433,6 +445,7 @@ export function boardNoteSegment(state) {
   // A fallback is named as one here too — on the board the reader is the user, and the
   // difference between "I set this" and "the file is broken" is the whole message.
   const mark = corrupt ? ' (Notfall-Rückfall: die Einstellungsdatei ist unlesbar)' : ''
+  if (value === 'offload') return `Lane-Routing: offload — zusätzlich zu prefer-cross übernimmt ${CROSS.displayName} Browser-Suiten im Feature-Worktree, die Belegsammlung und den Entwurf der Board-Aktualisierung${mark}`
   if (value === 'prefer-cross') return `Lane-Routing: prefer-cross — Reviews, Autorschaft, Diagnose, Audit, Aufzählungen und Erklärungen laufen über ${CROSS.displayName}${mark}`
   if (value === 'main-only') return `Lane-Routing: main-only — auch Reviews bleiben in der Hauptkette${mark}`
   return ''

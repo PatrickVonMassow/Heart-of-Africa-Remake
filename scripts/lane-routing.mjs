@@ -4,7 +4,7 @@
 //   node scripts/lane-routing.mjs --status     # what goes where right now
 //   node scripts/lane-routing.mjs --more       # one step towards the cross lane
 //   node scripts/lane-routing.mjs --less       # one step back towards the main chain
-//   node scripts/lane-routing.mjs --set prefer-cross|default|main-only
+//   node scripts/lane-routing.mjs --set offload|prefer-cross|default|main-only
 //   node scripts/lane-routing.mjs --json       # the same, machine-readable
 //
 // WHY IT EXISTS (user 11.08.2026): two vendors, two allowances that run out at different
@@ -15,8 +15,8 @@
 // AND SINCE POINT 667, AUTHORING TOO. At `prefer-cross` the `author` kind goes to the cross
 // lane — since 18.08.2026 for the hard and critical points as well, which is the largest
 // single item of the spend; the role swap it needs is built — the cross lane stands in the
-// author allowlist, the `commit-msg` hook takes its trailer, and the main chain reviews, runs
-// the suites, judges the picture and lands. What no setting routes is in NEVER_ROUTED below.
+// author allowlist and the `commit-msg` hook takes its trailer. The main chain reviews,
+// judges the picture and lands. At offload the cross lane also runs feature-worktree suites.
 //
 // The setting lives in the MAIN checkout's `.claude/lane-routing.json` (git-ignored, this
 // machine's state; the older file name in LEGACY.files.routing is read while the new file is
@@ -160,7 +160,7 @@ export const usage = () =>
     ...SETTINGS.map((s) => `  ${s.padEnd(12)} ${SETTING_NOTES[s]}`),
     '',
     'The board shows a non-default setting while it is on, and the delegation brief tells',
-    'every agent which kinds to hand over. At prefer-cross the cross lane also AUTHORS every point',
+    'every agent which kinds to hand over. From prefer-cross the cross lane also AUTHORS every point',
     'the routing cut does not keep here, the hard and critical ones included; the main chain',
     'reviews them.',
     'What no setting routes is listed under',
