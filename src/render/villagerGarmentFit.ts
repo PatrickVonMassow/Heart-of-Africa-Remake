@@ -1,24 +1,11 @@
 import * as THREE from 'three/webgpu'
 
-/** Seat the upper rows of the existing breast cloth on the trunk. The rim
- * takes the underlying body's weights so that it follows the chest through
- * a bend. The correction fades into the original cut below the bust. */
-export function seatBreastCloth(
-  cloth: THREE.BufferGeometry,
-  body: THREE.BufferGeometry,
-  bones: readonly string[],
-  stature: number,
-): void {
-  const pos = cloth.getAttribute('position') as THREE.BufferAttribute
+/** Sample the trunk cross-section at a garment vertex's height and bearing. */
+function trunkSurface(body: THREE.BufferGeometry, bones: readonly string[], minY: number, maxY: number, reach: number) {
   const bodyPos = body.getAttribute('position') as THREE.BufferAttribute
   const bodyJoints = body.getAttribute('skinIndex') as THREE.BufferAttribute
   const bodyWeights = body.getAttribute('skinWeight') as THREE.BufferAttribute
-  const joints = cloth.getAttribute('skinIndex') as THREE.BufferAttribute
-  const weights = cloth.getAttribute('skinWeight') as THREE.BufferAttribute
   const trunk = new Set(['hips', 'spine', 'spine1', 'chest', 'neck'].map((name) => bones.indexOf(name)))
-  let top = -Infinity
-  for (let i = 0; i < pos.count; i++) top = Math.max(top, pos.getY(i))
-  const transition = 0.045 * stature
   const index = body.getIndex()!
   const triangles: THREE.Triangle[] = []
   const corners: Array<readonly [number, number, number]> = []
@@ -31,7 +18,7 @@ export function seatBreastCloth(
   }
   for (let i = 0; i < index.count; i += 3) {
     const ids = [index.getX(i), index.getX(i + 1), index.getX(i + 2)] as const
-    if (ids.every((v) => bodyPos.getY(v) < top - transition) || !ids.every(onTrunk)) continue
+    if (ids.every((v) => bodyPos.getY(v) < minY) || ids.every((v) => bodyPos.getY(v) > maxY) || !ids.every(onTrunk)) continue
     corners.push(ids)
     const [a, b, c] = ids.map((v) => new THREE.Vector3().fromBufferAttribute(bodyPos, v))
     triangles.push(new THREE.Triangle(a, b, c))
@@ -41,12 +28,9 @@ export function seatBreastCloth(
   const hit = new THREE.Vector3()
   const bary = new THREE.Vector3()
   const target = new THREE.Vector3()
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i)
-    const blend = THREE.MathUtils.smoothstep(y, top - transition, top - 0.012 * stature)
-    if (blend === 0) continue
-    ray.direction.set(pos.getX(i), 0, pos.getZ(i)).normalize().negate()
-    ray.origin.set(0, y, 0).addScaledVector(ray.direction, -stature)
+  const at = (x: number, y: number, z: number) => {
+    ray.direction.set(x, 0, z).normalize().negate()
+    ray.origin.set(0, y, 0).addScaledVector(ray.direction, -reach)
     let best = Infinity
     let triangle = -1
     for (let j = 0; j < triangles.length; j++) {
@@ -58,18 +42,46 @@ export function seatBreastCloth(
       best = d
       triangle = j
     }
-    if (triangle < 0 || !triangles[triangle].getBarycoord(target, bary)) continue
+    if (triangle < 0 || !triangles[triangle].getBarycoord(target, bary)) return null
+    return { target, inward: ray.direction, bary, ids: corners[triangle] }
 
+  }
+  return { at, bodyJoints, bodyWeights, trunk }
+}
+
+/** Seat the upper rows of the existing breast cloth on the trunk. The rim
+ * takes the underlying body's weights so that it follows the chest through
+ * a bend. The correction fades into the original cut below the bust. */
+export function seatBreastCloth(
+  cloth: THREE.BufferGeometry,
+  body: THREE.BufferGeometry,
+  bones: readonly string[],
+  stature: number,
+): void {
+  const pos = cloth.getAttribute('position') as THREE.BufferAttribute
+  const joints = cloth.getAttribute('skinIndex') as THREE.BufferAttribute
+  const weights = cloth.getAttribute('skinWeight') as THREE.BufferAttribute
+  let top = -Infinity
+  for (let i = 0; i < pos.count; i++) top = Math.max(top, pos.getY(i))
+  const transition = 0.045 * stature
+  const surface = trunkSurface(body, bones, top - transition, top, stature)
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i)
+    const blend = THREE.MathUtils.smoothstep(y, top - transition, top - 0.012 * stature)
+    if (blend === 0) continue
+    const hit = surface.at(pos.getX(i), y, pos.getZ(i))
+    if (!hit) continue
+    const { target, inward, ids, bary } = hit
     // A small outward allowance keeps the rim clear of the triangulated skin.
-    target.addScaledVector(ray.direction, -0.003 * stature)
+    target.addScaledVector(inward, -0.003 * stature)
     pos.setXYZ(i, THREE.MathUtils.lerp(pos.getX(i), target.x, blend), y, THREE.MathUtils.lerp(pos.getZ(i), target.z, blend))
     const influences = new Map<number, number>()
     const addWeight = (bone: number, share: number) => influences.set(bone, (influences.get(bone) ?? 0) + share)
     for (let k = 0; k < 4; k++) addWeight(joints.getComponent(i, k), weights.getComponent(i, k) * (1 - blend))
-    corners[triangle].forEach((v, j) => {
+    ids.forEach((v, j) => {
       for (let k = 0; k < 4; k++) {
-        const bone = bodyJoints.getComponent(v, k)
-        if (trunk.has(bone)) addWeight(bone, bodyWeights.getComponent(v, k) * bary.getComponent(j) * blend)
+        const bone = surface.bodyJoints.getComponent(v, k)
+        if (surface.trunk.has(bone)) addWeight(bone, surface.bodyWeights.getComponent(v, k) * bary.getComponent(j) * blend)
       }
     })
     const strongest = [...influences].sort((a, b) => b[1] - a[1]).slice(0, 4)
@@ -78,6 +90,54 @@ export function seatBreastCloth(
       joints.setComponent(i, k, strongest[k]?.[0] ?? 0)
       weights.setComponent(i, k, (strongest[k]?.[1] ?? 0) / total)
     }
+  }
+  cloth.computeVertexNormals()
+}
+
+/** Connected pieces of a flat hip cloth, in builder order (band, front,
+ * back). The exported refinement appends vertices to each piece. */
+export function hipClothParts(cloth: THREE.BufferGeometry): Uint32Array {
+  const count = cloth.getAttribute('position').count
+  const index = cloth.getIndex()!
+  const parent = Uint32Array.from({ length: count }, (_, i) => i)
+  const root = (i: number) => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]]
+      i = parent[i]
+    }
+    return i
+  }
+  for (let i = 0; i < index.count; i += 3) {
+    const ids = [root(index.getX(i)), root(index.getX(i + 1)), root(index.getX(i + 2))]
+    const first = Math.min(...ids)
+    for (const id of ids) parent[id] = first
+  }
+  return parent.map((_, i) => root(i))
+}
+
+/** Draw in the rear loop while keeping the band's front and the flaps as cut. */
+export function seatLoinFlapBand(
+  cloth: THREE.BufferGeometry,
+  body: THREE.BufferGeometry,
+  bones: readonly string[],
+  hipY: number,
+  stature: number,
+): void {
+  const pos = cloth.getAttribute('position') as THREE.BufferAttribute
+  const parts = hipClothParts(cloth)
+  const surface = trunkSurface(body, bones, hipY, hipY + 0.1 * stature, stature)
+  for (let i = 0; i < pos.count; i++) {
+    if (parts[i] !== parts[0]) continue
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i)
+    const radius = Math.hypot(x, z)
+    const rear = THREE.MathUtils.smoothstep(-z / radius, 0.15, 0.85)
+    if (rear === 0) continue
+    const hit = surface.at(x, y, z)
+    if (!hit) continue
+    const excess = radius - Math.hypot(hit.target.x, hit.target.z) - 0.006 * stature
+    // Keep a fraction of the existing cross-section's thickness.
+    const inset = Math.max(0, excess) * rear * 0.8
+    pos.setXYZ(i, x + inset * hit.inward.x, y, z + inset * hit.inward.z)
   }
   cloth.computeVertexNormals()
 }

@@ -24,7 +24,7 @@ import type { VillagerAsset } from './villagerAsset'
 import { bakeMorphs, legScale, morphInfluences, restBounds, restHeads, stylisePeaks } from './villagerBody'
 import { topoOrder } from './villagerAsset'
 import { applyGarmentMask, COVER_ATTRIBUTE, coverLining, decodeCover, GARMENT_PUSH_ATTRIBUTE, wornBits } from './villagerGarmentMask'
-import { seatBreastCloth } from './villagerGarmentFit'
+import { seatBreastCloth, seatLoinFlapBand } from './villagerGarmentFit'
 import { buildShells, cutBodyIndex, faceMasks, REGION_ATTRIBUTE, regionWords, shellBits, type BuiltShell } from './villagerShell'
 
 const DOWN = new THREE.Vector3(0, -1, 0)
@@ -655,6 +655,7 @@ export function gltfGarment(asset: VillagerAsset, person: GltfPerson, l: DressLa
     bottom = Math.min(bottom, arr[k * 3 + 1])
   }
   if (l.form === 'breastCloth') seatBreastCloth(g, person.geometry, asset.bones, person.p.stature)
+  if (l.form === 'loinFlap') seatLoinFlapBand(g, person.geometry, asset.bones, person.p.hipY, person.p.stature)
   pos.needsUpdate = true
   const second = l.colour2 ?? mixHex(l.colour, '#000000', 0.35)
   const out = paintSurface(g, l.colour, surfaceOf(l, person.p, bottom), second, fibreOf(l))
