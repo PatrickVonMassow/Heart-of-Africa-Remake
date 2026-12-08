@@ -421,7 +421,7 @@ function PortBuilding({ item, mats, variant }: { item: Interactive; mats: PlaceM
         <cylinderGeometry args={[0.32, 0.36, 0.75, 10]} />
         <meshStandardMaterial color="#6e4f2a" roughness={0.85} />
       </mesh>
-      <PlaceHtml center position={[0, 4.4, 0]} distanceFactor={18}>
+      <PlaceHtml wrapperClass="projected-label" center position={[0, 4.4, 0]} distanceFactor={18}>
         <div className="map-label">{interactiveLabel(t, item.type)}</div>
       </PlaceHtml>
     </group>
@@ -555,6 +555,7 @@ function VillageHut({
         // Sit the label just above the actual roof peak (dome/flat roofs are
         // much lower than the tall cone the old flat offset was sized for).
         <PlaceHtml
+          wrapperClass="projected-label"
           center
           position={[
             0,
@@ -751,7 +752,7 @@ function Chief({
           </FigureLookContext.Provider>
         </ColdCloaksContext.Provider>
       </LimbDetailContext.Provider>
-      <PlaceHtml center position={[0, FIGURE_STATURE + 0.5, 0]} distanceFactor={14}>
+      <PlaceHtml wrapperClass="projected-label" center position={[0, FIGURE_STATURE + 0.5, 0]} distanceFactor={14}>
         <div className="map-label">{t.labels.chief}</div>
       </PlaceHtml>
     </group>

@@ -7,6 +7,8 @@ import type { Material } from '../world/geo'
 import type { EquipmentId } from '../state/store'
 
 interface BalanceConfig {
+  /** Calibratable clearance in CSS pixels below the HUD notice stack. */
+  hudLabelGapPx: number
   /** Travel speed on the continent map, world units per second (1 unit = 0.1 degree). */
   travelSpeed: number
   /** Walking speed inside places (first-person), meters per second. */
@@ -1882,6 +1884,7 @@ interface BalanceConfig {
 }
 
 export const balance: BalanceConfig = {
+  hudLabelGapPx: 6,
   travelSpeed: 5.6, // reduced 30% from 8 for a calmer overland pace
   placeWalkSpeed: 10,
   placeStrafeFactor: 0.8,

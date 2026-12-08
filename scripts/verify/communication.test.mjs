@@ -8,8 +8,8 @@ import { UNMEASURED_SUITES, COUNTED_SUITE_FRAMES } from './run-wait-core.mjs'
 const source = readFileSync(new URL('./communication.mjs', import.meta.url), 'utf8')
 const driver = readFileSync(new URL('./communicationDriver.mjs', import.meta.url), 'utf8')
 describe('continuous communication route contract', () => {
-  it('is selectable as one indivisible section on either real backend', () => {
-    expect(listSections(source)).toEqual(['continuous-route'])
+  it('keeps the continuous route and HUD layout independently selectable on both backends', () => {
+    expect(listSections(source)).toEqual(['continuous-route', 'hud-notice-layout'])
     expect(DEV_SUITES).toContain('communication')
     for (const backend of ['webgl', 'webgpu']) {
       expect(laneFor('communication', backend)).toBe(backend)
@@ -24,9 +24,11 @@ describe('continuous communication route contract', () => {
   it('reserves setup writes for the pre-entry seam and never stages an observation', () => {
     const setupStart = source.indexOf('receipt.setup = await d.read')
     const setupEnd = source.indexOf('receipt.seed = receipt.setup.seed')
+    const layoutStart = source.indexOf("if (section('hud-notice-layout'))")
     expect(setupStart).toBeGreaterThan(0)
     expect(setupEnd).toBeGreaterThan(setupStart)
-    const continuous = source.slice(0, setupStart) + source.slice(setupEnd) + driver
+    expect(layoutStart).toBeGreaterThan(setupEnd)
+    const continuous = source.slice(0, setupStart) + source.slice(setupEnd, layoutStart) + driver
     expect(continuous).not.toMatch(/\.(?:setState|debugJumpTo|debugAddEquipment|enterPlace|leavePlace|hearUtterance|setUtteranceHypothesis|requestDrumMessage|handArtefactToChief|useCarriedForm|callChiefOut|dig|buy)\s*\(/)
     expect(continuous).not.toMatch(/__speech\.(?:speak|clear)|__placeCast|__chiefHome|__ambience\.(?:speak|start|refresh)/)
     expect(continuous).not.toMatch(/__placePlayer\.[\w]+\s*=/)
@@ -107,4 +109,41 @@ it('checks the socket and cliff at their terrain-raised rendered heights', () =>
   expect(source).toContain('baseY: Math.max(0.2, sampleTerrain(')
   expect(source).toContain('onScreen(x, z - 0.5, baseY + 2.2)')
   expect(source).toContain('onScreen(x, z + 0.7, baseY + 1.05)')
+})
+
+it('draws the new HUD layout view before starting the short-lived toast at the shutter', () => {
+  const layout = source.slice(source.indexOf('const targetY = warning.top'))
+  const pitch = layout.indexOf('window.__placePlayer.pitch =')
+  const frames = layout.indexOf('await new Promise((resolve) => requestAnimationFrame')
+  const drawn = layout.indexOf("await waitForSceneReady(page, { mode: 'drawn' })")
+  const shutter = layout.indexOf('await frame(`hud-notices-')
+  const toast = layout.indexOf('await d.read((toast) => window.__game.getState().setToast(toast)')
+  const sampledToast = layout.indexOf('assert.equal(sample.toastText, strings.toast, `Success toast was gone')
+  const geometry = layout.indexOf('check(`notice, toast and Chief are visible together')
+  expect(pitch).toBeGreaterThanOrEqual(0)
+  expect(frames).toBeGreaterThan(pitch)
+  expect(drawn).toBeGreaterThan(frames)
+  expect(shutter).toBeGreaterThan(drawn)
+  expect(toast).toBeGreaterThan(shutter)
+  expect(sampledToast).toBeGreaterThan(toast)
+  expect(geometry).toBeGreaterThan(sampledToast)
+})
+
+it('closes the Chief setup panels before preparing desktop and portrait evidence', () => {
+  const layout = source.slice(source.indexOf("if (section('hud-notice-layout'))"))
+  const chief = layout.indexOf("await d.wait(() => window.__chief?.phase === 'at-drummer')")
+  const close = layout.indexOf('await d.close()')
+  const noPanels = layout.indexOf("await d.wait(() => !document.querySelector('.journal, .dialog-backdrop')")
+  const viewports = layout.indexOf('await page.setViewportSize({ width, height })')
+  expect(chief).toBeGreaterThanOrEqual(0)
+  expect(close).toBeGreaterThan(chief)
+  expect(noPanels).toBeGreaterThan(close)
+  expect(viewports).toBeGreaterThan(noPanels)
+})
+
+it('requires the Chief label to own the centre hit at the HUD layout shutter', () => {
+  const shutter = source.slice(source.indexOf('await frame(`hud-notices-'), source.indexOf('No HUD layout sample was captured'))
+  expect(shutter).toContain('document.elementFromPoint(labelBox.left + labelBox.width / 2, labelBox.top + labelBox.height / 2)')
+  expect(shutter).toContain('labelOnTop: !!label?.contains(labelHit)')
+  expect(shutter).toMatch(/check\(`notice, toast and Chief are visible together[^\n]+\n\s+labelOnTop && boxes\.every/)
 })

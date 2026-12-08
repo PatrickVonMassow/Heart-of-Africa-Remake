@@ -660,13 +660,30 @@ textarea {
   pointer-events: none;
 }
 
-/* Dismissible notice when the renderer fell back to WebGL 2. */
-.renderer-warning {
-  z-index: 16778500;
+/* Layout only. The flex items keep their own paint order relative to dialogs,
+   and the gaps leave the scene clickable. */
+.hud-notice-stack {
   position: absolute;
   top: 56px;
-  left: 50%;
-  transform: translateX(-50%);
+  inset-inline: 0;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: 80%;
+  pointer-events: none;
+}
+
+.hud-notice-stack > * {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+
+.renderer-warning {
+  z-index: 16778500;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -675,10 +692,10 @@ textarea {
   padding: 8px 16px;
   border-radius: 6px;
   font-size: 14px;
-  max-width: 80vw;
 }
 
 .renderer-warning button {
+  flex: none;
   background: none;
   border: 1px solid var(--hud-border);
   color: var(--hud-text);
@@ -694,23 +711,16 @@ textarea {
   border-color: var(--hud-accent);
 }
 
-/* The toast is the traveller's answer to what the player just did, so it must
-   never end up BEHIND what that same act opened: it stacks above the journal,
-   the map, the debug menu and the modal dialogs (all below 16779000+1), and
-   above the touch layer, so the sentence stays legible whatever is on screen. */
 .toast {
-  position: absolute;
-  top: 56px;
-  left: 50%;
-  transform: translateX(-50%);
+  /* The action that raised a toast may also have opened a dialog. */
+  z-index: 16780000;
   background: var(--hud-bg);
   border: 1px solid var(--hud-border);
   padding: 6px 16px;
   border-radius: 6px;
   font-size: 14px;
-  max-width: 70vw;
+  max-width: min(100%, 70vw);
   text-align: center;
-  z-index: 16780000;
 }
 
 /* --- Journal ------------------------------------------------------------- */
@@ -1500,6 +1510,11 @@ textarea {
 }
 
 /* --- 3D map labels (drei Html) -------------------------------------------- */
+
+/* Move the projection wrapper in screen pixels, independent of drei's scale. */
+.projected-label {
+  translate: 0 var(--hud-label-shift, 0px);
+}
 
 .map-label {
   background: rgba(24, 18, 10, 0.75);

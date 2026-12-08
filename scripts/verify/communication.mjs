@@ -1,5 +1,5 @@
-// One page, one expedition, no state writes after the pre-entry setup below.
-// Run through run-all: VERIFY_GL=webgpu npm test -- communication --section=continuous-route
+// The continuous route uses one expedition with no state writes after pre-entry setup.
+// Select continuous-route or hud-notice-layout through run-all's --section option.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -658,11 +658,11 @@ async function riverTrip(from, to, prefix) {
   riverLeg = null
 }
 try {
+  await installTtsCache(page)
+  await page.goto(process.env.BASE_URL ?? 'http://localhost:5173/', { waitUntil: 'domcontentloaded' })
+  await d.wait(() => window.__renderer && window.__game && window.__balance, null, 120000)
+  receipt.backend = await assertBackend(page)
   if (section('continuous-route')) {
-    await installTtsCache(page)
-    await page.goto(process.env.BASE_URL ?? 'http://localhost:5173/', { waitUntil: 'domcontentloaded' })
-    await d.wait(() => window.__renderer && window.__game && window.__balance, null, 120000)
-    receipt.backend = await assertBackend(page)
     // ONLY setup seam: purchase through trade in Cairo, then approach Bambara.
     // No quest progress, vocabulary, balance, sound level or timing is changed.
     receipt.setup = await d.read(async () => {
@@ -845,12 +845,127 @@ try {
     }
     // The errors ride in the name, so a known transient can be charged by its text alone.
     check(`continuous route has no browser errors${receipt.errors.length ? ` — ${receipt.errors.slice(0, 3).join(' | ')}` : ''}`, receipt.errors.length === 0)
-    receipt.status = 'passed'
     console.log(`PASS  continuous entry-to-fit expedition${sections.tag()}`)
   }
+  if (section('hud-notice-layout')) {
+    receipt.step = 'hud-notice-layout'
+    receipt.hudNoticeLayouts = []
+    await d.read(() => {
+      const g = window.__game.getState()
+      g.debugJumpToPlace('bambara-village')
+      window.__game.getState().setJournalOpen(false)
+    })
+    await d.wait(() => window.__placePlayer && window.__game.getState().placeId === 'bambara-village')
+    await d.read(async () => {
+      const { setChiefWalkState } = await import('/src/scenes/place/chiefPresence.ts')
+      const { speechClock } = await import('/src/scenes/place/speechChannel.ts')
+      window.__game.getState().callChiefOut()
+      // Hold the normal at-drummer pose through the four layout samples.
+      setChiefWalkState({ phase: 'at-drummer', progress: 1, at: speechClock() + 120, drumOnArrival: false })
+    })
+    await d.wait(() => window.__chief?.phase === 'at-drummer')
+    // Calling out the Chief adds an orientation entry and opens the journal.
+    await d.close()
+    await d.wait(() => !document.querySelector('.journal, .dialog-backdrop'), null, 5000)
+    const scene = await waitForSceneReady(page, { mode: 'drawn' })
+    assert(!scene.timedOut, scene.reason)
+    if (receipt.backend.isWebGPU) {
+      check('healthy WebGPU starts without a fallback notice', !await page.locator('.renderer-warning').count())
+      // Assert the real backend above, then exercise the same notice row on it.
+      await d.read(() => window.__ui.getState().setWebglFallback(true))
+    }
+    await d.wait(() => document.querySelector('.renderer-warning'))
+
+    for (const [view, width, height] of [['desktop', 1440, 900], ['portrait', 390, 844]]) {
+      await page.setViewportSize({ width, height })
+      for (const language of ['en', 'de']) {
+        const strings = await d.read(async ({ view, language }) => {
+          const { useLocale, getStrings } = await import('/src/i18n/index.ts')
+          useLocale.getState().setLang(language)
+          window.__ui.setState({ touchActive: view === 'portrait' })
+          const { x, z, facing } = window.__chief
+          const stand = window.__placePlayer
+          Object.assign(stand, { x: x + 6 * Math.sin(facing), z: z + 6 * Math.cos(facing), yaw: facing })
+          const t = getStrings()
+          return { chief: t.labels.chief, notice: t.hud.webglFallback, toast: t.toasts.pocSolved }
+        }, { view, language })
+        await d.wait((notice) => {
+          const camera = window.__placeCamera
+          const player = window.__placePlayer
+          return Math.hypot(camera.position.x - player.x, camera.position.z - player.z) < 0.1 &&
+            document.querySelector('.renderer-warning span')?.textContent === notice
+        }, strings.notice)
+        const stamp = `on ${view} in ${language}`
+        await d.read(async () => {
+          const { FIGURE_STATURE } = await import('/src/render/figureBody.ts')
+          const chief = window.__placeScene.getObjectByName('chief')
+          const cam = window.__placeCamera
+          const warning = document.querySelector('.renderer-warning').getBoundingClientRect()
+          const targetY = warning.top + warning.height / 2 + 10
+          const pitchToLabel = Math.atan2(chief.position.y + FIGURE_STATURE + 0.5 - cam.position.y,
+            Math.hypot(chief.position.x - cam.position.x, chief.position.z - cam.position.z))
+          window.__placePlayer.pitch = pitchToLabel - Math.atan((1 - 2 * targetY / innerHeight) * Math.tan(cam.fov * Math.PI / 360))
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        })
+        // Drawing the new view can compile pipelines. Start the toast at the shutter.
+        const drawn = await waitForSceneReady(page, { mode: 'drawn' })
+        assert(!drawn.timedOut, `HUD layout scene did not finish drawing ${stamp}: ${drawn.reason}`)
+        const samplesBeforeCapture = receipt.hudNoticeLayouts.length
+        await frame(`hud-notices-${view}-${language}`, { element: '.renderer-warning', label: 'graphics notice, success toast and Chief label' }, async () => {
+          await d.read((toast) => window.__game.getState().setToast(toast), strings.toast)
+          await d.wait((toast) => document.querySelector('.toast')?.textContent === toast, strings.toast, 5000).catch((error) => {
+            throw new Error(`Success toast did not appear before the HUD layout sample ${stamp}`, { cause: error })
+          })
+          const sample = await d.read(async (labelText) => {
+            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+            const notice = document.querySelector('.renderer-warning')
+            const toast = document.querySelector('.toast')
+            const label = [...document.querySelectorAll('.map-label')].find((el) => el.textContent === labelText)
+            const stack = document.querySelector('.hud-notice-stack')
+            const rect = (el) => el?.getBoundingClientRect().toJSON() ?? null
+            const labelBox = rect(label)
+            const labelHit = labelBox && document.elementFromPoint(labelBox.left + labelBox.width / 2, labelBox.top + labelBox.height / 2)
+            const lines = (el) => {
+              if (!el) return []
+              const range = document.createRange()
+              range.selectNodeContents(el)
+              return [...range.getClientRects()].map((box) => box.toJSON())
+            }
+            return {
+              notice: rect(notice), toast: rect(toast), toastText: toast?.textContent ?? null, label: labelBox, stack: rect(stack),
+              labelOnTop: !!label?.contains(labelHit),
+              noticeLines: lines(notice?.querySelector('span')), toastLines: lines(toast),
+              shift: parseFloat(label?.closest('.projected-label')?.style.getPropertyValue('--hud-label-shift')) || 0,
+              gap: window.__balance.hudLabelGapPx,
+            }
+          }, strings.chief)
+          receipt.hudNoticeLayouts.push({ view, language, ...sample }); save()
+          assert.equal(sample.toastText, strings.toast, `Success toast was gone at the HUD layout sample ${stamp}`)
+          const { notice, toast, label, labelOnTop, stack, shift, gap, noticeLines, toastLines } = sample
+          const inside = (a, b) => a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom
+          const intersects = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+          const viewport = { left: 0, right: width, top: 0, bottom: height }
+          const boxes = [notice, toast, label]
+          check(`notice, toast and Chief are visible together ${stamp}`,
+            labelOnTop && boxes.every((box) => box?.width > 0 && box.height > 0 && inside(box, viewport)))
+          check(`notice, toast and Chief are clear of each other ${stamp}`,
+            !!stack && inside(notice, stack) && inside(toast, stack) && notice.bottom <= toast.top &&
+            !intersects(notice, label) && !intersects(toast, label))
+          check(`the Chief's projection intersects the stack and yields below it ${stamp}`,
+            shift > 0 && intersects({ ...label, top: label.top - shift, bottom: label.bottom - shift }, stack) && label.top >= stack.bottom + gap)
+          check(`text fits within each row ${stamp}`, noticeLines.length > 0 && toastLines.length > 0 &&
+            noticeLines.every((line) => inside(line, notice)) && toastLines.every((line) => inside(line, toast)))
+          if (view === 'portrait' && language === 'de') check('both German strings wrap in portrait', noticeLines.length > 1 && toastLines.length > 1)
+        })
+        assert.equal(receipt.hudNoticeLayouts.length, samplesBeforeCapture + 1, `No HUD layout sample was captured on ${view} in ${language}`)
+      }
+    }
+    check('HUD layout has no browser errors', receipt.errors.length === 0)
+  }
+  receipt.status = 'passed'
 } catch (error) {
   receipt.status = 'failed'; receipt.failure = String(error.stack ?? error)
-  console.log(`FAIL  continuous route at ${receipt.step}: ${error.message}${sections.tag()}`)
+  console.log(`FAIL  communication at ${receipt.step}: ${error.message}${sections.tag()}`)
   process.exitCode = 1
 } finally {
   receipt.incompleteAudio = [...pendingAudio.keys()]

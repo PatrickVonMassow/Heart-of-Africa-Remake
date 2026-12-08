@@ -812,7 +812,6 @@ export function Hud() {
       </div>
       <Prompt />
       {touchActive && <TouchControls />}
-      <Toast />
       <JournalPanel />
       <MapOverlay />
       <Dialogs />
@@ -823,11 +822,13 @@ export function Hud() {
       <StateDump />
       {/* The benchmark's progress/result modal (design.md §21.1, F8). */}
       <BenchmarkOverlay />
-      {/* Above panels and dialogs (the renderer warning stays clickable); below the modal overlays. */}
       <SunblindVeil />
-      <RendererWarning />
-      <RendererUnavailableNotice />
-      <DeviceLostNotice />
+      <div className="hud-notice-stack">
+        <RendererWarning />
+        <RendererUnavailableNotice />
+        <DeviceLostNotice />
+        <Toast />
+      </div>
       <StartOverlay />
       <VictoryOverlay />
       <DefeatOverlay />
