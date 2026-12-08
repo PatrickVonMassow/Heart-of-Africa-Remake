@@ -402,24 +402,19 @@ describe('the observed band a plan prints under its expectation (point 1083)', (
   })
 })
 
-/** Exactly one receipt invocation, after the notification, and no --await invocation. */
-function expectOneReceiptAfterNotification(message) {
-  expect([...message.matchAll(/--receipt\b/g)]).toHaveLength(1)
-  const commands = [...message.matchAll(/node scripts\/verify\/run-wait\.mjs\s+--receipt\s+<log>/g)]
-  expect(commands).toHaveLength(1)
-  expect(message.indexOf('notification')).toBeGreaterThanOrEqual(0)
-  expect(commands[0].index).toBeGreaterThan(message.indexOf('notification'))
-  expect(message).not.toMatch(/run-wait\.mjs\s+--await/)
-}
+/** The wait advice is pinned VERBATIM (point 1641): one exact text leaves no
+ *  room for an early receipt, a second command or an --await invocation. */
+const BACKGROUND_WAIT_TEXT =
+  'launch it in the BACKGROUND (Bash run_in_background) and let the harness completion notification announce ' +
+  'the exit. Then make ONE result call with the log the run printed: ' +
+  '`node scripts/verify/run-wait.mjs --receipt <log>`. No --await, no polling.'
 
 describe('waitPlan — always the completion notification, then one receipt', () => {
   it('sends even a short run to the background and asks for ONE receipt call (point 1641)', () => {
     const plan = waitPlan({ expectedMs: 140_400 })
     expect(plan.shape).toBe('background')
     expect(plan.timeoutMs).toBe(BLOCKING_LIMIT_MS)
-    expect(plan.message).toMatch(/run_in_background/)
-    expectOneReceiptAfterNotification(plan.message)
-    expect(plan.message).not.toMatch(/FOREGROUND/)
+    expect(plan.message).toBe(`expected 2m 20s — ${BACKGROUND_WAIT_TEXT}`)
   })
 
   it('sends a 42-minute LARGE run to the background, because no blocking call may take that long', () => {
@@ -431,7 +426,7 @@ describe('waitPlan — always the completion notification, then one receipt', ()
   it('refuses to invent an interval for an unmeasured selection', () => {
     const plan = waitPlan({ expectedMs: null })
     expect(plan.shape).toBe('background')
-    expectOneReceiptAfterNotification(plan.message)
+    expect(plan.message).toBe(`nothing measured for this selection — ${BACKGROUND_WAIT_TEXT}`)
   })
 
   // POINT 1137 — the advice the plan used to give for a whole `polish` pass:
