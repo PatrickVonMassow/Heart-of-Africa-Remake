@@ -49,7 +49,7 @@ const r = runArchiveRotation({
   writeBoard: (html) => writeTextAtomic(BOARD, html),
 })
 if (!due) {
-  console.log(`board within its caps (${ERLEDIGT_ON_BOARD} done, ${ENTSCHEIDUNGEN_ON_BOARD} decisions) — nothing to rotate`)
+  // A no-op rotation prints nothing (point 1640).
   process.exit(0)
 }
 console.log(`moved ${r.moved.done} done and ${r.moved.log} decision card(s) to the archive (archive: ${r.archived.done} done, ${r.archived.log} decisions)`)

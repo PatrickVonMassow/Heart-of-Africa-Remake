@@ -14,7 +14,7 @@ import { lastProgressAtFor, logDir } from './run-record.mjs'
 import { parseActivityJournal } from '../batch-activity-journal-core.mjs'
 import { commandNamesRun } from '../batch-in-flight.mjs'
 import { ORDINARY_OUTPUT_BUDGET } from '../tool-output-budget-core.mjs'
-import { developmentRunRefusal, MAX_SELECTED_LINES, parseRunLoggedArgs } from './run-logged-args.mjs'
+import { developmentRunRefusal, echoesLive, MAX_SELECTED_LINES, parseRunLoggedArgs } from './run-logged-args.mjs'
 
 const WRAPPER = join(dirname(fileURLToPath(import.meta.url)), 'run-logged.mjs')
 
@@ -89,6 +89,23 @@ describe('run-logged argument budgets', () => {
       max: MAX_SELECTED_LINES,
       keep: MAX_SELECTED_LINES,
     })
+    expect(parsed.forward).toEqual(['world'])
+  })
+})
+
+describe('run-logged terse output (point 1640)', () => {
+  it('echoes only failures live unless --verbose', () => {
+    expect(echoesLive('result', 'PASS  world  12 pass')).toBe(false)
+    expect(echoesLive('heading', '# lint')).toBe(false)
+    expect(echoesLive('result', 'FAIL  world  1 failed')).toBe(true)
+    expect(echoesLive('echo', '   FAIL  a check')).toBe(true)
+    expect(echoesLive(null, 'noise', { verbose: true })).toBe(false)
+    expect(echoesLive('result', 'PASS  world  12 pass', { verbose: true })).toBe(true)
+  })
+
+  it('parses --verbose as its own flag, not a forwarded one', () => {
+    const parsed = parseRunLoggedArgs(['world', '--verbose'])
+    expect(parsed.own.verbose).toBe(true)
     expect(parsed.forward).toEqual(['world'])
   })
 })

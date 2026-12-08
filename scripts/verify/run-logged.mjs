@@ -36,6 +36,8 @@
 // Flags consumed here (everything else is forwarded to run-all.mjs verbatim):
 //   --stream        echo every raw line as well (the pre-373 behaviour)
 //   --quiet         no live echo; the end digest then carries the structured lines
+//   --verbose       echo every structured line live and print the full digest and receipt
+//                   on green too (default: failures only, a green run ends in one line)
 //   --keep N        the structured-line budget of the end digest (default 120)
 //   --tail N        raw tail lines on a failure (default 40)
 //   --again         run even when a green receipt for the same HEAD would answer
@@ -65,7 +67,7 @@ import { framesWrittenSince, gitPosition, logDir, newestFrameMtimeMs, openProgre
 import { emitActivity } from '../batch-activity-journal.mjs'
 import { ACTIVITY_EVENTS } from '../batch-activity-journal-core.mjs'
 import { budgetToolOutput } from '../tool-output-budget-core.mjs'
-import { developmentRunRefusal, parseRunLoggedArgs } from './run-logged-args.mjs'
+import { developmentRunRefusal, echoesLive, parseRunLoggedArgs } from './run-logged-args.mjs'
 import {
   cacheEnvironment, cleanWorktree, findGreenReceipt, formatCachedGreen, formatRejudged, neutralDiffReader, readSuiteSink, rejudgeLarge,
   snapshotSuiteRuns,
@@ -182,7 +184,7 @@ function showLog(path) {
  * Never throws. A receipt is worth a great deal and a run is worth more; a
  * failure here says so in one line and leaves the digest above untouched.
  */
-function closeRecord({ lines, exitCode, started, recordPath, baseRecord }) {
+function closeRecord({ lines, exitCode, started, recordPath, baseRecord, verbose = false }) {
   try {
     const prior = readRecord(recordPath) ?? baseRecord
     const framesWritten = baseRecord.expectedFrames > 0 ? framesWrittenSince(started) : 0
@@ -233,7 +235,7 @@ function closeRecord({ lines, exitCode, started, recordPath, baseRecord }) {
         framesWritten: receipt.frames?.written ?? null,
       },
     })
-    return formatReceipt(receipt)
+    return formatReceipt(receipt, { verbose })
   } catch (err) {
     return [`── verify receipt ── unavailable (${err?.message ?? err}); the digest above and the log still stand.`]
   }
@@ -457,7 +459,7 @@ function runVerify() {
       lines.push(line)
       const kind = select(line)
       if (own.stream) console.log(line)
-      else if (!own.quiet && kind) console.log(line)
+      else if (!own.quiet && echoesLive(kind, line, own)) console.log(line)
     }
     noteProgress(progressAt)
   }
@@ -480,7 +482,7 @@ function runVerify() {
     mark?.close()
     if (pending !== '') {
       lines.push(pending)
-      if (own.stream || (!own.quiet && select(pending))) console.log(pending)
+      if (own.stream || (!own.quiet && echoesLive(select(pending), pending, own))) console.log(pending)
       pending = ''
     }
     log.end()
@@ -498,8 +500,11 @@ function runVerify() {
       maxKeptLines: own.keep,
       tailLines: own.tail,
     })
-    const receipt = closeRecord({ lines, exitCode, started, recordPath, baseRecord })
-    const endBlock = `${[digest.text, ...receipt].join('\n')}\n`
+    const receipt = closeRecord({ lines, exitCode, started, recordPath, baseRecord, verbose: own.verbose })
+    // A green run hands over the one-line receipt alone (point 1640); the
+    // digest returns on a failure or with --verbose.
+    const terse = exitCode === 0 && !own.verbose && !/^FAILING/m.test(digest.text)
+    const endBlock = `${(terse ? receipt : [digest.text, ...receipt]).join('\n')}\n`
     process.stdout.write(
       budgetToolOutput({
         text: endBlock,

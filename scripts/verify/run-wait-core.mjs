@@ -688,10 +688,26 @@ export function buildReceipt({
  * discipline: the names go out UNCUT. A digest that hides half a failure list
  * costs a whole rerun.
  */
-export function formatReceipt(receipt) {
+export function formatReceipt(receipt, { verbose = false } = {}) {
   const r = receipt ?? {}
   const out = []
   const verdict = r.exitCode === 0 ? 'GREEN' : 'RED'
+  // Terse green (point 1640): one line with suite, backend, revision, verdict
+  // and log; a frame count off the table still prints. Red, or green with a
+  // failing list, stays uncut below.
+  if (verdict === 'GREEN' && !verbose && (r.failing ?? []).length === 0) {
+    const framesOk = r.frames?.status === 'ok'
+    return [
+      `── verify receipt ── ${r.command || 'verify run'} ── GREEN` +
+        `${r.durationMs === null || r.durationMs === undefined ? '' : ` ${formatDuration(r.durationMs)}`}` +
+        ` · ${r.suites?.length ? r.suites.join(', ') : '(no suites)'}${r.tier ? ` [tier ${r.tier}]` : ''}` +
+        ` · ${r.backends?.length ? r.backends.join(' + ') : 'backend UNKNOWN'}` +
+        ` · ${r.head ?? 'unknown'}${r.branch ? ` (${r.branch})` : ''}` +
+        ` · ${framesOk ? r.frames.message : (r.frames?.message ?? 'frames: unknown')}` +
+        `${(r.polls ?? 0) > 0 ? ` · polls ${r.polls}` : ''}` +
+        ` · ${r.logPath || '(no log file)'}`,
+    ]
+  }
   out.push(
     `── verify receipt ── ${r.command || 'verify run'} ── ${verdict} (exit ${r.exitCode ?? '?'})` +
       `${r.durationMs === null || r.durationMs === undefined ? '' : ` after ${formatDuration(r.durationMs)}`}`,

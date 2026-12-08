@@ -87,6 +87,13 @@ describe('--plan: the decision that belongs BEFORE the run', () => {
 })
 
 describe('--await: one blocking call, and no poll counted', () => {
+  it('accepts --verbose before the mode and prints the full receipt', () => {
+    const { log } = fixture(finished)
+    const res = run(['--verbose', '--await', log])
+    expect(res.status).toBe(0)
+    expect(res.stdout).toMatch(/polls: {3}0 \(never polled\)/)
+  })
+
   it('returns the receipt at once when the run is already over', () => {
     const { log } = fixture(finished)
     const res = run(['--await', log])
@@ -94,7 +101,7 @@ describe('--await: one blocking call, and no poll counted', () => {
     expect(res.stdout).toMatch(/already over/)
     expect(res.stdout).toMatch(/verify receipt/)
     expect(res.stdout).toMatch(/frames: 19\/19/)
-    expect(res.stdout).toMatch(/polls: {3}0 \(never polled\)/)
+    expect(res.stdout).not.toMatch(/polls \d/) // terse green receipt names polls only when there were some
   })
 
   it('hands back the run’s own exit code, so a red run is red here too', () => {
@@ -295,7 +302,7 @@ describe('--status: the ONE counted poll', () => {
     const { log } = fixture(finished)
     const res = run(['--status', log])
     expect(res.stdout).toMatch(/not counted as a poll/)
-    expect(res.stdout).toMatch(/polls: {3}0/)
+    expect(res.stdout).not.toMatch(/polls \d/)
   })
 })
 

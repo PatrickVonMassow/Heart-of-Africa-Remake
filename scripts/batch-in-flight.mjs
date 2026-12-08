@@ -1693,7 +1693,9 @@ export function transferredMutationRefusal({ declaration, marker, now = Date.now
 const isMain = process.argv[1] && import.meta.url === new URL(`file://${process.argv[1].replace(/\\/g, '/')}`).href
 
 if (isMain) {
-  const argv = process.argv.slice(2)
+  // Terse by default (point 1640): success prints one line; --verbose restores the detail.
+  const verbose = process.argv.includes('--verbose')
+  const argv = process.argv.slice(2).filter((a) => a !== '--verbose')
   // A DEAD SESSION'S PAPERWORK GOES FIRST (point 1048, union entry U2). Measured
   // 02./03.09.2026: this file named a pid dead since the afternoon and kept "a
   // verification is running" plausible all night. Every command below asks some
@@ -1716,7 +1718,7 @@ if (isMain) {
     'usage: node scripts/batch-in-flight.mjs --waiting-on "<what>" [--point N] [--pid N] [--branch REF] ' +
     '[--worktree PATH] [--log PATH] [--slots-free "<why the free pool slots stay free>"] ' +
     '[--durable-batch ID --durable-point ID --durable-attempt ID [--transferable]] | --status | --clear [--if-waiting-on "<what>"] | ' +
-    '--agent-check [--worktree PATH]… [--branch REF]… [--log PATH]… | --handover-check | --adopt'
+    '--agent-check [--worktree PATH]… [--branch REF]… [--log PATH]… | --handover-check | --adopt  [--verbose]'
 
   if (argv[0] === '--handover-check') {
     // May the boundary hand the declared work to a successor (point 675)?
@@ -1849,20 +1851,24 @@ if (isMain) {
     console.log('in-flight declaration cleared — the ordinary "do not stop the batch" rule applies again.')
   } else if (argv[0] === '--status' || argv.length === 0) {
     const g = gatherInFlight(sid)
-    console.log(JSON.stringify({ ownerSessionId: sid || null, maxAgeMs: maxAgeMs(), ...g }, null, 2))
+    if (verbose) console.log(JSON.stringify({ ownerSessionId: sid || null, maxAgeMs: maxAgeMs(), ...g }, null, 2))
     // The verdict is decided in the pure core, not by an `if` here: since point 427
     // a declaration can be perfectly live and STILL block, and this command promises
     // what the hook would decide.
     const verdict = statusVerdict(g)
-    if (verdict.verdict === 'none') console.log(`\nNothing declared.\n${usage}`)
+    if (verdict.verdict === 'none') console.log(verbose ? `\nNothing declared.\n${usage}` : 'Nothing declared.')
     else if (verdict.verdict === 'allowed') {
-      console.log(`\nA stop would be ALLOWED — waiting on ${describeInFlight(g, g.declaration)}`)
+      console.log(`${verbose ? '\n' : ''}A stop would be ALLOWED — waiting on ${describeInFlight(g, g.declaration)}`)
     } else if (verdict.why === 'slots-free') {
       console.log(
         `\nA stop would be BLOCKED. The wait itself checks out (${describeInFlight(g, g.declaration)}), but the ` +
           `agent pool runs below its cap and nothing says why.\n\n${slotsRemedy({ slots: g.slots ?? {}, cap: POOL_CAP })}`,
       )
     } else console.log(`\nA stop would be BLOCKED (${verdict.why}).`)
+    // A blocked verdict always carries its full diagnosis, terse or not.
+    if (!verbose && verdict.verdict !== 'none' && verdict.verdict !== 'allowed') {
+      console.log(JSON.stringify({ ownerSessionId: sid || null, maxAgeMs: maxAgeMs(), ...g }, null, 2))
+    }
   } else if (argv[0] === '--waiting-on') {
     const waitingOn = String(argv[1] ?? '').trim()
     if (!waitingOn) fail(`--waiting-on needs a description of the wait.\n${usage}`)
@@ -2084,7 +2090,12 @@ if (isMain) {
     const leaseHours = Math.round(DECLARED_WAIT_LEASE_MS / 3600_000)
     const extended = extendLease(sid, now + DECLARED_WAIT_LEASE_MS, { declaredWait: true, now })
     const mins = Math.round(maxAgeMs() / 60000)
-    console.log(
+    if (!verbose) {
+      console.log(
+        `waiting on ${waitingOn} — recorded: ${check.summary}; expires in ${mins} min` +
+          (extended ? `, lease extended ${leaseHours} h.` : '. NOTE: lease NOT extended — check batch-doctor.'),
+      )
+    } else console.log(
       extended
         ? `the batch lease is extended to cover this wait (${leaseHours} h), so one blocking call may run past ` +
             'the ordinary window without the launcher taking the batch. The launcher ends the extension early ' +
@@ -2092,7 +2103,7 @@ if (isMain) {
         : 'NOTE: the batch lease could NOT be extended for this wait — a blocking call longer than the ordinary ' +
             'window may lose the batch. Check `node scripts/batch-doctor.mjs`.',
     )
-    console.log(
+    if (verbose) console.log(
       `waiting on ${waitingOn} — recorded: ${check.summary}. The turn may now end while this holds. It ` +
         `expires in ${mins} min and stops holding the MOMENT any of it stops checking out (a dead or replaced ` +
         'process, a branch or worktree that has gone quiet, a silent log — none of them may merely EXIST, all ' +
