@@ -2646,13 +2646,19 @@ findings carrier 27, point boundary 24, focus reconcile 23, render verification
 Switched off (user approval 07.12.2026):
 - **CI wait poll** (`ci-status-guard`, Stop hook only): a pure wait with a live
   durable observer no longer blocks. Why: the observer already wakes a
-  successor on the verdict; the block was a full-context poll loop. Veto
-  effect: drop the `waitOnly && observed` release in `ci-status-guard.mjs`
-  `main()`; reds, unobserved waits and the preflight still block.
+  successor on the verdict; the block was a full-context poll loop. Release
+  needs a measured-live observer holding every pending run
+  (`stopMayReleaseWait`); a failed launch, an unrelated token or a second
+  pending ref still blocks, as do reds and the preflight. Veto effect: drop
+  the `observed` release in `ci-status-guard.mjs` `main()`.
 - **Board HEAD freshness** (`dashboard-guard` invariant 2). Why: a moved HEAD
   forced a four-section re-review after every commit; the content invariants
   (stale queue, done-claims, now-card sync, publish parity) still judge the
-  board. Veto effect: restore invariant 2 in `dashboard-guard-core.mjs`.
+  board. Accepted risk (cross-vendor review 08.12.2026): after a new commit
+  the now-card may still say "CI grün" for the previous SHA until the next
+  republish. Board prose gates nothing; CI per pushed SHA is measured by
+  `ci-status-guard`, and a prose check would be a new guard (freeze). Veto
+  effect: restore invariant 2 in `dashboard-guard-core.mjs`.
 
 Shortened, not switched off: the reply-header rejection is one line.
 Kept as false-approval guards: render verification, unexplained red, done-claims.

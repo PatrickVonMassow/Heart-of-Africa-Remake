@@ -1027,6 +1027,7 @@ describe('evaluate — check ordering and totality', () => {
   it('judges an unpublished edit after a moved HEAD by publish parity alone', () => {
     const r = evaluate(green({ head: 'def5678', repoHash: 'hash-2' }))
     expect(r.decision).toBe('block')
+    expect(r.reason).toMatch(/NOT REPUBLISHED/)
     expect(r.reason).not.toMatch(/OUT OF DATE/)
   })
   it('reports the focus mismatch before publish parity', () => {
