@@ -140,3 +140,10 @@ it('closes the Chief setup panels before preparing desktop and portrait evidence
   expect(noPanels).toBeGreaterThan(close)
   expect(viewports).toBeGreaterThan(noPanels)
 })
+
+it('requires the Chief label to own the centre hit at the HUD layout shutter', () => {
+  const shutter = source.slice(source.indexOf('await frame(`hud-notices-'), source.indexOf('No HUD layout sample was captured'))
+  expect(shutter).toContain('document.elementFromPoint(labelBox.left + labelBox.width / 2, labelBox.top + labelBox.height / 2)')
+  expect(shutter).toContain('labelOnTop: !!label?.contains(labelHit)')
+  expect(shutter).toMatch(/check\(`notice, toast and Chief are visible together[^\n]+\n\s+labelOnTop && boxes\.every/)
+})

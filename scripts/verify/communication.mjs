@@ -923,6 +923,8 @@ try {
             const label = [...document.querySelectorAll('.map-label')].find((el) => el.textContent === labelText)
             const stack = document.querySelector('.hud-notice-stack')
             const rect = (el) => el?.getBoundingClientRect().toJSON() ?? null
+            const labelBox = rect(label)
+            const labelHit = labelBox && document.elementFromPoint(labelBox.left + labelBox.width / 2, labelBox.top + labelBox.height / 2)
             const lines = (el) => {
               if (!el) return []
               const range = document.createRange()
@@ -930,7 +932,8 @@ try {
               return [...range.getClientRects()].map((box) => box.toJSON())
             }
             return {
-              notice: rect(notice), toast: rect(toast), toastText: toast?.textContent ?? null, label: rect(label), stack: rect(stack),
+              notice: rect(notice), toast: rect(toast), toastText: toast?.textContent ?? null, label: labelBox, stack: rect(stack),
+              labelOnTop: !!label?.contains(labelHit),
               noticeLines: lines(notice?.querySelector('span')), toastLines: lines(toast),
               shift: parseFloat(label?.closest('.projected-label')?.style.getPropertyValue('--hud-label-shift')) || 0,
               gap: window.__balance.hudLabelGapPx,
@@ -938,12 +941,13 @@ try {
           }, strings.chief)
           receipt.hudNoticeLayouts.push({ view, language, ...sample }); save()
           assert.equal(sample.toastText, strings.toast, `Success toast was gone at the HUD layout sample ${stamp}`)
-          const { notice, toast, label, stack, shift, gap, noticeLines, toastLines } = sample
+          const { notice, toast, label, labelOnTop, stack, shift, gap, noticeLines, toastLines } = sample
           const inside = (a, b) => a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom
           const intersects = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
           const viewport = { left: 0, right: width, top: 0, bottom: height }
           const boxes = [notice, toast, label]
-          check(`notice, toast and Chief are visible together ${stamp}`, boxes.every((box) => box?.width > 0 && box.height > 0 && inside(box, viewport)))
+          check(`notice, toast and Chief are visible together ${stamp}`,
+            labelOnTop && boxes.every((box) => box?.width > 0 && box.height > 0 && inside(box, viewport)))
           check(`notice, toast and Chief are clear of each other ${stamp}`,
             !!stack && inside(notice, stack) && inside(toast, stack) && notice.bottom <= toast.top &&
             !intersects(notice, label) && !intersects(toast, label))
