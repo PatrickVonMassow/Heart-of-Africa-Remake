@@ -6,8 +6,8 @@
 //
 // `scripts/cross-review.mjs` and `scripts/ask-lane.mjs` send the cross lane work it may
 // only READ. This lane sends it work it WRITES: a point, on its own branch, in its
-// own worktree, committed step by step. The main chain then reviews it, runs the suites,
-// judges the picture and lands it — CLAUDE.md §6's cross-vendor review, never by an
+// own worktree, committed step by step. At offload it also runs the feature-worktree
+// suites. The main chain reviews it, judges the picture and lands it — CLAUDE.md §6's cross-vendor review, never by an
 // author of the range, which keeps two vendors on a point wherever both are
 // reachable and lets neither review itself (the outage fallback in lane-routing-core is the named exception).
 //
@@ -262,7 +262,7 @@ export function readinessProblems({
  *  trailer. HOUSE_RULES (the default-trailer copy) is exported so the test pins
  *  them: a rule that quietly falls out of the prompt is a rule the lane stops
  *  following, and nothing else would notice. */
-const houseRulesFor = (trailer = CROSS_TRAILER) => Object.freeze([
+const houseRulesFor = (trailer = CROSS_TRAILER, offloadWork = false) => Object.freeze([
   `Every commit ends with the trailer \`${trailer}\` — it is the ONLY machine-readable`,
   '  record of who authored it, and a commit without it is REFUSED by a git hook.',
   'COMMIT AT EVERY SELF-CONTAINED STEP, not at the end. An uncommitted tree is the one state',
@@ -278,8 +278,20 @@ const houseRulesFor = (trailer = CROSS_TRAILER) => Object.freeze([
   'Do NOT change branch, and do not leave the worktree you were started in. What you commit',
   '  elsewhere cannot be attributed to this point, and the run is reported as having failed.',
   'Add or extend a test for everything you build, in the layer that can assert it:',
-  '  Vitest (jsdom, `npm run test:unit`) for logic, state and pure functions; the browser',
-  '  suites are NOT yours to run.',
+  ...(offloadWork
+    ? [
+        '  Vitest (jsdom, `npm run test:unit`) for logic, state and pure functions.',
+        'Run the covering browser tier suites required by the changed behavior in this feature',
+        '  worktree. Use scripts/verify/tiers.mjs and follow CLAUDE.md §7.2 for red runs and SUSPECT retries.',
+        'Collect test, CI and picture evidence paths and prepare the board update text.',
+        '  When a run is red, diagnose it. Return a compact result for each assignment with',
+        '  the available evidence paths and the board draft before the closing three lines.',
+        'The main chain keeps the bundle LARGE on main, the picture verdict, landing and board publication.',
+      ]
+    : [
+        '  Vitest (jsdom, `npm run test:unit`) for logic, state and pure functions; the browser',
+        '  suites are NOT yours to run.',
+      ]),
   'Before you finish: `npm run test:unit`, `npm run build` and `npm run lint` must all be green.',
   '  Report their real result — a gate you did not run is reported as not run, never as green.',
   'Where the brief is insufficient or contradicts the code, STOP and say what is missing.',
@@ -309,15 +321,18 @@ export function buildAuthoringPrompt({
   authorTrailer: trailer = CROSS_TRAILER,
   reviewer = MAIN.displayName,
   laneDescription = 'the hard and critical ones included',
+  offloadWork = false,
 } = {}) {
   const answering = String(findings ?? '').trim()
   const stance = String(framing ?? '').trim()
-  const houseRules = houseRulesFor(trailer)
+  const houseRules = houseRulesFor(trailer, offloadWork)
   return [
     `You are AUTHORING work-order point ${point} for this repository as ${authorModel}.`,
     'You were chosen for it: this project runs two authoring lanes from different vendors, and',
     `the points are yours to write — ${laneDescription}. A session on ${reviewer} then REVIEWS what you`,
-    'wrote, runs the browser suites, judges the rendered picture and lands it — so write for a',
+    offloadWork
+      ? 'wrote, judges the rendered picture and lands it — so write for a'
+      : 'wrote, runs the browser suites, judges the rendered picture and lands it — so write for a',
     'reviewer who will read every line, and leave nothing you would not defend.',
     '',
     `YOUR BRANCH: ${branch} — it is already checked out in the working directory, which is an`,

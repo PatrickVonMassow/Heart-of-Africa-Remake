@@ -38,7 +38,7 @@ describe('lane-routing.mjs', () => {
   it('reports the default before anything has ever been set, and writes no file to do it', () => {
     const r = run('--status')
     expect(r.status).toBe(0)
-    expect(r.stdout.split('\n')[0]).toBe(`lane-routing: default — to ${CROSS.displayName}: review, enumerate · to the main chain: diagnose, audit, explain, author`)
+    expect(r.stdout.split('\n')[0]).toBe(`lane-routing: default — to ${CROSS.displayName}: review, enumerate · to the main chain: diagnose, audit, explain, author, worktree-suites, evidence, board-text`)
     const json = run('--status', '--json')
     expect(json.status).toBe(0)
     expect(JSON.parse(json.stdout).routing.map(({ kind, to }) => ({ kind, to }))).toEqual([
@@ -48,6 +48,9 @@ describe('lane-routing.mjs', () => {
       { kind: 'enumerate', to: 'cross' },
       { kind: 'explain', to: 'main' },
       { kind: 'author', to: 'main' },
+      { kind: 'worktree-suites', to: 'main' },
+      { kind: 'evidence', to: 'main' },
+      { kind: 'board-text', to: 'main' },
     ])
     expect(existsSync(file)).toBe(false)
   })
@@ -63,14 +66,40 @@ describe('lane-routing.mjs', () => {
     expect(run('--status').stdout).toMatch(new RegExp(`^lane-routing: prefer-cross — to ${crossName}: review, diagnose`))
   })
 
-  it('refuses to wrap past the end, leaving the setting where it was', () => {
-    const r = run('--more')
-    expect(r.status).toBe(0)
-    expect(r.out).toMatch(/already at `prefer-cross` — no setting further towards the cross lane/)
+  it('steps into offload, stops at the end and restores every route with --less', () => {
+    expect(run('--set', 'prefer-cross').status).toBe(0)
+    const before = JSON.parse(run('--status', '--json').stdout).routing
+    const more = run('--more', '--json')
+    expect(more.status).toBe(0)
+    expect(state().setting).toBe('offload')
+    expect(JSON.parse(more.stdout)).toMatchObject({ setting: 'offload', changed: true })
+    expect(JSON.parse(more.stdout).routing.filter((row) => row.to !== before.find(({ kind }) => kind === row.kind).to)
+      .map(({ kind, to }) => [kind, to])).toEqual([
+      ['worktree-suites', 'cross'],
+      ['evidence', 'cross'],
+      ['board-text', 'cross'],
+    ])
+    const end = run('--more')
+    expect(end.status).toBe(0)
+    expect(end.out).toMatch(/already at `offload` — no setting further towards the cross lane/)
+    expect(state().setting).toBe('offload')
+    const less = run('--less', '--json')
+    expect(less.status).toBe(0)
+    expect(JSON.parse(less.stdout)).toMatchObject({ setting: 'prefer-cross', changed: true, routing: before })
     expect(state().setting).toBe('prefer-cross')
   })
 
+  it('sets offload directly and explains the scope in help and status', () => {
+    const r = run('--set', 'offload')
+    expect(r.status).toBe(0)
+    expect(state().setting).toBe('offload')
+    expect(r.stdout).toMatch(/worktree-suites\s+→.*covering browser tier suites/)
+    expect(r.stdout).toMatch(/NEVER routed[\s\S]*bundle LARGE on main[\s\S]*board publication/)
+    expect(run('--help').stdout).toContain('main-only → default → prefer-cross → offload')
+  })
+
   it('steps back down again, two steps to the escape hatch, printing what it saved', () => {
+    expect(run('--set', 'prefer-cross').status).toBe(0)
     expect(run('--less').stdout).toMatch(/^lane-routing: default —/)
     expect(state().setting).toBe('default')
     expect(run('--less').stdout).toMatch(/^lane-routing: main-only —/)

@@ -1,29 +1,5 @@
-// The text the UserPromptSubmit hook injects into every user prompt of the batch
-// owner (a non-owner gets STAND_DOWN_TEXT instead) — the most expensive text in
-// this project, so it lives in a pure module the Vitest layer
-// can hold to its shape and its size (point 436).
-//
-// WHY IT SHRANK, from 2153 characters to under 900, then to under 480 (the
-// context-load cut list, docs/context-cut-list-1209.md U155/U156). It used to restate the
-// board's whole structure contract: four sections, their order, the card shape,
-// the `open`-attribute ban, the queue card's header meta. Every one of those is
-// now REFUSED by a gate before the board can be published — `structureViolations`
-// (board-structure-core) on the sections, their order and the wrappers,
-// `auto-open`, `section-not-collapsible` and `queue-meta` in dashboard-guard-core. Reminding of a rule a
-// gate already refuses to break is the pattern this project replaced everywhere
-// else, and here it was billed on every single prompt.
-//
-// WHAT STAYS is exactly what no mechanism can check — a judgement about MEANING:
-// whether a piece of information sits in the section it belongs to, whether the
-// board looks right on a phone in portrait, and that a structure change is
-// PROPOSED as a card rather than made. Plus the commands, because a duty with no
-// command is a duty that gets postponed. Dropping any of these would be worse
-// than the repetition, which is why dashboard-reminder-core.test.mjs pins both
-// halves: an enforced claim may not reappear, the rest may not disappear.
-import { EDIT_CMD, PUBLISH_CMD } from './board-remedy.mjs'
-
-/** Where the board's binding structure contract is stated, once. */
-export const CONTRACT_MEMORY = 'batch-dashboard-artifact'
+// Format only the prompt's current context reading, board or stand-down hint,
+// and one-shot attended ceiling notice. Board procedures are in the owner runbook.
 
 /**
  * The claims a gate already enforces, with the phrasing each used to be stated
@@ -45,22 +21,11 @@ export const ENFORCED_CLAIMS = [
   { id: 'erledigt-collapsible', by: 'dashboard-guard-core (section-not-collapsible)', pattern: /erledigt/i },
 ]
 
-/**
- * The duties NO gate can decide, which is why they are still written out. The
- * test asserts each is present, so a later shortening cannot quietly drop one.
- */
-export const UNENFORCEABLE_DUTIES = ['keine Infos in fremde Sektionen', 'Mobil-Hochformat', 'Von dir zu klären']
+export const BOARD_REMINDER_TEXT =
+  '[dashboard-reminder] Bei geändertem Batch-Zustand zuerst das Dashboard aktualisieren. ' +
+  'Siehe docs/batch-owner-runbook.md „Board and owner-only operating hooks“.'
 
-/** Every command the reminder must hand the reader. */
-export const REMINDER_COMMANDS = [`${EDIT_CMD} vdzk-add`, `${EDIT_CMD} <cmd>`, PUBLISH_CMD]
-
-/**
- * A CEILING on the injected size, measured (point 436): the text costs a full
- * prompt's worth of context on every single turn, so it is budgeted like the
- * documents in doc-budget-core. Raising it needs a reason that is not "a longer
- * telling of something already here".
- */
-export const REMINDER_CHAR_BUDGET = 480
+export const REMINDER_CHAR_BUDGET = 180
 
 /**
  * The claims the PROMPT INJECTION as a whole no longer makes, because a gate
@@ -93,13 +58,7 @@ export const PROMPT_ENFORCED_CLAIMS = [
   { id: 'focus-reconcile', by: 'dashboard-guard-core (7) FOCUS RECONCILE', pattern: /focus\.mjs|fokus-abgleich/i },
 ]
 
-/**
- * A CEILING on EVERYTHING the project-scope UserPromptSubmit hook injects, not
- * just the board paragraph — the level the user's question was asked at ("what
- * else is billed every turn for nothing"). The small added allowance is the
- * measured header-suffix handoff; a new block would have to raise one of these
- * numbers and justify it here.
- */
+/** The ceiling for either standing branch, including its context-level line. */
 export const CONTEXT_LEVEL_CHAR_BUDGET = 80
 export const PROMPT_CHAR_BUDGET = REMINDER_CHAR_BUDGET + 1 + CONTEXT_LEVEL_CHAR_BUDGET
 
@@ -110,8 +69,8 @@ export const ATTENDED_CEILING_NOTICE_CHAR_BUDGET = 430
 /** The non-owner message is output through the same formatter as the owner's
  * reminder so the context level cannot disappear in stand-down sessions. */
 export const STAND_DOWN_TEXT =
-  '[batch-singleton] STAND DOWN: Eine andere lebende Session hält den Batch — keine Batch-Arbeit, ' +
-  'kein Merge nach main, kein TASKS.md-/Dashboard-Edit; Nutzer-Nachricht normal beantworten.'
+  '[batch-singleton] STAND DOWN: Andere Session hält den Batch. Keine Batch-Arbeit, kein Merge nach main, ' +
+  'kein TASKS.md-/Dashboard-Edit. Nutzernachricht normal beantworten.'
 
 /** German thousands grouping, done here rather than through `toLocaleString`
  * so the string does not depend on the ICU data a given Node build carries. */
@@ -137,12 +96,11 @@ function contextLevelInstruction(tokens) {
  * can pin the owner and stand-down branches to the same context measurement. */
 export function hookInjectionText({
   standDown = false,
-  mtimeNote = '',
   contextTokens = null,
   ceilingNotice = '',
 } = {}) {
-  const body = standDown ? `${STAND_DOWN_TEXT}\n` : promptInjectionText(mtimeNote)
-  return contextLevelInstruction(contextTokens) + body + String(ceilingNotice ?? '')
+  const hint = standDown ? STAND_DOWN_TEXT : BOARD_REMINDER_TEXT
+  return `${contextLevelInstruction(contextTokens)}${hint}\n${ceilingNotice ?? ''}`
 }
 
 /** Asking form while the fence observes; the armed PreToolUse refusal carries
@@ -154,29 +112,5 @@ export function attendedCeilingNoticeText({ tokens, ceiling, mode } = {}) {
     `über der Decke von ${groupThousands(ceiling)}. Der Zaun ist ${observing ? 'OBSERVE und verweigert noch nichts' : 'ARMED'}. ` +
     'Teile dem Benutzer jetzt mit, dass vor weiteren wachsenden Aufrufen `/clear` nötig ist. Beantworte die ' +
     'aktuelle Nachricht trotzdem; Antworten werden nie verweigert. Diese Meldung erscheint in dieser Sitzung einmal.\n'
-  )
-}
-
-/**
- * The owner's board part of what the hook writes — `hookInjectionText` adds the
- * context-level line and the attended ceiling notice around it. The measurable
- * unit PROMPT_CHAR_BUDGET holds.
- */
-export function promptInjectionText(mtimeNote = '') {
-  return boardReminderText(mtimeNote) + '\n'
-}
-
-/**
- * The injected board obligation. `mtimeNote` is appended verbatim (the age of
- * the canonical board file, or '' when it cannot be read).
- */
-export function boardReminderText(mtimeNote = '') {
-  return (
-    '[dashboard-reminder] Batch-Zustand geändert → Dashboard zuerst aktualisieren. Bei JEDER Änderung: ' +
-    'ganze Datei lesen, jede Sektion gegen den Ist-Zustand prüfen (aktuell, konsistent, redundanzfrei; ' +
-    'keine Infos in fremde Sektionen; Mobil-Hochformat), dann ' +
-    `\`${EDIT_CMD} <cmd>\` oder \`${PUBLISH_CMD}\`. Strukturwunsch nur als Karte »Von dir zu klären« ` +
-    `(${EDIT_CMD} vdzk-add). Struktur: Memory \`${CONTRACT_MEMORY}\`.` +
-    mtimeNote
   )
 }

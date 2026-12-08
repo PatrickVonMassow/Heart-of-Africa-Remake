@@ -12,8 +12,8 @@ first below; `default` now also routes blind-parallel enumerate halves to the cr
 Point 667 built the other half, because the read-only lever had reached its
 maximum while the largest single item of the spend — the AUTHORING of delegated
 points, ~58 % of the weighted total — was still entirely the main chain's. The cross lane now
-authors suitable points, under a role swap that keeps four eyes: **where the cross lane
-authors, the main chain reviews, runs the suites, judges the picture and lands.** Outside
+authors suitable points. **Where the cross lane authors, the main chain reviews,
+judges the picture and lands.** Outside
 `main-only` and an outage fallback (below), every point has two vendors on it,
 and neither model ever reviews its own work. See
 [Authoring](#authoring-point-667) for what that costs and what it does not buy.
@@ -21,27 +21,33 @@ and neither model ever reviews its own work. See
 ## The switch
 
 ```
-node scripts/lane-routing.mjs --status          # what goes where right now, in one line
-node scripts/lane-routing.mjs --more            # one step towards the cross lane
-node scripts/lane-routing.mjs --less            # one step back towards the main chain
-node scripts/lane-routing.mjs --set prefer-cross  # or default, or main-only
+node scripts/lane-routing.mjs --status         # current setting, routing table and retained work
+node scripts/lane-routing.mjs --more           # one step towards the cross lane
+node scripts/lane-routing.mjs --less           # one step back towards the main chain
+node scripts/lane-routing.mjs --set offload    # or prefer-cross, default, main-only
 ```
 
-| setting | review · enumerate | diagnose · audit · explain | author |
-| --- | --- | --- | --- |
-| `main-only` | main chain | main chain | main chain |
-| `default` | cross lane | main chain | main chain |
-| `prefer-cross` | cross lane | cross lane | cross lane, for the points the cut gives it |
+| setting | review · enumerate | diagnose · audit · explain | author | worktree suites · evidence · board text |
+| --- | --- | --- | --- | --- |
+| `main-only` | main chain | main chain | main chain | main chain |
+| `default` | cross lane | main chain | main chain | main chain |
+| `prefer-cross` | cross lane | cross lane | cross lane, for the points the cut gives it | main chain |
+| `offload` | cross lane | cross lane | cross lane, for the points the cut gives it | cross lane |
 
-`default` is in force since 26.09.2026, so authoring runs on the main chain; the
-legacy setting values of the old routing command are read as these three.
+The legacy setting names still resolve to their existing routes. At `default`, a
+blind audit half uses the existing `--anyway`. At `prefer-cross` and `offload`,
+the routing function of [Authoring](#authoring-point-667) decides which points
+the cross lane authors.
 
-`default` routes reviews and enumerate to the cross lane; diagnose, audit and explain stay
-with the main chain. Authoring leaves the main chain only at `prefer-cross`, and
-there the routing function of [Authoring](#authoring-point-667) decides which points. Audit stays with the main chain deliberately because large
-sweeps are costly; a blind audit half at `default` uses the existing `--anyway`.
-`prefer-cross` hands every
-read-only kind to the cross lane. `main-only` is the escape hatch for the other
+At `offload`, the tool-enabled authoring launcher commissions the cross lane to
+run the point’s covering browser tier suites in its feature worktree, diagnose
+red runs, collect test, CI and picture evidence paths, and prepare the board
+update text. It returns compact results with evidence paths. The main chain
+owns the bundle LARGE on main, the picture verdict, landing, review of
+cross-lane authoring, and board publication. `--less` from `offload` restores
+`prefer-cross`. The read-only ask command continues to carry its text tasks.
+
+`main-only` is the escape hatch for the other
 direction — when the cross lane's allowance is the short one — and it stops the review
 path too: `cross-review.mjs` then sends nothing at all and hands the review down the
 `crossUnavailable` chain (scarce lane first, then main) to a reviewer that authored none of the range, with **no verdict**, which is
@@ -181,9 +187,10 @@ token to a run that has no sandbox.
 
 The author runs the three cheap gates on its own work (`test:unit`, `build`,
 `lint`) and must name each of them in its closing report — a gate it does not
-name is read as one it did not run. What it does **not** do is verify: the
-browser suites, the picture and the verdict are the reviewer's, which re-runs
-the gates rather than believing the report. It merges nothing.
+name is read as one it did not run. At `offload` the cross-lane author also runs
+the covering browser tier suites in the feature worktree. At lower settings
+the reviewing session runs them. The reviewing session checks the gates and
+judges the picture. The main chain lands the point.
 
 **The sandbox is off, and it has to be.** This container cannot create
 unprivileged user namespaces, so codex's bubblewrap launcher dies before any
@@ -340,7 +347,7 @@ scarce-lane threshold come first; under the cloud venue, unmarked work
 
 - REVIEWING what the cross lane itself authored — no model reviews its own work, so
   `cross-review.mjs` refuses such a range before it spends a call on it.
-- Driving the browser suites and **judging the picture** — also for a point the cross lane authored.
+- The **picture verdict**, the bundle LARGE on main, and board publication.
 - The landing (`scripts/land-point.mjs`) and the main session's bookkeeping.
 
 The landing and bookkeeping share answers to *reduction* (the point boundary, the

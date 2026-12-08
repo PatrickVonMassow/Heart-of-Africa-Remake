@@ -4,6 +4,7 @@
 //   node scripts/measure-task-cost.mjs --json           # everything, machine-readable
 //   node scripts/measure-task-cost.mjs --tasks 20       # the 20 costliest points
 //   node scripts/measure-task-cost.mjs --min-weighted 200000   # the per-task floor
+//   node scripts/measure-task-cost.mjs --claude-load [--since ISO] [--until ISO] [--phase LABEL]
 //   node scripts/measure-task-cost.mjs --git-since 2026-07-06   # the calendar clock only
 //
 // It reads the same transcripts as `scripts/measure-context-cost.mjs` — same folder
@@ -18,6 +19,7 @@
 import { createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { execFileSync } from 'node:child_process'
+import { runClaudeLoad, wantsClaudeLoad } from './claude-load-report.mjs'
 import { REPO_ROOT } from './repo-paths.mjs'
 import { listTranscripts, transcriptDir } from './measure-context-cost.mjs'
 import {
@@ -88,9 +90,10 @@ const git = (args) =>
  * branch's FIRST commit to the merge, and the main-only commits that followed it before
  * the next merge — the bookkeeping no branch ever sees.
  */
-export function readMerges({ since = null, ref = 'main' } = {}) {
+export function readMerges({ since = null, until = null, ref = 'main', includeCommits = false } = {}) {
   const args = ['log', '--first-parent', '--pretty=%H|%ct|%P|%s', ref]
-  if (since) args.push(`--since=${since}`)
+  if (since) args.push(`--${includeCommits ? 'since-as-filter' : 'since'}=${since}`)
+  if (until) args.push(`--until=${until}`)
   const rows = git(args)
     .split('\n')
     .filter(Boolean)
@@ -99,8 +102,11 @@ export function readMerges({ since = null, ref = 'main' } = {}) {
       return { sha, at: Number(ct) * 1000, parents: parents.split(' ').filter(Boolean), subject: rest.join('|') }
     })
   const merges = []
+  const end = until ? Date.parse(until) : Infinity
   let mainSince = 0
   for (const row of rows) {
+    // Git's upper bound includes the cutoff second. The report's cutoff is exclusive.
+    if (row.at >= end) continue
     // The list runs newest first, so the plain commits seen BEFORE a merge are the ones
     // that followed it on main.
     if (row.parents.length < 2) {
@@ -109,14 +115,16 @@ export function readMerges({ since = null, ref = 'main' } = {}) {
     }
     let firstBranchCommitAt = null
     let branchCommits = null
+    let commits = []
     try {
-      const branch = git(['log', '--pretty=%ct', `${row.parents[0]}..${row.parents[1]}`]).split('\n').filter(Boolean)
+      const branch = git(['log', includeCommits ? '--pretty=%ct|%H' : '--pretty=%ct', `${row.parents[0]}..${row.parents[1]}`]).split('\n').filter(Boolean)
       branchCommits = branch.length
-      if (branch.length) firstBranchCommitAt = Number(branch[branch.length - 1]) * 1000
+      if (branch.length) firstBranchCommitAt = Number(branch.at(-1).split('|')[0]) * 1000
+      if (includeCommits) commits = branch.map((commit) => commit.split('|')[1])
     } catch {
       /* a merge whose branch commits are unreachable is reported without a span */
     }
-    merges.push({ sha: row.sha, subject: row.subject, mergedAt: row.at, firstBranchCommitAt, branchCommits, mainCommitsAfter: mainSince })
+    merges.push({ sha: row.sha, subject: row.subject, mergedAt: row.at, firstBranchCommitAt, branchCommits, mainCommitsAfter: mainSince, ...(includeCommits ? { commits } : {}) })
     mainSince = 0
   }
   return merges
@@ -124,7 +132,14 @@ export function readMerges({ since = null, ref = 'main' } = {}) {
 
 const isMain = process.argv[1] && import.meta.url === new URL(`file://${process.argv[1].replace(/\\/g, '/')}`).href
 
-if (isMain) {
+if (isMain && wantsClaudeLoad(process.argv.slice(2))) {
+  try {
+    await runClaudeLoad(process.argv.slice(2), { readMerges })
+  } catch (error) {
+    console.error(`measure-task-cost: ${error.message}`)
+    process.exitCode = 1
+  }
+} else if (isMain) {
   const argv = process.argv.slice(2)
   const flag = (name, fallback = null) => {
     const i = argv.indexOf(name)

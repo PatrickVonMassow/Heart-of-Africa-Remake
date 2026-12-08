@@ -325,7 +325,7 @@ describe('an ask that runs', () => {
   })
 
   it('answers --json machine-readably, with the parsed answer and the setting it ran under', () => {
-    setting('prefer-cross')
+    setting('offload')
     const r = run(['--kind', 'enumerate', '--brief', 'what could go wrong?', '--file', materialFile, '--json'], {
       STUB_ANSWER: 'B1 | scripts/x.mjs | the lease is not renewed while a suite runs\nB2 | scripts/y.mjs | the fence is off after a rebuild',
     })
@@ -334,8 +334,17 @@ describe('an ask that runs', () => {
     expect(json.kind).toBe('enumerate')
     expect(json.model).toBe(CROSS.displayName)
     expect(json.effort).toBe(CROSS.reasoningEffort)
-    expect(json.setting).toBe('prefer-cross')
+    expect(json.setting).toBe('offload')
     expect(json.answer.entries.map((e) => e.id)).toEqual(['B1', 'B2'])
+  })
+
+  it.each(['worktree-suites', 'evidence', 'board-text'])('leaves %s to the authoring launcher at offload', (kind) => {
+    setting('offload')
+    clearCalls()
+    const r = run(['--kind', kind, '--brief', 'handle the assignment', '--file', materialFile])
+    expect(r.status).toBe(2)
+    expect(r.stderr).toMatch(/--kind .* and --brief are both required/)
+    expect(calls()).toEqual([])
   })
 })
 

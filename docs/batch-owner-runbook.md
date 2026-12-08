@@ -1,16 +1,22 @@
 # Batch-owner runbook
 
-This is role-specific operating policy for the session that owns and dispatches
-the autonomous batch. `scripts/batch-resume-hook.mjs` injects it only after the
-SessionStart path proves ownership. Delegated authors and stand-down sessions do
-not need it and must not act on it.
+This is operating policy for the session that owns and dispatches the batch.
+SessionStart points a proven owner to the sections for its next action.
+Delegated authors and stand-down sessions must not act on owner policy.
 
 ## Dispatch and landing
 
-- At most three non-overlapping, worktree-isolated authoring lanes may be open
-  (`commission-guard` enforces the cap; a free slot owes no explanation);
-  how many are filled follows "Throughput with cloud authoring". The owner retains picture judgment, serial
-  landing/deploy, and board publication.
+- Start with `git status` and the checked-out branch. Resume work already
+  underway and avoid double-starting regressions. Use `git worktree list` for
+  the checkout inventory and the relevant command’s `--help` for syntax.
+- Delegate implementation and infrastructure, guard, documentation, and
+  dashboard work to at most three concurrent worktree-isolated authors on
+  non-overlapping files. Throttle down if reports threaten context. Run
+  tightly coupled same-file points sequentially on one branch.
+  `commission-guard` enforces the cap. A free slot owes no explanation.
+  Follow [Throughput with cloud authoring](#throughput-with-cloud-authoring)
+  to decide how many slots to fill. The owner retains picture judgment,
+  serial landing and deploy, and board publication.
 - Generate an author's spec with `node scripts/point-brief.mjs <N>`; named
   sections may be read on demand, an ambiguous or insufficient brief is
   escalated, and a brief from an older revision is regenerated.
@@ -44,6 +50,11 @@ not need it and must not act on it.
   required to establish that the change is safe to land.
 
 ## Throughput with cloud authoring
+
+For the live venue, launch and monitoring commands, run
+`node scripts/cloud-switch.mjs --venue`. For cloud Claude-lane authoring, include
+cleanup and union chunks and use the cloud launch in that output. Agent
+`isolation: "remote"` ran in a local worktree in the 24.10.2026 check.
 
 Plan of point 1444 (six eyes: blind halves main chain / cross lane, merge scarce
 lane, break check cross lane; record `docs/four-eyes/1444-*`). Practice only — no guard
@@ -174,6 +185,11 @@ observation, not proof.
 
 ## Boundary, lease, claims, and wake-up
 
+Continue autonomously without waiting for another `continue` or idle-stopping.
+Each session carries one stretch. After the last point, follow CLAUDE.md §9.
+The batch-progress guard requires proof of a boundary and an armed launcher
+for the handover stop.
+
 Take every point boundary in two phases. After the point being landed is merged
 and ticked, run `node scripts/batch-boundary.mjs --prepare <point>`, finish the
 bookkeeping it names, then run `--commit <point>` as the last repository action
@@ -181,6 +197,9 @@ and end the session. A committed marker is sealed; `--clear` explicitly
 withdraws it. Pushed author checkpoints transfer at the boundary and the next
 owner adopts them with `node scripts/batch-in-flight.mjs --adopt`; unpushed work
 drains first, while a recorded running verification may transfer.
+A still-building author with a transferable pushed declaration does not hold
+the boundary. Check `node scripts/batch-in-flight.mjs --status` and act on
+adopted work before taking a new point.
 
 The context path uses the same boundary with `--context`. The handover mark is
 122k and the ceiling is 150k. The PreToolUse context fence carries a handover
@@ -270,7 +289,19 @@ and automatic review-round escalations through
 cross-vendor through `scripts/cross-review.mjs`: a lane of another vendor than
 every author of the range. Serving fallback order is the main chain, the scarce
 lane (when switched on), then the main fallback; a different serving model
-pauses the batch.
+pauses the batch. The serving-model tripwire records and starts a trusted handoff to
+the next allowed lane. Only that fresh lane verifies the offending trailers and
+advances the baseline. An unreachable chain probes on a clock.
+
+Routing uses the point text and recorded review history. A point’s
+`Author lane:` tag is an operator decision. Ordinary-lane tags yield only to
+a reached scarce escalation threshold. Run `node scripts/lane-routing.mjs --status`
+to see what routes now. If the cross lane is unreachable, including exhausted
+volume, the main chain authors instead of waiting. Commission reachable cross-lane
+work with `node scripts/author-delegate.mjs --lane cross --point <N>` in its
+worktree. Then review, run suites, check the picture and land the result. The
+main chain reviews cross-lane work. See
+[“Routed and not commissioned”](lane-routing.md#routed-and-not-commissioned-point-1077).
 
 **After a lane rename lands** (scripts or state files renamed, as on the
 generic-lane change): a running batch daemon is restarted before the next
@@ -298,17 +329,49 @@ request — no closing run, no approval beyond that request, and `closing-guard`
 does not gate it. Only the version tag itself is a release act.
 
 Freeze code during closing. Merge or park in-flight branches before it begins;
-no author work lands until the closing completes. The machine-readable sequence
+land no author work during closing and resume development only after it completes.
+The machine-readable sequence
 is `CLOSING_STEPS` in `scripts/closing-guard-core.mjs` and is driven with
 `--status` and `--step <id> --evidence <proof>`.
 
 ## Board and owner-only operating hooks
 
-- Drain waiting findings (`node scripts/finding.mjs --drain` lists them from the
-  memory carrier) into the work order, commit and push main, then run
-  `node scripts/finding.mjs --drained "<title>" --point <N>` (or `--why` for a
-  backlog/duplicate drain). Queue waiting user requests (`--requests`) in this
-  order: `--show`, a verbatim append, `--appending "<title>" --point <N>`,
+- Append an explicit order to fix a deployed-build defect as its own ready
+  point on main and delegate it. Do not fix it ad hoc or drop it. For a problem
+  the user only describes or asks about, propose a solution and queue it only
+  after the user’s OK in a later message, per CLAUDE.md §6.
+- On every batch-state change, update the dashboard first. Read the whole board
+  and check every section against the current state for currency, consistency,
+  and redundancy. Keep information in its own section and check mobile portrait
+  layout. Edit with `node scripts/board.mjs <cmd>` or publish with
+  `node scripts/board-publish.mjs`. Propose a structural change only as a
+  “Von dir zu klären” card using `node scripts/board.mjs vdzk-add`.
+  The structure contract is in the `batch-dashboard-artifact` memory.
+- Update the board and focus when the current strand, status, or user-facing
+  promise changes and at required checkpoints. Use `board.mjs now` or `promote`
+  to edit, set focus, and publish together, and `board.mjs done … --next …` to
+  close and promote together. Use `board.mjs attest` when due. It rotates,
+  checks the published board, confirms matching focus, and records preparation
+  in one call. Use `focus.mjs confirm` for a due confirmation that the review
+  has yet to cover. Keep first-action publication, prompt and freshness checks,
+  and per-action preflight on their existing schedule.
+- Declare the complete set of in-flight jobs together when it changes or a
+  required lease renewal is due. Prepare and commit the boundary at the two
+  checkpoints above. Run independent read-only queries needed for the phase in
+  one tool call. Reuse the results until their inputs change, live evidence
+  can have aged, or a required checkpoint calls for a fresh read.
+- When queue inputs change, set a card's body, title, and estimate together with
+  `board-queue.mjs set`. Rebuild once after the edits and publish at the required
+  checkpoint. Use `--check` when a read-only preview is needed.
+- Use `node scripts/finding.mjs --drain` to list waiting findings and requests
+  together. Apply the CLAUDE.md §2 intake threshold before filing: queue only
+  reproducible player impact, security or data risk, a real blockade, or a
+  deletion or simplification. Commit and push a new work-order entry before
+  `--drained "<title>" --point <N>`. For other findings, record them in
+  `docs/backlog.md` and close with `--drained "<title>" --why "backlog: …"`.
+  Close duplicates with `--why "duplicate: …"` naming the existing record.
+  Queue waiting user requests in this order: `--show`, a verbatim append,
+  `--appending "<title>" --point <N>`,
   commit, push main, and only then `--queued` — it proves point N on
   origin/main and refuses otherwise. `node scripts/carrier-reconcile.mjs`
   re-checks every tick against TASKS.md + archive (doctor, session start and

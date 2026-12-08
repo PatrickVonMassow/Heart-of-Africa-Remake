@@ -51,7 +51,6 @@ import {
   formatLogWaitReport,
   formatReceipt,
   hungMarkMs,
-  nextWaitMs,
   observedBand,
   planRun,
   pollBudget,
@@ -175,8 +174,11 @@ function receiptOf(record) {
   })
 }
 
+// Terse green receipt unless --verbose (point 1640); a red receipt is always full.
+const VERBOSE = process.argv.includes('--verbose')
+
 function printReceipt(record) {
-  for (const line of formatReceipt(receiptOf(record))) console.log(line)
+  for (const line of formatReceipt(receiptOf(record), { verbose: VERBOSE })) console.log(line)
 }
 
 /** `--plan`: the decision that belongs BEFORE the run, not after it. */
@@ -196,9 +198,6 @@ function doPlan(argv) {
   }
   if (plan.framesUnmeasured?.length > 0) console.log(`  frame count unknown for: ${plan.framesUnmeasured.join(', ')}`)
   console.log(`  HOW TO WAIT: ${how.message}`)
-  if (how.shape === 'blocking') {
-    console.log(`  first look after ${formatDuration(nextWaitMs({ polls: 0, expectedMs: plan.expectedMs }))} if you must look at all.`)
-  }
   return 0
 }
 
@@ -310,7 +309,7 @@ async function doAwait(logArg, timeoutS) {
   if (progressAt !== null) {
     console.log(
       `# STILL WORKING — last sign of life ${formatDuration(Date.now() - progressAt)} ago (its progress mark or ` +
-        'its log). Long is not hung: wait again rather than ending it.',
+        'its log). Long is not hung: let the completion notification carry it rather than ending it or awaiting again.',
     )
   }
   return 3
@@ -451,7 +450,7 @@ async function main(argv) {
   return mode === undefined || mode === '--help' ? 0 : 2
 }
 
-main(process.argv.slice(2)).then(
+main(process.argv.slice(2).filter((a) => a !== '--verbose')).then(
   (code) => {
     process.exitCode = code
   },

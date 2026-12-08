@@ -15,10 +15,7 @@ import {
   standDownKind,
   standDownMessage,
   uninvitedSessionMessage,
-  commandSynopsis,
-  worktreeSummaryLine,
 } from './batch-resume-hook-core.mjs'
-import { usageSynopsis } from './cli-usage.mjs'
 import { CLAIM_BY, responderClaim } from './chat-watcher-core.mjs'
 import { CLAIM_MAX_AGE_MS } from './batch-claim-core.mjs'
 import { MAIN, SCARCE } from './model-lanes.mjs'
@@ -37,20 +34,29 @@ const liveLock = { sessionId: 'owner-1', pid: 42, claimedAt: now - 120_000 }
 
 describe('ownerRunbookContext — role-specific policy stays with the owner', () => {
   it.each(['acquired-spawn', 'acquired', 'mine'])('points %s at the runbook without pasting it', (ownership) => {
-    const text = ownerRunbookContext(ownership, '# Dispatch\nOwner duty.')
-    expect(text).toContain('OWNER-ONLY BATCH RUNBOOK')
+    const text = ownerRunbookContext(ownership)
+    const runbook = readFileSync(new URL('../docs/batch-owner-runbook.md', import.meta.url), 'utf8')
     expect(text).toContain('docs/batch-owner-runbook.md')
-    expect(text).not.toContain('Owner duty.')
+    expect(text).toContain('git status')
+    for (const section of ['Dispatch and landing', 'Authoring and four eyes', 'Boundary, lease, claims, and wake-up']) {
+      expect(text).toContain(section)
+      expect(runbook).toContain(`## ${section}\n`)
+    }
+    expect(text.length).toBeLessThan(250)
   })
 
   it.each(['none', 'reserved', 'stand-down', undefined])('serves nothing to %s', (ownership) => {
-    expect(ownerRunbookContext(ownership, 'secret owner mechanics')).toBe('')
+    expect(ownerRunbookContext(ownership)).toBe('')
   })
+})
 
-  it('does not inject an empty or unreadable runbook', () => {
-    expect(ownerRunbookContext('mine', '')).toBe('')
-    expect(ownerRunbookContext('mine', null)).toBe('')
-  })
+it('keeps the context fence inline and the closing freeze in force through the runbook link', () => {
+  const guide = readFileSync(new URL('../CLAUDE.md', import.meta.url), 'utf8')
+  const runbook = readFileSync(new URL('../docs/batch-owner-runbook.md', import.meta.url), 'utf8')
+  expect(guide).toMatch(/at its refusal mark start no\s+agents, suites, points, or authoring; finishing, reading, and the boundary\s+stay allowed\. Past 122k it refuses while the launcher is armed\./)
+  expect(guide).toMatch(/Freeze code during closing\. Follow\s+\[Release and closing\]\(docs\/batch-owner-runbook\.md#release-and-closing\)/)
+  const closing = runbook.split('## Release and closing\n')[1]?.split('\n## ')[0]
+  expect(closing).toMatch(/Merge or park in-flight branches before it begins;\s+land no author work during closing and resume development only after it completes\./)
 })
 
 describe('standDownKind — which of the four situations reached this branch', () => {
@@ -229,31 +235,31 @@ describe('the other stand-downs stay honest', () => {
       const { text } = standDownMessage({ sessionId: 's1', now, takeUpMs: 30 * 60 * 1000, ...c })
       // …that it does NOT expire while an owner holds — the half that made the
       // old 30-minute deadline wrong…
-      expect(text).toContain('while a LIVE owner holds the lock the claim does NOT expire')
-      expect(text).toContain('as long as THIS window is open')
+      expect(text).toContain('While a live owner holds the lock, the claim lasts')
+      expect(text).toContain('while this window is open')
       // …that with nobody to wait for it is bounded FROM WHEN IT WAS RECORDED,
       // which is the clock the code actually runs (`ageMs` counts from
       // `claim.at`, never from the moment the lock fell free)…
-      expect(text).toContain('honoured for 30 min FROM WHEN IT WAS RECORDED')
-      expect(text).toContain('ordinary handover')
+      expect(text).toContain('lasts 30 min from recording')
+      expect(text).toContain('If that expires, claim again.')
       // …and what a RELEASE means for this window (point 461): the record is
       // spent, but the freed lock is HELD for it — the text must not send the
       // user into the race they lost by six minutes on 30.07.2026 — and it is
       // held only for the take-up window, which is the half that ends it.
-      expect(text).toContain('can never be honoured a second time')
-      expect(text).toContain('stays RESERVED for this window')
-      expect(text).toContain('for up to 30 min from the release')
+      expect(text).toContain('After release it is spent')
+      expect(text).toContain('reserved for this open window')
+      expect(text).toContain('for 30 min from release')
       expect(text).not.toContain('the first window to acquire wins')
     }
   })
 
   it('prints the calibrated take-up window rather than a hard-coded number', () => {
     expect(standDownMessage({ sessionId: 's1', lock: liveLock, takeUpMs: 45 * 60 * 1000, now }).text).toContain(
-      'honoured for 45 min FROM WHEN IT WAS RECORDED',
+      'lasts 45 min from recording',
     )
     // A nonsense window falls back to the default rather than to zero minutes.
     expect(standDownMessage({ sessionId: 's1', lock: liveLock, takeUpMs: 'bald', now }).text).toContain(
-      `honoured for ${CLAIM_MAX_AGE_MS / 60000} min FROM WHEN IT WAS RECORDED`,
+      `lasts ${CLAIM_MAX_AGE_MS / 60000} min from recording`,
     )
   })
 
@@ -336,14 +342,14 @@ describe('the open-point headline (point 440)', () => {
 
   it('derives the serving chain from the scarce-lane switch instead of spelling one inline', () => {
     const hook = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'batch-resume-hook.mjs'), 'utf8')
-    expect(hook).toContain('servingPolicyLine(scarceState)')
+    expect(hook).toContain('servingChain(scarceState)')
     expect(hook).not.toContain(`'${SCARCE.retired[0]}, then ${MAIN.fallback.displayName}`)
   })
 
   it('orients every owning successor through the child-output measurement', () => {
     const hook = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'batch-resume-hook.mjs'), 'utf8')
     expect(hook).toContain('gatherSuccessorAgentOrientation(sessionId, { now })')
-    expect(hook).toContain('${agentLine}${ownerContext}')
+    expect(hook).toContain('${opening}${agentLine}')
     expect(hook).toContain('PREDECESSOR CHILD STATE UNKNOWN')
   })
 
@@ -362,25 +368,25 @@ describe('SessionStart ownership needs an invitation (user 03.09.2026)', () => {
   it('a pending-spawn conversion owns without a second acquire', () => {
     const plan = sessionStartOwnership({ converted: true, auth, spawnProof: spawnTokenProof({ auth, lastSpawn, ancestorPid: 4242 }) })
     expect(plan).toEqual({ invitation: 'pending-spawn', mayAcquire: false, unproven: false })
-    expect(ownerStartText({ ownership: 'acquired-spawn', startEvidence: 'owner dead' })).toContain('OS autostart launcher')
+    expect(ownerStartText({ ownership: 'acquired-spawn', startEvidence: 'owner dead' })).toContain('Launcher start evidence: owner dead')
   })
 
   it('a compaction of the owning process keeps the batch and its standing instruction', () => {
     const plan = sessionStartOwnership({ converted: false, heldHere: true, spawnProof: spawnTokenProof({}) })
     expect(plan.mayAcquire).toBe(true)
     expect(plan.invitation).toBe('held')
-    expect(ownerStartText({ ownership: 'mine' })).toContain('Standing user instruction')
+    expect(ownerStartText({ ownership: 'mine' })).toContain('Continue autonomously')
   })
 
   it('a bare session start does NOT acquire and is oriented without the standing instruction', () => {
     const plan = sessionStartOwnership({ converted: false, heldHere: false, spawnProof: spawnTokenProof({ auth: null, lastSpawn, ancestorPid: 4242 }) })
     expect(plan).toEqual({ invitation: null, mayAcquire: false, unproven: false })
     const text = uninvitedSessionMessage({ sessionId: 'sess-9' })
-    expect(text).not.toContain('Standing user instruction')
+    expect(text).not.toContain('Continue autonomously')
     expect(text).toContain('AVAILABLE')
     expect(text).toContain(`"${BATCH_START_WORD}"`)
     expect(text).toContain('node scripts/batch-claim.mjs --take --session sess-9')
-    expect(text).toContain('docs/batch-owner-runbook.md')
+    expect(text).not.toContain('docs/batch-owner-runbook.md')
   })
 
   it('a spawned successor whose reservation is gone but whose spawn token holds still owns', () => {
@@ -390,8 +396,8 @@ describe('SessionStart ownership needs an invitation (user 03.09.2026)', () => {
     expect(plan).toEqual({ invitation: 'spawn-token', mayAcquire: true, unproven: false })
     // It is told it was launched, never that the user gave a standing order.
     const opening = ownerStartText({ ownership: 'acquired', startEvidence: 'owner dead' })
-    expect(opening).toContain('OS autostart launcher')
-    expect(opening).not.toContain('Standing user instruction')
+    expect(opening).toContain('Launcher start evidence: owner dead')
+    expect(opening).toContain('Continue autonomously')
   })
 
   it.each([
@@ -428,43 +434,5 @@ describe('SessionStart ownership needs an invitation (user 03.09.2026)', () => {
     expect(consumesLaunchAuthorization({ ownership: 'none', invitation: first.invitation })).toBe(false)
     const successor = sessionStartOwnership({ converted: false, heldHere: false, spawnProof: spawnTokenProof({ auth, lastSpawn, ancestorPid: 4242 }), auth })
     expect(successor).toEqual({ invitation: 'spawn-token', mayAcquire: true, unproven: false })
-  })
-})
-
-describe('commandSynopsis — the SessionStart syntax block', () => {
-  const porcelain =
-    'worktree /repo\nHEAD abc\nbranch refs/heads/main\n\n' +
-    'worktree /repo/.claude/worktrees/a\nHEAD def\nbranch refs/heads/feat/1-x\n\n' +
-    'worktree /repo/.claude/worktrees/b\nHEAD 012\ndetached\n'
-
-  it('equals the usage synopsis plus one worktree line, at most 15 lines', () => {
-    const text = commandSynopsis({ git: () => porcelain, root: '/repo', say: () => {} })
-    const lines = text.slice(1).split('\n')
-    expect(text.startsWith('\n')).toBe(true)
-    expect(lines.slice(0, -1)).toEqual(usageSynopsis())
-    expect(lines.at(-1)).toBe('Worktrees (2): /repo/.claude/worktrees/a [feat/1-x], /repo/.claude/worktrees/b [detached]')
-    expect(lines.length).toBeLessThanOrEqual(15)
-  })
-
-  it('a failing git omits only the worktree line', () => {
-    const text = commandSynopsis({ git: () => { throw new Error('no git') }, root: '/repo', say: () => {} })
-    expect(text.slice(1).split('\n')).toEqual(usageSynopsis())
-  })
-
-  it('a throwing usage generator omits the synopsis and says so on the error channel', () => {
-    const said = []
-    const text = commandSynopsis({
-      synopsis: () => { throw new Error('broken usage') },
-      git: () => porcelain,
-      root: '/repo',
-      say: (line) => said.push(line),
-    })
-    expect(text).toBe('')
-    expect(said).toEqual(['[batch-resume] command synopsis omitted: broken usage'])
-  })
-
-  it('no agent worktree, no worktree line', () => {
-    expect(worktreeSummaryLine('worktree /repo\nbranch refs/heads/main\n', '/repo')).toBe('')
-    expect(worktreeSummaryLine(null, '/repo')).toBe('')
   })
 })

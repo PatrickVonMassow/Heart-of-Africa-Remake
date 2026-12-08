@@ -975,13 +975,13 @@ describe('buildSpawnArgs — print mode, the model chain, and no prompt that can
 })
 
 describe('the resume prompt', () => {
-  it('tells the session to AWAIT a run, never to poll it (point 402 (b), narrowed by point 592)', () => {
+  it('tells the session to run suites in the BACKGROUND and read one receipt, never to poll (point 1641)', () => {
     // A silent wait once made a working session indistinguishable from a corpse,
     // and polling was the answer to that. It was the wrong answer: measured, the
     // poll loop cost 10.9 % of the weighted spend. Visibility now comes from the
-    // hook-set in-flight marker, so the wait itself may be ONE blocking call.
-    expect(RESUME_PROMPT).toMatch(/WARTE\s+BLOCKIEREND/)
-    expect(RESUME_PROMPT).toMatch(/run-wait\.mjs --await/)
+    // hook-set in-flight marker; the wait rides on the completion notification.
+    expect(RESUME_PROMPT).toMatch(/IM\s+HINTERGRUND[\s\S]{0,80}run_in_background[\s\S]{0,40}nach der Abschluss-Benachrichtigung EINEN Ergebnisaufruf[\s\S]{0,80}run-wait\.mjs --receipt <log>/)
+    expect(RESUME_PROMPT).not.toMatch(/WARTE\s+BLOCKIEREND|run-wait\.mjs --await/)
     expect(RESUME_PROMPT).toMatch(/Poll-Schleife ist verboten/)
     expect(RESUME_PROMPT).toMatch(/batch-in-flight\.mjs --waiting-on/)
   })

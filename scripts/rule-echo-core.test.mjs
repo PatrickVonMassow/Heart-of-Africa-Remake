@@ -227,6 +227,14 @@ describe('the registry itself', () => {
     ])
   })
 
+  it('keeps the offload routing documentation and launcher on the current model-policy stamp', () => {
+    const rule = RULE_REGISTRY.find((entry) => entry.id === 'model-policy')
+    const echoes = ['docs/lane-routing.md', 'scripts/lane-routing-core.mjs', 'scripts/author-delegate-core.mjs']
+    const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
+    const stamp = stampFor(rule.id, fingerprint(sourceTextOf(read(rule.source.file), rule.source)))
+    for (const file of echoes) expect(read(file), file).toContain(stamp)
+  })
+
   it('names each file once, so a stamp cannot be owed twice for one place', () => {
     for (const rule of RULE_REGISTRY) {
       const files = rule.echoes.map((e) => e.file)
@@ -508,7 +516,7 @@ describe('the real placement of a stamp (review round 8)', () => {
 
   it('accepts a quote from the policy text it marks', () => {
     expect(
-      quoteIsInFile(hookText, 'makes that cut from point text and recorded review history', { id: 'model-policy' }).ok,
+      quoteIsInFile(hookText, 'Pause if the serving model is outside it.', { id: 'model-policy' }).ok,
     ).toBe(true)
   })
 

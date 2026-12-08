@@ -908,6 +908,13 @@ describe('the lane-routing line', () => {
     expect(brief).toContain('a blind audit half uses `--anyway`')
   })
 
+  it('names the authoring launcher for offload work and keeps the read-only kinds in ask-lane', () => {
+    const brief = briefAt(readSetting('{"setting":"offload"}'))
+    expect(brief).toContain('LANE ROUTING is at `offload`: hand diagnose/audit/enumerate/explain')
+    expect(brief).toContain('The tool-enabled cross-lane authoring launcher carries worktree-suites, evidence and board-text.')
+    expect(brief).toContain('The main chain keeps the picture verdict, landing, board publication, review of cross-lane authoring and the bundle LARGE on main.')
+  })
+
   it('tells the agent WHAT to hand over while the switch prefers the cross lane', () => {
     const brief = briefAt('prefer-cross')
     expect(brief).toMatch(/LANE ROUTING is at `prefer-cross`/)

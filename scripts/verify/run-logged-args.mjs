@@ -23,6 +23,9 @@ export function parseRunLoggedArgs(argv) {
     keep: DEFAULTS.maxKeptLines,
     stream: false,
     quiet: false,
+    // Terse by default (point 1640): live echo carries failures only and a green
+    // end block is the one-line receipt; --verbose restores every structured line.
+    verbose: false,
     logFile: null,
     again: false,
     // The verification ladder's deliberate escape (point 1086). It carries a
@@ -51,6 +54,7 @@ export function parseRunLoggedArgs(argv) {
     }
     else if (a === '--stream') own.stream = true
     else if (a === '--quiet') own.quiet = true
+    else if (a === '--verbose') own.verbose = true
     else if (a === '--again') own.again = true
     else forward.push(a)
   }
@@ -58,6 +62,15 @@ export function parseRunLoggedArgs(argv) {
   own.max = boundedLines(own.max, MAX_SELECTED_LINES)
   own.keep = boundedLines(own.keep, DEFAULTS.maxKeptLines)
   return { own, forward }
+}
+
+/** Whether a classified live line is echoed: every structured line under
+ *  --verbose, otherwise only what names a failure (point 1640). */
+export function echoesLive(kind, line, { verbose = false } = {}) {
+  if (!kind) return false
+  if (verbose) return true
+  if (kind === 'echo' || kind === 'flake') return true
+  return kind === 'result' && /^\s*(FAIL|ERR)/.test(String(line ?? ''))
 }
 
 /** Refuse an expensive development bundle before a log or browser is opened. */

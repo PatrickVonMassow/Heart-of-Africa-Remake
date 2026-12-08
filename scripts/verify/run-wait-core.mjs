@@ -508,22 +508,23 @@ export function pollBudget({
 }
 
 /**
- * SHOULD THIS RUN BE AWAITED IN THE FOREGROUND, OR RIDE ON THE NOTIFICATION?
- * The one question a caller has to answer BEFORE it starts the run, and the
- * reason a LARGE run (about two hours on both backends) cannot simply be blocked on: the harness caps a
- * shell call at 600 s, so past BLOCKING_LIMIT_MS the completion notification of
- * a background run is the only mechanism that carries.
+ * HOW A RUN IS WAITED FOR: always in the background, riding on the harness
+ * completion notification, then ONE `--receipt` call (point 1641). The former
+ * foreground branch is gone: a blocking --await under the 600 s shell cap still
+ * cost repeat calls whenever a run outlived its estimate (532 run-wait calls in
+ * seven days). `limitMs` stays as the --await budget for the drain path.
  */
+/** The one way every run is waited for (point 1641). The log is the one the run
+ *  printed at its start (`full output → <log>`): a bare --receipt resolves the
+ *  newest live run, which beside an overlapping run is not this one. */
+const BACKGROUND_WAIT =
+  'launch it in the BACKGROUND (Bash run_in_background) and let the harness completion notification announce ' +
+  'the exit. Then make ONE result call with the log the run printed: ' +
+  '`node scripts/verify/run-wait.mjs --receipt <log>`. No --await, no polling.'
+
 export function waitPlan({ expectedMs = null, limitMs = BLOCKING_LIMIT_MS, observedHighMs = null } = {}) {
-  // FOREGROUND OR BACKGROUND IS DECIDED ON WHAT THE RUN REALLY COSTS (point
-  // 1137). The §1 plan is the sum of the 09.08.2026 per-suite medians and is measured to
-  // be a third to two thirds of the assembled run: on that figure alone a whole
-  // `polish` pass reads as 5 min 41 s and is advised into a 9-minute blocking
-  // call, while six measured passes took 9.9-61.5 min. The advice was therefore
-  // wrong for nearly every polish run, and its timeout returned STILL RUNNING —
-  // which is the moment a healthy run starts to look broken. Where §7 has
-  // measured this SHAPE of run, its high end decides; the printed expectation
-  // stays the plan, because that is what it is.
+  // THE EXPECTATION IS WHAT THE RUN REALLY COSTS (point 1137): where §7 measured
+  // this shape of run, its high end outranks the shorter §1 median plan.
   const observed = Number.isFinite(observedHighMs) && observedHighMs > 0 ? observedHighMs : null
   const planned = Number.isFinite(expectedMs) && expectedMs > 0 ? expectedMs : null
   const expected = observed !== null && planned !== null ? Math.max(observed, planned) : (planned ?? observed)
@@ -531,29 +532,14 @@ export function waitPlan({ expectedMs = null, limitMs = BLOCKING_LIMIT_MS, obser
     return {
       shape: 'background',
       expectedMs: null,
-      message:
-        'nothing measured for this selection — launch it in the BACKGROUND and let the completion ' +
-        'notification carry it; do not invent a poll interval.',
-    }
-  }
-  if (expected <= limitMs) {
-    return {
-      shape: 'blocking',
-      expectedMs: expected,
-      timeoutMs: Math.min(limitMs, Math.round(expected * 1.5) + 30_000),
-      message:
-        `expected ${formatDuration(expected)} — run it in the FOREGROUND as ONE blocking call ` +
-        `(timeout ${formatDuration(Math.min(limitMs, Math.round(expected * 1.5) + 30_000))}). No polling.`,
+      message: `nothing measured for this selection — ${BACKGROUND_WAIT}`,
     }
   }
   return {
     shape: 'background',
     expectedMs: expected,
     timeoutMs: limitMs,
-    message:
-      `expected ${formatDuration(expected)} — longer than the ${formatDuration(limitMs)} a single blocking call ` +
-      'may take, so launch it in the BACKGROUND and let the harness completion notification announce the exit. ' +
-      'Then read the receipt (`node scripts/verify/run-wait.mjs --receipt`).',
+    message: `expected ${formatDuration(expected)} — ${BACKGROUND_WAIT}`,
   }
 }
 
@@ -688,10 +674,26 @@ export function buildReceipt({
  * discipline: the names go out UNCUT. A digest that hides half a failure list
  * costs a whole rerun.
  */
-export function formatReceipt(receipt) {
+export function formatReceipt(receipt, { verbose = false } = {}) {
   const r = receipt ?? {}
   const out = []
   const verdict = r.exitCode === 0 ? 'GREEN' : 'RED'
+  // Terse green (point 1640): one line with suite, backend, revision, verdict
+  // and log; a frame count off the table still prints. Red, or green with a
+  // failing list, stays uncut below.
+  if (verdict === 'GREEN' && !verbose && (r.failing ?? []).length === 0) {
+    const framesOk = r.frames?.status === 'ok'
+    return [
+      `── verify receipt ── ${r.command || 'verify run'} ── GREEN` +
+        `${r.durationMs === null || r.durationMs === undefined ? '' : ` ${formatDuration(r.durationMs)}`}` +
+        ` · ${r.suites?.length ? r.suites.join(', ') : '(no suites)'}${r.tier ? ` [tier ${r.tier}]` : ''}` +
+        ` · ${r.backends?.length ? r.backends.join(' + ') : 'backend UNKNOWN'}` +
+        ` · ${r.head ?? 'unknown'}${r.branch ? ` (${r.branch})` : ''}` +
+        ` · ${framesOk ? r.frames.message : (r.frames?.message ?? 'frames: unknown')}` +
+        `${(r.polls ?? 0) > 0 ? ` · polls ${r.polls}` : ''}` +
+        ` · ${r.logPath || '(no log file)'}`,
+    ]
+  }
   out.push(
     `── verify receipt ── ${r.command || 'verify run'} ── ${verdict} (exit ${r.exitCode ?? '?'})` +
       `${r.durationMs === null || r.durationMs === undefined ? '' : ` after ${formatDuration(r.durationMs)}`}`,
