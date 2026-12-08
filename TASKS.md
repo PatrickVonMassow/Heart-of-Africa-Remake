@@ -101,14 +101,6 @@ put it is the mistake this line exists to stop.
   Criticality: high - the game is unplayable on the user's weakest machine.
   Placement: directly after 1631, ahead of every other open point (user order 03.12.2026).
   Bundle: Steuerung & Performance.
-- [ ] 1521. The San village is built of Zulu-style beehive huts
-  Seen 14.11.2026 on the point-348 fire-rain frame 348-san-flame-on-hearth-rain (WebGPU, feat/348 d1805cbbb): the San village shows large thatched beehive huts with doorways and a Market Hut and Chief's Hut in a ring like the Zulu village, while design.md §2.6/§4.5 give each people its own period organising principle (dispersed camps without lanes) and the San journal entry itself speaks of "shelters of bent grass".
-  Player impact: a people's settlement shows another people's architecture.
-  Final state: the San village is built from the dwellings and arrangement docs/peoples-1890.md records for the San around 1890; if that record is silent, it gains the evidence first.
-  Test: a Vitest sweep that the San layout uses its own dwelling type and plan, plus one first-person frame of the San village.
-  Source: finding of the 348 session, 14.11.2026 18:43.
-  Bundle: Siedlungsgeometrie.
-
 - [ ] 1526. Kraal cattle read as antelope
   Seen 15.11.2026 on the point-359 frames 359-zulu-kraal-1890/1893 (WebGPU and WebGL 2, main e56c8f28c): several cattle carry long, straight, upright horns and a narrow head; they read as oryx or eland rather than Sanga/Nguni cattle (lyre-curved horns, broad head, hump). The Zulu pen's east side also shows an open stretch where a cow stands at the edge.
   Player impact: a village herd looks like wild antelope standing in a pen.
