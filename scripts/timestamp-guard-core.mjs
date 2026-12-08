@@ -211,14 +211,12 @@ export function timestampReplyCondition(now = new Date(), suffix = '') {
  */
 export function evaluate({ lastText, now = new Date(), headerSuffix = '', enforceSuffix = false }) {
   const expected = copyLine(now, headerSuffix)
-  const rule =
-    'Chat-timestamp rule: EVERY reply to the user begins with the bold Berlin ' +
-    'timestamp (**Wochentag, TT.MM.JJJJ, HH:MM**, German weekday, Europe/Berlin); ' +
-    'the latest tool result carries the header.'
+  // One actionable line (point 1643): what was seen, what is wrong, the line to copy.
+  const rule = 'Chat-timestamp rule:'
   if (typeof lastText !== 'string' || lastText.trim() === '') {
     return {
       decision: 'block',
-      reason: `${rule} No assistant reply text was found to verify. ${shortAckDemand(expected)}`,
+      reason: `${rule} no reply text found. ${shortAckDemand(expected)}`,
     }
   }
   const match = TIMESTAMP_RE.exec(lastText.trimStart())
@@ -226,17 +224,14 @@ export function evaluate({ lastText, now = new Date(), headerSuffix = '', enforc
     return {
       decision: 'block',
       reason:
-        `${rule} The final-answer line the guard actually saw begins ` +
-        `${observedOpening(lastText)} and does NOT begin with the timestamp. ${shortAckDemand(expected)}`,
+        `${rule} saw ${observedOpening(lastText)}, which does NOT begin with the timestamp. ${shortAckDemand(expected)}`,
     }
   }
   if (!acceptedStamps(now).has(match[1])) {
     return {
       decision: 'block',
       reason:
-        `${rule} The final-answer line the guard actually saw was ${observedOpening(lastText)}. ` +
-        `Its timestamp "**${match[1]}**" is not the current Berlin time (stale or wrong). ` +
-        shortAckDemand(expected),
+        `${rule} saw ${observedOpening(lastText)}; its stamp is not the current Berlin time. ${shortAckDemand(expected)}`,
     }
   }
   // THE SECOND HALF OF THE HEADER. The stamp was never the whole rule — the
@@ -253,9 +248,7 @@ export function evaluate({ lastText, now = new Date(), headerSuffix = '', enforc
     return {
       decision: 'block',
       reason:
-        `${rule} The final-answer line the guard actually saw was ${observedOpening(lastText)}. ` +
-        `The stamp is right, but the CONTEXT READING after it is missing — the header is ` +
-        `both halves, and the reading is the half that keeps getting dropped. ${shortAckDemand(expected)}`,
+        `${rule} saw ${observedOpening(lastText)}; the CONTEXT READING after the stamp is missing. ${shortAckDemand(expected)}`,
     }
   }
   return null

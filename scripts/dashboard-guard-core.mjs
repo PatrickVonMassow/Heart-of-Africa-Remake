@@ -901,7 +901,7 @@ const ALLOW = { decision: 'allow' }
  *   open, done        parsed TASKS point numbers
  *   marker            dashboard-state.json content (or null)
  *   markerFileExists  the registered dashboardPath resolves to a real file
- *   head, html        current git HEAD; registered dashboard file content
+ *   html              registered dashboard file content
  *   repoHash          sha256 of the registered dashboard file (null: unreadable)
  *   focus             current-focus.json content (or null)
  *   pending           focus-check-pending.json content (or null)
@@ -919,7 +919,6 @@ export function evaluate(input) {
     done = [],
     marker = null,
     markerFileExists = false,
-    head = '',
     html = null,
     repoHash = null,
     focus = null,
@@ -947,14 +946,9 @@ export function evaluate(input) {
     )
   }
 
-  // (2) FRESHNESS — a moved HEAD means work happened since the last review.
-  if (head && marker.head && head !== marker.head) {
-    return block(
-      `BATCH DASHBOARD OUT OF DATE: HEAD moved to ${head.slice(0, 7)} since the dashboard was ` +
-        `last reviewed (${String(marker.head).slice(0, 7)}). Review ALL FOUR sections against the ` +
-        `current state (now-card, Von dir zu klären, queue order, Erledigt), then ${REPUBLISH} ${marker.dashboardPath}.`,
-    )
-  }
+  // (2) FRESHNESS by moved HEAD was switched off on 08.12.2026 (user approval
+  // 07.12.2026): it demanded a full re-review after every commit while the
+  // content invariants below already judge what the board says.
 
   const suppliedKnown = input?.knownPoints instanceof Set
     ? [...input.knownPoints]

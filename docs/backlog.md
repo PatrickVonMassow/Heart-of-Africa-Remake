@@ -2635,3 +2635,27 @@ finer near mesh; TRAA shimmer of fine detail past ~60 m (shared with 1280).
 - 2026-12-04 further Stop-hook simplification candidates (from the Stop-hook switch-off, measured over 14 days / 271 transcripts; blocks, 2nd+ rounds in one turn, max rounds per turn): ci-status-guard 320/202/7 and render-verify-guard 260/171/12 stay because they prevent a false approval; dashboard-guard 308/167/12 (mostly "BATCH DASHBOARD OUT OF DATE: HEAD moved" after every commit — a candidate to merge into dashboard-sync's turn-end auto-publish), batch-progress-guard 212/127/38 (batch driver; the 38-round turns were watermark/parallel-session loops), findings-guard 106/44/6, queue-order-guard 43/17/12 and timestamp-guard 180/22/3 (mostly single rounds, a user rule). No further switch-off without a new user decision.
 - 2026-12-07 rule-inventory audit, 12 items on hooks, MEMORY and CLAUDE.md (finding 14:29, drained 14:57): cross-lane audit (GPT-6.2 Sol). A1/A2 dashboard-reminder-hook demands the board without a confirmed owner or with an empty session id; A3 commissioning text also during pause/stand-down; A4 defect-order text duplicates §6; A5 batch-resume calls the doctor twice; A6 a silent catch swallows orientation; A7 MEMORY "cloud AUS seit 23.11." reads as permanent; A8 board cannot write the Erledigt card after land-point (recurred at 1492, card written by hand — see the 04.12 entry; still worked around); A9 §6 strict cross-vendor vs same-model fallback wording; A10 §7.2 BOARD duty lacks the owner condition; A11 §7.2 LARGE-WebGL exception vs §5; A12 §9 "during the run" means closing. Also: land-point left main 12 commits unpushed once (measured pushed again 07.12. 14:44, doctor divergence +0/-0). Hook/CLAUDE.md/settings edits are protected paths (attended only) and fall under the infrastructure freeze; no player impact, so collect.
 - 2026-12-07 merged 1492 left uncommitted WebGL2 village frames in its worktree (finding 16:17, drained 16:20): 7 modified + 1 new `verification/*-webgl2.png` (1295/1301/1432 village frames, `1492-village-kneel-low-bundle-webgl2.png` never committed). Backed up to `local/1492-leftover-webgl2-frames/` before the worktree cleanup. The next both-backend LARGE of the bundle regenerates and commits them; no player impact, so collect.
+
+## Stop-hook rejection loops (point 1643, 08.12.2026)
+
+Measured from session transcripts since the 04.12.2026 switch-off (46 sessions,
+496 turn-end rejections): CI wait 107, board HEAD freshness 75, reply header 71,
+findings carrier 27, point boundary 24, focus reconcile 23, render verification
+22+6, unexplained red 18, batch progress 15, context hand-over 13.
+
+Switched off (user approval 07.12.2026):
+- **Board HEAD freshness** (`dashboard-guard` invariant 2). Why: a moved HEAD
+  forced a four-section re-review after every commit; the content invariants
+  (stale queue, done-claims, now-card sync, publish parity) still judge the
+  board. Accepted risk (cross-vendor review 08.12.2026): after a new commit
+  the now-card may still say "CI grün" for the previous SHA until the next
+  republish. Board prose gates nothing; CI per pushed SHA is measured by
+  `ci-status-guard`, and a prose check would be a new guard (freeze). Veto
+  effect: restore invariant 2 in `dashboard-guard-core.mjs`.
+
+Shortened, not switched off: the reply-header rejection is one line.
+Not switched off: the CI wait poll (`ci-status-guard`, Stop hook) stays as on
+main; its release was cut off this point on 08.12.2026 after three
+cross-vendor rounds each found a new bypass, and is point 1645.
+Kept as false-approval guards: render verification, unexplained red, done-claims.
+Remaining offenders (findings carrier, focus reconcile) are backlog candidates.
