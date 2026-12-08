@@ -27,7 +27,7 @@ it('frames the kneeling Bambara woman’s breast cloth from above and front thre
     expect(row, tag).toBeDefined()
     expect(row.fig).toMatchObject({ sex: 'female', age: 'adult', people: 'bambara', clip: tag })
     expect(row.fig.garments).toContain('breastCloth-chest')
-    expect(row.views).toEqual(['overhead', 'front34'])
+    expect(row.views).toEqual(['overhead', 'front34', 'overhead-front'])
     expect(row.dists).toEqual([3])
   }
 })

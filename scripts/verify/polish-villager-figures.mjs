@@ -6,7 +6,8 @@ import sharp from 'sharp'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { BASE, OUT, section, check, page, frame, nextFrames, stepUntil, goToPlace, finishPolishSuite, awaitPlaceDrawn } from './_polish.mjs'
 import { ROW_STAGING, restageReason } from './rowStaging.mjs'
-import { overheadCamera, OVERHEAD_PITCH_DEG } from './garmentOverhead.mjs'
+import { overheadCamera, OVERHEAD_PITCH_DEG, GARMENT_REPORT, garmentFigureSubject } from './garmentOverhead.mjs'
+import { VERIFY_SEED } from './verify-seed.mjs'
 import { probeCarriedJar, showCarriedJarMeshes, castCarriedJarShadow, countChangedPixels, judgeCarriedJar } from './carriedJar.mjs'
 import { findBundleKneel, findHeadCarrier, findMidStride, holdWalkerFrame } from './walkerShutter.mjs'
 
@@ -3260,8 +3261,8 @@ if (process.env.VERIFY_SECTION === 'garment-acceptance' && section('garment-acce
   // Views as the bearing from the figure's heading to the camera. `overhead`
   // looks from the rear three-quarter, lifted and pitched steeply down at the
   // figure's middle (garmentOverhead.mjs); the others stand at eye height.
-  const VIEW = { front: 0, front34: Math.PI / 4, side: Math.PI / 2, rear34: (3 * Math.PI) / 4, rear: Math.PI, overhead: (3 * Math.PI) / 4 }
-  const VIEW_TEXT = { front: 'front-on', front34: 'front three-quarter', side: 'side-on', rear34: 'rear three-quarter', rear: 'from the rear', overhead: `from above behind at the rear three-quarter, looking down ${OVERHEAD_PITCH_DEG}°` }
+  const VIEW = { front: 0, front34: Math.PI / 4, side: Math.PI / 2, rear34: (3 * Math.PI) / 4, rear: Math.PI, overhead: (3 * Math.PI) / 4, 'overhead-front': 0 }
+  const VIEW_TEXT = { front: 'front-on', front34: 'front three-quarter', side: 'side-on', rear34: 'rear three-quarter', rear: 'from the rear', overhead: `from above behind at the rear three-quarter, looking down ${OVERHEAD_PITCH_DEG}°`, 'overhead-front': `from above in front, looking down ${OVERHEAD_PITCH_DEG}°` }
   const MAN = { sex: 'male', age: 'adult' }
   const BOY = { sex: 'male', age: 'child' }
   const WOMAN = { sex: 'female', age: 'adult' }
@@ -3438,7 +3439,7 @@ if (process.env.VERIFY_SECTION === 'garment-acceptance' && section('garment-acce
       prefix: BASE,
       text: `exposure: breast cloth standing off the chest, the breast seen from above — Bambara breast cloth and long wrapper from the waist, adult woman, ${how}, judged at the breast cloth's top edge and the wrapper's`,
       fig: { ...WOMAN, people: 'bambara', garments: ['breastCloth-chest', 'wrapLong-waist'], clip, at },
-      views: EXPOSURE_VIEWS,
+      views: [...EXPOSURE_VIEWS, 'overhead-front'],
       dists: [3],
     })
   for (const [form, who, w, people, garments, what] of [
@@ -3521,7 +3522,7 @@ if (process.env.VERIFY_SECTION === 'garment-acceptance' && section('garment-acce
   // `overhead` stands the camera `dist` along its line of sight to the figure's
   // middle, lifted above the eye (dev `__placeCameraLift`) and pitched down.
   const placeCamera = async (fig, scale, view, dist, flank) => {
-    const over = view === 'overhead' ? overheadCamera(dist, fig.y + 0.85 * scale) : null
+    const over = view.startsWith('overhead') ? overheadCamera(dist, fig.y + 0.85 * scale) : null
     await page.evaluate(() => { window.__placeCameraLift = 0 })
     const spots = await page.evaluate(({ fig, scale, bearing, dist, flank, over }) => {
       const out = []
@@ -3571,7 +3572,16 @@ if (process.env.VERIFY_SECTION === 'garment-acceptance' && section('garment-acce
   }
 
   for (const place of PLACES) {
+    const reportWorld = place === GARMENT_REPORT.place && VERIFY_SEED === GARMENT_REPORT.seed
+    if (reportWorld) await page.evaluate(({ x, z }) => window.__game.setState({ pos: { x, z } }), GARMENT_REPORT)
     await goToPlace(place)
+    if (reportWorld) {
+      const state = await page.evaluate(() => {
+        const { seed, placeId, pos } = window.__game.getState()
+        return { seed, place: placeId, x: pos.x, z: pos.z }
+      })
+      check('garment acceptance: Bambara report world and position', Object.keys(GARMENT_REPORT).every((key) => state[key] === GARMENT_REPORT[key]), JSON.stringify(state))
+    }
     await page.evaluate(() => window.__ui.getState().setDetailLevel('medium'))
     await nextFrames(30)
     const hasLineup = await page.evaluate(() => typeof window.__dressLineup === 'function')
@@ -3618,11 +3628,17 @@ if (process.env.VERIFY_SECTION === 'garment-acceptance' && section('garment-acce
             }
             await nextFrames(3)
             const name = `${row.prefix ?? '1347-accept'}-${row.slug}-${view}-${place}-${dist}m`
-            await frame(shot(name), {
-              local: { x: fig.x, y: fig.y + 0.85 * scale, z: fig.z },
+            const subject = await page.evaluate(garmentFigureSubject, fig.meshes)
+            if (!subject) {
+              missed.push(`${row.slug} ${view} ${dist} m: camera ray did not hit the projected figure`)
+              continue
+            }
+            const captured = await frame(shot(name), {
+              local: subject,
               label: `${place}: acceptance row — ${row.text}; forced outfit ${row.fig.garments.join(' + ')}, ${pose}, ${VIEW_TEXT[view]}${cam.side !== (row.flank ?? 1) ? ' (other flank)' : ''}${cam.turn ? ` (turned ${cam.turn} rad for a clear line)` : ''} from ${dist} m`,
             })
-            shots++
+            if (captured) shots++
+            else missed.push(`${row.slug} ${view} ${dist} m: shutter refused the figure`)
           }
         }
       } finally {
