@@ -755,6 +755,7 @@ export async function gatherCiStatusInputs({ sessionId = '', readOnly = false } 
 
   // Charged reds are reported once per session (`chargedReport` in the state).
   let chargedDue = swept.charged ?? []
+  let observed = false
   if (!readOnly) {
     const persisted = mutateState((current) => {
       const report = chargedReportsDue(current.chargedReport, sessionId, swept.charged)
@@ -775,6 +776,7 @@ export async function gatherCiStatusInputs({ sessionId = '', readOnly = false } 
       }
     })
     const durableWait = persisted?.ciWait ?? null
+    observed = Boolean(durableWait?.state === 'pending' && durableWait?.wakeToken)
 
     const owner = readOwnerLock()
     for (const observation of (swept.observations ?? []).filter((item) => item?.target?.disposition !== 'report')) {
@@ -835,7 +837,12 @@ export async function gatherCiStatusInputs({ sessionId = '', readOnly = false } 
       }
     }
   }
-  return { applicable: true, inputs: { decision: swept.decision, failedOpen: swept.failedOpen } }
+  // A pure wait with a live durable observer needs no turn-end poll: the
+  // observer wakes a successor once the run concludes, and a red then blocks.
+  return {
+    applicable: true,
+    inputs: { decision: swept.decision, waitOnly: swept.waitOnly === true, observed, failedOpen: swept.failedOpen },
+  }
 }
 
 /** The run ids charged to `branch`'s open point; unreadable TASKS.md → none. */
@@ -1028,7 +1035,9 @@ async function main() {
     /* no/non-JSON stdin (manual run) — CI state is global truth, not session-local */
   }
   const gathered = await gatherCiStatusInputs({ sessionId })
-  const decision = gathered.applicable ? gathered.inputs?.decision : null
+  const inputs = gathered.applicable ? gathered.inputs : null
+  // Stop hook only: the preflight still refuses governed actions while CI runs.
+  const decision = inputs?.waitOnly && inputs?.observed ? null : inputs?.decision
   if (decision) process.stdout.write(JSON.stringify({ decision: 'block', reason: decision }))
 }
 

@@ -1101,6 +1101,9 @@ export async function sweepTargets({
 
   return {
     decision: block ?? waiting ?? null,
+    // True when the only reason to hold the turn is a run still deciding: a red
+    // or an uncharged failure always sets `block` and never yields `waitOnly`.
+    waitOnly: !block && Boolean(waiting),
     cache: nextCache,
     notified: nextNotified,
     famine: nextFamine,

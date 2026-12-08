@@ -16,6 +16,11 @@ describe('the CI guard wires the durable observer', () => {
     expect(code).toMatch(/gatherInFlight\(sessionId, \{ now, includeSlots: false \}\)/)
   })
 
+  it('releases the Stop hook only for a pure wait that a live observer will wake', () => {
+    expect(code).toMatch(/observed = Boolean\(durableWait\?\.state === 'pending' && durableWait\?\.wakeToken\)/)
+    expect(code).toMatch(/inputs\?\.waitOnly && inputs\?\.observed \? null : inputs\?\.decision/)
+  })
+
   it('persists the renewable record before starting its detached observer', () => {
     expect(code).toMatch(/mutateState\([\s\S]*?reconcileCiWait\([\s\S]*?ciWait: nextWait/)
     expect(code).toMatch(/durableWait = persisted\?\.ciWait[\s\S]*?startWaitObserver\(durableWait\)/)

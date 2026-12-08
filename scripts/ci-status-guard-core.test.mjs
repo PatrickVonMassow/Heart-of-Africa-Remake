@@ -900,6 +900,18 @@ describe('sweepTargets', () => {
     expect(afterHandoff.decision).toContain('RED')
   })
 
+  it('marks a run still deciding as waitOnly, and a red beside it as a block', async () => {
+    const wait = await sweep({ targets: [headTarget], runsBySha: { [HEAD]: pendingRun(HEAD) } })
+    expect(wait.decision).toContain('NOT yet concluded')
+    expect(wait.waitOnly).toBe(true)
+    const red = await sweep({
+      targets: [headTarget, branchTarget],
+      runsBySha: { [HEAD]: pendingRun(HEAD), [BRANCH]: redRun(BRANCH) },
+    })
+    expect(red.decision).toContain('RED')
+    expect(red.waitOnly).toBe(false)
+  })
+
   it('alerts ONCE per (ref, sha) — the next turn on the same pair stays silent', async () => {
     const first = await sweep({ targets: [branchTarget], runsBySha: { [BRANCH]: redRun(BRANCH) } })
     expect(first.alerts).toHaveLength(1)
