@@ -305,12 +305,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1221": {
-      "at": "2026-09-26T19:56:57.910Z",
-      "why": "unclear whether players see it; measured first by its own point, not urgent over the settled order",
-      "origin": "machine",
-      "place": "last"
-    },
     "1222": {
       "at": "2026-09-27T00:24:51.752Z",
       "why": "closing evidence red; ranks with the charged closing reds behind the active closing",
@@ -890,7 +884,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-08T16:26:31.161Z",
+    "at": "2026-12-08T17:34:07.952Z",
     "points": [
       184,
       200,
@@ -989,7 +983,6 @@
       1203,
       1217,
       1220,
-      1221,
       1222,
       1223,
       1224,
