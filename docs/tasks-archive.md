@@ -48511,3 +48511,12 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   User approval 07.12.2026: "Meine Freigabe für Z3, Z5 und Z9 gebe ich hiermit."
   Source: user request of 07.12.2026 20:28 UTC via the findings carrier (session 018a1c38).
   Bundle: Claude-Entlastung.
+
+- [x] 1644. Shift more work to the OpenAI lane
+  Problem: the Claude weekly volume runs out after ~2/3 of the week while OpenAI keeps ~30 % reserve; volume is driven by calls x context (last 7 days: 13,833 Opus calls, Ø 94k context, ~43k fixed base load per session, ~3,100 bookkeeping calls, 532 verify/run-wait calls). Package target: ~1/3 less Claude weekly consumption.
+  Final state: a new LEVEL of the existing lane-routing setting (scripts/lane-routing.mjs --set; chosen over a new switch because it keeps one routing control and respects the infrastructure freeze), above today's prefer-cross. At this level the cross lane (GPT-6.2 Sol) additionally drives the browser suites, collects test/CI/picture evidence, prepares the board update text and diagnoses red runs, each as one closed assignment returning a compact result with evidence paths. The main chain keeps: the picture verdict, the landing (land-point.mjs), reviewing what Sol authored, and the board publication. Switching back to prefer-cross restores today's routing. Own measurement phase (baseline point) to show the net Claude saving and the OpenAI reserve draw. User approval 07.12.2026, see quotes.
+  Bounds: User order 07.12.2026: queue this whole package ("Claude-Entlastung") at the HEAD of the work order, in this order: Vorher/Nachher messen (baseline first), Buchhaltung bündeln, Grundlast kürzen, Knappe Ausgaben, Suiten im Hintergrund laufen lassen, Strava/Drive/Gmail/Calendar entfernen, Ablehnungsschleifen der Stop-Hooks abbauen, Mehr an OpenAI. Infrastructure freeze applies: simplifications and deletions only, no new guards/ledgers/routers. Required proof, render/mechanism evidence, post-merge gate, per-action preflight, cross-vendor review and §7.2 SUSPECT/red-run rules stay unchanged. The 122k context fence stays.
+  User 07.12.2026: "Für Z9 soll es neuen Schalter oder eine neue Stufe des bereits bestehenden Schalters geben - je nachdem, was du sinnvoller findest."
+  User approval 07.12.2026: "Meine Freigabe für Z3, Z5 und Z9 gebe ich hiermit."
+  Source: user request of 07.12.2026 20:28 UTC via the findings carrier (session 018a1c38).
+  Bundle: Claude-Entlastung.
