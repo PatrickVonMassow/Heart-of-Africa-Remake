@@ -892,20 +892,27 @@ try {
           return Math.hypot(camera.position.x - player.x, camera.position.z - player.z) < 0.1 &&
             document.querySelector('.renderer-warning span')?.textContent === notice
         }, strings.notice)
+        const stamp = `on ${view} in ${language}`
+        await d.read(async () => {
+          const { FIGURE_STATURE } = await import('/src/render/figureBody.ts')
+          const chief = window.__placeScene.getObjectByName('chief')
+          const cam = window.__placeCamera
+          const warning = document.querySelector('.renderer-warning').getBoundingClientRect()
+          const targetY = warning.top + warning.height / 2 + 10
+          const pitchToLabel = Math.atan2(chief.position.y + FIGURE_STATURE + 0.5 - cam.position.y,
+            Math.hypot(chief.position.x - cam.position.x, chief.position.z - cam.position.z))
+          window.__placePlayer.pitch = pitchToLabel - Math.atan((1 - 2 * targetY / innerHeight) * Math.tan(cam.fov * Math.PI / 360))
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        })
+        // Drawing the new view can compile pipelines. Start the toast at the shutter.
+        const drawn = await waitForSceneReady(page, { mode: 'drawn' })
+        assert(!drawn.timedOut, `HUD layout scene did not finish drawing ${stamp}: ${drawn.reason}`)
         const samplesBeforeCapture = receipt.hudNoticeLayouts.length
         await frame(`hud-notices-${view}-${language}`, { element: '.renderer-warning', label: 'graphics notice, success toast and Chief label' }, async () => {
-          await d.read(async (toast) => {
-            const { FIGURE_STATURE } = await import('/src/render/figureBody.ts')
-            const chief = window.__placeScene.getObjectByName('chief')
-            const cam = window.__placeCamera
-            const warning = document.querySelector('.renderer-warning').getBoundingClientRect()
-            const targetY = warning.top + warning.height / 2 + 10
-            const pitchToLabel = Math.atan2(chief.position.y + FIGURE_STATURE + 0.5 - cam.position.y,
-              Math.hypot(chief.position.x - cam.position.x, chief.position.z - cam.position.z))
-            window.__placePlayer.pitch = pitchToLabel - Math.atan((1 - 2 * targetY / innerHeight) * Math.tan(cam.fov * Math.PI / 360))
-            window.__game.getState().setToast(toast)
-          }, strings.toast)
-          await d.wait((toast) => document.querySelector('.toast')?.textContent === toast, strings.toast)
+          await d.read((toast) => window.__game.getState().setToast(toast), strings.toast)
+          await d.wait((toast) => document.querySelector('.toast')?.textContent === toast, strings.toast, 5000).catch((error) => {
+            throw new Error(`Success toast did not appear before the HUD layout sample ${stamp}`, { cause: error })
+          })
           const sample = await d.read(async (labelText) => {
             await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
             const notice = document.querySelector('.renderer-warning')
@@ -920,15 +927,15 @@ try {
               return [...range.getClientRects()].map((box) => box.toJSON())
             }
             return {
-              notice: rect(notice), toast: rect(toast), label: rect(label), stack: rect(stack),
+              notice: rect(notice), toast: rect(toast), toastText: toast?.textContent ?? null, label: rect(label), stack: rect(stack),
               noticeLines: lines(notice?.querySelector('span')), toastLines: lines(toast),
               shift: parseFloat(label?.closest('.projected-label')?.style.getPropertyValue('--hud-label-shift')) || 0,
               gap: window.__balance.hudLabelGapPx,
             }
           }, strings.chief)
           receipt.hudNoticeLayouts.push({ view, language, ...sample }); save()
+          assert.equal(sample.toastText, strings.toast, `Success toast was gone at the HUD layout sample ${stamp}`)
           const { notice, toast, label, stack, shift, gap, noticeLines, toastLines } = sample
-          const stamp = `on ${view} in ${language}`
           const inside = (a, b) => a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom
           const intersects = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
           const viewport = { left: 0, right: width, top: 0, bottom: height }
