@@ -177,6 +177,19 @@ export function judgeSceneReady(samples, opts = {}) {
       reason: `the draw-call count is still moving (${drawCalls.min} → ${drawCalls.max} within ${round(spanMs)} ms, ${(drawCalls.ratio * 100).toFixed(1)} %)`,
     }
   }
+  // Point 1221: three.js SKIPS every object whose shader pipeline is not ready
+  // (src/render/asyncPipelines.ts), so a slow WebGL 2 link can hold the counts
+  // still for longer than `quietMs` while the place ground is simply missing.
+  // The latest reading must show the pipeline set warm; a page without the
+  // hook (`pending` absent) is judged on the counts alone.
+  const last = all[all.length - 1]
+  if (Number.isFinite(last.pending) && (last.pending > 0 || finite(last.queued) > 0)) {
+    return {
+      ...base,
+      ready: false,
+      reason: `shader pipelines are still compiling (${last.pending} pending, ${finite(last.queued)} queued) — objects without one are not drawn yet`,
+    }
+  }
   return {
     ...base,
     ready: true,

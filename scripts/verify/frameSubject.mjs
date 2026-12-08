@@ -199,7 +199,14 @@ export function sampleSceneCounts(cfg) {
     // The PER-FRAME counters. `info.render.calls` is cumulative (render passes
     // since start-up) and climbs on a finished scene as fast as on a building
     // one, which is exactly the false signal this wait exists to replace.
-    list.push({ t: Date.now(), drawCalls: r.drawCalls || 0, triangles: r.triangles || 0 })
+    // Point 1221: the async pipeline counters, when the dev hook exposes them.
+    const p = typeof w.__shaderPipelines === 'function' ? w.__shaderPipelines() : null
+    list.push({
+      t: Date.now(),
+      drawCalls: r.drawCalls || 0,
+      triangles: r.triangles || 0,
+      ...(p ? { pending: p.pending, queued: p.queued } : {}),
+    })
     const cut = Date.now() - cfg.keepMs
     while (list.length && list[0].t < cut) list.shift()
   }

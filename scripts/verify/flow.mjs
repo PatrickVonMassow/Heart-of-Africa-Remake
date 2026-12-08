@@ -147,7 +147,9 @@ if (section('core-loop')) {
   // (src/config/balance.ts, user decision 18.09.2026).
   check('10 starting copper gifts', s.gifts.copper === 10 &&
     Object.values(s.gifts).reduce((a, b) => a + b, 0) === 10)
-  await shot('06-start-journal', { element: '.journal', label: 'the departure journal' })
+  // The world behind the journal is the game's first view (point 1221): wait for
+  // it to be drawn, not only for the journal DOM.
+  await shot('06-start-journal', { element: '.journal', label: 'the departure journal', sceneReady: true })
   await page.evaluate(() => window.__game.getState().setJournalOpen(false))
   await page.waitForTimeout(300)
 

@@ -15,7 +15,7 @@ beforeAll(async () => {
 })
 
 const layer = (form: DressLayer['form'], wear: DressLayer['wear'] = 'waist'): DressLayer =>
-  ({ form, wear, slot: 'hip', colour: '#ffffff', material: 'cotton' })
+  ({ form, wear, slot: 'hip', colour: '#ffffff', colour2: null, pattern: 'plain', material: 'cotton', source: { guess: 'test fixture' } })
 
 function unaltered(person: ReturnType<typeof gltfPerson>, l: DressLayer) {
   const { rest0, hang, sole, scale, influences } = person.frame

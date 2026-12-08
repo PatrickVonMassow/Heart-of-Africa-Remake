@@ -98,6 +98,23 @@ describe('judgeSceneReady', () => {
     expect(v.reason).toMatch(/held still/)
   })
 
+  it('refuses still counts while shader pipelines compile — the white Cairo ground (point 1221)', () => {
+    const still = series({ end: now, count: 12, drawCalls: 458, triangles: 2676537 })
+    still[still.length - 1] = { ...still[still.length - 1], pending: 2, queued: 0 }
+    const v = judgeSceneReady(still, { now })
+    expect(v.ready).toBe(false)
+    expect(v.reason).toMatch(/shader pipelines are still compiling \(2 pending, 0 queued\)/)
+    still[still.length - 1] = { ...still[still.length - 1], pending: 0, queued: 3 }
+    expect(judgeSceneReady(still, { now }).ready).toBe(false)
+  })
+
+  it('passes still counts once the pipeline set is warm, and without the hook', () => {
+    const warm = series({ end: now, count: 12, drawCalls: 458, triangles: 2676537 })
+    warm[warm.length - 1] = { ...warm[warm.length - 1], pending: 0, queued: 0 }
+    expect(judgeSceneReady(warm, { now }).ready).toBe(true)
+    expect(judgeSceneReady(series({ end: now, count: 12, drawCalls: 458, triangles: 2676537 }), { now }).ready).toBe(true)
+  })
+
   it('tolerates the jitter a FINISHED scene never loses', () => {
     // Measured at Victoria Falls once built: wildlife and culling move the counts
     // by a couple of per cent while nothing streams in any more.
