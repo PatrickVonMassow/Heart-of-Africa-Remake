@@ -73,3 +73,14 @@ Run the same command with the later interval and a label, such as `--phase sol-d
 The report accepts optional manual readings from `local/usage-readings.json` in the shared checkout or a path passed to `--usage-readings`. Each object has an ISO timestamp `at`, Claude's weekly **remaining** percentage `claudeWeeklyPct`, the OpenAI reserve percentage `openaiReservePct`, and the upcoming Claude reset timestamp `resetAt`. If the plan display shows used percentage, enter 100 minus that value.
 
 The Claude drop is the first reading minus the last within the latest observed reset cycle in the interval, in percentage points. Reset timestamps may differ by up to one minute as long as the last reading precedes the earlier recorded reset. A window that spans a reset reports the latest cycle's measured drop. The OpenAI reserve delta uses the last two readings independently. A missing file or an empty interval prints **no readings**. A single reading reports the available levels.
+
+## Connector removal
+
+On 2026-12-08 the claude.ai connectors Strava, Google Drive, Gmail and Google Calendar were disabled for this project through `disabledMcpServers` in the `/workspace/hoa` entry of the user-level `.claude.json` (outside the repository). Two fresh headless sessions on the same `main` commit (`d6161e718`), prompt "Reply with the single word ok. Use no tools.", measured the first call's context (transcripts `d9a413be` enabled, `d4fbbd3f` disabled; the disabled one still lists the Claude Docs tools):
+
+| Connectors | First-call context | Connector tool names in transcript |
+| --- | ---: | --- |
+| enabled | 43,411 tokens | present |
+| disabled | 41,744 tokens | absent |
+
+The first-call context shrank by **1,667 tokens (3.8 %)**. Later calls were not measured; the connector listings belong to the session prefix, so a similar saving per call is expected, not proven. Re-enable a connector by removing its name from that list.
