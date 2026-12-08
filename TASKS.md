@@ -5261,3 +5261,11 @@ put it is the mistake this line exists to stop.
   Tests: `enrichments --section=calf-crossing-flee` on both backends.
   Source: agent finding of 07.12.2026 19:38 UTC via the findings carrier.
   Bundle: Testinfrastruktur.
+
+- [ ] 1645. Release a pure CI wait at turn end under a live observer
+  Problem: 107 of 496 measured turn-end rejections (46 sessions since 04.12.2026) are `ci-status-guard` Stop blocks on a pure CI wait, i.e. a full-context poll loop although a durable observer already wakes a successor on the verdict.
+  Final state: the Stop hook releases a turn end only when every observed run in the sweep is a pending wait held by a measured-live observer; any red, report-only pending/failed ref, cached skip, stale pending count, second workflow, fail-open or preflight still blocks. Cut off point 1643 on 08.12.2026 after three cross-vendor rounds each found a new bypass (report-only filtering in `ci-status-guard.mjs`, cached red/pending skips without an observation, pre-existing `pendingCount` cache entries); start from branch state 0cc5e33 and `docs/four-eyes/1643-cross-round3.md`. Veto effect: drop the release in `ci-status-guard.mjs` `main()`.
+  Bounds: Infrastructure freeze applies: a simplification of an existing guard, no new guard. Cross-vendor review stays mandatory; a red verdict for a false-approval path blocks the merge.
+  User approval 07.12.2026: "Meine Freigabe für Z3, Z5 und Z9 gebe ich hiermit."
+  Source: finding "CI-Stop-Guard: reine Warte mit lebendem Beobachter freigeben" (08.12.2026), cut off point 1643.
+  Bundle: Claude-Entlastung.
