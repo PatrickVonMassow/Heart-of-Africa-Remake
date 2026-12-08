@@ -2677,3 +2677,7 @@ Remaining offenders (findings carrier, focus reconcile) are backlog candidates.
   entries are dated July 15, 1890 and the Tuareg entry January 15, 1890.
   Likely test staging (the season sections set the date); becomes a point
   only if a player can reach it.
+- Kraal fence seams show legs (08.12.2026, 359-zulu-kraal and
+  359-maasai-kraal frames, both backends, feat/1526 eb26df6 and main before
+  it): a pale cattle leg shows as a thin vertical stripe through the gap
+  between two fence panels. Pre-existing; cosmetic at kraal distance.
