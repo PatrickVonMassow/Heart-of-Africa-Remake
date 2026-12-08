@@ -13,7 +13,8 @@ import { VILLAGER_ASSET } from '../config/balance'
 import type { DressLayer } from '../systems/appearance'
 import { tidy } from './figureBody'
 import { parseVillager, type VillagerAsset } from './villagerAsset'
-import { garmentMeshName, gltfGarment, gltfPerson } from './villagerFigureBody'
+import { bakePose, garmentMeshName, gltfGarment, gltfPerson, hungHeads } from './villagerFigureBody'
+import { bakeMorphs } from './villagerBody'
 import { applyGarmentMask, GARMENT_PUSH_ATTRIBUTE } from './villagerGarmentMask'
 
 let asset: VillagerAsset
@@ -74,4 +75,23 @@ describe('the breast cloth on a woman', () => {
       expect(bare).toEqual([])
     })
   }
+})
+
+it('brings the breast cloth rim in toward the trunk without lowering it', () => {
+  const person = gltfPerson(asset, 'female', 'adult')
+  const fitted = gltfGarment(asset, person, CLOTH)!.getAttribute('position')
+  const { rest0, hang, sole, scale, influences } = person.frame
+  const source = asset.geometries[garmentMeshName(CLOTH)]
+  const original = bakePose(bakeMorphs(source, influences), rest0, hungHeads(asset, rest0, hang), hang)
+  const raw = original.getAttribute('position')
+  const top = Math.max(...Array.from({ length: fitted.count }, (_, i) => fitted.getY(i)))
+  let drawnIn = 0
+  for (let i = 0; i < fitted.count; i++) {
+    expect(fitted.getY(i)).toBeCloseTo((raw.getY(i) - sole) * scale, 6)
+    if (fitted.getY(i) < top - 0.02 * person.p.stature) continue
+    const before = Math.hypot(raw.getX(i), raw.getZ(i)) * scale
+    const after = Math.hypot(fitted.getX(i), fitted.getZ(i))
+    if (before - after > 0.01 * person.p.stature) drawnIn++
+  }
+  expect(drawnIn).toBeGreaterThan(12)
 })
