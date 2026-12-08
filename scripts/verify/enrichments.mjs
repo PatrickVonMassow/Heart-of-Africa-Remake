@@ -1037,7 +1037,9 @@ if (section('status-hint-overlap')) {
         await hint.evaluate((el) => getComputedStyle(el).borderTopStyle === 'solid'), JSON.stringify(layout))
     check(`Only overlapping status items yield and no visible status text intersects the hint (${lang})`,
       !await region.isVisible() && layout.wrongVisibility.length === 0 && layout.visibleText.length === 0, JSON.stringify(layout))
-    const frame = await shot(`551-status-hint-${lang}-${VERIFY_GL}`, { element: '.movement-penalty', label: `the ${lang} canoe hint in the status bar` })
+    const frame = await shot(`551-status-hint-${lang}-${VERIFY_GL}`, {
+      element: '.movement-penalty', label: `the ${lang} canoe hint in the status bar`, sceneReady: true,
+    })
     check(`Status hint picture captured (${lang})`, frame !== null)
 
     await setCanoe(0)
