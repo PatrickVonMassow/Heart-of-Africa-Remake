@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { DIAGNOSIS_RESTART, diagnosisAtStartup, loadDiagnosis, persistDiagnosis, reloadForDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
+import { DIAGNOSIS_RESTART, diagnosisAtStartup, diagnosisMayResume, loadDiagnosis, persistDiagnosis, reloadForDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import { newDiagnosisRecovery } from './diagnosisRecovery'
 
 function checkpoint(savedAt: number): DiagnosisCheckpoint {
@@ -12,6 +12,33 @@ function checkpoint(savedAt: number): DiagnosisCheckpoint {
 }
 
 describe('diagnosis checkpoints', () => {
+  it('skips IndexedDB on fresh startup and reads only the marker after completion', async () => {
+    const open = vi.fn()
+    vi.stubGlobal('indexedDB', { open })
+    try {
+      expect(await diagnosisAtStartup()).toBeUndefined()
+      const done = { ...checkpoint(1), status: 'completed' } as const
+      await persistDiagnosis(done, '{}')
+      const getItem = vi.spyOn(Storage.prototype, 'getItem')
+      expect(await diagnosisAtStartup()).toBeUndefined()
+      expect(getItem.mock.calls).toEqual([['hoa:low-diagnosis:latest:resume:state']])
+      getItem.mockRestore()
+      expect(open).not.toHaveBeenCalled()
+    } finally {
+      localStorage.clear()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('detects an in-flight marker for either store and a denied local store', () => {
+    for (const state of ['r', 'i']) {
+      const storage = { getItem: vi.fn(() => state), setItem: vi.fn() }
+      expect(diagnosisMayResume(() => storage)).toBe(true)
+      expect(storage.getItem).toHaveBeenCalledOnce()
+    }
+    expect(diagnosisMayResume(() => { throw new Error('denied') })).toBe(true)
+  })
+
   it('uses the durable fallback if local storage is full and prefers the newest snapshot', async () => {
     const old = checkpoint(1)
     const fresh = checkpoint(2)

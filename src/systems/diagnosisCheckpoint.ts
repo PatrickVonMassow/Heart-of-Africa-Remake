@@ -2,6 +2,7 @@ import { LOW_DIAGNOSIS_CHECKPOINT, type DiagnosisMetrics } from './lowDiagnosis'
 import type { DiagnosisRecovery } from './diagnosisRecovery'
 
 const RESUME_KEY = LOW_DIAGNOSIS_CHECKPOINT + ':resume'
+const STATE_KEY = RESUME_KEY + ':state'
 const DB_TIMEOUT_MS = 5000
 export const DIAGNOSIS_RESTART = 'hoa:diagnosis-restart'
 
@@ -74,11 +75,22 @@ export async function persistDiagnosis(
 ): Promise<boolean> {
   const snapshot: Snapshot = { checkpoint, report }
   memory = snapshot
+  const mark = (state: string) => {
+    try {
+      local().setItem(STATE_KEY, state)
+    } catch {
+      // A denied local store is detected again on startup.
+    }
+  }
+  // Reserve the marker before trying the large write, so a full store can
+  // still switch the existing marker to the IndexedDB checkpoint.
+  if (checkpoint.status === 'running') mark('i')
   try {
     local().setItem(RESUME_KEY, JSON.stringify(snapshot))
   } catch (error) {
     try {
       await fallback(snapshot)
+      mark(checkpoint.status === 'running' ? 'i' : 'f')
       return true
     } catch (secondError) {
       const reason = `Page-death resume unavailable: ${String(error)}; ${String(secondError)}`
@@ -91,6 +103,7 @@ export async function persistDiagnosis(
       return false
     }
   }
+  mark(checkpoint.status === 'running' ? 'r' : 'f')
   if (report !== undefined) {
     try {
       local().setItem(LOW_DIAGNOSIS_CHECKPOINT, report)
@@ -124,7 +137,27 @@ export async function loadDiagnosis(
 
 let startup: ReturnType<typeof loadDiagnosis> | undefined
 
+export function diagnosisMayResume(
+  local: () => Pick<Storage, 'getItem' | 'setItem'> = () => window.localStorage,
+): boolean {
+  if (memory?.checkpoint.status === 'running') return true
+  try {
+    const storage = local()
+    const state = storage.getItem(STATE_KEY)
+    if (state !== null) return state === 'r' || state === 'i'
+    // Existing local checkpoints predate the marker. Classify them once.
+    const legacy = parseSnapshot(storage.getItem(RESUME_KEY))
+    if (!legacy) return false
+    const running = legacy.checkpoint.status === 'running'
+    storage.setItem(STATE_KEY, running ? 'r' : 'f')
+    return running
+  } catch {
+    return true
+  }
+}
+
 export function diagnosisAtStartup(): ReturnType<typeof loadDiagnosis> {
+  if (!diagnosisMayResume()) return Promise.resolve(undefined)
   return startup ??= loadDiagnosis()
 }
 

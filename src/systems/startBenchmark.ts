@@ -16,7 +16,7 @@
 import { useUi } from '../state/ui'
 import { useGame } from '../state/store'
 import { getStrings } from '../i18n'
-import { diagnosisAtStartup, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
+import { loadDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import { publishDiagnosisFile, resumeDiagnosis } from './diagnosisStartup'
 import { readDiagnosisCheckpoint } from './lowDiagnosis'
 
@@ -48,7 +48,7 @@ export async function openDiagnosisCheckpoint(search: string): Promise<boolean> 
   const ui = useUi.getState()
   if (ui.benchProgress || ui.benchReport) return true
   try {
-    const snapshot = await diagnosisAtStartup()
+    const snapshot = await loadDiagnosis()
     if (snapshot?.report) {
       publishDiagnosisFile(snapshot.checkpoint, snapshot.report, true)
       return true
