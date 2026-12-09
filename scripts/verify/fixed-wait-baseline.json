@@ -3,7 +3,7 @@
   "_polish.mjs": 1,
   "_server.mjs": 1,
   "benchmark.mjs": 2,
-  "collision.mjs": 11,
+  "collision.mjs": 9,
   "crossbrowser.mjs": 1,
   "enrichments.mjs": 66,
   "events.mjs": 3,

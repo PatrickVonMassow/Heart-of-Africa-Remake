@@ -29,8 +29,9 @@ import { launchVerifyBrowser, assertBackend } from './_browser.mjs'
 import { frameShutter, waitForSceneReady } from './frameSubject.mjs'
 import { sectionGate } from './sections.mjs'
 import { fileURLToPath } from 'node:url'
+import { verifiedBase } from './server-stamp.mjs'
 
-const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+const BASE = await verifiedBase()
 const OUT = fileURLToPath(new URL('../../verification/', import.meta.url))
 
 const sections = sectionGate()

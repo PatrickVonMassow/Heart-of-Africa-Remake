@@ -5,8 +5,9 @@
 import { chromium } from 'playwright'
 import { webglLaunchOptions } from './launch-args-core.mjs'
 import { applySeedRoute } from './verify-seed.mjs'
+import { verifiedBase } from './server-stamp.mjs'
 
-export const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+export const BASE = await verifiedBase()
 
 /** Launch a page and boot the game to a fresh state (localStorage cleared).
  *  Returns { browser, page, errors } — errors collects console/page errors. */

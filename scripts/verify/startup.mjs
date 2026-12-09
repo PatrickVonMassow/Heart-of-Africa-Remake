@@ -31,8 +31,9 @@ import { launchVerifyBrowser, assertBackend, VERIFY_GL } from './_browser.mjs'
 import { attributeBlocks, maxGap, pictureSettled, SETTLE_DEFAULTS } from './liveness.mjs'
 import { frameShutter } from './frameSubject.mjs'
 import { fileURLToPath } from 'node:url'
+import { verifiedBase } from './server-stamp.mjs'
 
-const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+const BASE = await verifiedBase()
 const OUT = fileURLToPath(new URL('../../verification/', import.meta.url))
 const SELFTEST = process.env.STARTUP_STALL_SELFTEST === '1'
 let failures = 0

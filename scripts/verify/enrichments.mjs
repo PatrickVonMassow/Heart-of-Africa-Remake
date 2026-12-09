@@ -25,8 +25,9 @@ import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { decodePng } from '../png.mjs'
 import sharp from 'sharp'
+import { verifiedBase } from './server-stamp.mjs'
 
-const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+const BASE = await verifiedBase()
 const OUT = fileURLToPath(new URL('../../verification/', import.meta.url))
 
 // SECTIONS (point 566). Everything below the boot prologue sits in a named

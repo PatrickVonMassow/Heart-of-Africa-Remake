@@ -14,9 +14,10 @@ import { sectionGate } from './sections.mjs'
 import { sectionTag } from '../section-tag-core.mjs'
 import { timingVerdict, laneFpsProbe, isWallCap } from './load-proof-core.mjs'
 import { fileURLToPath } from 'node:url'
+import { verifiedBase } from './server-stamp.mjs'
 
 // The seed is applied by the launcher (verify-seed.mjs), so this is the plain URL.
-export const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+export const BASE = await verifiedBase()
 export const OUT = fileURLToPath(new URL('../../verification/', import.meta.url))
 // SECTIONS (point 566). Every block of a theme suite is a named block that owns
 // the settlement it works in: `if (section('<slug>')) { … }`. Without a request

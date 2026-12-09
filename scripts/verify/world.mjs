@@ -11,8 +11,9 @@ import { sectionGate } from './sections.mjs'
 import { fileURLToPath } from 'node:url'
 import { installTtsCache } from './ttsCache.mjs'
 import { mkdirSync, existsSync, rmSync } from 'node:fs'
+import { verifiedBase } from './server-stamp.mjs'
 
-const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+const BASE = await verifiedBase()
 const OUT = fileURLToPath(new URL('../../verification/', import.meta.url))
 mkdirSync(OUT, { recursive: true })
 

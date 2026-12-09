@@ -23,8 +23,9 @@ import { settingsPipelineState, startSettingsFrameTiming, stopSettingsFrameTimin
 import { sectionGate } from './sections.mjs'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
+import { verifiedBase } from './server-stamp.mjs'
 
-const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+const BASE = await verifiedBase()
 const OUT = fileURLToPath(new URL('../../verification/', import.meta.url))
 
 // SECTIONS (point 566). Everything below the boot prologue sits in a named block

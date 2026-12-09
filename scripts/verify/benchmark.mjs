@@ -14,8 +14,9 @@ import { frameShutter } from './frameSubject.mjs'
 import { fileURLToPath } from 'node:url'
 import { isWallCap, unmeasuredLine } from './load-proof-core.mjs'
 import { formatBenchmarkTimings, judgeBenchmarkRoute } from './benchmark-route.mjs'
+import { verifiedBase } from './server-stamp.mjs'
 
-const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+const BASE = await verifiedBase()
 const OUT = fileURLToPath(new URL('../../verification/', import.meta.url))
 let failures = 0
 const check = (name, ok, detail) => {

@@ -11,6 +11,9 @@ import { installTtsCache } from './ttsCache.mjs'
 import { communicationDriver, bankCycleSeconds, followBankTeaching, bankTeachingOrder, observeBankCall, faceWalkingChief, followInvitation } from './communicationDriver.mjs'
 import { riverBankRoute, routeFrameProgress } from './communicationRouteCore.mjs'
 import { installCommunicationCapture, startAudioWindow, saveAudioWindow } from './communicationCapture.mjs'
+import { verifiedBase } from './server-stamp.mjs'
+
+const BASE = await verifiedBase()
 
 const sections = sectionGate(), { section } = sections
 if (sections.banner()) console.log(sections.banner())
@@ -659,7 +662,7 @@ async function riverTrip(from, to, prefix) {
 }
 try {
   await installTtsCache(page)
-  await page.goto(process.env.BASE_URL ?? 'http://localhost:5173/', { waitUntil: 'domcontentloaded' })
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' })
   await d.wait(() => window.__renderer && window.__game && window.__balance, null, 120000)
   receipt.backend = await assertBackend(page)
   if (section('continuous-route')) {

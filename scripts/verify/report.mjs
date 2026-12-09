@@ -23,8 +23,9 @@ import {
 } from './report-archive-names.mjs'
 import { readFile } from 'node:fs/promises'
 import sharp from 'sharp'
+import { verifiedBase } from './server-stamp.mjs'
 
-const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+const BASE = await verifiedBase()
 
 // SECTIONS (points 566/595). Two blocks: the F6 archive with everything decoded
 // out of it, and the dump taken out in the savanna. The archive's twenty-odd

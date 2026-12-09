@@ -33,6 +33,8 @@
 // A check that only MEASURES pixels (no file, no subject) takes the same route
 // for its budget:
 //   const buf = await capturePixels(page, 'TRAA mean luma')
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import {
   normaliseDeclaration,
   judgeFrameSubject,
@@ -172,9 +174,9 @@ export function probeFrameSubject(d) {
 }
 
 /**
- * Runs INSIDE the page. Installs the scene sampler on first call and returns the
- * buffer it has collected since — `null` when this page has no renderer hook to
- * sample (the production build).
+ * Runs INSIDE the page. With no config, reads the current renderer counters
+ * once. With a config, installs the sampler and returns its collected buffer.
+ * Both return `null` on a page without the renderer hook (the production build).
  *
  * The sampler runs CONTINUOUSLY rather than only while a capture waits, for two
  * reasons: a scene that has stood finished for a minute is then ready at once
@@ -188,25 +190,31 @@ export function probeFrameSubject(d) {
 export function sampleSceneCounts(cfg) {
   const w = window
   if (!w.__renderer) return null
-  if (!w.__sceneReadySampler) {
-    w.__sceneReadySamples = w.__sceneReadySamples || []
-    w.__sceneReadySampler = setInterval(() => w.__sampleSceneCounts && w.__sampleSceneCounts(), cfg.everyMs)
-  }
-  w.__sampleSceneCounts = () => {
+  const read = () => {
     const r = w.__renderer && w.__renderer.info && w.__renderer.info.render
-    if (!r) return
-    const list = w.__sceneReadySamples
+    if (!r) return null
     // The PER-FRAME counters. `info.render.calls` is cumulative (render passes
     // since start-up) and climbs on a finished scene as fast as on a building
     // one, which is exactly the false signal this wait exists to replace.
     // Point 1221: the async pipeline counters, when the dev hook exposes them.
     const p = typeof w.__shaderPipelines === 'function' ? w.__shaderPipelines() : null
-    list.push({
+    return {
       t: Date.now(),
       drawCalls: r.drawCalls || 0,
       triangles: r.triangles || 0,
       ...(p ? { pending: p.pending, queued: p.queued } : {}),
-    })
+    }
+  }
+  if (!cfg) return read()
+  if (!w.__sceneReadySampler) {
+    w.__sceneReadySamples = w.__sceneReadySamples || []
+    w.__sceneReadySampler = setInterval(() => w.__sampleSceneCounts && w.__sampleSceneCounts(), cfg.everyMs)
+  }
+  w.__sampleSceneCounts = () => {
+    const sample = read()
+    if (!sample) return
+    const list = w.__sceneReadySamples
+    list.push(sample)
     const cut = Date.now() - cfg.keepMs
     while (list.length && list[0].t < cut) list.shift()
   }
@@ -375,11 +383,25 @@ export async function captureFrame(page, outDir, name, decl, { timeout = DEFAULT
   if (beforeCapture) await beforeCapture()
   const path = `${outDir}${d.frame}.png`
   const options = decl.clip
-    ? { path, clip: decl.clip, timeout: CAPTURE_BUDGET_MS }
-    : { path, timeout: CAPTURE_BUDGET_MS }
+    ? { clip: decl.clip, timeout: CAPTURE_BUDGET_MS }
+    : { timeout: CAPTURE_BUDGET_MS }
   // Returns the PNG buffer, like `page.screenshot` itself — a few frames are
   // ALSO a pixel probe (settings.mjs reads the TRAA frame's mean luma).
   const buffer = decl.locator ? await page.locator(decl.locator).screenshot(options) : await page.screenshot(options)
+  // The earlier readiness reading can predate an action or a scene change.
+  // Read the renderer again at capture and keep the PNG in memory until it
+  // clears the check. A HUD subject can be complete with zero scene geometry.
+  if (d.kind !== 'element' || mode !== 'none') {
+    const counts = await page.evaluate(sampleSceneCounts)
+    if (counts && (counts.drawCalls <= 0 || counts.triangles <= 0)) {
+      const reason = `the renderer drew no geometry at capture (${counts.drawCalls} draw calls / ${counts.triangles} triangles)`
+      console.log(`FAIL  frame ${d.frame} — ${reason}\n      The frame was NOT written. Restore the scene and rerun its section or suite.`)
+      recordRefusal(d.frame, reason)
+      return null
+    }
+  }
+  await mkdir(dirname(path), { recursive: true })
+  await writeFile(path, buffer)
   console.log(formatFramePass(d, probe) + formatSceneReadyPass(sceneVerdict))
   return buffer
 }

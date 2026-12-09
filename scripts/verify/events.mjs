@@ -9,8 +9,9 @@
 // gate. Dev server only (dev hooks).
 import { launchVerifyBrowser, assertBackend } from './_browser.mjs'
 import { sectionGate } from './sections.mjs'
+import { verifiedBase } from './server-stamp.mjs'
 
-const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+const BASE = await verifiedBase()
 
 // SECTIONS (points 566/595). One block per predator: each pins its own animal on
 // the player and waits for that attack, so repairing one no longer replays the

@@ -14,13 +14,14 @@ import { sectionGate } from './sections.mjs'
 import { installColliderProbe } from './colliderProbe.mjs'
 import { fileURLToPath } from 'node:url'
 import { timingVerdict, laneFpsProbe, laneHeader, unmeasuredLine } from './load-proof-core.mjs'
+import { verifiedBase } from './server-stamp.mjs'
 
 // A fixed dev seed makes the procedural settlement layout deterministic so the
 // collision/reachability checks are reproducible. It is applied by the LAUNCHER
 // (verify-seed.mjs via _browser.mjs, point 557) — written here it lived in a default
 // URL that `process.env.BASE_URL` discarded on every run-all run, so the suite
 // claimed a fixed layout it did not have.
-const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+const BASE = await verifiedBase()
 const OUT = fileURLToPath(new URL('../../verification/', import.meta.url))
 
 // SECTIONS (point 566). Each settlement this suite walks through is a named
@@ -99,16 +100,6 @@ async function clearance() {
     }
     return worst
   })
-}
-
-/** Drive a few input frames pushing forward (RAF-independent nudge). */
-async function pushFrames(n = 12) {
-  for (let i = 0; i < n; i++) {
-    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' })))
-    await page.waitForTimeout(40)
-  }
-  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' })))
-  await page.waitForTimeout(120)
 }
 
 /** Hold forward until the resolver has ejected the player clear of every collider
@@ -482,21 +473,49 @@ if (section('port')) {
   await accessPointsFree('Port')
   await dwellingDoorsReachable('Port')
 
-  // Ram screenshot: teleport in front of the biggest wall and nudge into it.
+  // Find contact along the approach from the square. A box's largest half
+  // extent alone does not give the clearance along this approach.
   const rammedWall = await page.evaluate(() => {
     const c = [...window.__placeColliders].sort((a, b) => window.__colliderSize(b) - window.__colliderSize(a))[0]
-    const p = window.__placePlayer
     const len = Math.hypot(c.x, c.z) || 1
-    p.x = c.x - (c.x / len) * (window.__colliderSize(c) + 2)
-    p.z = c.z - (c.z / len) * (window.__colliderSize(c) + 2)
-    p.yaw = Math.atan2(-(c.x - p.x), -(c.z - p.z))
-    return { x: c.x, z: c.z }
+    const dx = -c.x / len
+    const dz = -c.z / len
+    let inside = 0
+    let outside = window.__colliderSize(c) + 2
+    while (outside - inside > 0.001) {
+      const mid = (inside + outside) / 2
+      if (window.__clearanceTo(c, c.x + dx * mid, c.z + dz * mid) < 0.35) inside = mid
+      else outside = mid
+    }
+    const x = c.x + dx * outside
+    const z = c.z + dz * outside
+    // Measure the outward normal from the collider's clearance. A radial
+    // approach slides along the face while the forward key is held.
+    const sample = 0.01
+    const nx = window.__clearanceTo(c, x + sample, z) - window.__clearanceTo(c, x - sample, z)
+    const nz = window.__clearanceTo(c, x, z + sample) - window.__clearanceTo(c, x, z - sample)
+    const normalLength = Math.hypot(nx, nz)
+    const p = window.__placePlayer
+    p.x = x + (nx / normalLength) * 0.5
+    p.z = z + (nz / normalLength) * 0.5
+    p.yaw = Math.atan2(nx, nz)
+    p.pitch = 0
+    return { contact: { x, z }, dx, dz, wall: { x: c.x, y: 1.5, z: c.z } }
   })
-  await pushFrames(16)
-  check('Port: no penetration at the wall', (await clearance()) >= -0.03, `clearance ${(await clearance()).toFixed(3)}`)
-  // Point 375: the wall the player is pressed against must be the thing in the
-  // picture — projected through the place camera, not assumed from the teleport.
-  await shot('52-collision-port-wall', { local: { x: rammedWall.x, z: rammedWall.z }, label: 'the rammed wall' })
+  const stop = await pushUntilWithin(rammedWall.contact, 0.10)
+  const gap = await clearance()
+  check('Port: no penetration at the wall', stop.settled && gap >= -0.03 && gap <= 0.03,
+    `clearance ${gap.toFixed(3)} m, ${stop.distance.toFixed(3)} m from contact, held ${stop.heldFrames} resolves`)
+
+  // Three metres back toward the square brings the wall around the doorway
+  // into view. The shutter projects the wall through the place camera.
+  await page.evaluate(({ contact, dx, dz }) => {
+    const p = window.__placePlayer
+    p.x = contact.x + dx * 3
+    p.z = contact.z + dz * 3
+    p.yaw = Math.atan2(dx, dz)
+  }, rammedWall)
+  await shot('52-collision-port-wall', { local: rammedWall.wall, label: 'the port wall around the doorway' })
 
   // Corner clipping (§7.1.16): drop the player exactly onto each corner of the
   // biggest box building; the resolver must eject it clear of the wall (within
