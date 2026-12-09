@@ -181,8 +181,8 @@ export function diagnosisMayResume(
   }
 }
 
-export function diagnosisAtStartup(): ReturnType<typeof loadDiagnosis> {
-  if (!diagnosisMayResume()) return Promise.resolve(undefined)
+export function diagnosisAtStartup(): ReturnType<typeof loadDiagnosis> | undefined {
+  if (!diagnosisMayResume()) return undefined
   return startup ??= loadDiagnosis()
 }
 

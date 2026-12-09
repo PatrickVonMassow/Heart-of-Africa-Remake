@@ -35,6 +35,14 @@ afterEach(() => {
 })
 
 describe('diagnosis startup recovery', () => {
+  it('leaves Escape available to the HUD during ordinary startup', async () => {
+    vi.mocked(diagnosisAtStartup).mockReturnValue(undefined)
+    const result = resumeDiagnosis(() => false, vi.fn())
+    expect(requestDiagnosisStartupAbort()).toBe(false)
+    expect(useUi.getState().benchAbort).toBe(false)
+    expect(await result).toBe(false)
+  })
+
   it('passes the running checkpoint directly to the runner when the original backend is ready', async () => {
     const checkpoint = running()
     vi.mocked(diagnosisAtStartup).mockResolvedValue({ checkpoint })

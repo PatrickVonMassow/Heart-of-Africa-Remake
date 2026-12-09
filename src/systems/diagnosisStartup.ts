@@ -46,9 +46,11 @@ export async function resumeDiagnosis(
   unmounted: () => boolean,
   start: (checkpoint: DiagnosisCheckpoint) => Promise<void>,
 ): Promise<boolean> {
+  const pending = diagnosisAtStartup()
+  if (!pending) return false
   waitingToResume++
   try {
-    const snapshot = await diagnosisAtStartup()
+    const snapshot = await pending
     if (unmounted()) return false
     if (snapshot?.checkpoint.status !== 'running') {
       if (startupAbortRequested) useUi.getState().clearBenchAbort()
