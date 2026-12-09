@@ -85,8 +85,8 @@ import {
 } from './benchmarkPasses'
 import { captureBenchmarkUploads } from './benchmarkUploads'
 import {
-  DIAGNOSIS_BASELINE, diagnosisCadence, diagnosisFilename, diagnosisFrameCounts, diagnosisInitialEstimate, diagnosisPhasePlan, diagnosisEndBaseline,
-  diagnosisReportJson, diagnosisTotalFrames,
+  DIAGNOSIS_BASELINE, diagnosisCadence, diagnosisFilename, diagnosisFrameCounts, diagnosisProgress, diagnosisPhasePlan, diagnosisEndBaseline,
+  diagnosisReportJson,
   type DiagnosisAbort, type DiagnosisGap, type DiagnosisPosition, type DiagnosisProbe,
   type DiagnosisStage,
 } from './lowDiagnosis'
@@ -609,7 +609,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   // bar and the estimate cover them; every config runs every phase, the
   // settlement included.
   const measuredConfigs = BENCH_CONFIGS.length + BENCH_PRESET_LEVELS.length
-  const framesTotal = diagnosis ? diagnosisTotalFrames(short) : benchTotalFrames(short, measuredConfigs)
+  const framesTotal = benchTotalFrames(short, measuredConfigs)
 
   // --- everything restored in the finally below ---
   const originalRandom = Math.random
@@ -642,6 +642,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   const rows: BenchRow[] = options.resume?.metrics.rows.slice() ?? []
   const timings = import.meta.env.DEV ? phaseTimings : null
   let framesDone = 0
+  let probeFrames = 0
   let aborted = false
   let invalidReason: string | null = null
   let position: DiagnosisPosition = { phase: BENCH_PHASES[0].name, probe: DIAGNOSIS_BASELINE, stage: 'setup' }
@@ -654,6 +655,9 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   const visibility = diagnosisVisibility(document, () => performance.now(), (ms) => {
     if (diagnosis) recovery.pauses.push({ at: new Date().toISOString(), ms, position })
   })
+  const priorActiveMs = recovery.activeMs ?? options.resume?.metrics.durationMs ?? 0
+  const activeStartedAt = visibility.activeNow()
+  const diagnosisActiveMs = () => priorActiveMs + visibility.activeNow() - activeStartedAt
   let reloading = false
   let gpuErrorsAtStart = 0
   let probeGpuErrors: ReturnType<typeof captureDiagnosisGpuErrors> | null = null
@@ -740,19 +744,18 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   }
 
   const publish = (config: string | null, configIndex: number, phase: string): void => {
+    const progress = diagnosis ? diagnosisProgress(short, recovery, diagnosisActiveMs(), probeFrames) : null
     useUi.getState().setBenchProgress({
       config,
-      configIndex,
-      configCount: diagnosis
-        ? framesTotal / (counts.settle + counts.sample)
-        : measuredConfigs,
-      ...(diagnosis ? { diagnosis: true } : {}),
       phase,
-      framesDone,
-      framesTotal,
-      remainingMs: diagnosis && framesDone === 0
-        ? diagnosisInitialEstimate(short)
-        : benchRemainingMs(framesDone, framesTotal, performance.now() - t0),
+      ...(progress ? {
+        diagnosis: true,
+        ...progress,
+        configIndex: progress.configIndex + 1,
+      } : {
+        configIndex, configCount: measuredConfigs, framesDone, framesTotal,
+        remainingMs: benchRemainingMs(framesDone, framesTotal, performance.now() - t0),
+      }),
     })
   }
 
@@ -770,7 +773,8 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
     const gpuSamples: GpuSink = { totals: [], passesByFrame: new Map() }
     let gpuSink: GpuSink | null = diagnosisProbe && gpu.passesAvailable ? gpuSamples : null
     const tick = (): void => {
-      framesDone++
+      if (diagnosisProbe) probeFrames++
+      else framesDone++
       gpu.poll(gpuSink)
       if (++sinceUpdate >= 15) {
         sinceUpdate = 0
@@ -1040,6 +1044,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   let savedAt = options.resume?.savedAt ?? 0
   const checkpoint = (status: DiagnosisCheckpoint['status'], report?: string): Promise<boolean> => {
     savedAt = Math.max(Date.now(), savedAt + 1)
+    recovery.activeMs = diagnosisActiveMs()
     return persistDiagnosis({ version: 1, savedAt, status, metrics: reportMetrics(), recovery }, report)
   }
 
@@ -1075,6 +1080,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
           return false
         }
       }
+      probeFrames = 0
       position = { phase: phase.name, probe: probe.name, stage: 'setup' }
       beginDiagnosisJob(recovery, job)
       await checkpoint('running')

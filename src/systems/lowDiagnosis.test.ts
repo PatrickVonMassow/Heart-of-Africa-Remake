@@ -1,8 +1,9 @@
+import { newDiagnosisRecovery } from './diagnosisRecovery'
 import { describe, expect, it } from 'vitest'
 import { BENCH_PHASES, frameStats, type BenchRow } from './benchmark'
 import {
-  DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisCadence, diagnosisFrameCounts, diagnosisInitialEstimate,
-  diagnosisProbes, diagnosisReportJson, diagnosisTotalFrames, readDiagnosisCheckpoint, recordDiagnosisGap, saveDiagnosisCheckpoint,
+  DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisCadence, diagnosisFrameCounts, diagnosisProgress,
+  diagnosisProbes, diagnosisReportJson, readDiagnosisCheckpoint, recordDiagnosisGap, saveDiagnosisCheckpoint,
   type DiagnosisGap, type DiagnosisPosition,
 } from './lowDiagnosis'
 
@@ -44,9 +45,18 @@ describe('low-preset diagnosis', () => {
 
   it('budgets 60 samples per probe and estimates 90 minutes on the target machine', () => {
     expect(diagnosisFrameCounts(false).sample).toBe(60)
-    expect(diagnosisTotalFrames(false)).toBeGreaterThan(76 * 67)
-    expect(diagnosisInitialEstimate(false)).toBe(90 * 60_000)
-    expect(diagnosisInitialEstimate(true)).toBeLessThan(diagnosisInitialEstimate(false))
+    const recovery = newDiagnosisRecovery()
+    const initial = diagnosisProgress(false, recovery, 0)
+    expect(initial.framesTotal).toBeGreaterThan(76 * 67)
+    expect(initial.remainingMs).toBe(initial.configCount * 18_000)
+    expect(diagnosisProgress(true, recovery, 0).remainingMs).toBeLessThan(initial.remainingMs)
+    recovery.attempts.push({ phase: 'savanna-standing', probe: DIAGNOSIS_BASELINE, pass: 1,
+      retry: false, stage: 'sample', status: 'measured' })
+    recovery.ladder['savanna-standing'] = []
+    const resumed = diagnosisProgress(false, recovery, 12_000)
+    expect(resumed.framesTotal).toBeLessThan(initial.framesTotal)
+    expect(resumed.framesDone).toBe(67)
+    expect(resumed.remainingMs).toBe((resumed.configCount - 1) * 12_000)
   })
 
   it('counts frame intervals strictly above 30 fps and below 20 fps', () => {

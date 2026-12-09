@@ -1,5 +1,5 @@
 import { QUALITY_PRESETS } from '../config/quality'
-import { BENCH_PHASES, benchFilename, type BenchPhase, type BenchReport, type BenchRow } from './benchmark'
+import { BENCH_PHASES, benchFilename, benchRemainingMs, type BenchPhase, type BenchReport, type BenchRow } from './benchmark'
 
 import type { DiagnosisLoaf } from './diagnosisHitches'
 import { diagnosisPhaseResults } from './diagnosisResults'
@@ -87,15 +87,30 @@ export function diagnosisFrameCounts(short: boolean): BenchReport['frames'] {
   return short ? { settle: 2, sample: 4 } : { settle: 7, sample: 60 }
 }
 
-export function diagnosisTotalFrames(short: boolean): number {
+export function diagnosisProgress(
+  short: boolean, recovery: DiagnosisRecovery, activeMs: number, probeFrames = 0,
+) {
   const { settle, sample } = diagnosisFrameCounts(short)
-  const probes = BENCH_PHASES.reduce((total, phase) => total + diagnosisPhasePlan(phase).length + 1 +
-    3 * diagnosisProbes(phase).filter((probe) => probe.levers).length, 0)
-  return probes * (settle + sample)
-}
-
-export function diagnosisInitialEstimate(short: boolean): number {
-  return short ? Math.round(diagnosisTotalFrames(true) * 1000 / 6) : 90 * 60_000
+  const framesPerProbe = settle + sample
+  const attempts = new Set<string>()
+  const retries = new Set<string>()
+  for (const attempt of recovery.attempts) {
+    const { phase, probe, pass, retry, status } = attempt
+    const key = `${phase}/${probe}/${pass}`
+    if (status !== 'page-died') attempts.add(`${key}/${retry}`)
+    if (retry || status === 'errored' || status === 'stalled' || status === 'device-loss') retries.add(key)
+    if (!retry && (status === 'measured' || status === 'skipped')) retries.delete(key)
+  }
+  const configCount = BENCH_PHASES.reduce((total, phase) => total + diagnosisPhasePlan(phase).length + 1 +
+    (recovery.ladder[phase.name]?.length ?? 3 * diagnosisProbes(phase).filter((probe) => probe.levers).length),
+  retries.size)
+  const framesTotal = configCount * framesPerProbe
+  const framesDone = Math.min(framesTotal, attempts.size * framesPerProbe + probeFrames)
+  // Seed the estimate from the observed route until this run has a completed probe.
+  const remainingMs = attempts.size === 0 || activeMs <= 0
+    ? Math.round((framesTotal - framesDone) / framesPerProbe * (short ? 1000 : 18_000))
+    : benchRemainingMs(framesDone, framesTotal, activeMs)
+  return { framesDone, framesTotal, configIndex: attempts.size, configCount, remainingMs }
 }
 
 export type DiagnosisStage = 'setup' | 'readiness' | 'settle' | 'sample' | 'pipeline-compile' | 'gpu-readback' | 'restore'

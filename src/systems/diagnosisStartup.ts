@@ -4,7 +4,7 @@ import { getRenderContext } from '../render/renderContext'
 import { useUi } from '../state/ui'
 import { diagnosisAtStartup, persistDiagnosis, reloadForDiagnosis, replaceInMemoryDiagnosisReport, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import { diagnosisVisibility, recoverDiagnosisJob } from './diagnosisRecovery'
-import { diagnosisFilename, diagnosisInitialEstimate, diagnosisReportJson, DIAGNOSIS_BASELINE } from './lowDiagnosis'
+import { diagnosisFilename, diagnosisProgress, diagnosisReportJson, DIAGNOSIS_BASELINE } from './lowDiagnosis'
 
 export const DEVICE_RETRY_MS = 10 * 60_000
 
@@ -50,7 +50,7 @@ export async function resumeDiagnosis(
   const attemptDeadline = attemptStarted + diagnosisDeviceDelay(retry.attempts)
   useUi.getState().setBenchProgress({
     diagnosis: true, config: recovery.current?.probe ?? null, phase: recovery.current?.phase ?? 'savanna-standing',
-    framesDone: 0, framesTotal: 0, configIndex: 0, configCount: 0, remainingMs: diagnosisInitialEstimate(metrics.short),
+    ...diagnosisProgress(metrics.short, recovery, recovery.activeMs ?? metrics.durationMs),
   })
   try {
     while (!unmounted()) {
