@@ -304,37 +304,6 @@ put it is the mistake this line exists to stop.
   model-diverse pass is welcome (a Fable lens on "does this cohere") within the
   point-200 token limits.
 
-- [ ] 456. The test that is only green in the side tree (retrospective §3.68, 30.07.2026;
-  bundle Testinfrastruktur). Two blockers of one day shared a cause: a test passed because a
-  git-ignored file is ABSENT in the agent's worktree while it exists in the main tree — it
-  measured its environment, not the behaviour, and would have gone red on the merge. Add a
-  pure hygiene gate in the Vitest layer, after the pattern of this project's completeness
-  gates (`src/config/quality.test.ts`): a test file must have its paths INJECTED and may not
-  read a real repository path — `.claude/`, a git-ignored path, an absolute path into the
-  checkout. Existing offenders are either fixed or listed in an explicit, justified allowlist,
-  so the gate starts green and cannot be "fixed" by growing that list silently.
-  ONE SHAPE THE GATE MUST CATCH BY NAME (charged here 20.08.2026 from its measured
-  instance, point 773): a root DERIVED at run time — `realpathSync(ROOT)`,
-  `git rev-parse --show-toplevel`, `import.meta.url` walked up to a checkout — is a
-  real repository path just as an absolute literal is, and it is the worse kind,
-  because the case then measures WHICH checkout it ran in and is green in the main
-  tree while red in every worktree. `scripts/cut-account-core.test.mjs` is the
-  standing example, and it stays 773's to fix; the gate is what stops the next one.
-  VERIFIABLE: the gate's own tests (a compliant file passes, each forbidden shape fails, an
-  allowlisted file passes with its reason present); `npm run test:unit` stays green.
-  THE SAME CLASS FROM THE OTHER SIDE (measured 10.08.2026): `scripts/worktree-bootstrap.mjs`
-  answered "NONE — this checkout already has node_modules" for a `node_modules/` that held
-  exactly `.tmp`, `.vite` and `.vite-temp` — no package, no `.bin`. The brief calls that
-  script the FIRST command in a new worktree, so its verdict is read as "set up". Commands
-  still ran, but only because the worktrees sit INSIDE the main checkout and Node resolution
-  walks up into it; anything that probes a PATH instead of resolving — the
-  `<root>/node_modules/.bin/oxlint` shape point 606 replaced in `scope.test.mjs` — missed,
-  and its red read as a defect in the change under test.
-  ALSO IN FINAL STATE: the presence check requires a real dependency (a package directory or
-  `.bin`), never a directory Vite created, and the verdict NAMES where the resolution
-  actually lands. VERIFIABLE additionally: a fixture worktree whose `node_modules` holds only
-  cache directories is reported as NOT bootstrapped and is linked.
-
 - [ ] 558. A verify run taken in a worktree is destroyed with the worktree (measured
   08.08.2026 at the merge of point 549; bundle Testinfrastruktur). The render-verify
   ledger lives at `.claude/render-verify-state.json`, and `scripts/repo-paths.mjs`
