@@ -33,11 +33,13 @@
 import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { commonRepoPath } from './repo-paths.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const SHOT_DIR = join(ROOT, 'verification')
 const SUITE_DIR = join(ROOT, 'scripts', 'verify')
-const STATE = join(ROOT, '.claude', 'render-verify-state.json')
+// The ledger is repository-wide (main checkout), wherever this script runs from.
+const STATE = commonRepoPath('.claude', 'render-verify-state.json')
 
 /** One visual token per 28x28 patch; partial patches count as whole ones. */
 const PATCH = 28

@@ -22,7 +22,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { writeTextAtomic } from './atomic-write.mjs'
-import { REPO_ROOT } from './repo-paths.mjs'
+import { REPO_ROOT, commonRepoPath } from './repo-paths.mjs'
 import { readTasksAll, readTasksOpen } from './tasks-source.mjs'
 import { QUEUE_DATA_PATH, normaliseQueueData, openPointsOf, parseQueueDataFile } from './board-queue-core.mjs'
 import {
@@ -67,10 +67,10 @@ try {
   process.exit(1)
 }
 
-// `--state-dir` exists because `.claude/board-queue.json` is git-ignored and
-// therefore lives ONLY in the main working tree: a run from an isolation worktree
-// has to be pointed at it, or it would measure against a file that is not there.
-const stateDir = resolve(options.stateDir ?? resolve(REPO_ROOT, '.claude'))
+// `.claude/board-queue.json` and the render-verify ledger are git-ignored and
+// live ONLY in the main working tree, so the default is the shared checkout's
+// `.claude/`; `--state-dir` still points a run elsewhere.
+const stateDir = resolve(options.stateDir ?? commonRepoPath('.claude'))
 const dataFile = resolve(stateDir, 'board-queue.json')
 const storeFile = resolve(stateDir, 'queue-calibration.json')
 const renderStateFile = resolve(stateDir, 'render-verify-state.json')
