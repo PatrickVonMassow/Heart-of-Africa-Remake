@@ -660,7 +660,8 @@ describe('the pipeline garments on the glTF body', () => {
     expect([...shipped].sort()).toEqual([...asset.garmentMask].sort())
   })
 
-  it('no code-built layer reaches the glTF body: the figure is the body and exactly the pipeline garments', () => {
+  // 6.7 s locally, over 20 s on CI shard 2 (runs 46775248241, 48193167597): own timeout above the 20 s default
+  it('no code-built layer reaches the glTF body: the figure is the body and exactly the pipeline garments', { timeout: 120_000 }, () => {
     for (const { sex, age } of people()) {
       const person = gltfPerson(asset, sex, age)
       for (const [id, table] of Object.entries(DRESS_TABLES)) {

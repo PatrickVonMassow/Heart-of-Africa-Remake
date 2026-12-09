@@ -81,14 +81,25 @@ export const CONTEXT_HANDOVER_RESERVE_TOKENS =
  * consumption-reducing points must edit, and three fresh sessions in a row were
  * stopped above the mark before beginning any work at all.
  *
- * RE-ARMING IS NOT AUTOMATIC and is not this point's business: it is a condition
- * inside point 747, once 757/614/742/744/597 have landed and the start floor has
- * been measured anew.
+ * DECIDED 09.12.2026 (point 932): STAYS 'observe'. Reading of the observe record
+ * (.claude/context-fence-observations.jsonl, 20.08.-09.12.2026, 66,947 calls):
+ * nearly every recorded call was one an armed fence would have denied (1,008
+ * ceiling rows in the last 7 days, 967 of them Bash). The admission has no
+ * exemption for finishing or boundary calls, so an armed fence could strand a
+ * session past the ceiling without its boundary. Stopping NEW work past the mark is the handover brake's job
+ * (context-fence-core.mjs `handoverBrakeDecision`), armed with the launcher.
+ * ARMING CONDITION: the admission exempts finishing and boundary calls the way
+ * the brake does, AND seven consecutive days of ceiling rows (rows with
+ * `callKind`; brake rows carry `brake`) show no call at or above the ceiling,
+ * with at least one ceiling or brake row from a batch-owner session on each of
+ * those days as coverage evidence (the append is best-effort, and a paused
+ * batch passes every call without writing). Evidence: docs/context-fence-observe-reading.md.
  */
 export const CONTEXT_FENCE_MODES = Object.freeze(['observe', 'armed'])
 
-/** The mode in force while nothing overrides it. Flipping this constant to
- *  'armed' is what re-arming the fence means. */
+/** The mode in force while nothing overrides it. DORMANT ON PURPOSE: the reason
+ *  and the arming condition are in the block above. Flipping this constant to
+ *  'armed' is what arming the fence means. */
 export const CONTEXT_FENCE_MODE_DEFAULT = 'observe'
 
 /**

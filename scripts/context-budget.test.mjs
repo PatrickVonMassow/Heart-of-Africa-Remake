@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path'
 import { admitContextCall, contextLedgerPath, inspectContextCall, readPendingLedger } from './context-budget.mjs'
 import { issueContextPermit } from './context-fence-permit.mjs'
 import { CONTEXT_SESSION_CLASS } from './session-context-ceiling-core.mjs'
+import { CONTEXT_FENCE_MODE_DEFAULT } from './context-watermark-core.mjs'
 
 const roots = []
 afterEach(() => {
@@ -59,6 +60,14 @@ describe('admitContextCall runtime transaction', () => {
     const result = admitContextCall(call({ mode: 'observe', reading: { tokens: 125, at: 1 } }), paths)
     expect(result).toMatchObject({ block: false, observed: true, permitted: false })
     expect(result.ledger.pendingDebit).toBe(10)
+  })
+
+  it('armed refuses exactly the call observe records, and the shipped default observes (point 932)', () => {
+    const over = { reading: { tokens: 125, at: 1 } }
+    expect(admitContextCall(call({ ...over, mode: 'observe' }), fixture())).toMatchObject({ block: false, observed: true })
+    expect(admitContextCall(call({ ...over, mode: 'armed' }), fixture())).toMatchObject({ block: true, permitted: false })
+    const fromDefault = admitContextCall(call({ ...over, mode: undefined }), fixture())
+    expect(fromDefault).toMatchObject({ block: CONTEXT_FENCE_MODE_DEFAULT === 'armed', observed: true })
   })
 
   it('an armed refusal consumes one matching permit and books the admitted operation', () => {
