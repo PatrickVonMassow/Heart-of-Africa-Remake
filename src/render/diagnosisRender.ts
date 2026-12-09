@@ -1,5 +1,21 @@
-import { Light, Mesh, MeshBasicNodeMaterial, NodeMaterial, type Object3D, type Scene } from 'three/webgpu'
-import type { DiagnosisGroup, DiagnosisProbe } from '../systems/lowDiagnosis'
+import {
+  Fog, FrontSide, Light, Mesh, MeshBasicNodeMaterial, MeshLambertNodeMaterial, NodeMaterial, type MeshStandardNodeMaterial,
+  PlaneGeometry, SphereGeometry, type Material, type Object3D, type Scene,
+} from 'three/webgpu'
+import type { DiagnosisGroup, DiagnosisLever, DiagnosisProbe } from '../systems/lowDiagnosis'
+import { SEA_PLANE_SEGMENTS, SEA_PLANE_SIZE } from './seaPlaneLattice'
+
+type Variant = (levers: ReadonlySet<DiagnosisLever>) => Material | null
+const materialVariants = new WeakMap<Material, Variant>()
+
+export function registerDiagnosisVariant(material: Material, variant: Variant): void {
+  materialVariants.set(material, variant)
+}
+
+interface DiagnosisSort {
+  sortObjects?: boolean
+  _opaqueSort?: unknown
+}
 
 const groupNames: Record<DiagnosisGroup, readonly string[]> = {
   terrain: ['travel-terrain', 'ground-disc', 'landscape-backdrop'],
@@ -16,6 +32,7 @@ const groupNames: Record<DiagnosisGroup, readonly string[]> = {
 interface DiagnosisRender {
   render(normal: () => void, rawCanvas: () => void): void
   error: Error | null
+  verification?: { status: 'already-in-effect' | 'different-state'; reason: string }
   dispose(): void
 }
 
@@ -23,7 +40,11 @@ let active: DiagnosisRender | null = null
 
 /** Sample the live scene after simulation updates. The changes last only for
  * this draw, so visibility, fog and lights remain available to game systems. */
-export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe): DiagnosisRender {
+export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, renderer?: DiagnosisSort): DiagnosisRender {
+  const levers = new Set(probe.levers)
+  const replacements = new Map<Material, Material>()
+  const geometries = new Map<string, PlaneGeometry | SphereGeometry>()
+  const terrainGroups = groupNames.terrain
   const group = probe.hide ?? probe.flat
   const targets: Object3D[] = []
   const lights: Light[] = []
@@ -53,6 +74,31 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe): Diagn
     return flat
   }
 
+  const replacement = (material: Material, terrain: boolean): Material => {
+    const cached = replacements.get(material)
+    if (cached) return cached
+    let variant = materialVariants.get(material)?.(levers) ?? null
+    if (terrain && levers.has('terrain-lambert') && material instanceof NodeMaterial) {
+      const source = variant instanceof NodeMaterial ? variant : material
+      const lambert = new MeshLambertNodeMaterial()
+      lambert.color.copy((source as MeshBasicNodeMaterial).color)
+      lambert.colorNode = source.colorNode
+      lambert.normalNode = source.normalNode
+      lambert.positionNode = source.positionNode
+      Object.assign(lambert, { emissiveNode: (source as MeshStandardNodeMaterial).emissiveNode })
+      lambert.vertexColors = source.vertexColors
+      lambert.side = source.side
+      lambert.fog = source.fog
+      variant?.dispose()
+      variant = lambert
+    }
+    if (terrain && levers.has('terrain-front-side') && material.side !== FrontSide) {
+      variant ??= material.clone()
+      variant.side = FrontSide
+    }
+    replacements.set(material, variant ?? material)
+    return variant ?? material
+  }
   const state: DiagnosisRender = {
     error: null,
     render(normal, rawCanvas) {
@@ -60,11 +106,72 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe): Diagn
       const { fog, background, environment } = scene
       const visibility = new Map<Object3D, boolean>()
       const materials = new Map<Mesh, Mesh['material']>()
+      const order = new Map<Object3D, number>()
+      const geometry = new Map<Mesh, Mesh['geometry']>()
+      const moveSky = (object: Object3D) => {
+        order.set(object, object.renderOrder)
+        object.renderOrder = Number.MAX_SAFE_INTEGER
+      }
       const hide = (object: Object3D) => {
         visibility.set(object, object.visible)
         object.visible = false
       }
       try {
+        if (levers.size || probe.verify) {
+          scene.traverseVisible((root) => {
+            const terrain = terrainGroups.includes(root.name)
+            const sky = root.name === 'travel-sky' || root.userData.diagnosisGroup === 'sky'
+            const sea = root.name === 'travel-sea'
+            const river = root.name === 'travel-rivers'
+            if (!terrain && !sky && !sea && !river) return
+            if (sky && levers.has('sky-last')) moveSky(root)
+            let verified = 0
+            let mismatch = 0
+            root.traverseVisible((object) => {
+              if (!(object instanceof Mesh) || materials.has(object) || Array.isArray(object.material)) return
+              const verifySea = sea && probe.verify === 'sea-after-opaque'
+              const verifyTerrain = terrain && probe.verify === 'terrain-front-to-back'
+              if (verifySea || verifyTerrain) {
+                verified++
+                if (verifySea ? !object.material.transparent || !object.material.depthTest
+                  : object.material.transparent || object.renderOrder !== 0 || renderer?.sortObjects !== true ||
+                    renderer._opaqueSort != null) mismatch++
+              }
+              if (levers.size) {
+                const alternate = replacement(object.material, terrain)
+                if (alternate !== object.material) {
+                  materials.set(object, object.material)
+                  object.material = alternate
+                }
+              }
+              if (sky && levers.has('sky-last')) moveSky(object)
+              if (sky && levers.has('sky-segments-16x10') && object.geometry instanceof SphereGeometry) {
+                const radius = object.geometry.parameters.radius
+                const key = `sky:${radius}`
+                if (!geometries.has(key)) geometries.set(key, new SphereGeometry(radius, 16, 10))
+                geometry.set(object, object.geometry)
+                object.geometry = geometries.get(key)!
+              }
+              if (sea && (levers.has('sea-fog-extent') || levers.has('sea-segments-60'))) {
+                const size = levers.has('sea-fog-extent') && fog instanceof Fog
+                  ? Math.min(SEA_PLANE_SIZE, (2 * fog.far) / object.scale.x) : SEA_PLANE_SIZE
+                const segments = levers.has('sea-segments-60') ? 60 : SEA_PLANE_SEGMENTS
+                // Fog may ease every frame. Quantise the size to avoid allocating a mesh per frame.
+                const extent = Math.floor(size / 10) * 10
+                const key = `sea:${extent}:${segments}`
+                if (!geometries.has(key)) geometries.set(key, new PlaneGeometry(extent, extent, segments, segments))
+                geometry.set(object, object.geometry)
+                object.geometry = geometries.get(key)!
+              }
+            })
+            if (verified > 0) state.verification = {
+              status: mismatch === 0 ? 'already-in-effect' : 'different-state',
+              reason: probe.verify === 'sea-after-opaque'
+                ? `${verified - mismatch}/${verified} sea meshes in the transparent queue with depth test`
+                : `${verified - mismatch}/${verified} terrain meshes use the default opaque depth sort within their render group`,
+            }
+          })
+        }
         if (probe.fogOff) scene.fog = null
         if (probe.empty) {
           scene.background = null
@@ -88,6 +195,8 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe): Diagn
       } catch (error) {
         state.error = error instanceof Error ? error : new Error(String(error))
       } finally {
+        for (const [object, original] of geometry) object.geometry = original
+        for (const [object, original] of order) object.renderOrder = original
         for (const [object, wasVisible] of visibility) object.visible = wasVisible
         for (const [mesh, material] of materials) mesh.material = material
         scene.fog = fog
@@ -98,6 +207,8 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe): Diagn
     dispose() {
       if (active === state) active = null
       for (const material of cheapMaterials.values()) material.dispose()
+      for (const [original, variant] of replacements) if (original !== variant) variant.dispose()
+      for (const value of geometries.values()) value.dispose()
     },
   }
   active = state

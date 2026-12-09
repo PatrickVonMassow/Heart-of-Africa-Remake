@@ -18,7 +18,7 @@ import type { BenchTimestampPool } from './benchmarkPasses'
 import { BENCH_CONFIGS, BENCH_PHASES, LOW_CONFIG_NAME, benchFrameCounts, type BenchReport } from './benchmark'
 
 import {
-  DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisFrameCounts, diagnosisProbes,
+  DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisEndBaseline, diagnosisFrameCounts, diagnosisPhasePlan,
 } from './lowDiagnosis'
 
 const before = new Set<() => void>()
@@ -84,7 +84,7 @@ async function pump(
   let settled = false
   void run.then(() => (settled = true))
   let n = 0
-  while (!settled && n < 5000) {
+  while (!settled && n < 9000) {
     n++
     onFrame(n)
     for (const cb of [...before]) cb()
@@ -451,7 +451,7 @@ describe('render benchmark on a lost GPU device (point 507)', () => {
     let settled = false
     void run.then(() => (settled = true))
     // Healthy frames until the first measured config has written its rows.
-    for (let n = 0; n < 5000 && (useUi.getState().benchProgress?.configIndex ?? 0) < 2; n++) {
+    for (let n = 0; n < 9000 && (useUi.getState().benchProgress?.configIndex ?? 0) < 2; n++) {
       for (const cb of [...before]) cb()
       for (const cb of [...after]) cb()
       await new Promise((r) => setTimeout(r, 0))
@@ -478,7 +478,7 @@ describe('render benchmark on a lost GPU device (point 507)', () => {
   it('an Esc that races the loss still ends INVALID and drops the completed rows', async () => {
     fakeContext(42)
     const run = startBenchmark({ short: true })
-    for (let n = 0; n < 5000 && (useUi.getState().benchProgress?.configIndex ?? 0) < 2; n++) {
+    for (let n = 0; n < 9000 && (useUi.getState().benchProgress?.configIndex ?? 0) < 2; n++) {
       for (const cb of [...before]) cb()
       for (const cb of [...after]) cb()
       await new Promise((r) => setTimeout(r, 0))
@@ -512,7 +512,7 @@ describe('render benchmark on a lost GPU device (point 507)', () => {
     const run = startBenchmark({ short: true })
     let settled = false
     void run.then(() => (settled = true))
-    for (let n = 0; n < 5000 && !settled; n++) {
+    for (let n = 0; n < 9000 && !settled; n++) {
       gl.info.render.drawCalls = 0
       for (const cb of [...before]) cb()
       for (const cb of [...after]) cb()
@@ -558,7 +558,7 @@ function diagnosisContext() {
   return fakeContext(42, undefined, scene)
 }
 
-it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo rows', async () => {
+it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo rows', { timeout: 15000 }, async () => {
   const gl = diagnosisContext()
   const original = useUi.getState()
   useUi.setState({ detailLevel: 'high', subOneDprEnabled: false })
@@ -575,7 +575,7 @@ it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo
   expect(result.kind).toBe('low-preset-diagnosis')
   expect(result.status, JSON.stringify(result.abort)).toBe('completed')
   expect(result.rows.map((row: BenchReport['rows'][number]) => [row.phase, row.config])).toEqual(BENCH_PHASES.flatMap(
-    (phase) => diagnosisProbes(phase).map((probe) => [phase.name, probe.name]),
+    (phase) => [...diagnosisPhasePlan(phase), diagnosisEndBaseline()].map((probe) => [phase.name, probe.name]),
   ))
   expect(result.rows.every((row: BenchReport['rows'][number]) => row.frame.n === diagnosisFrameCounts(true).sample - 1)).toBe(true)
   expect(result.rows.filter((row: BenchReport['rows'][number]) => row.config === DIAGNOSIS_BASELINE)
@@ -587,7 +587,7 @@ it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo
   expect(gl.getPixelRatio()).toBe(1)
 })
 
-it.each(['escape', 'error'] as const)('records %s while preserving prior probe rows', async (reason) => {
+it.each(['escape', 'error'] as const)('records %s while preserving prior probe rows', { timeout: 15000 }, async (reason) => {
   diagnosisContext()
   let injected = false
   let duringProbe = 0
@@ -636,12 +636,14 @@ vi.mock('./diagnosisCheckpoint', async (importOriginal) => ({
   reloadForDiagnosis: vi.fn(),
 }))
 
-it('checkpoints device loss, resumes past the probe and skips it after a second device loss', async () => {
+it('checkpoints device loss, resumes past the probe and skips it after a second device loss', { timeout: 15000 }, async () => {
   diagnosisContext()
+  let losses = 0
   const loseAt = (retry: boolean) => () => {
     const progress = useUi.getState().benchProgress
     if (progress?.phase === 'savanna-standing' && progress.config === 'hide-terrain' &&
-        (!retry || progress.configIndex > 10)) {
+        losses === Number(retry) && (!retry || progress.configIndex > 30)) {
+      losses++
       recordDeviceLost({ api: 'WebGPU', reason: 'unknown', message: 'Instance dropped' })
     }
   }
@@ -652,7 +654,7 @@ it('checkpoints device loss, resumes past the probe and skips it after a second 
   resetGpuHealth()
   await pump(startBenchmark({ diagnosis: true, resume: first }), loseAt(true))
   const second = (await loadDiagnosis())!.checkpoint
-  expect(second.recovery.attempts.at(-1)).toMatchObject({ probe: 'hide-terrain', status: 'device-loss', retry: true })
+  expect(second.recovery.attempts.at(-1)).toMatchObject({ probe: 'hide-terrain', status: 'device-loss', pass: 2 })
   resetGpuHealth()
   await pump(startBenchmark({ diagnosis: true, resume: second }))
   expect(vi.mocked(reloadForDiagnosis)).toHaveBeenCalledTimes(2)

@@ -85,8 +85,8 @@ import {
 } from './benchmarkPasses'
 import { captureBenchmarkUploads } from './benchmarkUploads'
 import {
-  DIAGNOSIS_BASELINE, diagnosisCadence, diagnosisFilename, diagnosisFrameCounts, diagnosisInitialEstimate, diagnosisProbes,
-  diagnosisReportJson, diagnosisTotalFrames, recordDiagnosisGap,
+  DIAGNOSIS_BASELINE, diagnosisCadence, diagnosisFilename, diagnosisFrameCounts, diagnosisInitialEstimate, diagnosisPhasePlan, diagnosisEndBaseline,
+  diagnosisReportJson, diagnosisTotalFrames,
   type DiagnosisAbort, type DiagnosisGap, type DiagnosisPosition, type DiagnosisProbe,
   type DiagnosisStage,
 } from './lowDiagnosis'
@@ -98,11 +98,13 @@ import {
   type DiagnosisVisibility,
 } from './diagnosisRecovery'
 
+import { captureDiagnosisHitches } from './diagnosisHitches'
+import { diagnosisLadder } from './diagnosisResults'
 import { downloadBenchmarkFile } from './diagnosisStartup'
 
 interface DiagnosisFrameControl {
   visibility: DiagnosisVisibility
-  observe: (startedAt: number, stalled?: boolean) => void
+  observe: (startedAt: number, cpuAt?: number, cpuEnd?: number) => void
   failure: () => Error | null
   stage: DiagnosisStage
 }
@@ -428,7 +430,7 @@ function runFrames(
           lastFrameAt = control.visibility.activeNow()
           visibilityChanges = control.visibility.changes()
         }
-        control?.observe(startedAt)
+        control?.observe(startedAt, cpuStart, now)
         // Still check for abort or device loss while the outgoing scene draws.
         const lost = deviceLostReason()
         if (lost !== null) return finish(new BenchInvalid(lost))
@@ -461,7 +463,7 @@ function runFrames(
       if (control?.visibility.hidden()) return
       const now = control?.visibility.activeNow() ?? performance.now()
       if (now - lastFrameAt >= (control ? DIAGNOSIS_STALL_MS : FRAME_STALL_MS)) {
-        control?.observe(now, true)
+        control?.observe(now)
         finish(control ? new DiagnosisStall(seen) : new Error('benchmark: no frames'))
       } else if (control && now - began >= DIAGNOSIS_STALL_MS &&
           (control.stage === 'readiness' || control.stage === 'setup' || control.stage === 'restore')) {
@@ -630,6 +632,14 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   let diagnosisAbort: DiagnosisAbort | null = null
   const recovery = options.resume?.recovery ?? newDiagnosisRecovery()
   const gaps: DiagnosisGap[] = recovery.gaps
+  const hitches = diagnosis ? captureDiagnosisHitches(ctx.gl, (gap) => {
+    if (gaps.length >= 256) {
+      recovery.omittedGaps++
+      return false
+    }
+    gaps.push(gap)
+    return true
+  }) : null
   const visibility = diagnosisVisibility(document, () => performance.now(), (ms) => {
     if (diagnosis) recovery.pauses.push({ at: new Date().toISOString(), ms, position })
   })
@@ -652,12 +662,13 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       failure,
       visibility,
       stage,
-      observe(start: number, stalled = false) {
-        if (previousStart !== undefined) recordDiagnosisGap(gaps, position, frame, start - previousStart)
-        if (!stalled) {
-          previousStart = start
-          frame++
-        }
+      observe(start: number, cpuAt?: number, cpuEnd?: number) {
+        const measurement = cpuAt !== undefined && cpuEnd !== undefined
+          ? { at: cpuAt, end: cpuEnd, cpuMs: cpuEnd - cpuAt, rendererFrame: ctx.gl.info.frame }
+          : undefined
+        hitches?.observe(position, frame, start - (previousStart ?? start), measurement)
+        previousStart = start
+        frame++
       },
     }
   }
@@ -721,7 +732,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
     // GPU durations of the measured frames. During the settle the queries are
     // still resolved but DISCARDED (an unresolved pool overflows at 2048).
     const gpuSamples: GpuSink = { totals: [], passesByFrame: new Map() }
-    let gpuSink: GpuSink | null = null
+    let gpuSink: GpuSink | null = diagnosisProbe && gpu.passesAvailable ? gpuSamples : null
     const tick = (): void => {
       framesDone++
       gpu.poll(gpuSink)
@@ -752,7 +763,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         }
       }
       if (diagnosisProbe && !continuingCairo && (phase.placeId !== undefined || !sceneNodes.getObjectByName('travel-terrain'))) {
-        ctx.gl.setPixelRatio(QUALITY_PRESETS.low.dprCap ?? nativePixelRatio)
+        ctx.gl.setPixelRatio(Math.min(nativePixelRatio, QUALITY_PRESETS.low.dprCap ?? nativePixelRatio))
         const mounted = phase.placeId === undefined
           ? () => sceneNodes.getObjectByName('travel-terrain') !== undefined
           : settlementMounted
@@ -760,9 +771,9 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       }
       if (diagnosisProbe) {
         controls('setup')
-        diagnosisRender = beginDiagnosisRender(ctx.scene, diagnosisProbe)
+        diagnosisRender = beginDiagnosisRender(ctx.scene, diagnosisProbe, ctx.gl)
         setClimateHazeEnabled(!diagnosisProbe.fogOff)
-        ctx.gl.setPixelRatio(diagnosisProbe.pixelRatio ?? QUALITY_PRESETS.low.dprCap ?? nativePixelRatio)
+        ctx.gl.setPixelRatio(Math.min(nativePixelRatio, diagnosisProbe.pixelRatio ?? QUALITY_PRESETS.low.dprCap ?? nativePixelRatio))
       }
       if (phase.drive) pressKey('KeyW', true)
       if (timing) timing.settleStartedAt = performance.now()
@@ -836,7 +847,11 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       }
       const probe = import.meta.env.DEV ? matchCpuProbeFrames(PERF.cpuFrames, samples) : null
       // Drain the last in-flight resolve so the phase's GPU sample is complete.
-      if (diagnosisProbe) await waitDiagnosis('gpu-readback', () => gpu.flush(gpuSink))
+      if (diagnosisProbe) {
+        const timestamps = gpu.available
+        await waitDiagnosis('gpu-readback', () => gpu.flush(gpuSink))
+        if (timestamps && !gpu.available) throw new Error(gpu.reason)
+      }
       else await gpu.flush(gpuSink)
       if (import.meta.env.DEV) {
         const w = window as unknown as { __f8detail?: unknown[] }
@@ -850,6 +865,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         })
       }
       if (!measured) return
+      hitches?.reconcile((id) => gpuSamples.passesByFrame.get(id)?.reduce((total, pass) => total + pass.ms, 0) ?? null)
       const invalid = diagnosisProbe?.empty ? deviceLostReason() : benchInvalidReason({
         deviceLost: gpuHealthSnapshot().deviceLost,
         drawCalls: render.drawCalls ?? 0,
@@ -870,7 +886,10 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         config: config.name,
         phase: phase.name,
         frame,
-        ...(diagnosisProbe ? { cadence: diagnosisCadence(intervals) } : {}),
+        ...(diagnosisProbe ? {
+          cadence: diagnosisCadence(intervals), diagnosisPass: diagnosisProbe.pass,
+          ...(diagnosisRender?.verification ? { verification: diagnosisRender.verification } : {}),
+        } : {}),
         cpu: frameStats(samples.slice(1).map((s) => s.cpuMs)),
         // Never fabricated: no timestamps, no number.
         gpu: gpu.available && gpuTotals.length > 0 ? frameStats(gpuTotals) : null,
@@ -997,52 +1016,62 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
 
   const runDiagnosis = async (): Promise<void> => {
     recoverDiagnosisJob(recovery)
-    publish(position.probe, 1, position.phase)
     let index = 0
-    for (const phase of BENCH_PHASES) {
-      for (const retry of [false, true]) {
-        for (const probe of diagnosisProbes(phase)) {
-          const job = { phase: phase.name, probe: probe.name, pass: 1, retry }
-          if (!diagnosisJobPending(recovery, job)) continue
-          position = { phase: phase.name, probe: probe.name, stage: 'setup' }
-          beginDiagnosisJob(recovery, job)
-          await checkpoint('running')
-          if (useUi.getState().benchAbort) throw new BenchAborted()
-          const { uncapturedErrors, omittedErrors } = gpuHealthSnapshot()
-          gpuErrorsAtStart = uncapturedErrors.length + omittedErrors
-          let reload = false
-          try {
-            restoreLow()
-            if (!phase.placeId) await leaveSettlement()
-            await runPhase({ name: probe.name, flags: {} }, ++index, phase, true, probe)
-            finishDiagnosisJob(recovery, 'measured')
-          } catch (error) {
-            if (error instanceof BenchAborted) throw error
-            const lost = deviceLostReason()
-            const reason = error instanceof Error ? error.message : String(error)
-            if (lost !== null) {
-              finishDiagnosisJob(recovery, 'device-loss', lost)
-              reload = true
-            } else if (error instanceof DiagnosisStall) {
-              finishDiagnosisJob(recovery, 'stalled', reason, error.frame)
-            } else {
-              finishDiagnosisJob(recovery, 'errored', reason)
-            }
-          }
-          try {
-            restoreLow()
-          } catch (error) {
-            recovery.attempts.push({ ...job, stage: 'restore', status: 'errored', reason: String(error) })
-            reload = true
-          }
-          await checkpoint('running')
-          if (reload) {
-            reloading = true
-            reloadForDiagnosis()
-            return
-          }
+    const measure = async (phase: BenchPhase, probe: DiagnosisProbe, retry: boolean): Promise<boolean> => {
+      const job = { phase: phase.name, probe: probe.name, pass: probe.pass ?? 1, retry }
+      if (!diagnosisJobPending(recovery, job)) return true
+      position = { phase: phase.name, probe: probe.name, stage: 'setup' }
+      beginDiagnosisJob(recovery, job)
+      await checkpoint('running')
+      if (useUi.getState().benchAbort) throw new BenchAborted()
+      const { uncapturedErrors, omittedErrors } = gpuHealthSnapshot()
+      gpuErrorsAtStart = uncapturedErrors.length + omittedErrors
+      const previousRows = rows.length
+      let reload = false
+      try {
+        restoreLow()
+        if (!phase.placeId) await leaveSettlement()
+        const injected = import.meta.env.DEV
+          ? (window as Window & { __diagnosisProbeError?: (position: DiagnosisPosition) => void }).__diagnosisProbeError : null
+        injected?.(position)
+        await runPhase({ name: probe.name, flags: {} }, ++index, phase, true, probe)
+        finishDiagnosisJob(recovery, 'measured')
+      } catch (error) {
+        rows.length = previousRows
+        hitches?.reconcile(() => null)
+        if (error instanceof BenchAborted) throw error
+        const lost = deviceLostReason()
+        const reason = error instanceof Error ? error.message : String(error)
+        if (lost !== null) {
+          finishDiagnosisJob(recovery, 'device-loss', lost)
+          reload = true
+        } else if (error instanceof DiagnosisStall) {
+          finishDiagnosisJob(recovery, 'stalled', reason, error.frame)
+        } else {
+          finishDiagnosisJob(recovery, 'errored', reason)
+          reload = error instanceof DiagnosisWaitTimeout && position.stage === 'gpu-readback'
         }
       }
+      try {
+        restoreLow()
+      } catch (error) {
+        recovery.attempts.push({ ...job, stage: 'restore', status: 'errored', reason: String(error) })
+        reload = true
+      }
+      await checkpoint('running')
+      if (!reload) return true
+      reloading = true
+      reloadForDiagnosis()
+      return false
+    }
+    for (const phase of BENCH_PHASES) {
+      const initial = diagnosisPhasePlan(phase)
+      for (const probe of initial) if (!await measure(phase, probe, false)) return
+      const ladder = recovery.ladder[phase.name] ??= diagnosisLadder(phase, rows)
+      for (const probe of ladder) if (!await measure(phase, probe, false)) return
+      const end = diagnosisEndBaseline()
+      if (!await measure(phase, end, false)) return
+      for (const probe of [...initial, ...ladder, end]) if (!await measure(phase, probe, true)) return
     }
   }
 
@@ -1104,6 +1133,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
     }
   } finally {
     visibility.stop()
+    hitches?.stop()
     restoreClock()
     gpu.restore()
     Math.random = originalRandom

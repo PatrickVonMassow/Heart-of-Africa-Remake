@@ -1,6 +1,8 @@
 import { QUALITY_PRESETS } from '../config/quality'
 import { BENCH_PHASES, benchFilename, type BenchPhase, type BenchReport, type BenchRow } from './benchmark'
 
+import type { DiagnosisLoaf } from './diagnosisHitches'
+import { diagnosisPhaseResults } from './diagnosisResults'
 import type { DiagnosisRecovery } from './diagnosisRecovery'
 
 export const LOW_DIAGNOSIS_CHECKPOINT = 'hoa:low-diagnosis:latest'
@@ -9,8 +11,20 @@ export const DIAGNOSIS_BASELINE = 'low-baseline'
 
 export type DiagnosisGroup = 'terrain' | 'dressing' | 'sea' | 'sky' | 'landmarks' | 'natural-sites' | 'rivers' | 'figures' | 'buildings'
 
+export const SEA_LEVERS = ['sea-fog-extent', 'sea-swell-off', 'sea-ripple-off', 'sea-foam-noise-off',
+  'sea-worley-off', 'sea-bathymetry-constant', 'water-octaves-1', 'sea-segments-60'] as const
+export const TERRAIN_LEVERS = ['terrain-biplanar-off', 'terrain-detail-normals-off', 'terrain-splat-two',
+  'terrain-season-off', 'terrain-front-side', 'terrain-lambert'] as const
+export const SKY_LEVERS = ['sky-last', 'sky-clouds-off', 'sky-wash-off', 'sky-segments-16x10'] as const
+export type DiagnosisLever = typeof SEA_LEVERS[number] | typeof TERRAIN_LEVERS[number] |
+  typeof SKY_LEVERS[number] | 'river-detail-off' | 'fog-haze-off' | 'lighting-reduced' | 'canvas-post-off'
+
 export interface DiagnosisProbe {
   name: string
+  levers?: readonly DiagnosisLever[]
+  verify?: 'sea-after-opaque' | 'terrain-front-to-back'
+  kind?: 'baseline' | 'single' | 'ladder'
+  pass?: number
   hide?: DiagnosisGroup
   flat?: 'terrain' | 'sea'
   pixelRatio?: number
@@ -25,18 +39,48 @@ const cairoGroups = ['terrain', 'dressing', 'sky', 'buildings', 'figures'] as co
 
 export function diagnosisProbes(phase: BenchPhase): DiagnosisProbe[] {
   return [
-    { name: DIAGNOSIS_BASELINE },
+    { name: DIAGNOSIS_BASELINE, kind: 'baseline' },
     ...(phase.placeId ? cairoGroups : travelGroups).map((hide) => ({ name: `hide-${hide}`, hide })),
     { name: 'flat-terrain', flat: 'terrain' },
     ...(phase.placeId ? [] : [{ name: 'flat-sea', flat: 'sea' as const }]),
-    ...[0.6, 0.5, 0.4].map((pixelRatio) => ({ name: `dpr-${pixelRatio}`, pixelRatio })),
-    { name: 'fog-haze-off', fogOff: true },
-    { name: 'lighting-reduced', reducedLighting: true },
-    { name: 'canvas-post-off', canvasPostOff: true },
+    ...[0.7, 0.6, 0.5, 0.45, 0.4].map((pixelRatio) => ({ name: `dpr-${pixelRatio}`, pixelRatio })),
+    ...([
+      ...SKY_LEVERS,
+      ...(phase.placeId ? ['terrain-front-side', 'terrain-lambert'] as const : [...TERRAIN_LEVERS, ...SEA_LEVERS, 'river-detail-off'] as const),
+      'fog-haze-off', 'lighting-reduced', 'canvas-post-off',
+    ] as const).map((lever) => makeLeverProbe(lever, [lever])),
+    { name: 'terrain-front-to-back', verify: 'terrain-front-to-back' },
+    ...(phase.placeId ? [] : [{ name: 'sea-after-opaque', verify: 'sea-after-opaque' as const }]),
     { name: 'empty-scene', empty: true },
     { name: 'dpr-0.6-fog-canvas', pixelRatio: 0.6, fogOff: true, canvasPostOff: true },
     { name: 'dpr-0.5-flat-terrain-lighting', pixelRatio: 0.5, flat: 'terrain', reducedLighting: true },
   ]
+}
+
+export function makeLeverProbe(name: string, levers: readonly DiagnosisLever[], pixelRatio?: number): DiagnosisProbe {
+  return {
+    name, levers, pixelRatio,
+    fogOff: levers.includes('fog-haze-off'),
+    reducedLighting: levers.includes('lighting-reduced'),
+    canvasPostOff: levers.includes('canvas-post-off'),
+  }
+}
+
+export function diagnosisPhasePlan(phase: BenchPhase): DiagnosisProbe[] {
+  const [baseline, ...probes] = diagnosisProbes(phase)
+  const controls = probes.filter(({ name }) => name === 'dpr-0.6-fog-canvas' || name === 'dpr-0.5-flat-terrain-lighting')
+  const single = probes.filter((probe) => !controls.includes(probe))
+  return [
+    { ...baseline, pass: 1 },
+    ...single.map((probe) => ({ ...probe, kind: 'single' as const, pass: 1 })),
+    { name: 'low-baseline-middle', kind: 'baseline', pass: 1 },
+    ...single.map((probe) => ({ ...probe, kind: 'single' as const, pass: 2 })),
+    ...controls.map((probe) => ({ ...probe, pass: 1 })),
+  ]
+}
+
+export function diagnosisEndBaseline(): DiagnosisProbe {
+  return { name: 'low-baseline-end', kind: 'baseline', pass: 1 }
 }
 
 export function diagnosisFrameCounts(short: boolean): BenchReport['frames'] {
@@ -45,12 +89,13 @@ export function diagnosisFrameCounts(short: boolean): BenchReport['frames'] {
 
 export function diagnosisTotalFrames(short: boolean): number {
   const { settle, sample } = diagnosisFrameCounts(short)
-  const probes = BENCH_PHASES.reduce((total, phase) => total + diagnosisProbes(phase).length, 0)
+  const probes = BENCH_PHASES.reduce((total, phase) => total + diagnosisPhasePlan(phase).length + 1 +
+    3 * diagnosisProbes(phase).filter((probe) => probe.levers).length, 0)
   return probes * (settle + sample)
 }
 
 export function diagnosisInitialEstimate(short: boolean): number {
-  return Math.round(diagnosisTotalFrames(short) * 1000 / 6)
+  return short ? Math.round(diagnosisTotalFrames(true) * 1000 / 6) : 90 * 60_000
 }
 
 export type DiagnosisStage = 'setup' | 'readiness' | 'settle' | 'sample' | 'gpu-readback' | 'restore'
@@ -66,6 +111,13 @@ export interface DiagnosisAbort extends DiagnosisPosition {
 export interface DiagnosisGap extends DiagnosisPosition {
   frame: number
   ms: number
+  cpuMs?: number | null
+  gpuMs?: number | null
+  heapBytes?: number | null
+  loaf?: DiagnosisLoaf[] | null
+  resized?: boolean
+  compiled?: boolean
+  attribution?: { cause: 'cpu' | 'gpu' | 'presentation' | 'indeterminate'; reason: string }
 }
 
 export function recordDiagnosisGap(gaps: DiagnosisGap[], position: DiagnosisPosition, frame: number, ms: number): void {
@@ -108,15 +160,24 @@ export function diagnosisReportJson(
   recovery?: DiagnosisRecovery,
 ): string {
   const ranking = rankDiagnosisRows(metrics.rows)
+  const phases = recovery ? diagnosisPhaseResults(metrics.rows, recovery) : undefined
   const e = metrics.env
   const summary = [
     `${metrics.app} — low-preset diagnosis — ${status.toUpperCase()}${metrics.short ? ' (short mode)' : ''}`,
     `${e.startedAt} · ${e.backend} · ${e.viewport.width}x${e.viewport.height} @dpr ${e.devicePixelRatio} · build ${e.build} ${e.commit}`,
-    `${metrics.frames.sample} sampled frames per probe · ${gaps.length} frame gaps above ${DIAGNOSIS_GAP_MS} ms`,
+    `${metrics.frames.sample} sampled frames per probe · ${gaps.length + (recovery?.omittedGaps ?? 0)} frame gaps above ${DIAGNOSIS_GAP_MS} ms`,
   ]
   if (abort) summary.push(`Stopped at ${abort.phase} / ${abort.probe} / ${abort.stage} (${abort.reason}): ${abort.detail}`)
   if (!metrics.gpuTiming.available) summary.push(`GPU timings unavailable: ${metrics.gpuTiming.reason}`)
-  for (const { phase, baselineFps, probes } of ranking) {
+  if (recovery?.finishReason) summary.push(recovery.finishReason)
+  if (phases) for (const phase of phases) {
+    const best = phase.recommended
+    const target = best?.qualifies ? 'target met' : 'best measured'
+    summary.push(best
+      ? `${phase.phase} · ${target} · ${best.levers.join(', ')}${best.pixelRatio !== null ? ` · DPR ${best.pixelRatio}` : ''} · ${best.fps?.toFixed(1)} fps · ${((best.below20 ?? 0) * 100).toFixed(1)}% below 20 fps`
+      : `${phase.phase} · no GPU-ranked stack measured`)
+  }
+  for (const { phase, baselineFps, probes } of phases ? [] : ranking) {
     if (baselineFps === null) continue
     summary.push('', `${phase} · low baseline ${baselineFps.toFixed(1)} fps`,
       'Probe → frame ms saved / resulting FPS / CPU ms saved / GPU ms saved')
@@ -138,8 +199,16 @@ export function diagnosisReportJson(
     abort,
     frameGapThresholdMs: DIAGNOSIS_GAP_MS,
     gaps,
+    gapCount: gaps.length + (recovery?.omittedGaps ?? 0),
     ranking,
     recovery,
+    phases,
+    openDecisions: [
+      'The two-layer travel splat folds rock into sand and forest into grass; the independent slope projection is still available.',
+      'Sea extent uses a camera-centred square with half-width at the live fog far distance, rounded down to ten world units.',
+      'Cairo keeps its original group scope. Travel-only sea, river and splat shader probes are omitted there.',
+      'Ladder order is frozen before phase-end retries so a reload cannot change the hardware recipe of an already measured stack.',
+    ],
   }, null, 2)
 }
 

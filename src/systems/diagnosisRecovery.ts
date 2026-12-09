@@ -1,5 +1,5 @@
 import type { BenchPhaseName } from './benchmark'
-import type { DiagnosisGap, DiagnosisPosition } from './lowDiagnosis'
+import type { DiagnosisGap, DiagnosisPosition, DiagnosisProbe } from './lowDiagnosis'
 
 export type DiagnosisOutcome = 'measured' | 'stalled' | 'errored' | 'page-died' | 'device-loss' | 'skipped'
 
@@ -20,6 +20,8 @@ export interface DiagnosisJob {
 
 export interface DiagnosisRecovery {
   gaps: DiagnosisGap[]
+  omittedGaps: number
+  ladder: Partial<Record<BenchPhaseName, DiagnosisProbe[]>>
   current: (DiagnosisPosition & DiagnosisJob) | null
   attempts: DiagnosisAttempt[]
   pauses: Array<{ at: string; ms: number; position: DiagnosisPosition }>
@@ -28,7 +30,7 @@ export interface DiagnosisRecovery {
 }
 
 export function newDiagnosisRecovery(): DiagnosisRecovery {
-  return { gaps: [], current: null, attempts: [], pauses: [], storageFailures: [] }
+  return { gaps: [], omittedGaps: 0, ladder: {}, current: null, attempts: [], pauses: [], storageFailures: [] }
 }
 
 function sameJob(a: DiagnosisJob, b: DiagnosisJob): boolean {
@@ -54,13 +56,15 @@ export function recoverDiagnosisJob(state: DiagnosisRecovery): void {
 
 export function diagnosisJobPending(state: DiagnosisRecovery, job: DiagnosisJob): boolean {
   const attempts = state.attempts.filter((attempt) => sameJob(attempt, job))
+  const deviceLosses = state.attempts.filter((a) => a.phase === job.phase && a.probe === job.probe &&
+    a.status === 'device-loss')
   const deaths = attempts.filter((attempt) => attempt.status === 'page-died')
   if (deaths.length >= 2 && !attempts.some((attempt) => attempt.status === 'skipped' || attempt.status === 'measured')) {
     beginDiagnosisJob(state, job)
     finishDiagnosisJob(state, 'skipped', 'Page died twice during this probe')
     return false
   }
-  if (attempts.filter(({ status }) => status === 'device-loss').length >= 2) {
+  if (deviceLosses.length >= 2) {
     if (!attempts.some(({ status }) => status === 'skipped')) {
       beginDiagnosisJob(state, job)
       finishDiagnosisJob(state, 'skipped', 'Device lost twice during this probe')
