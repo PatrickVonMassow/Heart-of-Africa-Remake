@@ -1,0 +1,75 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setRenderContext, type RenderContext } from '../render/renderContext'
+import { useUi } from '../state/ui'
+import { diagnosisAtStartup, persistDiagnosis, reloadForDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
+import { newDiagnosisRecovery } from './diagnosisRecovery'
+import { DEVICE_RETRY_MS, diagnosisDeviceDelay, resumeDiagnosis } from './diagnosisStartup'
+
+vi.mock('./diagnosisCheckpoint', () => ({
+  diagnosisAtStartup: vi.fn(),
+  persistDiagnosis: vi.fn(),
+  reloadForDiagnosis: vi.fn(),
+}))
+
+function running(): DiagnosisCheckpoint {
+  return {
+    version: 1, savedAt: Date.now(), status: 'running', recovery: newDiagnosisRecovery(), metrics: {
+      app: 'HOA', short: true, env: {
+        backend: 'webgpu', adapter: '', startedAt: '2026-12-09', build: '', commit: '', userAgent: '',
+        viewport: { width: 800, height: 600 }, devicePixelRatio: 1,
+      },
+      seed: 1, day: 1, dt: 1 / 60, frames: { settle: 2, sample: 4 }, durationMs: 100,
+      gpuTiming: { available: false, reason: 'No timestamps sampled yet' }, rows: [],
+    },
+  }
+}
+
+afterEach(() => {
+  setRenderContext(null)
+  useUi.getState().clearBenchAbort()
+  useUi.getState().setBenchReport(null)
+  useUi.getState().setBenchProgress(null)
+  vi.useRealTimers()
+  vi.clearAllMocks()
+})
+
+describe('diagnosis startup recovery', () => {
+  it('passes the running checkpoint directly to the runner when the original backend is ready', async () => {
+    const checkpoint = running()
+    vi.mocked(diagnosisAtStartup).mockResolvedValue({ checkpoint })
+    setRenderContext({ gl: { backend: { isWebGPUBackend: true } } } as RenderContext)
+    const start = vi.fn(async () => {})
+    expect(await resumeDiagnosis(() => false, start)).toBe(true)
+    expect(start).toHaveBeenCalledWith(checkpoint)
+  })
+
+  it('backs off with the original backend, then reports only after the ten-minute retry window', async () => {
+    vi.useFakeTimers()
+    const checkpoint = running()
+    const startedAt = Date.now()
+    const start = vi.fn(async () => {})
+    setRenderContext({ gl: { backend: { isWebGLBackend: true } } } as RenderContext)
+    vi.mocked(diagnosisAtStartup).mockResolvedValue({ checkpoint })
+    let result = resumeDiagnosis(() => false, start)
+    await vi.advanceTimersByTimeAsync(diagnosisDeviceDelay(0))
+    expect(await result).toBe(true)
+    expect(start).not.toHaveBeenCalled()
+    expect(reloadForDiagnosis).toHaveBeenCalledOnce()
+    expect(persistDiagnosis).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'running', deviceRetry: { startedAt, attempts: 1 },
+    }))
+    vi.setSystemTime(startedAt + DEVICE_RETRY_MS - 250)
+    vi.mocked(diagnosisAtStartup).mockResolvedValue({ checkpoint: {
+      ...checkpoint, deviceRetry: { startedAt, attempts: 30 },
+    } })
+    result = resumeDiagnosis(() => false, start)
+    await vi.advanceTimersByTimeAsync(250)
+    expect(await result).toBe(true)
+    expect(start).not.toHaveBeenCalled()
+    const report = JSON.parse(useUi.getState().benchReport!.json)
+    expect(report).toMatchObject({
+      status: 'completed', recovery: { finishReason: 'No webgpu device available after ten minutes of retries' },
+    })
+    expect(report.phases[0].completeness.every(({ status }: { status: string }) => status === 'skipped')).toBe(true)
+  })
+})

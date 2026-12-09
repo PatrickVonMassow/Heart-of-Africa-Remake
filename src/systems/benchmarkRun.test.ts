@@ -78,7 +78,7 @@ function fakeContext(drawCalls: number, placeMounted = () => useGame.getState().
 /** Drives frames until the run settles; `onFrame(n)` may inject a fault. */
 async function pump(
   run: Promise<void>,
-  onFrame: (n: number) => void = () => {},
+  onFrame: (n: number) => void | Promise<void> = () => {},
   render: (n: number) => void = () => {},
 ): Promise<number> {
   let settled = false
@@ -86,7 +86,7 @@ async function pump(
   let n = 0
   while (!settled && n < 9000) {
     n++
-    onFrame(n)
+    await onFrame(n)
     for (const cb of [...before]) cb()
     render(n)
     for (const cb of [...after]) cb()
@@ -663,4 +663,67 @@ it('checkpoints device loss, resumes past the probe and skips it after a second 
   expect(result.recovery.attempts).toContainEqual(expect.objectContaining({
     probe: 'hide-terrain', status: 'skipped', reason: 'Device lost twice during this probe',
   }))
+})
+
+it('pauses a hidden tab and skips a visible 120-second no-frame interval before retrying', { timeout: 15000 }, async () => {
+  diagnosisContext()
+  let now = 100
+  let hidden = false
+  let paused = false
+  let stalled = false
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const hiddenProperty = vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+  onTestFinished(() => { clock.mockRestore(); hiddenProperty.mockRestore() })
+  const noFrames = async () => {
+    now += 121_000
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+  }
+  await pump(startBenchmark({ diagnosis: true, short: true }), async () => {
+    now += 16
+    const config = useUi.getState().benchProgress?.config
+    if (!paused && config === 'low-baseline') {
+      paused = true
+      hidden = true
+      document.dispatchEvent(new Event('visibilitychange'))
+      await noFrames()
+      hidden = false
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    if (!stalled && config === 'hide-terrain') {
+      stalled = true
+      await noFrames()
+    }
+  })
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.status).toBe('completed')
+  expect(result.recovery.pauses).toMatchObject([{ ms: 121_000, position: { probe: 'low-baseline' } }])
+  const stalls = result.recovery.attempts.filter(({ status }: { status: string }) => status === 'stalled')
+  expect(stalls).toMatchObject([{ phase: 'savanna-standing', probe: 'hide-terrain', stage: 'settle', frame: 0 }])
+  expect(result.phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'hide-terrain').status).toBe('retried')
+})
+
+it('reloads past a probe when low-baseline restoration throws, then retries it', { timeout: 15000 }, async () => {
+  const gl = diagnosisContext()
+  const original = gl.setPixelRatio
+  let threw = false
+  gl.setPixelRatio = (ratio) => {
+    if (!threw && gl.getPixelRatio() === 0.7 && ratio === 0.8) {
+      threw = true
+      throw new Error('test DPR restore failure')
+    }
+    original(ratio)
+  }
+  vi.mocked(reloadForDiagnosis).mockClear()
+  await pump(startBenchmark({ diagnosis: true, short: true }))
+  const resume = (await loadDiagnosis())!.checkpoint
+  expect(resume.recovery.attempts.at(-1)).toMatchObject({
+    probe: 'dpr-0.7', status: 'errored', stage: 'restore', reason: 'Error: test DPR restore failure',
+  })
+  expect(resume.metrics.rows.some((row) => row.config === 'dpr-0.7')).toBe(false)
+  expect(vi.mocked(reloadForDiagnosis)).toHaveBeenCalledOnce()
+  gl.setPixelRatio = original
+  await pump(startBenchmark({ diagnosis: true, resume }))
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.status).toBe('completed')
+  expect(result.phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'dpr-0.7').status).toBe('retried')
 })
