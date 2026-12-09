@@ -3,7 +3,7 @@
 // reason and writes no rows, instead of publishing vsync-paced empty frames as
 // fps. R3F's frame hooks are replaced by a pump this test drives.
 
-import { Group, Scene } from 'three/webgpu'
+import { BoxGeometry, Group, Mesh, Scene } from 'three/webgpu'
 import { enableAsyncPipelineCompile } from '../render/asyncPipelines'
 import { renderWithDiagnosis } from '../render/diagnosisRender'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -178,7 +178,7 @@ it('starts at low and writes all completed rows when Esc interrupts a low phase'
     [LOW_CONFIG_NAME, first.name],
     [LOW_CONFIG_NAME, second.name],
   ])
-  expect(r.rows.every((row) => row.frame.n === sample - 1 && row.drawCalls === 42 && row.pixelRatio === 0.8)).toBe(true)
+  expect(r.rows.every((row) => row.frame.n === sample - 1 && row.drawCalls === 42 && row.pixelRatio === 0.5)).toBe(true)
   expect(r.lowProfile?.phases.map(({ phase }) => phase)).toEqual([first.name, second.name])
   expect(r.summary[0]).toContain('ABORTED')
 })
@@ -332,7 +332,7 @@ it.each(['off', 'timestamps-only'] as const)('runs the same standing sample with
   expect(result.rows).toHaveLength(1)
   const [row] = result.rows
   const { sample } = benchFrameCounts(true)
-  expect(row).toMatchObject({ config: LOW_CONFIG_NAME, phase: BENCH_PHASES[0].name, drawCalls: 42, pixelRatio: 0.8 })
+  expect(row).toMatchObject({ config: LOW_CONFIG_NAME, phase: BENCH_PHASES[0].name, drawCalls: 42, pixelRatio: 0.5 })
   expect(row.frame.n).toBe(sample - 1)
   expect(row.frameDiagnostics).toHaveLength(sample)
   expect(row.frameDiagnostics!.every((frame) => frame.uploadBytes === null && frame.cpuPhases !== null)).toBe(true)
@@ -539,12 +539,14 @@ function diagnosisContext() {
   ]) {
     const group = new Group()
     group.name = name
+    group.add(new Mesh(new BoxGeometry()))
     travel.add(group)
   }
   for (const tag of ['ground-disc', 'dressing', 'sky', 'buildings', 'figures']) {
     const group = new Group()
     if (tag === 'ground-disc') group.name = tag
     else group.userData.diagnosisGroup = tag
+    group.add(new Mesh(new BoxGeometry()))
     cairo.add(group)
   }
   scene.add(travel)
@@ -582,7 +584,7 @@ it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo
   expect(result.rows.every((row: BenchReport['rows'][number]) => row.frame.n === diagnosisFrameCounts(true).sample - 1)).toBe(true)
   expect(result.rows.filter((row: BenchReport['rows'][number]) => row.config === DIAGNOSIS_BASELINE)
     .map((row: BenchReport['rows'][number]) => [row.pixelRatio, row.place]))
-    .toEqual([[0.8, null], [0.8, null], [0.8, null], [0.8, 'cairo']])
+    .toEqual([[0.5, null], [0.5, null], [0.5, null], [0.5, 'cairo']])
   expect(result.rows.find((row: BenchReport['rows'][number]) => row.config === 'dpr-0.4').pixelRatio).toBe(0.4)
   expect(localStorage.getItem(LOW_DIAGNOSIS_CHECKPOINT)).toBe(useUi.getState().benchReport!.json)
   expect(useUi.getState()).toMatchObject({ detailLevel: 'high', subOneDprEnabled: false, benchProgress: null })
@@ -715,7 +717,7 @@ it('reloads past a probe when low-baseline restoration throws, then retries it',
   const original = gl.setPixelRatio
   let threw = false
   gl.setPixelRatio = (ratio) => {
-    if (!threw && gl.getPixelRatio() === 0.7 && ratio === 0.8) {
+    if (!threw && gl.getPixelRatio() === 0.7 && ratio === 0.5) {
       threw = true
       throw new Error('test DPR restore failure')
     }
@@ -748,7 +750,7 @@ it('records a prologue restore failure without changing the skipped probe outcom
   const setPixelRatio = gl.setPixelRatio
   let failed = false
   gl.setPixelRatio = (ratio) => {
-    if (ratio === 0.8 && !failed) {
+    if (ratio === 0.5 && !failed) {
       failed = true
       throw new Error(`prologue rejected DPR ${ratio}`)
     }
@@ -780,7 +782,7 @@ it('waits for baseline scene geometry when only the compositor is drawing', asyn
   expect(report().rows).toMatchObject([{ config: DIAGNOSIS_BASELINE, readyTimeout: false, triangles: 12_000 }])
 })
 
-it('samples a probe and marks readiness timeout when pipeline compilation stays pending', async () => {
+it('records a failed attempt without sampling while pipeline compilation stays pending', async () => {
   const gl = diagnosisContext()
   const backend = Object.assign(gl.backend, {
     createRenderPipeline: (_object: unknown, pending: unknown[] | null) => {
@@ -793,7 +795,10 @@ it('samples a probe and marks readiness timeout when pipeline compilation stays 
   await pump(startBenchmark({ diagnosis: true, short: true }), () => {
     if (useUi.getState().benchProgress?.config === 'hide-terrain') useUi.getState().requestBenchAbort()
   })
-  expect(report().rows).toMatchObject([{ config: DIAGNOSIS_BASELINE, readyTimeout: true }])
+  expect(report().rows).toEqual([])
+  expect(JSON.parse(useUi.getState().benchReport!.json).recovery.attempts).toContainEqual(expect.objectContaining({
+    probe: DIAGNOSIS_BASELINE, stage: 'readiness', status: 'errored',
+  }))
 })
 
 it('reloads past a timed-out timestamp readback without aborting diagnosis', { timeout: 15000 }, async () => {

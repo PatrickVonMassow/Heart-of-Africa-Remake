@@ -36,7 +36,9 @@ describe('adaptive diagnosis', () => {
       { ...row('stack-1', 18, 30), readyTimeout: true },
     ], recovery)[0]
     expect(result.rankedSingleLevers.find((x) => x.probe === 'fog-haze-off')?.gpuSavedMs).toBe(65)
-    expect(result.ladder[0].qualifies).toBe(false)
+    expect(result.ladder[0]).toMatchObject({ fps: null, qualifies: false })
+    expect(result.recommended?.probe).not.toBe('stack-1')
+    expect(result.drift.readings).toHaveLength(1)
   })
 
   it('marks page-death resume availability on the affected completeness pass', () => {

@@ -139,8 +139,8 @@ Each phase ranks the probes by median frame time saved against its own
 low-preset baseline. The table gives measured FPS and CPU and GPU deltas.
 The rows include the counts above 30 fps and below 20 fps, and the report
 records frame gaps above 500 ms. Read GPU times alongside wall cadence when
-a probe reaches the display's refresh limit. A readiness timeout is marked
-on the affected row.
+a probe reaches the display's refresh limit. A probe that times out waiting for scene geometry or pipelines records a
+failed attempt. Only ready samples contribute to savings or the best result.
 
 The canvas-post probe keeps the scene target and a raw copy to the canvas
 while skipping grading, vignette and the output color transform. The

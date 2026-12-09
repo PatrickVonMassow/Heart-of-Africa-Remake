@@ -13,13 +13,11 @@ function meanGpu(rows: readonly BenchRow[]): number | null {
 }
 
 export function diagnosisLeverResults(phase: BenchPhase, rows: readonly BenchRow[]) {
-  const phaseRows = rows.filter((row) => row.phase === phase.name)
+  const phaseRows = rows.filter((row) => row.phase === phase.name && !row.readyTimeout)
   const baselines = phaseRows.filter((row) => /^low-baseline($|-)/.test(row.config))
-  const readyBaselines = baselines.filter(({ readyTimeout }) => !readyTimeout)
-  const reference = readyBaselines.length ? readyBaselines : baselines
-  const baselineGpu = meanGpu(reference)
-  const baselineFrame = mean(reference.map((row) => row.frame.median))
-  const baselineCpu = mean(reference.map((row) => row.cpu.median))
+  const baselineGpu = meanGpu(baselines)
+  const baselineFrame = mean(baselines.map((row) => row.frame.median))
+  const baselineCpu = mean(baselines.map((row) => row.cpu.median))
   return diagnosisProbes(phase).filter((probe) => probe.kind !== 'baseline').map((probe) => {
     const passes = phaseRows.filter((row) => row.config === probe.name)
     const gpu = meanGpu(passes)
@@ -48,7 +46,7 @@ export function diagnosisLadder(phase: BenchPhase, rows: readonly BenchRow[]): D
 
 export function diagnosisPhaseResults(rows: readonly BenchRow[], recovery: DiagnosisRecovery) {
   return BENCH_PHASES.map((phase) => {
-    const phaseRows = rows.filter((row) => row.phase === phase.name)
+    const phaseRows = rows.filter((row) => row.phase === phase.name && !row.readyTimeout)
     const plannedLadder = recovery.ladder[phase.name]
     const plan = [...diagnosisPhasePlan(phase), ...(plannedLadder ?? []), diagnosisEndBaseline()]
     const completeness = plan.map((probe) => {
@@ -75,7 +73,7 @@ export function diagnosisPhaseResults(rows: readonly BenchRow[], recovery: Diagn
       const below20 = row?.cadence ? row.cadence.below20Fps / row.frame.n : null
       return { probe: probe.name, levers: probe.levers ?? [], pixelRatio: probe.pixelRatio ?? null,
         fps: row?.frame.fps ?? null, below20,
-        qualifies: row !== undefined && !row.readyTimeout && row.frame.fps >= 30 && below20 !== null && below20 <= 0.05 }
+        qualifies: row !== undefined && row.frame.fps >= 30 && below20 !== null && below20 <= 0.05 }
     })
     const rankedSingleLevers = diagnosisLeverResults(phase, rows)
     const stockAndSingles = [
@@ -91,7 +89,7 @@ export function diagnosisPhaseResults(rows: readonly BenchRow[], recovery: Diagn
       const n = timed.reduce((count, row) => count + row.frame.n, 0)
       const below20 = n ? timed.reduce((count, row) => count + (row.cadence?.below20Fps ?? 0), 0) / n : null
       if (fps === null) return []
-      return [{ ...probe, fps, below20, qualifies: passes.every(({ readyTimeout }) => !readyTimeout) && fps >= 30 && below20 !== null && below20 <= 0.05 }]
+      return [{ ...probe, fps, below20, qualifies: fps >= 30 && below20 !== null && below20 <= 0.05 }]
     })
     const candidates = [...ladder, ...stockAndSingles]
     const qualify = candidates.filter((item) => item.qualifies)

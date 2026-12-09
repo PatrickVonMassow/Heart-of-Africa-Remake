@@ -4,7 +4,7 @@ import {
   FrontSide, MeshBasicNodeMaterial, MeshLambertNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, Scene, SphereGeometry, Texture,
 } from 'three/webgpu'
 import { positionLocal } from 'three/tsl'
-import { beginDiagnosisRender, registerDiagnosisVariant, renderWithDiagnosis } from './diagnosisRender'
+import { beginDiagnosisRender, diagnosisSceneReady, registerDiagnosisVariant, renderWithDiagnosis } from './diagnosisRender'
 
 describe('diagnosis render overrides', () => {
   it('hides only the selected scene group for a draw, preserving existing visibility', () => {
@@ -175,4 +175,27 @@ describe('diagnosis render overrides', () => {
     }
   })
 
+})
+
+it('waits for the sea and the selected probe geometry even when their groups are mounted', () => {
+  const scene = new Scene()
+  const makeGroup = (name: string) => {
+    const group = new Group()
+    group.name = name
+    scene.add(group)
+    return group
+  }
+  makeGroup('travel-terrain').add(new Mesh(new BoxGeometry()))
+  makeGroup('travel-sky').add(new Mesh(new SphereGeometry()))
+  const sea = makeGroup('travel-sea')
+  const dressing = makeGroup('travel-dressing')
+  const probe = { name: 'hide-dressing', hide: 'dressing' as const }
+  expect(diagnosisSceneReady(scene, probe, false)).toBe(false)
+  sea.add(new Mesh(new PlaneGeometry()))
+  expect(diagnosisSceneReady(scene, probe, false)).toBe(false)
+  const tree = new Mesh(new BoxGeometry())
+  dressing.add(tree)
+  expect(diagnosisSceneReady(scene, probe, false)).toBe(true)
+  tree.visible = false
+  expect(diagnosisSceneReady(scene, probe, false)).toBe(false)
 })

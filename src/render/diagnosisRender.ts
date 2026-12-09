@@ -29,6 +29,25 @@ const groupNames: Record<DiagnosisGroup, readonly string[]> = {
   buildings: [],
 }
 
+/** Check the mounted renderables before applying an ablation. A named React
+ * group may already exist while its streamed or lazy children are still absent. */
+export function diagnosisSceneReady(scene: Scene, probe: DiagnosisProbe, settlement: boolean): boolean {
+  const required = new Set<DiagnosisGroup>(settlement ? ['terrain', 'sky'] : ['terrain', 'sea', 'sky'])
+  if (probe.hide) required.add(probe.hide)
+  if (probe.flat) required.add(probe.flat)
+  scene.traverseVisible((root) => {
+    for (const group of required) {
+      if (root.userData.diagnosisGroup !== group && !groupNames[group].includes(root.name)) continue
+      root.traverseVisible((object) => {
+        if (object instanceof Mesh && (object.geometry.getAttribute('position')?.count ?? 0) > 0) {
+          required.delete(group)
+        }
+      })
+    }
+  })
+  return required.size === 0
+}
+
 interface DiagnosisRender {
   render(normal: () => void, rawCanvas: () => void): void
   error: Error | null
@@ -50,13 +69,6 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
     lever === 'water-octaves-1' || lever === 'river-detail-off')
   const hasRiverLever = levers.has('river-detail-off') || levers.has('water-octaves-1')
   const group = probe.hide ?? probe.flat
-  const targets: Object3D[] = []
-  const lights: Light[] = []
-  if (group || probe.reducedLighting) scene.traverseVisible((object) => {
-    if (group && (object.userData.diagnosisGroup === group || groupNames[group].includes(object.name))) targets.push(object)
-    if (probe.reducedLighting && object instanceof Light) lights.push(object)
-  })
-  if (group && targets.length === 0) throw new Error(`diagnosis: the ${group} scene group is missing`)
 
   const cheapMaterials = new Map<Mesh['material'], MeshBasicNodeMaterial>()
   const materialFor = (original: Mesh['material']): MeshBasicNodeMaterial => {
@@ -121,6 +133,12 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
         object.visible = false
       }
       try {
+        const targets: Object3D[] = []
+        const lights: Light[] = []
+        if (group || probe.reducedLighting) scene.traverseVisible((object) => {
+          if (group && (object.userData.diagnosisGroup === group || groupNames[group].includes(object.name))) targets.push(object)
+          if (probe.reducedLighting && object instanceof Light) lights.push(object)
+        })
         if (sceneLever || probe.verify) {
           scene.traverseVisible((root) => {
             const terrain = terrainGroups.includes(root.name)
