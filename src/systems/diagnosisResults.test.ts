@@ -38,6 +38,19 @@ describe('adaptive diagnosis', () => {
     expect(result.ladder[0].qualifies).toBe(false)
   })
 
+  it('marks page-death resume availability on the affected completeness pass', () => {
+    const recovery = newDiagnosisRecovery()
+    recovery.storageFailures.push({
+      position: { phase: phase.name, probe: 'hide-sea', stage: 'sample', pass: 2 },
+      reason: 'Page-death resume unavailable: both stores failed',
+    })
+    const [result, otherPhase] = diagnosisPhaseResults(rows, recovery)
+    const passes = result.completeness.filter((entry) => entry.probe === 'hide-sea')
+    expect(passes[0].resumeUnavailable).toBeUndefined()
+    expect(passes[1].resumeUnavailable).toEqual(['Page-death resume unavailable: both stores failed'])
+    expect(otherPhase.completeness.every((entry) => !entry.resumeUnavailable)).toBe(true)
+  })
+
   it('reports drift, both passes, unattempted probes and the smallest stack meeting both cadence targets', () => {
     const recovery = newDiagnosisRecovery()
     recovery.ladder[phase.name] = diagnosisLadder(phase, rows)
