@@ -37,7 +37,7 @@ describe('diagnosis startup recovery', () => {
   it('passes the running checkpoint directly to the runner when the original backend is ready', async () => {
     const checkpoint = running()
     vi.mocked(diagnosisAtStartup).mockResolvedValue({ checkpoint })
-    setRenderContext({ gl: { backend: { isWebGPUBackend: true } } } as RenderContext)
+    setRenderContext({ gl: { backend: { isWebGPUBackend: true } } } as unknown as RenderContext)
     const start = vi.fn(async () => {})
     expect(await resumeDiagnosis(() => false, start)).toBe(true)
     expect(start).toHaveBeenCalledWith(checkpoint)
@@ -48,7 +48,7 @@ describe('diagnosis startup recovery', () => {
     const checkpoint = running()
     const startedAt = Date.now()
     const start = vi.fn(async () => {})
-    setRenderContext({ gl: { backend: { isWebGLBackend: true } } } as RenderContext)
+    setRenderContext({ gl: { backend: { isWebGLBackend: true } } } as unknown as RenderContext)
     vi.mocked(diagnosisAtStartup).mockResolvedValue({ checkpoint })
     let result = resumeDiagnosis(() => false, start)
     await vi.advanceTimersByTimeAsync(diagnosisDeviceDelay(0))

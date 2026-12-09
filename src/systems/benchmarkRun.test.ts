@@ -627,7 +627,7 @@ it.each(['escape', 'error'] as const)('records %s while preserving prior probe r
   expect(result.gaps).toContainEqual(expect.objectContaining({
     phase: 'savanna-standing', probe: DIAGNOSIS_BASELINE, stage: 'sample', frame: 1, ms: 600,
   }))
-  expect(localStorage.getItem(LOW_DIAGNOSIS_CHECKPOINT)).toBe(useUi.getState().benchReport!.json)
+  expect((await loadDiagnosis())?.report).toBe(useUi.getState().benchReport!.json)
   expect(useUi.getState().benchProgress).toBeNull()
 })
 
