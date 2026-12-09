@@ -37,7 +37,9 @@ import { lastProgressAtFor, readRecord, recordPathFor } from './verify/run-recor
 export const PID_START_TOLERANCE_MS = 2000
 
 /** The registry file. `HOA_WAIT_LEASE_PATH` redirects it, so a fixture never
- *  writes leases into the live batch's registry. */
+ *  writes leases into the live batch's registry. Deliberately PER-TREE: a lease
+ *  is claimed and released by one waiting session in its own checkout, and the
+ *  file is tracked, so the shared path would dirty the main tree. */
 export function registryPath(repo = REPO_ROOT || process.cwd(), env = process.env) {
   return env.HOA_WAIT_LEASE_PATH ? env.HOA_WAIT_LEASE_PATH : join(repo, WAIT_LEASE_PATH)
 }

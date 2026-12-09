@@ -165,7 +165,17 @@ export const COMMON_REPO_ROOT = (() => {
   }
 })()
 
-/** A path inside the repo: repoPath('.claude', 'batch-paused'). */
+/**
+ * A path inside the repo: repoPath('.claude', 'batch-paused').
+ *
+ * `.claude/` state a linked-worktree agent WRITES and the main session later
+ * READS uses `commonRepoPath` (render-verify ledger, verify logs, findings
+ * carrier root, board state); worktree cleanup would delete it otherwise.
+ * `repoPath` stays deliberately per-tree for: tracked `.claude/` files, which
+ * travel by merge (point-proof-runs, mechanism-reviews, closing-state); state
+ * written only by hooks and batch tools, which run in the main tree; and the
+ * per-session wait-lease registry (see wait-lease.mjs).
+ */
 export const repoPath = (...parts) => resolve(REPO_ROOT, ...parts)
 
 /** A host-local path shared by the main checkout and all its linked worktrees. */
