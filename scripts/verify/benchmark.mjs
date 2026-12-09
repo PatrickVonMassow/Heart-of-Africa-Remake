@@ -644,7 +644,7 @@ if (section('low-diagnosis')) {
     const empty = rows.find((row) => row.config === 'empty-scene')
     const dpr = rows.find((row) => row.config === 'dpr-0.4')
     const wrongSample = rows.find((row) => row.frame.n !== diagnosis.frames.sample - 1 || row.frame.fps <= 0 ||
-      !Number.isFinite(row.cpu.median) || row.place !== (phase.placeId ?? null))
+      !Number.isFinite(row.cpu.median) || row.place !== phase.place)
     check(`low diagnosis renders all three baselines, DPR and empty floor in ${phase.phase}`,
       result?.drift.readings.length === 3 && baseline?.pixelRatio === 0.8 && dpr?.pixelRatio === 0.4 &&
         empty?.triangles < baseline.triangles && wrongSample === undefined,
