@@ -157,34 +157,6 @@ put it is the mistake this line exists to stop.
   model-diverse pass is welcome (a Fable lens on "does this cohere") within the
   point-200 token limits.
 
-- [ ] 932. The context fence has stood in observe mode for six days with no visible arming point
-  (systematic dormant-feature sweep 26.08.2026, prompted by the same buried-activation pattern as
-  925). Point 700 built and armed the fence; commit e0813568 (20.08. 02:21) set
-  `CONTEXT_FENCE_MODE_DEFAULT` to `observe` in `scripts/context-watermark-core.mjs`, and only
-  `HOA_CONTEXT_FENCE_MODE=armed` arms a session — a variable nothing in the repository sets. Its
-  refusals are recorded silently and refuse nothing. Re-arming exists only as a CONDITION inside
-  open point 747, itself preconditioned by three others, so the switch has no visible point of its
-  own — the pattern the user just ruled against for 925.
-  FINAL STATE:
-  - THE ARMING IS ITS OWN VISIBLE STEP, either as this point's own deliverable or as a decision
-    card that asks for it — not a side-condition of a point four dependencies deep.
-  - THE OBSERVED RECORD IS READ FIRST. Six days of observe-mode refusals are exactly the evidence
-    for whether arming is safe: what WOULD have been refused, how often, and in which sessions.
-    That reading comes before the switch, and its result is written down.
-  - A DORMANT DEFAULT SAYS SO WHERE IT IS SET: a shipped feature whose default disarms it carries
-    the reason and the condition for arming beside the constant, so the next sweep needs no
-    archaeology.
-  ALSO NOTED, no action here: the point-589 speech-silence alarms are dead (`watchProducer` has
-  only the tag round as a caller) while the debug menu still ships both sliders in both languages
-  — carried as an item inside open point 686, so it is not forgotten, but the sliders currently
-  promise an alarm that cannot fire. Everything else the sweep found is deliberate and documented.
-  VERIFIABLE: the observe-record reading is evidence in the point; Vitest over the fence core that
-  the armed mode refuses what the observed mode recorded, and that the default is whatever this
-  point decides, asserted against the constant rather than against a copy of it.
-  Criticality: medium-high — the fence is the one mechanism that stops a session from starting new
-  work past the watermark, and this session ran to 272k tokens with it observing.
-  Bundle: Session- & Repo-Hygiene.
-
 - [ ] 938. Three recorded `enrichments` reds name a TICKED point, so nothing can ever own them
   (measured 26.08.2026 on `.claude/render-verify-state.json` while answering point 734's sixth
   round). The `webgpu/enrichments` runs of 17.08.2026 08:46, 09:07 and 09:26 each carry the same
