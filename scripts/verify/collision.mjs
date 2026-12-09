@@ -507,8 +507,8 @@ if (section('port')) {
   check('Port: no penetration at the wall', stop.settled && gap >= -0.03 && gap <= 0.03,
     `clearance ${gap.toFixed(3)} m, ${stop.distance.toFixed(3)} m from contact, held ${stop.heldFrames} resolves`)
 
-  // Three metres back along the tested approach brings the wall around the
-  // doorway into view. The shutter projects the wall through the place camera.
+  // Three metres back toward the square brings the wall around the doorway
+  // into view. The shutter projects the wall through the place camera.
   await page.evaluate(({ contact, dx, dz }) => {
     const p = window.__placePlayer
     p.x = contact.x + dx * 3
