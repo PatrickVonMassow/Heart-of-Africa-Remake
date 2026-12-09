@@ -115,6 +115,7 @@ export interface DiagnosisGap extends DiagnosisPosition {
   gpuMs?: number | null
   heapBytes?: number | null
   loaf?: DiagnosisLoaf[] | null
+  loafScriptsOmitted?: boolean
   resized?: boolean
   compiled?: boolean
   attribution?: { cause: 'cpu' | 'gpu' | 'presentation' | 'indeterminate'; reason: string }
@@ -165,7 +166,7 @@ export function diagnosisReportJson(
   const summary = [
     `${metrics.app} — low-preset diagnosis — ${status.toUpperCase()}${metrics.short ? ' (short mode)' : ''}`,
     `${e.startedAt} · ${e.backend} · ${e.viewport.width}x${e.viewport.height} @dpr ${e.devicePixelRatio} · build ${e.build} ${e.commit}`,
-    `${metrics.frames.sample} sampled frames per probe · ${gaps.length + (recovery?.omittedGaps ?? 0)} frame gaps above ${DIAGNOSIS_GAP_MS} ms`,
+    `${metrics.frames.sample} sampled frames per probe · ${gaps.length} frame gaps above ${DIAGNOSIS_GAP_MS} ms`,
   ]
   if (abort) summary.push(`Stopped at ${abort.phase} / ${abort.probe} / ${abort.stage} (${abort.reason}): ${abort.detail}`)
   if (!metrics.gpuTiming.available) summary.push(`GPU timings unavailable: ${metrics.gpuTiming.reason}`)
@@ -204,10 +205,13 @@ export function diagnosisReportJson(
     abort,
     frameGapThresholdMs: DIAGNOSIS_GAP_MS,
     gaps,
-    gapCount: gaps.length + (recovery?.omittedGaps ?? 0),
+    gapCount: gaps.length,
     ranking,
     recovery,
     phases,
+    ...(recovery?.storageFailures.length ? {
+      resumeAvailability: 'Page-death resume was unavailable at each recorded storage failure',
+    } : {}),
     openDecisions: [
       'The two-layer travel splat folds rock into sand and forest into grass; the independent slope projection is still available.',
       'Sea extent uses a camera-centred square with half-width at the live fog far distance, rounded down to ten world units.',

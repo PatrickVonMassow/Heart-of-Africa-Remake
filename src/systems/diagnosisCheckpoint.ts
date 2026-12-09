@@ -75,7 +75,7 @@ export async function persistDiagnosis(
       await fallback(snapshot)
     } catch (secondError) {
       checkpoint.recovery.storageFailures.push({
-        position: checkpoint.recovery.current,
+        position: checkpoint.recovery.current ?? checkpoint.recovery.attempts.at(-1) ?? null,
         reason: `Page-death resume unavailable: ${String(error)}; ${String(secondError)}`,
       })
     }

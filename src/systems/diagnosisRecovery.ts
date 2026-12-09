@@ -20,7 +20,6 @@ export interface DiagnosisJob {
 
 export interface DiagnosisRecovery {
   gaps: DiagnosisGap[]
-  omittedGaps: number
   ladder: Partial<Record<BenchPhaseName, DiagnosisProbe[]>>
   current: (DiagnosisPosition & DiagnosisJob) | null
   attempts: DiagnosisAttempt[]
@@ -30,7 +29,7 @@ export interface DiagnosisRecovery {
 }
 
 export function newDiagnosisRecovery(): DiagnosisRecovery {
-  return { gaps: [], omittedGaps: 0, ladder: {}, current: null, attempts: [], pauses: [], storageFailures: [] }
+  return { gaps: [], ladder: {}, current: null, attempts: [], pauses: [], storageFailures: [] }
 }
 
 function sameJob(a: DiagnosisJob, b: DiagnosisJob): boolean {

@@ -41,17 +41,18 @@ interface LoafEntry extends PerformanceEntry {
 
 interface HitchFrame {
   at: number
-  end: number
   cpuMs: number
   rendererFrame: number
   resize: boolean
   compile: boolean
 }
 
-export function captureDiagnosisHitches(renderer: unknown, append: (gap: DiagnosisGap) => boolean) {
+export function captureDiagnosisHitches(
+  renderer: unknown, append: (gap: DiagnosisGap) => void, retainScripts: () => boolean = () => true,
+) {
   let resized = false
   let compiled = false
-  let last: HitchFrame | undefined
+  let last: (HitchFrame & { position: DiagnosisPosition; frame: number }) | undefined
   let lastIntervalEnd = 0
   let observer: PerformanceObserver | null = null
   let entries: DiagnosisLoaf[] = []
@@ -108,7 +109,8 @@ export function captureDiagnosisHitches(renderer: unknown, append: (gap: Diagnos
     if (observer) copy(observer.takeRecords())
     for (const { gap, from, to, frame } of pending.splice(0)) {
       gap.gpuMs = frame !== null ? gpu(frame) : null
-      gap.loaf = observer ? entries.filter((entry) => entry.startTime < to && entry.startTime + entry.duration > from).slice(0, 8) : null
+      gap.loaf = observer ? entries.filter((entry) => entry.startTime < to && entry.startTime + entry.duration > from)
+        .slice(0, 8).map((entry) => gap.loafScriptsOmitted ? { ...entry, scripts: [] } : entry) : null
       gap.attribution = classifyDiagnosisGap(gap.ms, { cpuMs: gap.cpuMs ?? null, gpuMs: gap.gpuMs, loaf: gap.loaf })
     }
   }
@@ -119,13 +121,15 @@ export function captureDiagnosisHitches(renderer: unknown, append: (gap: Diagnos
       if (last && ms > DIAGNOSIS_GAP_MS && end > lastIntervalEnd) {
         const heap = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory
         const gap: DiagnosisGap = {
-          ...position, frame, ms, cpuMs: last.cpuMs, gpuMs: null, heapBytes: heap?.usedJSHeapSize ?? null,
+          ...last.position, frame: last.frame, ms, cpuMs: last.cpuMs, gpuMs: null, heapBytes: heap?.usedJSHeapSize ?? null,
           resized: last.resize || resized, compiled: last.compile || compiled, loaf: null,
         }
-        if (append(gap)) pending.push({ gap, from: last.at, to: end, frame: last.rendererFrame })
+        if (!retainScripts()) gap.loafScriptsOmitted = true
+        append(gap)
+        pending.push({ gap, from: last.at, to: end, frame: last.rendererFrame })
         lastIntervalEnd = end
       }
-      last = measurement ? { ...measurement, resize: resized, compile: compiled } : undefined
+      last = measurement ? { ...measurement, position, frame, resize: resized, compile: compiled } : undefined
       resized = false
       compiled = false
     },

@@ -19,13 +19,13 @@ describe('diagnosis hitch attribution', () => {
     const backend = { createRenderPipeline: vi.fn() }
     const originalCompile = backend.createRenderPipeline
     const gaps: DiagnosisGap[] = []
-    const capture = captureDiagnosisHitches({ backend }, (gap) => gaps.push(gap) > 0)
+    const capture = captureDiagnosisHitches({ backend }, (gap) => { gaps.push(gap) })
     const position = { phase: 'savanna-standing', probe: 'dpr-0.7', stage: 'sample' } as const
     try {
       target.setSize(20, 10)
       backend.createRenderPipeline()
-      capture.observe(position, 0, 0, { at: 100, end: 115, cpuMs: 15, rendererFrame: 3 })
-      capture.observe(position, 1, 700, { at: 800, end: 815, cpuMs: 15, rendererFrame: 4 })
+      capture.observe(position, 0, 0, { at: 100, cpuMs: 15, rendererFrame: 3 })
+      capture.observe(position, 1, 700, { at: 800, cpuMs: 15, rendererFrame: 4 })
       capture.reconcile((frame) => frame === 3 ? 600 : null)
       expect(gaps).toMatchObject([{
         ms: 700, cpuMs: 15, gpuMs: 600, resized: true, compiled: true, attribution: { cause: 'gpu' },
