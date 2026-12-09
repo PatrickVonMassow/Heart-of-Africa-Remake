@@ -2804,7 +2804,29 @@ if (section('low-preset-levers')) {
   for (const [name, world] of [['310-low-savanna', B], ['1622-low-desert', { lat: 23, lon: 15 }]]) {
     if (await jumpBeside(page, world.lat, world.lon, name)) await shot(name, { world, label: name })
   }
-  await page.evaluate(() => window.__ui.getState().setDetailLevel('medium'))
+  const buildingMeshes = () => page.evaluate(async () => {
+    const { getRenderContext } = await import('/src/render/renderContext.ts')
+    const scene = getRenderContext()?.scene
+    let count = 0
+    scene?.traverseVisible((root) => {
+      if (root.userData.diagnosisGroup !== 'buildings') return
+      root.traverseVisible((object) => { if (object.isMesh) count++ })
+    })
+    return count
+  })
+  await page.evaluate(() => window.__game.getState().enterPlace('cairo'))
+  if (await shot(`1632-low-cairo-${VERIFY_GL}`, { place: 'cairo', label: 'Cairo buildings and ground on Low' })) {
+    const lowBuildings = await buildingMeshes()
+    await page.evaluate(() => window.__ui.getState().setDetailLevel('medium'))
+    await page.evaluate(() => window.__sleepSim(2))
+    const mediumBuildings = await buildingMeshes()
+    check('LOW Cairo batches a substantial share of building meshes',
+      lowBuildings > 0 && lowBuildings < mediumBuildings * 0.75, `${lowBuildings}/${mediumBuildings}`)
+  }
+  await page.evaluate(() => {
+    window.__ui.getState().setDetailLevel('medium')
+    window.__game.getState().leavePlace()
+  })
 }
 
 // --- The dressing must NOT grow over a session (point 278) -------------------
