@@ -4954,9 +4954,11 @@ put it is the mistake this line exists to stop.
   - The session start check reports an unreachable OpenAI lane.
   Done by the batch owner (board edit); no code change.
   Source: user request of 09.12.2026 15:57 UTC via the findings carrier (session unknown).
+  Bundle: Chat & Tafel.
 - [ ] 1652. Refuse placeholder measures texts when a card is closed
   `requireMeasuresText` in scripts/board-core.mjs (the `board.mjs done` refusal from point 1535) judges only presence, so a placeholder such as "-" passes (happened on the 658 card, 09.12.2026: 1 of 1114 done cards).
   FINAL STATE: `done` refuses a measures text that contains no real words, e.g. one made only of dashes, dots, punctuation or whitespace, or shorter than a few words. Refusal message as today, naming DONE_USAGE. A placeholder can no longer close a card with an empty "Umgesetzte Maßnahmen".
   This deliberately loosens the user order of 17.11.2026 ("only PRESENCE is judged — no content heuristic") at exactly this one point, by user decision 09.12.2026; update the comment at board-core.mjs ~2499 accordingly. No new mechanism: tighten the existing check only.
   VERIFIABLE: unit test in scripts/board-core.test.mjs. "-", "--", "…", " . " and a one-word text are refused; a normal 1-sentence measures text passes.
   Source: user request of 09.12.2026 15:57 UTC via the findings carrier (session unknown).
+  Bundle: Chat & Tafel.
