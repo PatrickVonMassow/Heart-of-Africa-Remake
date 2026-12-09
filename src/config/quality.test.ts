@@ -128,8 +128,8 @@ describe('terrain build slicing per level (docs/perf-1543-driving-hitches.md)', 
 
 
 it('uses the simple travel materials and reduces cloud noise on low', () => {
-  expect(QUALITY_PRESETS.low).toMatchObject({ simpleSea: true, simpleTravelTerrain: true, skyCloudOctaves: 1 })
+  expect(QUALITY_PRESETS.low).toMatchObject({ simpleSea: true, simpleTerrain: true, skyCloudOctaves: 1 })
   for (const level of ['medium', 'high'] as const) {
-    expect(QUALITY_PRESETS[level]).toMatchObject({ simpleSea: false, simpleTravelTerrain: false, skyCloudOctaves: 4 })
+    expect(QUALITY_PRESETS[level]).toMatchObject({ simpleSea: false, simpleTerrain: false, skyCloudOctaves: 4 })
   }
 })

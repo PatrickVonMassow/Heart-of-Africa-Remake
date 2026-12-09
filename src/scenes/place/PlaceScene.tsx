@@ -31,6 +31,7 @@ import {
   useUi,
   effectiveShadows,
   effectiveBatchSettlementBuildings,
+  effectiveSimpleTerrain,
   effectiveShadowResolution,
   effectiveFireShadows,
   effectiveRainLightDamping,
@@ -305,6 +306,7 @@ function usePlaceMaterials(
   // Debug diagnosis (point 111): swap the ground for a plain material to see
   // whether a WebGPU-only black patch comes from the TSL ground node material.
   const flatGround = useUi((s) => s.groundDebugFlat)
+  const simple = useUi(effectiveSimpleTerrain)
   const mats = useMemo(() => {
     // Wall/roof materials carry real micro-relief and weathering (design.md
     // §2.6) from the baked tileable maps: fine plaster grain, coarser mud
@@ -329,12 +331,12 @@ function usePlaceMaterials(
     const sand = isMonument
     const ground = flatGround
       ? new THREE.MeshStandardMaterial({ color: palette[0], roughness: 1, metalness: 0 })
-      : createGroundMaterial(...palette, pathOpts, { sand })
+      : createGroundMaterial(...palette, pathOpts, { sand, simple })
     // The disc's open-land terms, which the backdrop takes on at the seam
     // (point 428) — the same memoized nodes the ground material is built on.
-    const groundOpen = groundSurface(...palette, sand)
+    const groundOpen = groundSurface(...palette, sand, simple)
     return { plaster, plasterDark, mud, thatch, wood, cloth, ground, groundOpen }
-  }, [isPort, isMonument, style, pathTex, flatGround])
+  }, [isPort, isMonument, style, pathTex, flatGround, simple])
   // Seven node materials per settlement (its own wall, thatch and ground
   // colours): a rebuild or leaving the place disposes them, which releases
   // their render objects and pipelines (point 1447).

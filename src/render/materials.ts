@@ -483,17 +483,18 @@ export interface GroundSurface {
   structure: ReturnType<typeof vec3>
   /** Normal-relief strength of open (unswept, unpathed) ground. */
   openRelief: number
+  simple?: boolean
 }
 
 const groundSurfaces = new Map<string, GroundSurface>()
 
 /** The open-land ground terms for one palette, memoized per palette. */
-export function groundSurface(base: string, alt: string, patch: string, sand = false): GroundSurface {
-  const key = `${base}|${alt}|${patch}|${sand}`
+export function groundSurface(base: string, alt: string, patch: string, sand = false, simple = false): GroundSurface {
+  const key = `${base}|${alt}|${patch}|${sand}|${simple}`
   const cached = groundSurfaces.get(key)
   if (cached) return cached
   const p = positionWorld.xz
-  const large = mx_fractal_noise_float(vec3(p.mul(0.08), 2.0), 4).mul(0.5).add(0.5)
+  const large = mx_fractal_noise_float(vec3(p.mul(0.08), 2.0), simple ? 1 : 4).mul(0.5).add(0.5)
   // Worley noise returns a cell DISTANCE that can exceed 1, so clamp it before
   // `oneMinus().pow(3)`: without the clamp a value > 1 makes the base negative,
   // and pow(negative, 3) is NaN on WGSL/WebGPU (pow = exp(y·log(x)), log of a
@@ -502,10 +503,12 @@ export function groundSurface(base: string, alt: string, patch: string, sand = f
   const cells = mx_worley_noise_float(vec3(p.mul(0.22), 9.0)).clamp(0, 1)
   const even = mix(color(base), color(alt), large.clamp(0, 1))
   const patchWeight = sand ? GROUND_PATCH_WEIGHT.sand : GROUND_PATCH_WEIGHT.earth
+  const mottle = simple ? even : mix(even, color(patch), cells.oneMinus().pow(3).mul(patchWeight))
   const surface: GroundSurface = {
-    mottle: mix(even, color(patch), cells.oneMinus().pow(3).mul(patchWeight)) as unknown as ReturnType<typeof vec3>,
-    structure: surfaceStructure('ground') as unknown as ReturnType<typeof vec3>,
-    openRelief: (sand ? 0.4 : 0.85) + 0.15,
+    mottle: mottle as unknown as ReturnType<typeof vec3>,
+    structure: simple ? vec3(1) : surfaceStructure('ground') as unknown as ReturnType<typeof vec3>,
+    openRelief: simple ? 0 : (sand ? 0.4 : 0.85) + 0.15,
+    simple,
   }
   groundSurfaces.set(key, surface)
   return surface
@@ -518,7 +521,7 @@ export function groundOpenColor(s: GroundSurface) {
 
 /** Open-land ground normal (view space). */
 export function groundOpenNormal(s: GroundSurface) {
-  return surfaceNormal('ground', float(s.openRelief))
+  return s.simple ? normalView : surfaceNormal('ground', float(s.openRelief))
 }
 
 /** Ground roughness under the unsheltered wetness. */
@@ -538,7 +541,7 @@ export function createGroundMaterial(
   alt: string,
   patch: string,
   paths?: GroundPathOptions,
-  opts?: { sand?: boolean },
+  opts?: { sand?: boolean; simple?: boolean },
 ): THREE.MeshStandardNodeMaterial {
   // Desert-sand ground (the walkable Giza plateau, point 273) reads as even,
   // warm, granular sand — NOT the blotchy pebbled earth the settlements use.
@@ -550,7 +553,8 @@ export function createGroundMaterial(
   m.roughness = 1
   m.metalness = 0
   const p = positionWorld.xz
-  const surface = groundSurface(base, alt, patch, sand)
+  const simple = opts?.simple ?? false
+  const surface = groundSurface(base, alt, patch, sand, simple)
   const even = mix(color(base), color(alt), mx_fractal_noise_float(vec3(p.mul(0.08), 2.0), 4).mul(0.5).add(0.5).clamp(0, 1))
   // The settlement edge (design.md §2.6, point 352/488): 1 on the swept ground
   // inside, 0 on the open land outside, ramping across a soft band at the
@@ -565,7 +569,7 @@ export function createGroundMaterial(
   const patchWeight = sand ? GROUND_PATCH_WEIGHT.sand : GROUND_PATCH_WEIGHT.earth
   let col = surface.mottle as unknown as typeof even
   const levelled = mix(even, color(patch), float(patchWeight * SWEPT_PATCH_MEAN))
-  col = mix(col, levelled, swept.mul(edgeBandUniforms.mottle))
+  if (!simple) col = mix(col, levelled, swept.mul(edgeBandUniforms.mottle))
   const pathMask = (() => {
     if (!paths) return float(0)
     // Mask canvas maps the square ±extent around the place origin.
@@ -574,6 +578,7 @@ export function createGroundMaterial(
       p.y.add(paths.extent).div(paths.extent * 2),
     )
     const mask = texture(paths.mask, uvNode).r
+    if (simple) return mask
     // Ragged path edges via noise so the lanes look trodden, not painted.
     return mask
       .mul(mx_fractal_noise_float(vec3(p.mul(0.8), 3.0), 3).mul(0.28).add(0.86))
@@ -612,7 +617,7 @@ export function createGroundMaterial(
   // swept settlement ground is worn flatter the same way the paths are, so the
   // edge reads as a change in the SURFACE as well as in the tone.
   const sweptRelief = float(1).sub(swept.mul(edgeBandUniforms.relief))
-  m.normalNode = surfaceNormal(
+  if (!simple) m.normalNode = surfaceNormal(
     'ground',
     pathMask.oneMinus().mul(surface.openRelief - 0.15).add(0.15).mul(sweptRelief),
   )

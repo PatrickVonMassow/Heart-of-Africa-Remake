@@ -36,7 +36,7 @@ import {
   effectiveShadowResolution,
   effectiveTerrainRefine,
   effectiveSimpleSea,
-  effectiveSimpleTravelTerrain,
+  effectiveSimpleTerrain,
   effectiveTerrainBuildBudgetMs,
   effectiveTerrainBuildSliced,
   effectiveTerrainBaseScale,
@@ -756,7 +756,7 @@ function TerrainChunks() {
   const [active, setActive] = useState<string[]>([])
   const activeSig = useRef('')
   const lastCenter = useRef<string | null>(null)
-  const simpleMaterial = useUi(effectiveSimpleTravelTerrain)
+  const simpleMaterial = useUi(effectiveSimpleTerrain)
   const material = simpleMaterial
     ? (simpleTerrainMaterial ??= createSimpleTravelTerrainMaterial())
     : createTerrainMaterial()
@@ -1106,7 +1106,7 @@ function FarTerrain() {
   const seed = useGame((s) => s.seed)
   const zoom = useUi((s) => s.travelZoom)
   const [geo, setGeo] = useState<THREE.BufferGeometry | null>(null)
-  const material = useUi(effectiveSimpleTravelTerrain) ? SIMPLE_FAR_TERRAIN_MATERIAL : FAR_TERRAIN_MATERIAL
+  const material = useUi(effectiveSimpleTerrain) ? SIMPLE_FAR_TERRAIN_MATERIAL : FAR_TERRAIN_MATERIAL
 
   // Reset on a new game (the biome warp is seeded).
   useEffect(() => {

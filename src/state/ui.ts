@@ -475,7 +475,7 @@ export const effectiveFireShadowResolution = (s: UiState): number => currentQual
 export const effectiveFireShadowSoft = (s: UiState): boolean => currentQuality(s).fireShadowSoft
 /** Near-ring terrain refinement (point 209) for the current level. */
 export const effectiveSimpleSea = (s: UiState): boolean => currentQuality(s).simpleSea
-export const effectiveSimpleTravelTerrain = (s: UiState): boolean => currentQuality(s).simpleTravelTerrain
+export const effectiveSimpleTerrain = (s: UiState): boolean => currentQuality(s).simpleTerrain
 export const effectiveBatchSettlementBuildings = (s: UiState): boolean => currentQuality(s).batchSettlementBuildings
 export const effectiveSkyCloudOctaves = (s: UiState): number => currentQuality(s).skyCloudOctaves
 

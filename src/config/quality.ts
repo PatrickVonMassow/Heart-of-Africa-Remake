@@ -30,7 +30,7 @@ export interface QualityPreset {
    *  frame is pixel-bound (docs/bench/310-projection.md). */
   dprCap: number | null
   simpleSea: boolean
-  simpleTravelTerrain: boolean
+  simpleTerrain: boolean
   skyCloudOctaves: number
   batchSettlementBuildings: boolean
   pipelineWarmupMeshesPerFrame: number
@@ -224,7 +224,7 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
   low: {
     dprCap: 0.5, // calibratable: one quarter of the pixels of dpr 1
     simpleSea: true, // calibratable
-    simpleTravelTerrain: true, // calibratable
+    simpleTerrain: true, // calibratable
     skyCloudOctaves: 1, // calibratable
     batchSettlementBuildings: true, // calibratable
     pipelineWarmupMeshesPerFrame: 12, // calibratable
@@ -281,7 +281,7 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
   medium: {
     dprCap: 1, // calibratable: -26..30 % GPU on a dpr-1.25 notebook (user benchmark 18.11.2026)
     simpleSea: false, // calibratable
-    simpleTravelTerrain: false, // calibratable
+    simpleTerrain: false, // calibratable
     skyCloudOctaves: 4, // calibratable
     batchSettlementBuildings: false, // calibratable
     pipelineWarmupMeshesPerFrame: 0,
@@ -337,7 +337,7 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
   high: {
     dprCap: null,
     simpleSea: false, // calibratable
-    simpleTravelTerrain: false, // calibratable
+    simpleTerrain: false, // calibratable
     skyCloudOctaves: 4, // calibratable
     batchSettlementBuildings: false, // calibratable
     pipelineWarmupMeshesPerFrame: 0,
