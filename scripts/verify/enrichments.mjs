@@ -2743,6 +2743,7 @@ if (section('streaming-despawn')) {
 // run them with this one at LOW by the same level switch.
 if (section('low-preset-levers')) {
   const B = { lat: -2.5, lon: 34.0 }
+  const lowShot = frameShutter(page, fileURLToPath(new URL(`../../local/verify-1632/pictures/${VERIFY_GL}/`, import.meta.url)))
   const res = await page.evaluate(async (B) => {
     const ui = window.__ui.getState()
     ui.setTravelZoom(0.5)
@@ -2801,8 +2802,12 @@ if (section('low-preset-levers')) {
   check('LOW: the small dressing is thinned, not removed (savanna still dressed)',
     retained > 0 && retained < 1 && Math.abs(retained - res.fills.thinned?.density) < 0.12, JSON.stringify(res))
   check('LOW: off-screen ambient animals hold a throttled pose', res.live > 0 && res.held > 0, `${res.held}/${res.live}`)
-  for (const [name, world] of [['310-low-savanna', B], ['1622-low-desert', { lat: 23, lon: 15 }]]) {
-    if (await jumpBeside(page, world.lat, world.lon, name)) await shot(name, { world, label: name })
+  for (const [name, world, label] of [
+    ['savanna', B, 'Low savanna beside the lake'],
+    ['desert', { lat: 23, lon: 15 }, 'Low desert terrain'],
+    ['rosetta', { lat: 31.42, lon: 30.43 }, 'Low Mediterranean shore at Rosetta'],
+  ]) {
+    if (await jumpBeside(page, world.lat, world.lon, label)) await lowShot(name, { world, label })
   }
   const buildingMeshes = () => page.evaluate(async () => {
     const { getRenderContext } = await import('/src/render/renderContext.ts')
@@ -2814,8 +2819,12 @@ if (section('low-preset-levers')) {
     })
     return count
   })
-  await page.evaluate(() => window.__game.getState().enterPlace('cairo'))
-  if (await shot(`1632-low-cairo-${VERIFY_GL}`, { place: 'cairo', label: 'Cairo buildings and ground on Low' })) {
+  await page.evaluate(() => {
+    const game = window.__game.getState()
+    game.enterPlace('cairo')
+    game.setJournalOpen(false)
+  })
+  if (await lowShot('cairo', { place: 'cairo', label: 'Cairo buildings and ground on Low' })) {
     const lowBuildings = await buildingMeshes()
     await page.evaluate(() => window.__ui.getState().setDetailLevel('medium'))
     await page.evaluate(() => window.__sleepSim(2))
