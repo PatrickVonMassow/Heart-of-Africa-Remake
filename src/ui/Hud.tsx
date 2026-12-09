@@ -4,6 +4,7 @@
 // text comes from the language files (design.md §17 localization).
 
 import { DIAGNOSIS_RESTART } from '../systems/diagnosisCheckpoint'
+import { requestDiagnosisStartupAbort } from '../systems/diagnosisStartup'
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { healthState, listCheckpoints, canCampHere, useGame, type EquipmentId } from '../state/store'
@@ -724,6 +725,7 @@ export function Hud() {
       // A running benchmark comes first: Esc aborts it and the runner restores
       // every setting it changed (design.md §21.1).
       if (useUi.getState().benchProgress) useUi.getState().requestBenchAbort()
+      else if (requestDiagnosisStartupAbort()) return
       else if (useUi.getState().benchReport) useUi.getState().setBenchReport(null)
       else if (useUi.getState().stateDumpOpen) useUi.getState().toggleStateDump()
       else if (useUi.getState().dialog) setDialog(null)

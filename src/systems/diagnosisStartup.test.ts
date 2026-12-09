@@ -3,7 +3,7 @@ import { setRenderContext, type RenderContext } from '../render/renderContext'
 import { useUi } from '../state/ui'
 import { diagnosisAtStartup, persistDiagnosis, reloadForDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import { newDiagnosisRecovery } from './diagnosisRecovery'
-import { DEVICE_RETRY_MS, diagnosisDeviceDelay, resumeDiagnosis } from './diagnosisStartup'
+import { DEVICE_RETRY_MS, diagnosisDeviceDelay, requestDiagnosisStartupAbort, resumeDiagnosis } from './diagnosisStartup'
 
 vi.mock('./diagnosisCheckpoint', () => ({
   diagnosisAtStartup: vi.fn(),
@@ -42,6 +42,31 @@ describe('diagnosis startup recovery', () => {
     const start = vi.fn(async () => {})
     expect(await resumeDiagnosis(() => false, start)).toBe(true)
     expect(start).toHaveBeenCalledWith(checkpoint)
+  })
+
+  it.each([true, false])('honors Esc while waiting for the checkpoint or device (checkpoint pending: %s)', async (pending) => {
+    vi.useFakeTimers()
+    vi.mocked(persistDiagnosis).mockResolvedValue(true)
+    const checkpoint = running()
+    let loaded!: (snapshot: { checkpoint: DiagnosisCheckpoint }) => void
+    vi.mocked(diagnosisAtStartup).mockReturnValue(new Promise((resolve) => { loaded = resolve }))
+    const start = vi.fn(async () => {})
+    const result = resumeDiagnosis(() => false, start)
+    if (!pending) {
+      loaded({ checkpoint })
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    expect(Boolean(useUi.getState().benchProgress)).toBe(!pending)
+    expect(requestDiagnosisStartupAbort()).toBe(true)
+    if (pending) loaded({ checkpoint })
+    await vi.advanceTimersByTimeAsync(250)
+    expect(await result).toBe(true)
+    expect(start).not.toHaveBeenCalled()
+    expect(reloadForDiagnosis).not.toHaveBeenCalled()
+    expect(JSON.parse(useUi.getState().benchReport!.json)).toMatchObject({
+      status: 'aborted', abort: { reason: 'escape', detail: 'Esc pressed' },
+    })
+    expect(requestDiagnosisStartupAbort()).toBe(false)
   })
 
   it('backs off with the original backend, then reports only after the ten-minute retry window', async () => {

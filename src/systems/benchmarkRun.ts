@@ -635,7 +635,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
     (ctx.gl.info as { render?: { drawCalls?: number; triangles?: number } }).render ?? {}
   Math.random = mulberry32(BENCH_SEED)
 
-  ui.clearBenchAbort()
+  if (!options.resume) ui.clearBenchAbort()
   ui.setBenchReport(null)
   const startedAt = options.resume ? new Date(options.resume.metrics.env.startedAt) : new Date()
   const t0 = performance.now()
@@ -1062,7 +1062,9 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
 
   const runDiagnosis = async (): Promise<void> => {
     delete recovery.finishReason
+    position = recovery.current ?? position
     recoverDiagnosisJob(recovery)
+    if (useUi.getState().benchAbort) throw new BenchAborted()
     let index = 0
     const measure = async (phase: BenchPhase, probe: DiagnosisProbe, retry: boolean): Promise<boolean> => {
       const job = { phase: phase.name, probe: probe.name, pass: probe.pass ?? 1, retry }

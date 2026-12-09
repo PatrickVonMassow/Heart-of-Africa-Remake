@@ -31,14 +31,37 @@ export function downloadBenchmarkFile(filename: string, json: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-/** The renderer and HUD consult the same startup checkpoint. */
+let waitingToResume = false
+
+export function requestDiagnosisStartupAbort(): boolean {
+  if (!waitingToResume) return false
+  useUi.getState().requestBenchAbort()
+  return true
+}
+
+/** Capture Esc while the checkpoint is still loading and during runner handoff. */
 export async function resumeDiagnosis(
   unmounted: () => boolean,
   start: (checkpoint: DiagnosisCheckpoint) => Promise<void>,
 ): Promise<boolean> {
-  const snapshot = await diagnosisAtStartup()
-  if (unmounted() || snapshot?.checkpoint.status !== 'running') return false
-  const { checkpoint } = snapshot
+  waitingToResume = true
+  try {
+    const snapshot = await diagnosisAtStartup()
+    if (unmounted() || snapshot?.checkpoint.status !== 'running') {
+      useUi.getState().clearBenchAbort()
+      return false
+    }
+    return await resumeFromCheckpoint(snapshot.checkpoint, unmounted, start)
+  } finally {
+    waitingToResume = false
+  }
+}
+
+async function resumeFromCheckpoint(
+  checkpoint: DiagnosisCheckpoint,
+  unmounted: () => boolean,
+  start: (checkpoint: DiagnosisCheckpoint) => Promise<void>,
+): Promise<boolean> {
   const { metrics, recovery } = checkpoint
   const expected = metrics.env.backend
   const retry = checkpoint.deviceRetry ?? { startedAt: Date.now(), attempts: 0 }
@@ -65,11 +88,10 @@ export async function resumeDiagnosis(
       const waitedMs = (retry.waitedMs ?? 0) + visibility.activeNow() - attemptStarted
       const exhausted = !visibility.hidden() && waitedMs >= DEVICE_RETRY_MS
       if (aborted || exhausted) {
-        const current = recovery.current
         recoverDiagnosisJob(recovery)
         if (exhausted) recovery.finishReason = `No ${expected} device available after ten minutes of retries`
         const status = aborted ? 'aborted' : 'completed'
-        const abort = aborted && current ? { ...current, reason: 'escape' as const, detail: 'Esc pressed' } : null
+        const abort = aborted ? { ...position, reason: 'escape' as const, detail: 'Esc pressed' } : null
         const report = () => diagnosisReportJson(metrics, status, null, recovery.gaps, abort, recovery)
         const final = { ...checkpoint, status, savedAt: Math.max(now, checkpoint.savedAt + 1) } as const
         const json = report()
