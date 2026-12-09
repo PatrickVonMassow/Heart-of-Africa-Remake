@@ -36,7 +36,9 @@ function readExistingWork(number) {
   )
   if (result.status !== 0) return existingWorkBlock({ readable: false })
 
-  const refs = result.stdout.split(/\0\r?\n/).filter(Boolean).map((line) => {
+  // Git ends each row with a newline. The NUL before it keeps newlines in
+  // worktree paths from being mistaken for row boundaries.
+  const refs = result.stdout.replaceAll('\0\r\n', '\0\n').split('\0\n').filter(Boolean).map((line) => {
     const [ref, tip, stamp, worktree] = line.split('\0')
     return { ref, tip, tipAt: stamp ? Number(stamp) * 1000 : null, worktree }
   })
