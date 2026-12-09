@@ -133,8 +133,8 @@ the JSON at the end, or press Esc to stop and download the completed probes.
 If the tab closes during the run, reopen the same game origin with
 `?lowDiagnosis=report` to retrieve its last saved checkpoint.
 
-The run takes 60 sampled frames per probe after settling. The fixed frame
-budget is about 14 minutes at 6 fps before readiness waits and readbacks.
+The extended run takes about 2–2.5 hours on the Intel Gen 8 PC. The run on
+9 December 2026 took 142 minutes and sampled 60 frames per probe after settling.
 Each phase ranks the probes by median frame time saved against its own
 low-preset baseline. The table gives measured FPS and CPU and GPU deltas.
 The rows include the counts above 30 fps and below 20 fps, and the report
