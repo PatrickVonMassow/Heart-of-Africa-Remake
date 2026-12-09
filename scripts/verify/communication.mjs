@@ -915,6 +915,8 @@ try {
         assert(!drawn.timedOut, `HUD layout scene did not finish drawing ${stamp}: ${drawn.reason}`)
         // Point 1646: on WebGL 2 the frame stood without Chief and villagers. Judge
         // the projection at the shutter: shown, inside the view, pipelines warm.
+        // The narrow portrait view frames only the Chief's hut, so villagers are
+        // asked of the desktop view.
         const figures = await d.read(() => {
           const cam = window.__placeCamera
           cam.updateMatrixWorld()
@@ -933,7 +935,7 @@ try {
         })
         receipt.hudFigures = [...(receipt.hudFigures ?? []), { view, language, ...figures }]
         check(`Chief and villagers are drawn in the Bambara scene ${stamp} (chief ${figures.chief}, ${figures.villagers} villager(s), ${figures.pending} pipeline(s) outstanding)`,
-          figures.chief && figures.villagers > 0 && (figures.pending === null || figures.pending === 0))
+          figures.chief && (view === 'portrait' || figures.villagers > 0) && (figures.pending === null || figures.pending === 0))
         const samplesBeforeCapture = receipt.hudNoticeLayouts.length
         await frame(`hud-notices-${view}-${language}`, { element: '.renderer-warning', label: 'graphics notice, success toast and Chief label' }, async () => {
           await d.read((toast) => window.__game.getState().setToast(toast), strings.toast)
