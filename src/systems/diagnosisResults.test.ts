@@ -17,10 +17,11 @@ describe('adaptive diagnosis', () => {
   const rows = [
     row('low-baseline', 100), row('low-baseline-middle', 110),
     row('fog-haze-off', 40), row('fog-haze-off', 50), row('sky-last', 60), row('sky-last', 80),
+    row('sea-swell-off', 105), row('sky-clouds-off', 120),
     row('hide-sea', 1), row('dpr-0.5', 1), row('terrain-front-to-back', 1),
   ]
 
-  it('orders measured cumulative stacks by repeat GPU savings and excludes control rows', () => {
+  it('orders measured cumulative stacks by repeat GPU savings and excludes controls and nonpositive savings', () => {
     const ladder = diagnosisLadder(phase, rows)
     expect(ladder.map(({ levers, pixelRatio }) => [levers, pixelRatio])).toEqual(
       [undefined, 0.6, 0.5].flatMap((ratio) => [[['fog-haze-off'], ratio], [['fog-haze-off', 'sky-last'], ratio]]),

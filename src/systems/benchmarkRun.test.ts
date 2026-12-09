@@ -825,7 +825,12 @@ it('reloads past a timed-out timestamp readback without aborting diagnosis', { t
     probe: DIAGNOSIS_BASELINE, status: 'errored', stage: 'gpu-readback', reason: 'diagnosis: gpu-readback timed out',
   })
   expect(vi.mocked(reloadForDiagnosis)).toHaveBeenCalledOnce()
-  live.resolveTimestampsAsync = async () => 6
+  live.resolveTimestampsAsync = async () => {
+    const probe = useUi.getState().benchProgress?.config
+    if (probe === 'fog-haze-off') return 3
+    if (probe === 'sky-last') return 4
+    return 6
+  }
   // Resume the route and hand off to Esc as soon as the real measured ladder starts.
   let stackMeasured = false
   await pump(startBenchmark({ diagnosis: true, resume: snapshot }), () => {

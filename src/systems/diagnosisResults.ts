@@ -39,7 +39,7 @@ export function diagnosisLeverResults(phase: BenchPhase, rows: readonly BenchRow
 
 export function diagnosisLadder(phase: BenchPhase, rows: readonly BenchRow[]): DiagnosisProbe[] {
   const ranked = diagnosisLeverResults(phase, rows).flatMap(({ levers, gpuSavedMs }) =>
-    gpuSavedMs === null ? [] : levers)
+    gpuSavedMs !== null && gpuSavedMs > 0 ? levers : [])
   return [undefined, 0.6, 0.5].flatMap((ratio) => ranked.map((_, index) => {
     const name = `stack-${index + 1}${ratio === undefined ? '' : `-dpr-${ratio}`}`
     return { ...makeLeverProbe(name, ranked.slice(0, index + 1), ratio), kind: 'ladder', pass: 1 }
@@ -106,7 +106,7 @@ export function diagnosisPhaseResults(rows: readonly BenchRow[], recovery: Diagn
       drift: { readings: baseline, frameSpreadMs: spread(baseline.map((r) => r.frame.median)),
         gpuSpreadMs: spread(baseline.flatMap((r) => r.gpu ? [r.gpu.median] : [])) },
       ladder,
-      ladderNote: plannedLadder?.length ? null : 'No ladder could be ranked without measured GPU savings at planning time',
+      ladderNote: plannedLadder?.length ? null : 'No ladder was planned without positive measured GPU savings',
       recommended: best ? { ...best, fpsShortfall: Math.max(0, 30 - (best.fps ?? 0)),
         below20Excess: best.below20 === null ? null : Math.max(0, best.below20 - 0.05) } : null,
       completeness,

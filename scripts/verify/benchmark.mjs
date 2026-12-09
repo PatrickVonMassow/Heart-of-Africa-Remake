@@ -651,8 +651,10 @@ if (section('low-diagnosis')) {
     JSON.stringify({ baselines: result?.drift.readings.length, baselineDpr: baseline?.pixelRatio, dpr: dpr?.pixelRatio,
       baselineTriangles: baseline?.triangles, emptyTriangles: empty?.triangles, wrongSample }))
 
-    check(`low diagnosis measures a cumulative ladder in ${phase.phase} when GPU timestamps exist`,
-      gpuTimestamps ? result?.ladder.length > 0 && result.ladder.every((entry) => entry.fps > 0) : result?.ladder.length === 0)
+    const plannedStacks = phase.probes.filter((probe) => probe.kind === 'ladder').length
+    check(`low diagnosis measures the positive-saving ladder planned in ${phase.phase}`,
+      result?.ladder.length === plannedStacks && result.ladder.every((entry) => entry.fps > 0) &&
+      (gpuTimestamps || plannedStacks === 0))
   }
   check('low diagnosis saves its report and restores the original detail level', saved && detailLevel === beforeLevel)
   const download = await downloaded
