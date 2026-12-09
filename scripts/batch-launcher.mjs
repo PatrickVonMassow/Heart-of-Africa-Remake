@@ -642,6 +642,16 @@ if (isMainModule(import.meta.url)) {
   } else if (arg === '--arm') {
     if (process.platform === 'win32') refuseOnWindows()
     if (inWorktree()) refuseWorktree()
+    // The container's start path (entrypoint and postStartCommand) runs this, so
+    // the egress refresher is armed here too — before, and independent of, the
+    // launcher decision: a deliberately stopped batch still needs its egress.
+    try {
+      const { armEgressRefresher } = await import('./egress-refresh.mjs')
+      const egress = armEgressRefresher({ say: (line) => console.error(line) })
+      console.log(`egress refresher: ${egress.started ? `started (pid ${egress.pid})` : egress.reason}`)
+    } catch (e) {
+      console.error(`EGRESS FAILURE REFRESHER NOT RUNNING: could not arm it (${e?.message ?? e})`)
+    }
     const r = await armLauncherAtSessionStart()
     console.log(JSON.stringify(r, null, 2))
     // Already armed and deliberately stopped are successful automatic no-ops.

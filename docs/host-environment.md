@@ -160,6 +160,15 @@ ranges, so an `apt-get` that worked an hour ago can fail. The supported, ADDITIV
 flush every rule while the default policy stays DROP and can seal the container. A
 PreToolUse guard refuses all four.
 
+**Rotation is handled by the egress refresher.** `node scripts/batch-launcher.mjs --arm`
+(the container's start path) starts `scripts/egress-refresh.mjs --daemon`, and every
+launcher tick resurrects a dead one. It reads the domain list from the repository's
+`.devcontainer/init-firewall.sh` — not the image copy — re-resolves it at about half the
+shortest TTL with jitter into its own set `egress-dynamic` (entries time out after
+15 min), and logs every failure as `EGRESS FAILURE …` in `.claude/egress-refresh.log`. The
+session start-up check reports an unreachable OpenAI lane. Read-only check:
+`node scripts/egress-refresh.mjs --check`.
+
 Rendering needs a real GPU. Without one, Chrome falls back to SwiftShader, which drops the
 frame rate to roughly one frame per second and makes every motion or interaction check
 meaninglessly slow — a green run there proves nothing about timing. Under WSL2 the GPU

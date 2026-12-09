@@ -233,6 +233,24 @@ try {
   /* an unreadable or unstartable launcher must never block session orientation */
 }
 
+// THE CROSS-VENDOR LANE BEFORE THE FIRST CALL (point 658). The egress refresher's last
+// status says whether the cross-vendor lane is reachable; when that status is
+// missing or stale a short live probe answers instead. REPORTS ONLY — it never
+// touches the firewall; the line names the repair and the §6 policy cost.
+try {
+  const { readStatus } = await import('./egress-refresh.mjs')
+  const { startupEgressLines, STATUS_STALE_MS, LANE_HOSTS } = await import('./egress-refresh-core.mjs')
+  const status = readStatus()
+  let probe = null
+  if (!status || !(Date.now() - status.at <= STATUS_STALE_MS)) {
+    const { probeReachable } = await import('./firewall-allow.mjs')
+    probe = await Promise.all(LANE_HOSTS.map(async (host) => ({ host, ...(await probeReachable(host, 4000)) })))
+  }
+  for (const line of startupEgressLines({ status, probe })) console.log(`[batch-resume] ${line}`)
+} catch (e) {
+  console.log(`[batch-resume] Egress start-up check could not run (${(e && e.message) || e}); inspect with node scripts/egress-refresh.mjs --check`)
+}
+
 // NO USER ORDER IS EVER LOST (21.10.2026). The carrier reconciliation runs at
 // EVERY session start — owner or not, whatever the doctor's mandate marker says
 // — and a red result, or one that could not run, is PRINTED here: an exit code
