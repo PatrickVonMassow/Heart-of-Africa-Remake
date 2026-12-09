@@ -4936,6 +4936,7 @@ put it is the mistake this line exists to stop.
   - Every finding from it is filed as its own point or in docs/backlog.md, following the CLAUDE.md §2 finding intake.
   - The egress refresher is running again (node scripts/batch-launcher.mjs --arm). At session start it had not renewed for 321 minutes, while the launcher was re-armed.
   Source: user request of 09.12.2026 10:23 UTC via the findings carrier (session unknown).
+  Bundle: Modell & Wächter.
 
 - [ ] 1649. Drop the Opus 4.8 review fallback: review waits for Sol
   User decision 09.12.2026: "Opus 4.8 raus, Review wartet auf Sol".
@@ -4947,3 +4948,4 @@ put it is the mistake this line exists to stop.
   - Any doc, help text or test naming Opus 4.8 as a review fallback is updated or deleted.
   - This is a deletion/simplification under the CLAUDE.md §2 infrastructure freeze: no new guard or ledger field. Reuse the existing unavailable/retry state.
   Source: user request of 09.12.2026 10:26 UTC via the findings carrier (session unknown).
+  Bundle: Modell & Wächter.
