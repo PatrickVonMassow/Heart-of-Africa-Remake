@@ -924,11 +924,12 @@ try {
             const v = o.getWorldPosition(o.position.clone()).project(cam)
             return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 && v.z >= -1 && v.z <= 1
           }
-          const villagers = new Set()
-          window.__placeScene.traverse((o) => { if (o.userData?.villager != null && inView(o)) villagers.add(o.userData.villager) })
           const chief = window.__placeScene.getObjectByName('chief')
+          const ofChief = (o) => { for (let p = o; p; p = p.parent) if (p === chief) return true; return false }
+          let villagers = 0
+          window.__placeScene.traverse((o) => { if (o.name === 'figure-head' && !ofChief(o) && inView(o)) villagers++ })
           const p = window.__shaderPipelines?.() ?? null
-          return { chief: !!chief && inView(chief), villagers: villagers.size, pending: p ? p.pending + p.queued : null }
+          return { chief: !!chief && inView(chief), villagers, pending: p ? p.pending + p.queued : null }
         })
         receipt.hudFigures = [...(receipt.hudFigures ?? []), { view, language, ...figures }]
         check(`Chief and villagers are drawn in the Bambara scene ${stamp} (chief ${figures.chief}, ${figures.villagers} villager(s), ${figures.pending} pipeline(s) outstanding)`,
