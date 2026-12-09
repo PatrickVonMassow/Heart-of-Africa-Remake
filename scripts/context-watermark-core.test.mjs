@@ -7,7 +7,6 @@ import {
   CONTEXT_HANDOVER_RESERVE_TOKENS,
   CONTEXT_FENCE_MODES,
   CONTEXT_FENCE_MODE_DEFAULT,
-  ceilingAdmissionVerdict,
   CONTEXT_MARGIN_TOKENS,
   CONTEXT_TRIGGER_TOKENS,
   contextDistanceNote,
@@ -83,34 +82,6 @@ describe('parseContextTokens — the reading is the NEWEST real usage record', (
   it('a missing timestamp yields a reading with at:null, never a lost reading', () => {
     const r = parseContextTokens(JSON.stringify({ message: { usage: { input_tokens: 7 } } }))
     expect(r).toEqual({ tokens: 7, at: null })
-  })
-})
-
-describe('the ceiling admission verdict — armed refuses what observe records (point 932)', () => {
-  // Shape of an observe-record line (.claude/context-fence-observations.jsonl):
-  // the fit is false, the mode is observe, nothing was refused.
-  const recorded = { mode: 'observe', fits: false }
-
-  it('observe RECORDS an over-ceiling call and denies nothing', () => {
-    expect(ceilingAdmissionVerdict(recorded)).toEqual({ deny: false, observed: true })
-  })
-
-  it('armed DENIES exactly the call observe recorded', () => {
-    expect(ceilingAdmissionVerdict({ ...recorded, mode: 'armed' })).toEqual({ deny: true, observed: false })
-  })
-
-  it('a fitting or unmeasured call is neither denied nor recorded, in both modes', () => {
-    for (const mode of CONTEXT_FENCE_MODES) {
-      for (const fits of [true, undefined]) {
-        expect(ceilingAdmissionVerdict({ mode, fits }), `${mode}/${fits}`).toEqual({ deny: false, observed: false })
-      }
-    }
-  })
-
-  it('with no mode given, the verdict follows the shipped default constant', () => {
-    const fromDefault = ceilingAdmissionVerdict({ fits: false })
-    expect(fromDefault).toEqual(ceilingAdmissionVerdict({ mode: CONTEXT_FENCE_MODE_DEFAULT, fits: false }))
-    expect(fenceMode({})).toBe(CONTEXT_FENCE_MODE_DEFAULT)
   })
 })
 

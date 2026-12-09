@@ -58,7 +58,7 @@ import { resolve } from 'node:path'
 import { REPO_ROOT } from './repo-paths.mjs'
 import { readOwnerLock } from './batch-singleton.mjs'
 import { fenceMode, gatherWatermark, triggerTokens } from './context-watermark.mjs'
-import { CONTEXT_CEILING_TOKENS, ceilingAdmissionVerdict, watermarkDecision } from './context-watermark-core.mjs'
+import { CONTEXT_CEILING_TOKENS, watermarkDecision } from './context-watermark-core.mjs'
 import {
   classifyFenceCall,
   handoverBrakeDecision,
@@ -232,11 +232,10 @@ if (process.argv.includes('--status')) {
       `(currently ${handover.state}).`,
   )
   console.log(brakeModeLine(launcher))
-  const ceiling = ceilingAdmissionVerdict({ mode, fits: admission.decision.fits })
-  const ceilingDenies = ceiling.deny
+  const ceilingDenies = mode === 'armed' && admission.decision.fits === false
   const observedNotes = [
     brake.observed ? 'handover brake OBSERVED — an armed launcher would DENY' : null,
-    ceiling.observed ? 'ceiling OBSERVED — an armed fence would DENY' : null,
+    admission.decision.fits === false && !ceilingDenies ? 'ceiling OBSERVED — an armed fence would DENY' : null,
   ].filter(Boolean)
   // A paused batch passes every call in hook mode, so the status says allow too.
   const paused = existsSync(PAUSE)
