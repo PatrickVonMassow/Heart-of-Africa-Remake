@@ -2685,3 +2685,7 @@ Remaining offenders (findings carrier, focus reconcile) are backlog candidates.
   `context-incidents.mjs --trend` showed 0 overshoots for 02.-09.12. while the
   fence observe record shows 9 sessions at/over 150k in the same window. Known
   blind spot (no boundary, no record); the observe record is the better series.
+- `collision --section=list` crashes instead of listing (09.12.2026, findings
+  carrier): the section listing of the collision suite throws rather than
+  printing the available slugs. Tooling only, no player impact; a plain
+  `--section=<slug>` still works.
