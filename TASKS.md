@@ -78,6 +78,94 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
+- [ ] 1632. Low preset reaches the frame-rate target on the very slow PC USER-ANSWERED(2026-12-09)
+  Source: split from 1631 on 04.12.2026 (originally 1624; user order 03.12.2026 "Ja, als Auftrag
+  einreihen, ganz vorne in der Queue").
+  User target: on low mostly above 30 fps, rarely below 20.
+  Final state: on the user's very slow PC (Intel Gen 8, WebGPU) the low preset reaches that target in
+  savanna-standing, desert-standing and savanna-driving of a full F8 benchmark run.
+  Work (in order; split again if it does not converge):
+  1. Evaluate the user's three same-build F8 runs (`?benchCapture=full`, `timestamps-only`, `off`;
+     protocol in `docs/perf-low-preset-findings.md`): an observer effect of the capture explains the
+     standing GPU rise (savanna 29 -> 165 ms, desert 29 -> 217 ms) or it does not; bisect e503fac..c287381
+     with one capture mode if it is a render regression.
+  2. Low scene GPU cost: complete the low driving row (record the stop reason if F8 aborts) and
+     attribute the `output`-pass cost with same-build probes (terrain, dressing, other scene costs).
+  3. Low standing CPU: name the systems behind the standing update/scene-submit time.
+  4. Multi-second frame gaps: browser performance trace around the desert stall, then check driving.
+  5. Fix the named causes (remove them or move them out of play); preset values stay in
+     src/config/quality.ts, marked calibratable.
+  Verifiable: Vitest for the fixes; Playwright benchmark suite on WebGPU; picture check of low-preset
+  frames on both backends. Evidence: the user's re-run on the very slow PC.
+  Blocked on: nothing — the user's runs are delivered; the extended order below supersedes steps 1-4.
+  Criticality: high - the game is unplayable on the user's weakest machine.
+  Placement: directly after 1631, ahead of every other open point (user order 03.12.2026).
+  Bundle: Steuerung & Performance.
+  EXTENDED ORDER (user 09.12.2026, "Ja, ganz vorne einreihen"; verbatim from the findings carrier):
+  Point 1632 (Low preset reaches the frame-rate target on the very slow PC) - next work, placed at the very front of the queue (user order 09.12.2026).
+
+  Input: /backup/hoa/local/hoa-low-diagnosis-2026-12-09-webgpu.json (extended 1650 run, build 7307dcf, WebGPU, Intel Gen 8, completed, 142 min).
+
+  Build all levers together into the low preset (values in src/config/quality.ts, marked calibratable):
+  1. Simple sea material on low (valid rows: hide-sea desert GPU 102->37 ms, driving 108->29; flat-sea 42 / 35).
+  2. Simple terrain material on low (flat-terrain desert 102->41, driving 108->36).
+  3. Cheaper sky clouds on low (sky-clouds-off saves 15-20 ms).
+  4. Low DPR cap around 0.5 (calibratable; currently 0.8).
+  5. Settlement CPU: cut the ~600 draw calls, mainly buildings (hide-buildings 212 dc, CPU 24 ms vs 35-40 ms).
+  6. Pipeline-compile stalls: precompile/warm the low-preset pipelines before play instead of mid-game (100 of 128 detailed frame gaps were pipeline-compile, up to ~20 s).
+  7. Benchmark readiness fix (allowed under the infra freeze: possible false approval): a probe must never be sampled while its object is missing / its pipelines are still compiling. In this run ~2/3 of rows hit readinessTimeout and were measured with the sea or nearly the whole scene absent (triangle count equal to hide-sea, or 1217), so the summary's "best measured" lines (e.g. savanna 34.8 fps, desert 41.3 fps) are artefacts.
+  8. Update stale text: the 1632 card's "etwa 15 min" and docs/perf-low-preset-findings.md "about 14 minutes" -> the extended run takes about 2-2.5 h.
+
+  Then one more F8 run by the user on the Gen-8 PC. If it lands just below the target, the fallback is a lower DPR (visibly blurrier) - decide with the user then.
+  Target unchanged: low mostly above 30 fps, rarely below 20, in savanna-standing, desert-standing, savanna-driving (and settlement).
+  Source: user request of 09.12.2026 22:18 UTC via the findings carrier (session 42d17f62).
+
+- [ ] 1653. Shift+F8 diagnosis with preset selection, two-stage lever measurement and spike attribution for medium/high on the main PC
+  New point: Shift+F8 diagnosis with preset selection, two-stage lever measurement and spike attribution for medium/high on the main PC.
+
+  Placement (user order 09.12.2026): directly after 1632 and any points split off from 1632. Prerequisite: the readiness fix from 1632. Bundle: Steuerung & Performance. Likely splits into (a) run scaffold + selection window + multi-preset checkpoint, (b) levers, routes, attribution.
+
+  Main PC (user screenshot 09.12.2026): Intel i5-13400F, 32 GB DDR4-3200, NVIDIA RTX 4070 Ti 12 GB, Windows 11, Chrome; earlier F8 run "schnellerPC.json" at 2752x1152 @ dpr 1.25 (GPU median <= 6.1 ms; CPU spikes: driving high p95 38 / max 63 ms, settlement p95 18-40 / max 85-96 ms incl. medium).
+
+  User targets (confirmed 09.12.2026), judged by measured CPU/GPU frame time, independent of display refresh cap:
+  - Medium: >= 90 % of frames under 10 ms, <= 1 % over 16.7 ms; hitches (frame > 100 ms): zero per scene.
+  - High: >= 90 % under 16.7 ms, <= 1 % over 33 ms.
+  - Low (Gen-8 PC, point 1632): mostly above 30, rarely below 20. Low results on the main PC only screen candidates.
+  Run length acceptable: about 1.5-3 h per selected preset.
+
+  Scope:
+  1. Shift+F8 opens a window with one checkbox per preset (low, medium, high); all checked presets run in one run, each against its own baseline, own report section. 1650 robustness (Esc-only stop, checkpoint, auto-resume, device-loss retry, completeness table) spans all presets; preset is part of every attempt/retry/ladder/baseline key, saved plan versioned (Sol A17).
+  2. Complete lever list (Sol A1, A2): every QUALITY_KEYS field and every existing shader lever gets a cheaper value (not only off) and an active scene; probes that are no-ops in a preset or dependency-blocked (e.g. medium SSAO/herd gait already off; bloom-off also removes glare on high) are marked with a coverage status instead of measured. Cheaper variants e.g. half-res shadows, fewer cascades, half-res SSAO and bloom; DPR steps.
+  3. CPU levers as real A/Bs (Sol A3): figure and dressing batching/instancing, off-screen update intervals, wildlife and flora density, terrain build budget and slicing, shadow update frequency; record draws, instances, build backlog.
+  4. Attribute ordinary slow frames, not only gaps > 500 ms (Sol A9, A13): game-system, render-submit, GPU-pass and frame-interval timings, heap/resource growth, GC evidence; unattributed time visible; instrumentation overhead measured.
+  5. Seeded routes with triggers (Sol A5): dense herd, fast traversal across streaming boundaries, crowded Cairo, first-person glare/exposure, heavy rain, night campfire with moving casters; plus short grass-fire, Giza and spring phases (Sol A6).
+  6. Readiness proof and cold costs (Sol A10): sampling only once intended objects draw and pipelines/assets are ready; first-use costs (shader compile, glTF, horizon-map upload) recorded separately; a readiness timeout makes the row invalid.
+  7. Measurement design (Sol A7, A8, A11, A14, A12): budget-share reporting for 10/16.7/33.3/50 ms and hitches per minute; shuffled probe order with interleaved baselines; targeted 2x2 interaction blocks; log effective dimensions, DPR, refresh rate, visibility, thermal/clock drift.
+  8. Two stages, decided at run time with rules fixed in advance: a short screening pass over all levers and scenes always runs completely; then dynamic follow-ups: longer repeats for promising levers, interaction pairs only among the strongest levers, detailed per-system timing switched on only in scenes with spikes, automatic repeats of noisy rows or drifting baselines, re-runs of invalid rows, final check of the winning stack on a second route. The report names the reason for every follow-up and lists what the time budget left unmeasured.
+  9. Pictures: one still per probe captured outside the timing window; short clips only for TRAA and shadow finalists (deviation from Sol A16, user-approved).
+  10. Not included: render-target formats / MSAA / post-chain order probes (Sol A4, dropped).
+
+  Verifiable: Vitest for planner, checkpoint keys, dynamic follow-up rules and report; Playwright run of a shortened diagnosis on WebGPU. Evidence: the user's run on the main PC with medium and high checked.
+  Source: user request of 09.12.2026 22:38 UTC via the findings carrier (session 42d17f62).
+  ADDENDUM — report in fps (user 09.12.2026, "Ja, Ergebnisse im Bericht direkt in fps ausweisen"):
+  Addendum to the request "Shift+F8-Diagnose mit Preset-Auswahl, zweistufiger Hebelmessung und Spitzen-Zuordnung für Medium/High auf dem Haupt-PC" (deposited 09.12.2026 23:38), and to the low diagnosis report generally:
+
+  The report states its results directly in fps (user order 09.12.2026 23:45). Measurement stays in ms per frame internally; every row, summary line and target check additionally shows fps = 1000 / ms (median, p95/p99 as fps, budget shares phrased as "x % above 100 / 60 / 30 fps", hitches as "drops below 10 fps"), computed from measured CPU/GPU frame time independent of the display refresh cap; displayed wall-clock fps stays labelled separately.
+
+  Targets in fps: medium >= 90 % above 100 fps, <= 1 % below 60 fps, no drop below 10 fps; high >= 90 % above 60 fps, <= 1 % below 30 fps; low (Gen-8) mostly above 30, rarely below 20.
+  Source: user request of 09.12.2026 22:46 UTC via the findings carrier (session 42d17f62).
+  ADDENDUM — hitches on high too (user 09.12.2026, "Ja, passt, so einreihen"):
+  Addendum to the request "Shift+F8-Diagnose mit Preset-Auswahl, zweistufiger Hebelmessung und Spitzen-Zuordnung für Medium/High auf dem Haupt-PC" (deposited 09.12.2026 23:38):
+
+  Hitches are to be eliminated on high as well, slightly less strictly than on medium (user order 09.12.2026 23:49/23:50).
+  - Medium: no drop below 10 fps (frame > 100 ms) per scene (unchanged).
+  - High: at most one drop below 10 fps per scene and no drop below 5 fps (frame > 200 ms).
+  Evaluation rules:
+  1. Every hitch on high gets an attributed cause. The report marks the levers that remove a hitch without visibly changing the picture, with a comparison still as evidence.
+  2. Such levers (e.g. pipeline precompile, spreading bunched per-frame work, GC/allocation fixes, streaming/loading moved off the frame) are applied to the high preset too (and to every preset where they apply). A lever that removes a hitch only at a visible quality cost goes into high only after the user's OK.
+  Source: user request of 09.12.2026 22:50 UTC via the findings carrier (session 42d17f62).
+  Bundle: Steuerung & Performance.
+
 - [ ] 1062. The position query stops answering after a language switch, and no gamepad
   evidence can be filed while it does.
   WHAT HAPPENS. Measured 06.09.2026 on TWO trees — `main` at 859aec1fd and
@@ -217,29 +305,6 @@ put it is the mistake this line exists to stop.
   Bundle: Dorfleben.
   Criticality: medium — visible at every river junction the player crosses in the bird's-eye view.
 
-- [ ] 1632. Low preset reaches the frame-rate target on the very slow PC USER-ANSWERED(2026-12-09)
-  Source: split from 1631 on 04.12.2026 (originally 1624; user order 03.12.2026 "Ja, als Auftrag
-  einreihen, ganz vorne in der Queue").
-  User target: on low mostly above 30 fps, rarely below 20.
-  Final state: on the user's very slow PC (Intel Gen 8, WebGPU) the low preset reaches that target in
-  savanna-standing, desert-standing and savanna-driving of a full F8 benchmark run.
-  Work (in order; split again if it does not converge):
-  1. Evaluate the user's three same-build F8 runs (`?benchCapture=full`, `timestamps-only`, `off`;
-     protocol in `docs/perf-low-preset-findings.md`): an observer effect of the capture explains the
-     standing GPU rise (savanna 29 -> 165 ms, desert 29 -> 217 ms) or it does not; bisect e503fac..c287381
-     with one capture mode if it is a render regression.
-  2. Low scene GPU cost: complete the low driving row (record the stop reason if F8 aborts) and
-     attribute the `output`-pass cost with same-build probes (terrain, dressing, other scene costs).
-  3. Low standing CPU: name the systems behind the standing update/scene-submit time.
-  4. Multi-second frame gaps: browser performance trace around the desert stall, then check driving.
-  5. Fix the named causes (remove them or move them out of play); preset values stay in
-     src/config/quality.ts, marked calibratable.
-  Verifiable: Vitest for the fixes; Playwright benchmark suite on WebGPU; picture check of low-preset
-  frames on both backends. Evidence: the user's re-run on the very slow PC.
-  Blocked on: the user's three capture-mode runs on the very slow PC (step 1) and later measurements.
-  Criticality: high - the game is unplayable on the user's weakest machine.
-  Placement: directly after 1631, ahead of every other open point (user order 03.12.2026).
-  Bundle: Steuerung & Performance.
 - [ ] 205. A world & functionality plausibility audit — a third audit kind beyond
   code bugs (Pillar 2) and visual/behaviour bugs (203): does the world and its
   functionality make SENSE and COHERE, not just work? (user request 20.07.2026:
@@ -4882,3 +4947,15 @@ put it is the mistake this line exists to stop.
   VERIFIABLE: unit test in scripts/board-core.test.mjs. "-", "--", "…", " . " and a one-word text are refused; a normal 1-sentence measures text passes.
   Source: user request of 09.12.2026 15:57 UTC via the findings carrier (session unknown).
   Bundle: Chat & Tafel.
+
+- [ ] 1654. WebGPU render textures grow by 20 after the first place visit
+  Observed: full run VERIFY_GL=webgpu run-all communication on main 7b7a679 (10.12.2026 ~00:00): 11 pass, 1 fail at
+  9-fit-and-journal: [ASSERT] render-texture-return-leak — textures after place visit 1: 62 -> 82 (+20, allowed +8).
+  Log local/1646-full-webgpu.out. Not caused by 1646 (verify harness only).
+  Final state: the cause is named (a real texture leak on returning from a place, or an allowance that does not
+  match a legitimate one-time cache) and fixed on its side; `npm test -- communication --section=continuous-route`
+  passes twice in a row on WebGPU, then the whole communication suite on both backends.
+  Verifiable: Vitest for any pure disposal logic; the continuous-route section on WebGPU.
+  Related: 1578 (render-pipeline-leak assertion on the first place visit) — check for a shared cause first.
+  Source: agent finding of 09.12.2026 23:02 UTC via the findings carrier.
+  Bundle: Testinfrastruktur.
