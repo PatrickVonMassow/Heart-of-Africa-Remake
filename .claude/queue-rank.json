@@ -816,9 +816,9 @@
       "place": "last"
     },
     "1632": {
-      "at": "2026-12-04T13:17:19.679Z",
-      "why": "split from priority point 1631 (originally 1624, user order 03.12.2026)",
-      "origin": "machine",
+      "at": "2026-12-09T23:05:45.975Z",
+      "why": "User 09.12.2026 'Ja, ganz vorne einreihen'",
+      "origin": "user",
       "place": "ahead"
     },
     "1634": {
@@ -881,13 +881,6 @@
       "origin": "machine",
       "place": "last"
     }
-  },
-  "boundary": {
-    "at": "2026-08-21T00:55:14.962Z",
-    "points": [
-      733
-    ],
-    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
     "at": "2026-12-09T23:05:45.387Z",
@@ -1079,5 +1072,12 @@
       1653,
       1654
     ]
+  },
+  "boundary": {
+    "at": "2026-08-21T00:55:14.962Z",
+    "points": [
+      733
+    ],
+    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   }
 }
