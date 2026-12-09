@@ -12,7 +12,7 @@ import { useUi } from '../state/ui'
 import { useGame } from '../state/store'
 import { markBenchmarkPostStart, markBenchmarkSceneStart } from '../render/benchmarkFrame'
 import { getRenderContext, setRenderContext, type RenderContext } from '../render/renderContext'
-import { recordDeviceLost, resetGpuHealth } from '../render/gpuHealth'
+import { recordDeviceLost, recordGpuError, resetGpuHealth } from '../render/gpuHealth'
 import { resetDevAsserts } from './devAssert'
 import { loadDiagnosis, reloadForDiagnosis } from './diagnosisCheckpoint'
 import * as diagnosisResults from './diagnosisResults'
@@ -20,7 +20,7 @@ import type { BenchTimestampPool } from './benchmarkPasses'
 import { BENCH_CONFIGS, BENCH_PHASES, LOW_CONFIG_NAME, benchFrameCounts, type BenchReport } from './benchmark'
 
 import {
-  DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisEndBaseline, diagnosisFrameCounts, diagnosisPhasePlan,
+  DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisEndBaseline, diagnosisFrameCounts, diagnosisPhasePlan, diagnosisProgress,
 } from './lowDiagnosis'
 
 const before = new Set<() => void>()
@@ -746,9 +746,13 @@ it('records a prologue restore failure without changing the skipped probe outcom
   expect(snapshot.recovery.current).toMatchObject({ probe: DIAGNOSIS_BASELINE })
   snapshot.recovery.attempts.push({ ...snapshot.recovery.current!, status: 'page-died' })
   const setPixelRatio = gl.setPixelRatio
+  let failed = false
   gl.setPixelRatio = (ratio) => {
-    gl.setPixelRatio = setPixelRatio
-    throw new Error(`prologue rejected DPR ${ratio}`)
+    if (ratio === 0.8 && !failed) {
+      failed = true
+      throw new Error(`prologue rejected DPR ${ratio}`)
+    }
+    setPixelRatio(ratio)
   }
   vi.mocked(reloadForDiagnosis).mockClear()
   await pump(startBenchmark({ diagnosis: true, resume: snapshot }))
@@ -902,4 +906,63 @@ it.each([false, true])('bounds failures between probes across reloads (persisten
     expect(result.abort).toBeNull()
     expect(result.rows.length).toBeGreaterThan(snapshot.metrics.rows.length)
   }
+})
+
+
+it('records an uncaptured GPU error against the active probe and measures its phase-end retry', { timeout: 15000 }, async () => {
+  diagnosisContext()
+  let injected = false
+  const hook = window as Window & { __diagnosisFrame?: (position: { phase: string; probe: string; stage: string }) => void }
+  hook.__diagnosisFrame = ({ phase, probe, stage }) => {
+    if (injected || phase !== 'savanna-standing' || probe !== 'hide-terrain' || stage !== 'sample') return
+    injected = true
+    recordGpuError({ api: 'WebGPU', type: 'GPUValidationError', message: 'test uncaptured validation error' })
+  }
+  onTestFinished(() => { delete hook.__diagnosisFrame })
+  await pump(startBenchmark({ diagnosis: true, short: true }))
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.status).toBe('completed')
+  expect(result.phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'hide-terrain')).toMatchObject({
+    status: 'retried',
+    attempts: [
+      { status: 'errored', stage: 'sample', reason: 'test uncaptured validation error' },
+      { status: 'measured', retry: true },
+    ],
+  })
+})
+
+it('resumes a page-death marker with measured progress and the elapsed estimate', async () => {
+  diagnosisContext()
+  let now = 100
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  onTestFinished(() => clock.mockRestore())
+  let snapshot: NonNullable<Awaited<ReturnType<typeof loadDiagnosis>>>['checkpoint'] | undefined
+  await pump(startBenchmark({ diagnosis: true, short: true }), async () => {
+    now += 30
+    if (useUi.getState().benchProgress?.config !== 'hide-terrain') return
+    snapshot = structuredClone((await loadDiagnosis())!.checkpoint)
+    useUi.getState().requestBenchAbort()
+  })
+  expect(snapshot?.recovery.current).toMatchObject({ probe: 'hide-terrain', stage: 'settle' })
+  expect(snapshot?.metrics.rows.map(({ config }) => config)).toEqual([DIAGNOSIS_BASELINE])
+  const prior = diagnosisProgress(true, snapshot!.recovery, snapshot!.recovery.activeMs!)
+  expect(prior.framesDone).toBe(6)
+  expect(prior.remainingMs).toBeGreaterThan(0)
+  expect(prior.remainingMs).not.toBe(prior.configCount * 1000)
+  let checked = false
+  await pump(startBenchmark({ diagnosis: true, resume: snapshot }), () => {
+    const progress = useUi.getState().benchProgress
+    if (!checked && progress?.config === 'hide-terrain') {
+      checked = true
+      expect(progress).toMatchObject({ framesDone: prior.framesDone, remainingMs: prior.remainingMs })
+    }
+    if (progress?.config === 'hide-dressing') useUi.getState().requestBenchAbort()
+  })
+  expect(checked).toBe(true)
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.rows.map(({ config }: { config: string }) => config)).toEqual([DIAGNOSIS_BASELINE, 'hide-terrain'])
+  expect(result.phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'hide-terrain')).toMatchObject({
+    status: 'retried',
+    attempts: [{ status: 'page-died', stage: 'settle' }, { status: 'measured' }],
+  })
 })

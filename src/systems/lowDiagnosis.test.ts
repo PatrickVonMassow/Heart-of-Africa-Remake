@@ -43,7 +43,7 @@ describe('low-preset diagnosis', () => {
     ])
   })
 
-  it('budgets 60 samples per probe and estimates 90 minutes on the target machine', () => {
+  it('budgets 60 samples per probe and estimates from the remaining plan and elapsed time', () => {
     expect(diagnosisFrameCounts(false).sample).toBe(60)
     const recovery = newDiagnosisRecovery()
     const initial = diagnosisProgress(false, recovery, 0)

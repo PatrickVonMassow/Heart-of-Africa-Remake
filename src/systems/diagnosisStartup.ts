@@ -31,10 +31,12 @@ export function downloadBenchmarkFile(filename: string, json: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-let waitingToResume = false
+let waitingToResume = 0
+let startupAbortRequested = false
 
 export function requestDiagnosisStartupAbort(): boolean {
   if (!waitingToResume) return false
+  startupAbortRequested = true
   useUi.getState().requestBenchAbort()
   return true
 }
@@ -44,16 +46,17 @@ export async function resumeDiagnosis(
   unmounted: () => boolean,
   start: (checkpoint: DiagnosisCheckpoint) => Promise<void>,
 ): Promise<boolean> {
-  waitingToResume = true
+  waitingToResume++
   try {
     const snapshot = await diagnosisAtStartup()
-    if (unmounted() || snapshot?.checkpoint.status !== 'running') {
-      useUi.getState().clearBenchAbort()
+    if (unmounted()) return false
+    if (snapshot?.checkpoint.status !== 'running') {
+      if (startupAbortRequested) useUi.getState().clearBenchAbort()
       return false
     }
     return await resumeFromCheckpoint(snapshot.checkpoint, unmounted, start)
   } finally {
-    waitingToResume = false
+    if (--waitingToResume === 0) startupAbortRequested = false
   }
 }
 
