@@ -250,7 +250,7 @@ async function resolve4(host) {
  * This is the difference between "the command exited 0" and "the thing works".
  * The incident began with an install that failed while everything looked fine.
  */
-async function probeReachable(host, timeoutMs = PROBE_TIMEOUT_MS) {
+export async function probeReachable(host, timeoutMs = PROBE_TIMEOUT_MS) {
   try {
     const res = await fetch(`https://${host}/`, {
       method: 'HEAD',
