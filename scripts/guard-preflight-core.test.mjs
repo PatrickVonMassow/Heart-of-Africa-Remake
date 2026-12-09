@@ -4,8 +4,10 @@
 // each wrapper does the I/O, and a reimplementation of that gathering would
 // drift and hand back a false "clean". These tests fail if anyone replaces a
 // wrapper's gather step with a local copy.
-import { describe, it, expect } from 'vitest'
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { describe, it, expect, vi } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { request } from 'node:https'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
@@ -27,7 +29,9 @@ import { GUARDS, resolveSessionId, unregisteredHooks } from './guard-preflight.m
 import { EXPECTED_GUARD_IDS } from './guard-preflight-expected.mjs'
 import { gatherRuleEchoInputs, gatherStampedFiles } from './rule-echo-guard.mjs'
 import { RULE_REGISTRY, checkAll, formatVerdict, unregisteredStamps } from './rule-echo-core.mjs'
-import { readOwnerLock } from './batch-singleton.mjs'
+import * as batchSingleton from './batch-singleton.mjs'
+import * as dashboardState from './dashboard-state.mjs'
+import { repoPath } from './repo-paths.mjs'
 import { isMainModule } from './is-main.mjs'
 
 import { gatherDashboardInputs } from './dashboard-guard.mjs'
@@ -45,6 +49,27 @@ import { findForbiddenCommits } from './model-guard-core.mjs'
 import { boardHtml, green } from './dashboard-guard-fixtures.mjs'
 import { gatherDecisionCardCondition } from './decision-card-guard.mjs'
 import { decideBatchProgress, gatherBatchProgressInputs } from './batch-progress-guard.mjs'
+
+// Both real-repo checks exercise the actual CI gatherer. Its read-only sweep
+// bypasses the cache, so a cold offline request per pushed ref can exhaust the
+// test budget. Fail at the HTTPS boundary immediately and keep the real
+// gatherer, target selection and fail-open result in the unit test.
+vi.mock('node:https', async (importOriginal) => ({
+  ...await importOriginal(),
+  request: vi.fn(() => {
+    throw new Error('GitHub is offline in the preflight unit tests')
+  }),
+}))
+
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, execFileSync: vi.fn(actual.execFileSync) }
+})
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, existsSync: vi.fn(actual.existsSync) }
+})
 
 /** A guard whose gathering and decision are visible to the test. */
 const fakeGuard = (id, gathered, verdict, calls = []) => ({
@@ -673,7 +698,47 @@ describe('GATHER-STEP REUSE (the drift guard)', () => {
    * the gathers stay applicable and NOTHING is written. With no lock on disk the
    * probe id is the fallback, and the contract assertions hold either way.
    */
-  const realRepoSid = () => readOwnerLock()?.sessionId ?? 'preflight-test'
+  const realRepoSid = () => batchSingleton.readOwnerLock()?.sessionId ?? 'preflight-test'
+
+  it('reports an unreadable Actions probe for a cold pushed ref without opening a socket', async ({ onTestFinished }) => {
+    // Force the probe even on a checkout without an owner, remote, or push.
+    const sha = 'a'.repeat(40)
+    const realExistsSync = existsSync.getMockImplementation()
+    onTestFinished(() => {
+      existsSync.mockReset()
+      execFileSync.mockReset()
+    })
+    existsSync.mockImplementation((path) =>
+      path !== repoPath('.claude/batch-paused') && realExistsSync(path),
+    )
+    vi.spyOn(batchSingleton, 'ownsLock').mockReturnValue({ mine: true })
+    vi.spyOn(dashboardState, 'readJson').mockReturnValue(null)
+    execFileSync.mockImplementation((_file, args) => {
+      switch (args[0]) {
+        case 'remote': return 'https://github.com/example/hoa.git'
+        case 'rev-parse': return sha
+        case 'branch': return 'origin/main'
+        case 'symbolic-ref': return 'main'
+        default: return ''
+      }
+    })
+    request.mockClear()
+
+    const results = await runPreflightAsync([byId['ci-status-guard']], { sessionId: 'offline-ci-test' })
+
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      `https://api.github.com/repos/example/hoa/actions/runs?head_sha=${sha}&per_page=20`,
+      expect.any(Object),
+      expect.any(Function),
+    )
+    expect(results).toEqual([
+      {
+        id: 'ci-status-guard',
+        status: STATUS.notJudged,
+        reason: expect.stringContaining('GitHub Actions could not be read'),
+      },
+    ])
+  }, 5_000)
 
   it(
     'holds each gather step to the applicable/inputs contract on the REAL repo',
