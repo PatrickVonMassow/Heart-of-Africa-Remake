@@ -839,12 +839,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1646": {
-      "at": "2026-12-08T12:55:35.087Z",
-      "why": "WebGL-2-only render defect; CLAUDE.md 7.2 lets WebGL-2-only defects wait, so it stays behind the ranked queue",
-      "origin": "machine",
-      "place": "last"
-    },
     "1647": {
       "at": "2026-12-08T20:20:16.014Z",
       "why": "test-check hardening without player impact; behind the open product points of its bundle",
@@ -884,7 +878,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-09T21:13:07.068Z",
+    "at": "2026-12-09T22:12:39.987Z",
     "points": [
       184,
       200,
@@ -1065,7 +1059,6 @@
       1634,
       1635,
       1636,
-      1646,
       1647,
       1648,
       1649,
