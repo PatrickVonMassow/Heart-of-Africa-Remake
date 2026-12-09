@@ -4945,3 +4945,18 @@ put it is the mistake this line exists to stop.
   - This is a deletion/simplification under the CLAUDE.md §2 infrastructure freeze: no new guard or ledger field. Reuse the existing unavailable/retry state.
   Source: user request of 09.12.2026 10:26 UTC via the findings carrier (session unknown).
   Bundle: Modell & Wächter.
+- [ ] 1651. Fill in the measures text of the point-658 done card
+  The Erledigt card of point 658 ("Die Netzfreigabe muss den Neustart überleben") on the board shows only "-" under "Umgesetzte Maßnahmen". Replace it with 2-3 German sentences on what was done (merge 3f2647bac0, feat/658-egress-survives-restart):
+  - TTL-aware egress refresher (scripts/egress-refresh.mjs + core) re-resolves the dynamic names at about half the shortest TTL into its own set egress-dynamic, entries time out after 15 min.
+  - Armed by the container start path (batch-launcher --arm); every launcher tick revives a dead refresher.
+  - Reads the domain list from the repository's .devcontainer/init-firewall.sh instead of the image copy.
+  - Every failure is logged loudly (EGRESS FAILURE in .claude/egress-refresh.log); a DNS failure keeps the last entries for a bounded grace period.
+  - The session start check reports an unreachable OpenAI lane.
+  Done by the batch owner (board edit); no code change.
+  Source: user request of 09.12.2026 15:57 UTC via the findings carrier (session unknown).
+- [ ] 1652. Refuse placeholder measures texts when a card is closed
+  `requireMeasuresText` in scripts/board-core.mjs (the `board.mjs done` refusal from point 1535) judges only presence, so a placeholder such as "-" passes (happened on the 658 card, 09.12.2026: 1 of 1114 done cards).
+  FINAL STATE: `done` refuses a measures text that contains no real words, e.g. one made only of dashes, dots, punctuation or whitespace, or shorter than a few words. Refusal message as today, naming DONE_USAGE. A placeholder can no longer close a card with an empty "Umgesetzte Maßnahmen".
+  This deliberately loosens the user order of 17.11.2026 ("only PRESENCE is judged — no content heuristic") at exactly this one point, by user decision 09.12.2026; update the comment at board-core.mjs ~2499 accordingly. No new mechanism: tighten the existing check only.
+  VERIFIABLE: unit test in scripts/board-core.test.mjs. "-", "--", "…", " . " and a one-word text are refused; a normal 1-sentence measures text passes.
+  Source: user request of 09.12.2026 15:57 UTC via the findings carrier (session unknown).
