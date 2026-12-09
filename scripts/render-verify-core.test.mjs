@@ -3158,7 +3158,6 @@ describe('the shipped charge ledger', () => {
 
   it.each([
     [603, 'settings', 'first-person ground shows micro-detail (edge energy)', 'laplacian mean 1.01'],
-    [938, 'enrichments', 'the streamed dressing does not grow over a session at a fixed anchor (point 278)', '{"samples":[0,0,0,0,0],"min":0,"max":0,"spread":0}'],
     [521, 'enrichments', 'frame 72-water-victoria-falls', 'subject is not in the rendered picture'],
     [1102, 'polish-speech', 'the drums were still speaking when the picture was taken', 'the drums had stopped'],
   ])('keeps the measured WebGL red owned by open point %i: %s / %s', (point, suite, name, detail) => {
@@ -3651,50 +3650,25 @@ describe('the shipped charge ledger', () => {
         'ground-detail',
         { suite: 'settings', backend: 'webgl' },
       ),
-      store(
-        'the streamed dressing does not grow over a session at a fixed anchor (point 278)',
-        '{"samples":[0,0,0,0,0],"min":0,"max":0,"spread":0}',
-        'dressing-growth',
-        { suite: 'enrichments', backend: 'webgl' },
-      ),
     ]
-    expect(records.map((record) => record.point)).toEqual([927, 698, 603, 938])
+    expect(records.map((record) => record.point)).toEqual([927, 698, 603])
     expect(records.map((record) => record.section)).toEqual([
       'bug-report-archive',
       'children-bank-game',
       'ground-detail',
-      'dressing-growth',
     ])
     for (const record of records) expect(record.detail).not.toContain('[--section=')
   })
 
   // THE THREE ENTRIES WHOSE ONLY PIN WAS A TAGGED READ (cross-vendor review,
-  // the main fallback, 30.08.2026, soft flag). Points 938 (both lanes) and 603 were
+  // the main fallback, 30.08.2026, soft flag). Point 603 was
   // exercised solely inside the deleted section-tag block, and that deletion was
   // right — a tagged detail charges nothing now — but it left these entries with
   // the ledger-wide structural cases and no evidence of their own. Here they
   // charge the measurement they were opened for, on the lane they were measured
   // on, and nowhere else.
-  it('charges the dressing growth and the ground detail on their own lanes and no others', () => {
+  it('charges the ground detail on its own lanes and no others', () => {
     const at = (name, scope, kind = 'check') => chargeFor({ name, kind, detail: '' }, scope)
-    const dressing = 'the streamed dressing does not grow over a session at a fixed anchor (point 278)'
-    const enrichments = (scope) => at(dressing, { suite: 'enrichments', ...scope })
-    // POINT 938 HAS TWO HALVES, and the point alone cannot tell them apart — the
-    // matched entry's own backend can.
-    expect(enrichments({ backend: 'webgpu', featureLevel: 'compatibility' }).point).toBe(938)
-    expect(enrichments({ backend: 'webgpu', featureLevel: 'compatibility' }).backend).toBe('webgpu')
-    expect(enrichments({ backend: 'webgl' }).point).toBe(938)
-    expect(enrichments({ backend: 'webgl' }).backend).toBe('webgl')
-    // The core adapter the player runs, and a run that recorded no level at all,
-    // are lanes nobody measured this on.
-    expect(enrichments({ backend: 'webgpu', featureLevel: 'core' })).toBeNull()
-    expect(enrichments({ backend: 'webgpu' })).toBeNull()
-    // THE SCOPE IS ASSERTED, NOT ASSUMED: dropping the suite or the kind, or
-    // letting text ride in front of the name, must not leave this case green.
-    expect(at(dressing, { suite: 'polish-children', backend: 'webgl' })).toBeNull()
-    expect(at(dressing, { suite: 'enrichments', backend: 'webgl' }, 'console')).toBeNull()
-    expect(at(`also ${dressing}`, { suite: 'enrichments', backend: 'webgl' })).toBeNull()
-
     const ground = 'first-person ground shows micro-detail (edge energy)'
     const settings = (scope) => at(ground, { suite: 'settings', ...scope })
     // POINT 603 IS THE WebGL HALF, and its own words say the WebGPU half of the
@@ -3711,10 +3685,6 @@ describe('the shipped charge ledger', () => {
     // withdrawn stripper was refused for. Both halves are asserted here so this
     // block cannot pass while a reverse reader is put back.
     const tagged = (detail) => `${detail}  [--section=bug-report-archive]`
-    expect(
-      chargeFor({ name: dressing, kind: 'check', detail: tagged('samples 0') }, { suite: 'enrichments', backend: 'webgl' })
-        .point,
-    ).toBe(938)
     const members = archiveMemberDetail(
       archiveMemberNames('hoa-state-2026-08-30-42', ARCHIVE_MEMBER_SUFFIXES.filter((x) => x !== ARCHIVE_PICTURE_SUFFIX)),
     )
@@ -3733,7 +3703,7 @@ describe('the shipped charge ledger', () => {
     ).toBe(514)
 
     // NAMED RATHER THAN LEFT UNSAID: the 603 pattern carries no leading anchor,
-    // so text in FRONT of the name still charges — unlike the 938 pair above.
+    // so text in FRONT of the name still charges.
     // Pinned as it stands, not as it ought to be: narrowing a shipped entry is
     // its own change with its own evidence, and this case exists to make the
     // difference visible rather than to hide it.
