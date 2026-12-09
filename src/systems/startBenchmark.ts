@@ -16,10 +16,12 @@
 import { useUi } from '../state/ui'
 import { useGame } from '../state/store'
 import { getStrings } from '../i18n'
+import { loadDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
+import { publishDiagnosisFile, resumeDiagnosis } from './diagnosisStartup'
 import { readDiagnosisCheckpoint } from './lowDiagnosis'
 
 /** Start the benchmark, or explain why it could not start. Never throws. */
-export async function startBenchmarkSafely(options: { short?: boolean; diagnosis?: boolean } = {}): Promise<void> {
+export async function startBenchmarkSafely(options: { short?: boolean; diagnosis?: boolean; resume?: DiagnosisCheckpoint } = {}): Promise<void> {
   const ui = useUi.getState()
   if (ui.benchProgress || ui.benchReport) return // already running or showing its report
   try {
@@ -41,11 +43,16 @@ export function benchmarkFromUrl(search: string): { start: boolean; short: boole
 }
 
 /** Open the latest checkpoint without starting another run. */
-export function openDiagnosisCheckpoint(search: string): boolean {
+export async function openDiagnosisCheckpoint(search: string): Promise<boolean> {
   if (new URLSearchParams(search).get('lowDiagnosis') !== 'report') return false
   const ui = useUi.getState()
   if (ui.benchProgress || ui.benchReport) return true
   try {
+    const snapshot = await loadDiagnosis()
+    if (snapshot?.report) {
+      publishDiagnosisFile(snapshot.checkpoint, snapshot.report, true)
+      return true
+    }
     const file = readDiagnosisCheckpoint(window.localStorage)
     if (file) ui.setBenchReport(file)
     else useGame.getState().setToast(getStrings().benchmark.diagnosisNoCheckpoint)
@@ -53,4 +60,8 @@ export function openDiagnosisCheckpoint(search: string): boolean {
     useGame.getState().setToast(getStrings().benchmark.diagnosisNoCheckpoint)
   }
   return true
+}
+
+export function resumeBenchmarkDiagnosis(unmounted: () => boolean): Promise<boolean> {
+  return resumeDiagnosis(unmounted, (resume) => startBenchmarkSafely({ diagnosis: true, resume }))
 }

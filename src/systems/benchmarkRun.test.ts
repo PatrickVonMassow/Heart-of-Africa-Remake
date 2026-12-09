@@ -4,20 +4,23 @@
 // fps. R3F's frame hooks are replaced by a pump this test drives.
 
 import { Group, Scene } from 'three/webgpu'
+import { enableAsyncPipelineCompile } from '../render/asyncPipelines'
 import { renderWithDiagnosis } from '../render/diagnosisRender'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { freshGame, withWorld } from '../test/store'
 import { useUi } from '../state/ui'
 import { useGame } from '../state/store'
 import { markBenchmarkPostStart, markBenchmarkSceneStart } from '../render/benchmarkFrame'
-import { setRenderContext, type RenderContext } from '../render/renderContext'
-import { recordDeviceLost, resetGpuHealth } from '../render/gpuHealth'
+import { getRenderContext, setRenderContext, type RenderContext } from '../render/renderContext'
+import { recordDeviceLost, recordGpuError, resetGpuHealth } from '../render/gpuHealth'
 import { resetDevAsserts } from './devAssert'
+import { loadDiagnosis, reloadForDiagnosis } from './diagnosisCheckpoint'
+import * as diagnosisResults from './diagnosisResults'
 import type { BenchTimestampPool } from './benchmarkPasses'
 import { BENCH_CONFIGS, BENCH_PHASES, LOW_CONFIG_NAME, benchFrameCounts, type BenchReport } from './benchmark'
 
 import {
-  DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisFrameCounts, diagnosisProbes,
+  DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisEndBaseline, diagnosisFrameCounts, diagnosisPhasePlan, diagnosisProgress,
 } from './lowDiagnosis'
 
 const before = new Set<() => void>()
@@ -77,15 +80,15 @@ function fakeContext(drawCalls: number, placeMounted = () => useGame.getState().
 /** Drives frames until the run settles; `onFrame(n)` may inject a fault. */
 async function pump(
   run: Promise<void>,
-  onFrame: (n: number) => void = () => {},
+  onFrame: (n: number) => void | Promise<void> = () => {},
   render: (n: number) => void = () => {},
 ): Promise<number> {
   let settled = false
   void run.then(() => (settled = true))
   let n = 0
-  while (!settled && n < 5000) {
+  while (!settled && n < 9000) {
     n++
-    onFrame(n)
+    await onFrame(n)
     for (const cb of [...before]) cb()
     render(n)
     for (const cb of [...after]) cb()
@@ -450,7 +453,7 @@ describe('render benchmark on a lost GPU device (point 507)', () => {
     let settled = false
     void run.then(() => (settled = true))
     // Healthy frames until the first measured config has written its rows.
-    for (let n = 0; n < 5000 && (useUi.getState().benchProgress?.configIndex ?? 0) < 2; n++) {
+    for (let n = 0; n < 9000 && (useUi.getState().benchProgress?.configIndex ?? 0) < 2; n++) {
       for (const cb of [...before]) cb()
       for (const cb of [...after]) cb()
       await new Promise((r) => setTimeout(r, 0))
@@ -477,7 +480,7 @@ describe('render benchmark on a lost GPU device (point 507)', () => {
   it('an Esc that races the loss still ends INVALID and drops the completed rows', async () => {
     fakeContext(42)
     const run = startBenchmark({ short: true })
-    for (let n = 0; n < 5000 && (useUi.getState().benchProgress?.configIndex ?? 0) < 2; n++) {
+    for (let n = 0; n < 9000 && (useUi.getState().benchProgress?.configIndex ?? 0) < 2; n++) {
       for (const cb of [...before]) cb()
       for (const cb of [...after]) cb()
       await new Promise((r) => setTimeout(r, 0))
@@ -511,7 +514,7 @@ describe('render benchmark on a lost GPU device (point 507)', () => {
     const run = startBenchmark({ short: true })
     let settled = false
     void run.then(() => (settled = true))
-    for (let n = 0; n < 5000 && !settled; n++) {
+    for (let n = 0; n < 9000 && !settled; n++) {
       gl.info.render.drawCalls = 0
       for (const cb of [...before]) cb()
       for (const cb of [...after]) cb()
@@ -557,7 +560,7 @@ function diagnosisContext() {
   return fakeContext(42, undefined, scene)
 }
 
-it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo rows', async () => {
+it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo rows', { timeout: 15000 }, async () => {
   const gl = diagnosisContext()
   const original = useUi.getState()
   useUi.setState({ detailLevel: 'high', subOneDprEnabled: false })
@@ -574,7 +577,7 @@ it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo
   expect(result.kind).toBe('low-preset-diagnosis')
   expect(result.status, JSON.stringify(result.abort)).toBe('completed')
   expect(result.rows.map((row: BenchReport['rows'][number]) => [row.phase, row.config])).toEqual(BENCH_PHASES.flatMap(
-    (phase) => diagnosisProbes(phase).map((probe) => [phase.name, probe.name]),
+    (phase) => [...diagnosisPhasePlan(phase), diagnosisEndBaseline()].map((probe) => [phase.name, probe.name]),
   ))
   expect(result.rows.every((row: BenchReport['rows'][number]) => row.frame.n === diagnosisFrameCounts(true).sample - 1)).toBe(true)
   expect(result.rows.filter((row: BenchReport['rows'][number]) => row.config === DIAGNOSIS_BASELINE)
@@ -586,7 +589,7 @@ it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo
   expect(gl.getPixelRatio()).toBe(1)
 })
 
-it.each(['escape', 'device-loss', 'error'] as const)('keeps the previous probe when diagnosis stops on %s', async (reason) => {
+it.each(['escape', 'error'] as const)('records %s while preserving prior probe rows', { timeout: 15000 }, async (reason) => {
   diagnosisContext()
   let injected = false
   let duringProbe = 0
@@ -596,26 +599,370 @@ it.each(['escape', 'device-loss', 'error'] as const)('keeps the previous probe w
   await pump(startBenchmark({ diagnosis: true, short: true }), () => {
     now += 600
     if (injected || useUi.getState().benchProgress?.config !== 'hide-terrain' || ++duringProbe !== 3) return
-    const saved = JSON.parse(localStorage.getItem(LOW_DIAGNOSIS_CHECKPOINT)!)
-    expect(saved).toMatchObject({ status: 'running', rows: [{ config: DIAGNOSIS_BASELINE }] })
     injected = true
     if (reason === 'escape') useUi.getState().requestBenchAbort()
-    if (reason === 'device-loss') recordDeviceLost({ api: 'WebGPU', reason: 'unknown', message: 'Instance dropped' })
   }, () => {
     renderWithDiagnosis(() => {
-      if (injected && reason === 'error') throw new Error('test render failure')
+      if (duringProbe === 3 && reason === 'error') {
+        duringProbe++
+        throw new Error('test render failure')
+      }
     }, () => {}, 1 / 60)
   })
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(injected, JSON.stringify(result.abort)).toBe(true)
-  expect(result).toMatchObject({
-    status: 'aborted', rows: [{ config: DIAGNOSIS_BASELINE }],
-    abort: { reason, phase: 'savanna-standing', probe: 'hide-terrain', stage: 'settle' },
-  })
-  expect(result.rows).toHaveLength(1)
-  expect(result.gaps).toContainEqual({
+  expect(result.rows[0].config).toBe(DIAGNOSIS_BASELINE)
+  if (reason === 'escape') {
+    expect(result).toMatchObject({
+      status: 'aborted', abort: { reason, phase: 'savanna-standing', probe: 'hide-terrain', stage: 'sample' },
+    })
+    expect(result.rows).toHaveLength(1)
+  } else {
+    expect(result.status).toBe('completed')
+    expect(result.recovery.attempts).toContainEqual(expect.objectContaining({
+      probe: 'hide-terrain', stage: 'sample', status: 'errored', reason: 'test render failure',
+    }))
+    expect(result.recovery.attempts).toContainEqual(expect.objectContaining({
+      probe: 'hide-terrain', status: 'measured', retry: true,
+    }))
+  }
+  expect(result.gaps).toContainEqual(expect.objectContaining({
     phase: 'savanna-standing', probe: DIAGNOSIS_BASELINE, stage: 'sample', frame: 1, ms: 600,
-  })
-  expect(localStorage.getItem(LOW_DIAGNOSIS_CHECKPOINT)).toBe(useUi.getState().benchReport!.json)
+  }))
+  expect((await loadDiagnosis())?.report).toBe(useUi.getState().benchReport!.json)
   expect(useUi.getState().benchProgress).toBeNull()
+})
+
+vi.mock('./diagnosisCheckpoint', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./diagnosisCheckpoint')>(),
+  reloadForDiagnosis: vi.fn(),
+}))
+
+it('checkpoints device loss, resumes past the probe and skips it after a second device loss', { timeout: 15000 }, async () => {
+  diagnosisContext()
+  let losses = 0
+  const loseAt = (retry: boolean) => () => {
+    const progress = useUi.getState().benchProgress
+    if (progress?.phase === 'savanna-standing' && progress.config === 'hide-terrain' &&
+        losses === Number(retry) && (!retry || progress.configIndex > 30)) {
+      losses++
+      recordDeviceLost({ api: 'WebGPU', reason: 'unknown', message: 'Instance dropped' })
+    }
+  }
+  vi.mocked(reloadForDiagnosis).mockClear()
+  await pump(startBenchmark({ diagnosis: true, short: true }), loseAt(false))
+  const first = (await loadDiagnosis())!.checkpoint
+  expect(first.recovery.attempts.at(-1)).toMatchObject({ probe: 'hide-terrain', status: 'device-loss' })
+  resetGpuHealth()
+  await pump(startBenchmark({ diagnosis: true, resume: first }), loseAt(true))
+  const second = (await loadDiagnosis())!.checkpoint
+  expect(second.recovery.attempts.at(-1)).toMatchObject({ probe: 'hide-terrain', status: 'device-loss', pass: 2 })
+  resetGpuHealth()
+  await pump(startBenchmark({ diagnosis: true, resume: second }))
+  expect(vi.mocked(reloadForDiagnosis)).toHaveBeenCalledTimes(2)
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.status).toBe('completed')
+  expect(result.recovery.attempts).toContainEqual(expect.objectContaining({
+    probe: 'hide-terrain', status: 'skipped', reason: 'Device lost twice during this probe',
+  }))
+})
+
+it('pauses a hidden tab and skips a visible 120-second no-frame interval by reloading before retrying', { timeout: 15000 }, async () => {
+  diagnosisContext()
+  let now = 100
+  let hidden = false
+  let paused = false
+  let stalled = false
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const hiddenProperty = vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+  onTestFinished(() => { clock.mockRestore(); hiddenProperty.mockRestore() })
+  const noFrames = async () => {
+    now += 121_000
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+  }
+  vi.mocked(reloadForDiagnosis).mockClear()
+  await pump(startBenchmark({ diagnosis: true, short: true }), async () => {
+    now += 16
+    const config = useUi.getState().benchProgress?.config
+    if (!paused && config === 'low-baseline') {
+      paused = true
+      hidden = true
+      document.dispatchEvent(new Event('visibilitychange'))
+      await noFrames()
+      hidden = false
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    if (!stalled && config === 'hide-terrain') {
+      stalled = true
+      await noFrames()
+    }
+  })
+  const snapshot = (await loadDiagnosis())!.checkpoint
+  expect(snapshot.status).toBe('running')
+  expect(snapshot.recovery.attempts.at(-1)).toMatchObject({ probe: 'hide-terrain', status: 'stalled' })
+  expect(vi.mocked(reloadForDiagnosis)).toHaveBeenCalledOnce()
+  await pump(startBenchmark({ diagnosis: true, resume: snapshot }))
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.status).toBe('completed')
+  expect(result.recovery.pauses).toMatchObject([{ ms: 121_000, position: { probe: 'low-baseline' } }])
+  const stalls = result.recovery.attempts.filter(({ status }: { status: string }) => status === 'stalled')
+  expect(stalls).toMatchObject([{ phase: 'savanna-standing', probe: 'hide-terrain', stage: 'settle', frame: 0 }])
+  expect(result.phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'hide-terrain').status).toBe('retried')
+})
+
+it('reloads past a probe when low-baseline restoration throws, then retries it', { timeout: 15000 }, async () => {
+  const gl = diagnosisContext()
+  const original = gl.setPixelRatio
+  let threw = false
+  gl.setPixelRatio = (ratio) => {
+    if (!threw && gl.getPixelRatio() === 0.7 && ratio === 0.8) {
+      threw = true
+      throw new Error('test DPR restore failure')
+    }
+    original(ratio)
+  }
+  vi.mocked(reloadForDiagnosis).mockClear()
+  await pump(startBenchmark({ diagnosis: true, short: true }))
+  const resume = (await loadDiagnosis())!.checkpoint
+  expect(resume.recovery.attempts.at(-1)).toMatchObject({
+    probe: 'dpr-0.7', status: 'errored', stage: 'restore', reason: 'Error: test DPR restore failure',
+  })
+  expect(resume.metrics.rows.some((row) => row.config === 'dpr-0.7')).toBe(false)
+  expect(vi.mocked(reloadForDiagnosis)).toHaveBeenCalledOnce()
+  gl.setPixelRatio = original
+  await pump(startBenchmark({ diagnosis: true, resume }))
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.status).toBe('completed')
+  expect(result.phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'dpr-0.7').status).toBe('retried')
+})
+
+it('records a prologue restore failure without changing the skipped probe outcome', async () => {
+  const gl = diagnosisContext()
+  // Capture the in-flight marker for the first job and simulate a second page death.
+  const loading = startBenchmark({ diagnosis: true, short: true })
+  const snapshot = structuredClone((await loadDiagnosis())!.checkpoint)
+  useUi.getState().requestBenchAbort()
+  await pump(loading)
+  expect(snapshot.recovery.current).toMatchObject({ probe: DIAGNOSIS_BASELINE })
+  snapshot.recovery.attempts.push({ ...snapshot.recovery.current!, status: 'page-died' })
+  const setPixelRatio = gl.setPixelRatio
+  let failed = false
+  gl.setPixelRatio = (ratio) => {
+    if (ratio === 0.8 && !failed) {
+      failed = true
+      throw new Error(`prologue rejected DPR ${ratio}`)
+    }
+    setPixelRatio(ratio)
+  }
+  vi.mocked(reloadForDiagnosis).mockClear()
+  await pump(startBenchmark({ diagnosis: true, resume: snapshot }))
+  expect(vi.mocked(reloadForDiagnosis)).toHaveBeenCalledOnce()
+  const restarted = (await loadDiagnosis())!.checkpoint
+  expect(restarted.recovery.attempts.at(-1)).toMatchObject({ probe: DIAGNOSIS_BASELINE, status: 'skipped' })
+  expect(restarted.recovery.restoreFailures).toMatchObject([{ probe: DIAGNOSIS_BASELINE, reason: expect.stringContaining('prologue rejected') }])
+  await pump(startBenchmark({ diagnosis: true, resume: restarted }), () => {
+    if (useUi.getState().benchProgress?.config === 'hide-terrain') useUi.getState().requestBenchAbort()
+  })
+  expect(report().rows).toEqual([])
+})
+
+it('waits for baseline scene geometry when only the compositor is drawing', async () => {
+  const gl = diagnosisContext()
+  gl.info.render.triangles = 1
+  let baselineFrames = 0
+  await pump(startBenchmark({ diagnosis: true, short: true }), () => {
+    const probe = useUi.getState().benchProgress?.config
+    if (probe === DIAGNOSIS_BASELINE && ++baselineFrames === 22) {
+      gl.info.render.triangles = 12_000
+    }
+    if (probe === 'hide-terrain') useUi.getState().requestBenchAbort()
+  })
+  expect(report().rows).toMatchObject([{ config: DIAGNOSIS_BASELINE, readyTimeout: false, triangles: 12_000 }])
+})
+
+it('samples a probe and marks readiness timeout when pipeline compilation stays pending', async () => {
+  const gl = diagnosisContext()
+  const backend = Object.assign(gl.backend, {
+    createRenderPipeline: (_object: unknown, pending: unknown[] | null) => {
+      pending?.push(new Promise(() => {}))
+    },
+  })
+  const pipelines = enableAsyncPipelineCompile(backend)
+  onTestFinished(() => pipelines?.restore())
+  backend.createRenderPipeline({}, null)
+  await pump(startBenchmark({ diagnosis: true, short: true }), () => {
+    if (useUi.getState().benchProgress?.config === 'hide-terrain') useUi.getState().requestBenchAbort()
+  })
+  expect(report().rows).toMatchObject([{ config: DIAGNOSIS_BASELINE, readyTimeout: true }])
+})
+
+it('reloads past a timed-out timestamp readback without aborting diagnosis', { timeout: 15000 }, async () => {
+  const gl = diagnosisContext()
+  const backend = Object.assign(gl.backend, { isWebGPUBackend: true, trackTimestamp: false })
+  const live = Object.assign(gl, {
+    backend,
+    hasFeature: () => true,
+    resolveTimestampsAsync: () => new Promise<number>(() => {}),
+  })
+  let now = 100
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  onTestFinished(() => clock.mockRestore())
+  const hook = window as Window & { __diagnosisFrame?: (position: { stage: string }, frame: number) => void }
+  let readbackNext = false
+  let held = false
+  hook.__diagnosisFrame = ({ stage }, frame) => {
+    if (stage === 'sample' && frame === diagnosisFrameCounts(true).sample - 1) readbackNext = true
+  }
+  onTestFinished(() => { delete hook.__diagnosisFrame })
+  vi.mocked(reloadForDiagnosis).mockClear()
+  await pump(startBenchmark({ diagnosis: true, short: true }), async () => {
+    now += 16
+    if (readbackNext && !held) {
+      held = true
+      now += 121_000
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+  })
+  const snapshot = (await loadDiagnosis())!.checkpoint
+  expect(snapshot.status).toBe('running')
+  expect(snapshot.recovery.attempts.at(-1)).toMatchObject({
+    probe: DIAGNOSIS_BASELINE, status: 'errored', stage: 'gpu-readback', reason: 'diagnosis: gpu-readback timed out',
+  })
+  expect(vi.mocked(reloadForDiagnosis)).toHaveBeenCalledOnce()
+  live.resolveTimestampsAsync = async () => {
+    const probe = useUi.getState().benchProgress?.config
+    if (probe === 'fog-haze-off') return 3
+    if (probe === 'sky-last') return 4
+    return 6
+  }
+  // Resume the route and hand off to Esc as soon as the real measured ladder starts.
+  let stackMeasured = false
+  await pump(startBenchmark({ diagnosis: true, resume: snapshot }), () => {
+    if (useUi.getState().benchProgress?.config === 'stack-2') {
+      stackMeasured = true
+      useUi.getState().requestBenchAbort()
+    }
+  })
+  expect(stackMeasured).toBe(true)
+  expect(report().rows).toContainEqual(expect.objectContaining({ config: 'stack-1', gpu: expect.objectContaining({ median: 6 }) }))
+})
+
+it('times out Cairo settling while outgoing frames keep drawing', { timeout: 15000 }, async () => {
+  diagnosisContext()
+  const scene = getRenderContext()!.scene
+  let now = 100
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  let ground: ReturnType<typeof scene.getObjectByName>
+  let slot: NonNullable<typeof ground>['parent'] = null
+  let jumped = false
+  const hook = window as Window & { __diagnosisFrame?: (position: { phase: string; probe: string; stage: string }) => void }
+  hook.__diagnosisFrame = (position) => {
+    if (ground && !ground.parent && position.phase === 'settlement-standing' && position.probe !== DIAGNOSIS_BASELINE) {
+      slot?.add(ground)
+      useUi.getState().requestBenchAbort()
+    }
+    if (position.phase !== 'settlement-standing' || position.probe !== DIAGNOSIS_BASELINE ||
+        position.stage !== 'settle' || ground) return
+    ground = scene.getObjectByName('ground-disc')!
+    slot = ground.parent
+    ground.removeFromParent()
+  }
+  onTestFinished(() => { delete hook.__diagnosisFrame; clock.mockRestore() })
+  await pump(startBenchmark({ diagnosis: true, short: true }), () => {
+    now += 16
+    if (ground && !jumped) {
+      jumped = true
+      now += 121_000
+    }
+  })
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.recovery.attempts).toContainEqual(expect.objectContaining({
+    phase: 'settlement-standing', probe: DIAGNOSIS_BASELINE, stage: 'settle', status: 'errored', reason: 'diagnosis: settle timed out',
+  }))
+})
+
+it.each([false, true])('bounds failures between probes across reloads (persistent: %s)', { timeout: 15000 }, async (persistent) => {
+  diagnosisContext()
+  const ladder = vi.spyOn(diagnosisResults, 'diagnosisLadder').mockImplementationOnce(() => {
+    throw new Error('test ladder planning failure')
+  })
+  onTestFinished(() => ladder.mockRestore())
+  vi.mocked(reloadForDiagnosis).mockClear()
+  await pump(startBenchmark({ diagnosis: true, short: true }))
+  const snapshot = (await loadDiagnosis())!.checkpoint
+  expect(snapshot.status).toBe('running')
+  expect(snapshot.recovery.finishReason).toBeUndefined()
+  expect(snapshot.recovery.setupFailures).toMatchObject([{ probe: 'adaptive-ladder', reason: 'test ladder planning failure' }])
+  if (persistent) ladder.mockImplementationOnce(() => { throw new Error('test ladder planning failure again') })
+  await pump(startBenchmark({ diagnosis: true, resume: snapshot }))
+  expect(vi.mocked(reloadForDiagnosis)).toHaveBeenCalledOnce()
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.status).toBe('completed')
+  if (persistent) {
+    expect(result.recovery.finishReason).toContain('could not continue after a restart')
+    expect(result.rows).toHaveLength(snapshot.metrics.rows.length)
+  } else {
+    expect(result.recovery.finishReason).toBeUndefined()
+    expect(result.abort).toBeNull()
+    expect(result.rows.length).toBeGreaterThan(snapshot.metrics.rows.length)
+  }
+})
+
+
+it('records an uncaptured GPU error against the active probe and measures its phase-end retry', { timeout: 15000 }, async () => {
+  diagnosisContext()
+  let injected = false
+  const hook = window as Window & { __diagnosisFrame?: (position: { phase: string; probe: string; stage: string }) => void }
+  hook.__diagnosisFrame = ({ phase, probe, stage }) => {
+    if (injected || phase !== 'savanna-standing' || probe !== 'hide-terrain' || stage !== 'sample') return
+    injected = true
+    recordGpuError({ api: 'WebGPU', type: 'GPUValidationError', message: 'test uncaptured validation error' })
+  }
+  onTestFinished(() => { delete hook.__diagnosisFrame })
+  await pump(startBenchmark({ diagnosis: true, short: true }))
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.status).toBe('completed')
+  expect(result.phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'hide-terrain')).toMatchObject({
+    status: 'retried',
+    attempts: [
+      { status: 'errored', stage: 'sample', reason: 'test uncaptured validation error' },
+      { status: 'measured', retry: true },
+    ],
+  })
+})
+
+it('resumes a page-death marker with measured progress and the elapsed estimate', async () => {
+  diagnosisContext()
+  let now = 100
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  onTestFinished(() => clock.mockRestore())
+  let snapshot: NonNullable<Awaited<ReturnType<typeof loadDiagnosis>>>['checkpoint'] | undefined
+  await pump(startBenchmark({ diagnosis: true, short: true }), async () => {
+    now += 30
+    if (useUi.getState().benchProgress?.config !== 'hide-terrain') return
+    snapshot = structuredClone((await loadDiagnosis())!.checkpoint)
+    useUi.getState().requestBenchAbort()
+  })
+  expect(snapshot?.recovery.current).toMatchObject({ probe: 'hide-terrain', stage: 'settle' })
+  expect(snapshot?.metrics.rows.map(({ config }) => config)).toEqual([DIAGNOSIS_BASELINE])
+  const prior = diagnosisProgress(true, snapshot!.recovery, snapshot!.recovery.activeMs!)
+  expect(prior.framesDone).toBe(6)
+  expect(prior.remainingMs).toBeGreaterThan(0)
+  expect(prior.remainingMs).not.toBe(prior.configCount * 1000)
+  let checked = false
+  await pump(startBenchmark({ diagnosis: true, resume: snapshot }), () => {
+    const progress = useUi.getState().benchProgress
+    if (!checked && progress?.config === 'hide-terrain') {
+      checked = true
+      expect(progress).toMatchObject({ framesDone: prior.framesDone, remainingMs: prior.remainingMs })
+    }
+    if (progress?.config === 'hide-dressing') useUi.getState().requestBenchAbort()
+  })
+  expect(checked).toBe(true)
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.rows.map(({ config }: { config: string }) => config)).toEqual([DIAGNOSIS_BASELINE, 'hide-terrain'])
+  expect(result.phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'hide-terrain')).toMatchObject({
+    status: 'retried',
+    attempts: [{ status: 'page-died', stage: 'settle' }, { status: 'measured' }],
+  })
 })

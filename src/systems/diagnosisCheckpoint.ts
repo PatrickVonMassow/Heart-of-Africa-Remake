@@ -1,0 +1,201 @@
+import { LOW_DIAGNOSIS_CHECKPOINT, type DiagnosisMetrics } from './lowDiagnosis'
+import type { DiagnosisRecovery } from './diagnosisRecovery'
+
+const RESUME_KEY = LOW_DIAGNOSIS_CHECKPOINT + ':resume'
+const STATE_KEY = RESUME_KEY + ':state'
+const FALLBACK_MARKER = 'hoa-diagnosis-state='
+const DB_TIMEOUT_MS = 5000
+export const DIAGNOSIS_RESTART = 'hoa:diagnosis-restart'
+
+export interface DiagnosisCheckpoint {
+  version: 1
+  savedAt: number
+  status: 'running' | 'completed' | 'aborted'
+  recovery: DiagnosisRecovery
+  metrics: DiagnosisMetrics
+  deviceRetry?: { startedAt: number; attempts: number; waitedMs?: number }
+}
+
+interface Snapshot {
+  checkpoint: DiagnosisCheckpoint
+  report?: string
+}
+
+type Fallback = (value?: Snapshot) => Promise<Snapshot | undefined>
+
+function idbSnapshot(value?: Snapshot): Promise<Snapshot | undefined> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open(RESUME_KEY, 1)
+    let expired = false
+    const timeout = window.setTimeout(() => {
+      expired = true
+      reject(new Error('IndexedDB checkpoint timed out'))
+    }, DB_TIMEOUT_MS)
+    const finish = (error: unknown, result?: Snapshot) => {
+      window.clearTimeout(timeout)
+      if (error) reject(error)
+      else resolve(result)
+    }
+    open.onupgradeneeded = () => open.result.createObjectStore('checkpoint')
+    open.onerror = () => finish(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      if (expired) return db.close()
+      try {
+        const tx = db.transaction('checkpoint', value ? 'readwrite' : 'readonly')
+        const store = tx.objectStore('checkpoint')
+        const request = value ? store.put(value, RESUME_KEY) : store.get(RESUME_KEY)
+        tx.oncomplete = () => {
+          db.close()
+          finish(null, value ?? request.result)
+        }
+        tx.onabort = () => {
+          db.close()
+          finish(tx.error ?? new Error('IndexedDB checkpoint transaction aborted'))
+        }
+      } catch (error) {
+        db.close()
+        finish(error)
+      }
+    }
+  })
+}
+
+let memory: Snapshot | undefined
+
+function parseSnapshot(json: string | null): Snapshot | undefined {
+  if (!json) return undefined
+  const snapshot = JSON.parse(json) as Snapshot
+  return snapshot?.checkpoint?.version === 1 ? snapshot : undefined
+}
+
+function readFallbackMarker(): string | undefined {
+  try {
+    return document.cookie.split('; ').find((cookie) => cookie.startsWith(FALLBACK_MARKER))?.slice(FALLBACK_MARKER.length)
+  } catch {
+    return undefined
+  }
+}
+
+function writeFallbackMarker(state: string): void {
+  try {
+    document.cookie = `${FALLBACK_MARKER}${state}; Path=/; SameSite=Strict; Max-Age=${state ? 31_536_000 : 0}`
+  } catch {
+    // A denied cookie store cannot supply the hint for an otherwise readable IDB.
+  }
+}
+
+export async function persistDiagnosis(
+  checkpoint: DiagnosisCheckpoint, report?: string,
+  local: () => Pick<Storage, 'setItem'> = () => window.localStorage,
+  fallback: Fallback = idbSnapshot,
+): Promise<boolean> {
+  // A finished run is opened from its report and never resumed as a checkpoint.
+  const snapshot: Snapshot = {
+    checkpoint: checkpoint.status !== 'running' && report !== undefined
+      ? { ...checkpoint, recovery: { ...checkpoint.recovery, gaps: [] }, metrics: { ...checkpoint.metrics, rows: [] } }
+      : checkpoint,
+    report,
+  }
+  memory = snapshot
+  const mark = (state: string) => {
+    try {
+      local().setItem(STATE_KEY, state)
+      if (readFallbackMarker()) writeFallbackMarker('')
+    } catch {
+      // A readable but full local store may have no room even for this marker.
+      writeFallbackMarker(state)
+    }
+  }
+  // Reserve the marker before trying the large write, so a full store can
+  // still switch the existing marker to the IndexedDB checkpoint.
+  if (checkpoint.status === 'running') mark('i')
+  try {
+    local().setItem(RESUME_KEY, JSON.stringify(snapshot))
+  } catch (error) {
+    try {
+      await fallback(snapshot)
+      mark(checkpoint.status === 'running' ? 'i' : 'f')
+      return true
+    } catch (secondError) {
+      const reason = `Page-death resume unavailable: ${String(error)}; ${String(secondError)}`
+      if (checkpoint.recovery.storageFailures.at(-1)?.reason !== reason) {
+        checkpoint.recovery.storageFailures.push({
+          position: checkpoint.recovery.current ?? checkpoint.recovery.attempts.at(-1) ?? null,
+          reason,
+        })
+      }
+      return false
+    }
+  }
+  mark(checkpoint.status === 'running' ? 'r' : 'f')
+  if (report !== undefined) {
+    try {
+      local().setItem(LOW_DIAGNOSIS_CHECKPOINT, report)
+    } catch {
+      // The resume snapshot also holds the final report.
+    }
+  }
+  return true
+}
+
+export async function loadDiagnosis(
+  local: () => Pick<Storage, 'getItem'> = () => window.localStorage,
+  fallback: Fallback = idbSnapshot,
+): Promise<Snapshot | undefined> {
+  let latest = memory
+  const consider = (candidate?: Snapshot) => {
+    if (candidate && (!latest || candidate.checkpoint.savedAt > latest.checkpoint.savedAt)) latest = candidate
+  }
+  try {
+    consider(parseSnapshot(local().getItem(RESUME_KEY)))
+  } catch {
+    // IndexedDB can still be readable when localStorage is denied.
+  }
+  try {
+    consider(await fallback())
+  } catch {
+    // The local checkpoint can still be current.
+  }
+  return latest
+}
+
+let startup: ReturnType<typeof loadDiagnosis> | undefined
+
+export function diagnosisMayResume(
+  local: () => Pick<Storage, 'getItem' | 'setItem'> = () => window.localStorage,
+): boolean {
+  if (memory?.checkpoint.status === 'running') return true
+  try {
+    const storage = local()
+    const state = readFallbackMarker() ?? storage.getItem(STATE_KEY)
+    if (state !== null) return state === 'r' || state === 'i'
+    // Existing local checkpoints predate the marker. Classify them once.
+    const legacy = parseSnapshot(storage.getItem(RESUME_KEY))
+    if (!legacy) return false
+    const running = legacy.checkpoint.status === 'running'
+    storage.setItem(STATE_KEY, running ? 'r' : 'f')
+    return running
+  } catch {
+    return true
+  }
+}
+
+export function diagnosisAtStartup(): ReturnType<typeof loadDiagnosis> | undefined {
+  if (!diagnosisMayResume()) return undefined
+  return startup ??= loadDiagnosis()
+}
+
+export function reloadForDiagnosis(durable = true): void {
+  if (durable) window.location.reload()
+  else {
+    // When both stores are blocked, remount the renderer without losing the
+    // checkpoint held by the current document.
+    startup = Promise.resolve(memory)
+    window.dispatchEvent(new Event(DIAGNOSIS_RESTART))
+  }
+}
+
+export function replaceInMemoryDiagnosisReport(report: string): void {
+  if (memory) memory.report = report
+}

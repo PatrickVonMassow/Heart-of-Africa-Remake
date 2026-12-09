@@ -96,6 +96,36 @@ that cost.
 
 ## One-pass low-preset diagnosis
 
+The 9 December capture, `local/sehrLangsamerPC5.json` (build `7412602`),
+ended after 239 seconds in the savanna-standing DPR 0.4 sample. A single
+20,411 ms frame tripped the 20,000 ms no-frames watchdog. The run did not
+lose its device. It recorded 39 gaps above 500 ms, including earlier
+intervals of 12.1, 8.5, 8.3 and 7.9 seconds. Thirteen probes returned rows,
+all in savanna-standing.
+
+The low baseline was GPU-bound at 5.8 fps, with a GPU median of 173 ms and
+a CPU median of 16.6 ms. These are the measured GPU savings against it.
+
+| Probe | GPU ms saved |
+|---|---:|
+| Hide sea | 118 |
+| Flat sea | 99 |
+| DPR 0.5 | 88 |
+| Flat terrain | 84 |
+| DPR 0.6 | 70 |
+| Hide sky | 48 |
+| Hide rivers | 29 |
+| Hide landmarks | 15 |
+| Hide terrain | 1 |
+
+Variation between rows was about ±10 ms. Hiding natural sites cost 10 ms
+more than baseline. Hiding terrain leaves the sea plane to fill those pixels,
+while flattening terrain removes shader work. The sky dome shades the whole
+screen first at render order −10. The 720-unit transparent sea plane extends
+beyond the visible terrain, disables depth writes, and runs several fractal
+and Worley noise calls per pixel. The DPR and flat-material results point to
+per-pixel shader cost and make overdraw a candidate for direct measurement.
+
 On the Intel Gen 8 PC, open the game in Chrome with WebGPU and press
 **Shift+F8** from the running 3D view. Keep the tab in the foreground. The
 progress panel shows the current phase, probe and remaining time. Download

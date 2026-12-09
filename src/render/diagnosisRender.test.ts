@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   BoxGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh,
-  MeshBasicNodeMaterial, MeshStandardNodeMaterial, Scene, Texture,
+  FrontSide, MeshBasicNodeMaterial, MeshLambertNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, Scene, SphereGeometry, Texture,
 } from 'three/webgpu'
 import { positionLocal } from 'three/tsl'
-import { beginDiagnosisRender, renderWithDiagnosis } from './diagnosisRender'
+import { beginDiagnosisRender, registerDiagnosisVariant, renderWithDiagnosis } from './diagnosisRender'
 
 describe('diagnosis render overrides', () => {
   it('hides only the selected scene group for a draw, preserving existing visibility', () => {
@@ -112,4 +112,67 @@ describe('diagnosis render overrides', () => {
       probe.dispose()
     }
   })
+
+  it('applies geometry, draw order and shader variants together and restores them after the draw', () => {
+    const scene = new Scene()
+    scene.fog = new Fog(0xffffff, 95, 250)
+    const water = new Group()
+    const sky = new Group()
+    const terrain = new Group()
+    water.name = 'travel-sea'
+    sky.name = 'travel-sky'
+    terrain.name = 'travel-terrain'
+    const material = new MeshStandardNodeMaterial()
+    const originalSea = new PlaneGeometry(720, 720, 180, 180)
+    const originalSky = new SphereGeometry(900, 32, 20)
+    const seaMesh = new Mesh(originalSea, material)
+    const skyMesh = new Mesh(originalSky, new MeshBasicNodeMaterial())
+    const ground = new Mesh(new BoxGeometry(), new MeshStandardNodeMaterial())
+    skyMesh.renderOrder = -10
+    water.add(seaMesh)
+    sky.add(skyMesh)
+    terrain.add(ground)
+    scene.add(water, sky, terrain)
+    const cheap = new MeshStandardNodeMaterial()
+    const build = vi.fn(() => cheap)
+    registerDiagnosisVariant(material, build)
+    const probe = beginDiagnosisRender(scene, {
+      name: 'stack', levers: ['sea-fog-extent', 'sea-segments-60', 'water-octaves-1', 'sky-last',
+        'sky-segments-16x10', 'terrain-front-side', 'terrain-lambert'],
+    })
+    try {
+      renderWithDiagnosis(() => {
+        expect(seaMesh.geometry.parameters).toMatchObject({ width: 500, widthSegments: 60 })
+        expect(seaMesh.material).toBe(cheap)
+        expect(skyMesh.geometry.parameters).toMatchObject({ widthSegments: 16, heightSegments: 10 })
+        expect(skyMesh.renderOrder).toBeGreaterThan(ground.renderOrder)
+        expect(ground.material).toBeInstanceOf(MeshLambertNodeMaterial)
+        expect(ground.material.side).toBe(FrontSide)
+      }, vi.fn(), 0.016)
+      expect(probe.error).toBeNull()
+      expect(build.mock.calls).toHaveLength(1)
+      expect(seaMesh.geometry).toBe(originalSea)
+      expect(seaMesh.material).toBe(material)
+      expect(skyMesh.geometry).toBe(originalSky)
+      expect(skyMesh.renderOrder).toBe(-10)
+    } finally {
+      probe.dispose()
+    }
+  })
+
+  it('records transparent depth-tested sea as already drawn after the opaque queue', () => {
+    const scene = new Scene()
+    const sea = new Group()
+    sea.name = 'travel-sea'
+    sea.add(new Mesh(new PlaneGeometry(), new MeshStandardNodeMaterial({ transparent: true, depthTest: true })))
+    scene.add(sea)
+    const probe = beginDiagnosisRender(scene, { name: 'sea-after-opaque', verify: 'sea-after-opaque' })
+    try {
+      renderWithDiagnosis(() => {}, vi.fn(), 0.016)
+      expect(probe.verification).toMatchObject({ status: 'already-in-effect' })
+    } finally {
+      probe.dispose()
+    }
+  })
+
 })

@@ -3978,6 +3978,9 @@ describe('the shipped charge ledger', () => {
     expect(chargeFor(withDetail('WebGPU: real GPU timestamps were measured for every row', '0/33 rows, reason "the pass recorded no queries"'), scoped)).toBeNull()
     const low = withDetail('WebGPU: real GPU timestamps were measured for the low-preset rows too', '0/3 low rows with gpu')
     expect(chargeFor(low, scoped)?.point).toBe(1012)
+    const [tagged] = failedChecks('FAIL  WebGPU: real GPU timestamps were measured for the low-preset rows too [--section=fixed-route] — 0/4 low rows with gpu')
+    expect(chargeFor(tagged, scoped)?.point).toBe(1012)
+    expect(chargeFor({ ...tagged, name: tagged.name.replace('fixed-route', 'low-diagnosis') }, scoped)).toBeNull()
     // Point 1012 names this exact companion row. Its entry does not absorb a
     // neighbouring preset, an empty sample, or the player's core lane.
     expect(chargeFor(withDetail('WebGPU: real GPU timestamps were measured for the high-preset rows too', '0/3 high rows with gpu'), scoped)).toBeNull()

@@ -13,8 +13,9 @@ import { enableAsyncPipelineCompile, type PipelineBackend } from './render/async
 import { enableStagedTextureUpload } from './render/stagedTextureUpload'
 import { enableWebgpuPipelineReuse } from './render/webgpuPipelineReuse'
 import { hasWebgpuAdapter, renderSupportNow } from './render/renderSupport'
-import { armGpuHealth } from './render/gpuHealth'
+import { armGpuHealth, resetGpuHealth } from './render/gpuHealth'
 import { keepProjectedLabelsClear } from './render/hudLabelPlacement'
+import { DIAGNOSIS_RESTART, diagnosisAtStartup } from './systems/diagnosisCheckpoint'
 import { Hud } from './ui/Hud'
 import { AmbienceController } from './ui/AmbienceController'
 
@@ -80,6 +81,18 @@ export default function App() {
       live = false
     }
   }, [renderable])
+  const [canvasGeneration, setCanvasGeneration] = useState(0)
+  useEffect(() => {
+    const restart = () => {
+      setRenderContext(null)
+      resetGpuHealth()
+      useUi.getState().setDeviceLost(false)
+      setRenderable(true)
+      setCanvasGeneration((value) => value + 1)
+    }
+    window.addEventListener(DIAGNOSIS_RESTART, restart)
+    return () => window.removeEventListener(DIAGNOSIS_RESTART, restart)
+  }, [])
   // Pre-warm the read-aloud model shortly after mount (point 117) so the first
   // narration only synthesizes rather than cold-loading the model, and so the
   // WebGPU cold-load's one-time ~15 s GPU stall (user-accepted, reversing point
@@ -100,21 +113,36 @@ export default function App() {
     <div ref={root} className={touchActive ? 'game-root touch-active' : 'game-root'}>
       {renderable && (
         <Canvas
+          key={canvasGeneration}
           camera={{ fov: 50, near: 0.1, far: 2000, position: [0, 40, 20] }}
           dpr={dprCap ?? undefined}
           shadows
           gl={async (props) => {
             // WebGPU primary; the renderer falls back to WebGL 2 automatically
             // when WebGPU is unavailable (CLAUDE.md §3).
+            const saved = (await diagnosisAtStartup())?.checkpoint
+            const resuming = saved?.status === 'running'
+            const expected = resuming ? saved.metrics.env.backend : null
             const renderer = new THREE.WebGPURenderer({
               ...(props as ConstructorParameters<typeof THREE.WebGPURenderer>[0]),
               antialias: true,
+              forceWebGL: expected === 'webgl2',
             })
             // A lost device asserts, raises the player notice and marks the
             // benchmark and state dump (render/gpuHealth.ts) — before init, so
             // a loss during startup is caught too.
             armGpuHealth(renderer)
-            await renderer.init()
+            if (expected === 'webgpu') {
+              // Three exposes its fallback through this renderer option internally.
+              // HUD recovery owns retries while this canvas has no device.
+              Object.assign(renderer, { _getFallback: null })
+              try {
+                await renderer.init()
+              } catch {
+                setRenderable(false)
+                return new Promise<THREE.WebGPURenderer>(() => {})
+              }
+            } else await renderer.init()
             // Surface the automatic WebGL 2 fallback to the player (CLAUDE.md §3).
             const backend = (renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend
             useUi.getState().setWebglFallback(backend?.isWebGPUBackend !== true)

@@ -1502,13 +1502,14 @@ export const RED_CHARGES = [
     backend: 'webgpu',
     featureLevel: 'compatibility',
     kind: 'check',
-    match: /^WebGPU: real GPU timestamps were measured for the low-preset rows too$/i,
+    match: /^WebGPU: real GPU timestamps were measured for the low-preset rows too(?: \[--section=fixed-route\])?$/i,
     detailMatch: /^0\/[1-9]\d* low rows with gpu$/i,
     why:
       'THE SECOND TIMESTAMP CHECK POINT 1012 NAMES, charged 31.08.2026 from the same two ' +
       'compatibility-lane LARGE attempts as its cause-bearing companion: 0/3 low rows carried GPU ' +
       'time because the adapter exposes no timestamp-query feature. The exact check name and a ' +
-      'non-empty all-missing low-row sample are required; every other benchmark row stays red. ' +
+      'non-empty all-missing low-row sample are required. The fixed-route section tag is allowed ' +
+      'because it identifies the same check in the benchmark suite. ' +
       'AND WHAT THIS SIGNATURE CANNOT ASK, STATED RATHER THAN GLOSSED (cross-vendor review, ' +
       '01.09.2026, merge-with-fixes): the low check PRINTS NO REASON, so unlike its companion ' +
       'this entry cannot read the capability gap out of the red, and the feature level does not ' +

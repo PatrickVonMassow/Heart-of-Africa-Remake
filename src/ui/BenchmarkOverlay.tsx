@@ -12,6 +12,7 @@ import { useGame } from '../state/store'
 import { useUi } from '../state/ui'
 import { formatDominance, formatDuration, type BenchHeadline, type BenchLowProfile, type BenchPhaseName } from '../systems/benchmark'
 import { getStrings, useStrings } from '../i18n'
+import { downloadBenchmarkFile } from '../systems/diagnosisStartup'
 import type { Strings } from '../i18n/types'
 
 function phaseLabel(t: Strings, phase: string): string {
@@ -67,15 +68,7 @@ export function BenchmarkOverlay() {
           : digest.headline === 'cpu'
             ? t.benchmark.headline.cpu(digest.gpuReason)
             : null
-    const download = () => {
-      const blob = new Blob([report.json], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = report.filename
-      a.click()
-      URL.revokeObjectURL(url)
-    }
+    const download = () => downloadBenchmarkFile(report.filename, report.json)
     const copy = () => {
       void navigator.clipboard
         ?.writeText(report.json)
