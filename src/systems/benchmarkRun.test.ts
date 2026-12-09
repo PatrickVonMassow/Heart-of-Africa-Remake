@@ -821,6 +821,10 @@ it('times out Cairo settling while outgoing frames keep drawing', { timeout: 150
   let jumped = false
   const hook = window as Window & { __diagnosisFrame?: (position: { phase: string; probe: string; stage: string }) => void }
   hook.__diagnosisFrame = (position) => {
+    if (ground && !ground.parent && position.phase === 'settlement-standing' && position.probe !== DIAGNOSIS_BASELINE) {
+      slot?.add(ground)
+      useUi.getState().requestBenchAbort()
+    }
     if (position.phase !== 'settlement-standing' || position.probe !== DIAGNOSIS_BASELINE ||
         position.stage !== 'settle' || ground) return
     ground = scene.getObjectByName('ground-disc')!
