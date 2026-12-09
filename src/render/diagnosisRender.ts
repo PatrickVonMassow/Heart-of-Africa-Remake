@@ -108,3 +108,7 @@ export function renderWithDiagnosis(normal: (delta: number) => void, rawCanvas: 
   if (active) active.render(() => normal(delta), rawCanvas)
   else normal(delta)
 }
+
+export function hasDiagnosisRender(): boolean {
+  return active !== null
+}

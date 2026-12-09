@@ -15,6 +15,7 @@ import { enableWebgpuPipelineReuse } from './render/webgpuPipelineReuse'
 import { hasWebgpuAdapter, renderSupportNow } from './render/renderSupport'
 import { armGpuHealth } from './render/gpuHealth'
 import { keepProjectedLabelsClear } from './render/hudLabelPlacement'
+import { diagnosisAtStartup } from './systems/diagnosisCheckpoint'
 import { Hud } from './ui/Hud'
 import { AmbienceController } from './ui/AmbienceController'
 
@@ -106,15 +107,28 @@ export default function App() {
           gl={async (props) => {
             // WebGPU primary; the renderer falls back to WebGL 2 automatically
             // when WebGPU is unavailable (CLAUDE.md §3).
+            const saved = (await diagnosisAtStartup())?.checkpoint
+            const resuming = saved?.status === 'running'
+            const expected = resuming ? saved.metrics.env.backend : null
             const renderer = new THREE.WebGPURenderer({
               ...(props as ConstructorParameters<typeof THREE.WebGPURenderer>[0]),
               antialias: true,
+              forceWebGL: expected === 'webgl2',
             })
             // A lost device asserts, raises the player notice and marks the
             // benchmark and state dump (render/gpuHealth.ts) — before init, so
             // a loss during startup is caught too.
             armGpuHealth(renderer)
-            await renderer.init()
+            if (expected === 'webgpu') {
+              // Three exposes its fallback through this renderer option internally.
+              // HUD recovery owns retries while this canvas has no device.
+              Object.assign(renderer, { _getFallback: null })
+              try {
+                await renderer.init()
+              } catch {
+                return new Promise<THREE.WebGPURenderer>(() => {})
+              }
+            } else await renderer.init()
             // Surface the automatic WebGL 2 fallback to the player (CLAUDE.md §3).
             const backend = (renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend
             useUi.getState().setWebglFallback(backend?.isWebGPUBackend !== true)

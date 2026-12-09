@@ -1,5 +1,5 @@
 import type { BenchPhaseName } from './benchmark'
-import type { DiagnosisPosition } from './lowDiagnosis'
+import type { DiagnosisGap, DiagnosisPosition } from './lowDiagnosis'
 
 export type DiagnosisOutcome = 'measured' | 'stalled' | 'errored' | 'page-died' | 'device-loss' | 'skipped'
 
@@ -19,6 +19,7 @@ export interface DiagnosisJob {
 }
 
 export interface DiagnosisRecovery {
+  gaps: DiagnosisGap[]
   current: (DiagnosisPosition & DiagnosisJob) | null
   attempts: DiagnosisAttempt[]
   pauses: Array<{ at: string; ms: number; position: DiagnosisPosition }>
@@ -27,7 +28,7 @@ export interface DiagnosisRecovery {
 }
 
 export function newDiagnosisRecovery(): DiagnosisRecovery {
-  return { current: null, attempts: [], pauses: [], storageFailures: [] }
+  return { gaps: [], current: null, attempts: [], pauses: [], storageFailures: [] }
 }
 
 function sameJob(a: DiagnosisJob, b: DiagnosisJob): boolean {
@@ -59,6 +60,13 @@ export function diagnosisJobPending(state: DiagnosisRecovery, job: DiagnosisJob)
     finishDiagnosisJob(state, 'skipped', 'Page died twice during this probe')
     return false
   }
+  if (attempts.filter(({ status }) => status === 'device-loss').length >= 2) {
+    if (!attempts.some(({ status }) => status === 'skipped')) {
+      beginDiagnosisJob(state, job)
+      finishDiagnosisJob(state, 'skipped', 'Device lost twice during this probe')
+    }
+    return false
+  }
   const intoPass = attempts.filter((attempt) => attempt.retry === job.retry)
   const last = intoPass.at(-1)
   if (last && last.status !== 'page-died') return false
@@ -68,8 +76,11 @@ export function diagnosisJobPending(state: DiagnosisRecovery, job: DiagnosisJob)
 }
 
 export class DiagnosisStall extends Error {
-  constructor(readonly frame: number) {
+  readonly frame: number
+
+  constructor(frame: number) {
     super('No frame received for 120 seconds')
+    this.frame = frame
   }
 }
 

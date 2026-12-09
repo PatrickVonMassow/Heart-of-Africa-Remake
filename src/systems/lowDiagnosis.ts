@@ -1,6 +1,8 @@
 import { QUALITY_PRESETS } from '../config/quality'
 import { BENCH_PHASES, benchFilename, type BenchPhase, type BenchReport, type BenchRow } from './benchmark'
 
+import type { DiagnosisRecovery } from './diagnosisRecovery'
+
 export const LOW_DIAGNOSIS_CHECKPOINT = 'hoa:low-diagnosis:latest'
 export const DIAGNOSIS_GAP_MS = 500
 export const DIAGNOSIS_BASELINE = 'low-baseline'
@@ -67,7 +69,7 @@ export interface DiagnosisGap extends DiagnosisPosition {
 }
 
 export function recordDiagnosisGap(gaps: DiagnosisGap[], position: DiagnosisPosition, frame: number, ms: number): void {
-  if (ms > DIAGNOSIS_GAP_MS) gaps.push({ ...position, frame, ms })
+  if (ms > DIAGNOSIS_GAP_MS && gaps.length < 400) gaps.push({ ...position, frame, ms })
 }
 
 export function diagnosisCadence(intervals: readonly number[]): NonNullable<BenchRow['cadence']> {
@@ -103,6 +105,7 @@ export function diagnosisReportJson(
   position: DiagnosisPosition | null,
   gaps: readonly DiagnosisGap[],
   abort: DiagnosisAbort | null,
+  recovery?: DiagnosisRecovery,
 ): string {
   const ranking = rankDiagnosisRows(metrics.rows)
   const e = metrics.env
@@ -136,6 +139,7 @@ export function diagnosisReportJson(
     frameGapThresholdMs: DIAGNOSIS_GAP_MS,
     gaps,
     ranking,
+    recovery,
   }, null, 2)
 }
 

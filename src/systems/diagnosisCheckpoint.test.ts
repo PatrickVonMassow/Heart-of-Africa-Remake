@@ -3,7 +3,12 @@ import { loadDiagnosis, persistDiagnosis, type DiagnosisCheckpoint } from './dia
 import { newDiagnosisRecovery } from './diagnosisRecovery'
 
 function checkpoint(savedAt: number): DiagnosisCheckpoint {
-  return { version: 1, savedAt, status: 'running', recovery: newDiagnosisRecovery(), metrics: { rows: [] } } as DiagnosisCheckpoint
+  return { version: 1, savedAt, status: 'running', recovery: newDiagnosisRecovery(), metrics: {
+    app: 'HOA', short: true, seed: 1, day: 1, dt: 1 / 60, frames: { settle: 4, sample: 8 },
+    env: { backend: 'webgpu', adapter: '', build: '', commit: '', startedAt: '2026-12-09',
+      userAgent: '', viewport: { width: 800, height: 600 }, devicePixelRatio: 1 },
+    gpuTiming: { available: false, reason: '' }, durationMs: 0, rows: [],
+  } }
 }
 
 describe('diagnosis checkpoints', () => {

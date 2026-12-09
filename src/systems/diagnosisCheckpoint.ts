@@ -10,6 +10,7 @@ export interface DiagnosisCheckpoint {
   status: 'running' | 'completed' | 'aborted'
   recovery: DiagnosisRecovery
   metrics: DiagnosisMetrics
+  deviceRetry?: { startedAt: number; attempts: number }
 }
 
 interface Snapshot {
@@ -108,4 +109,14 @@ export async function loadDiagnosis(
     // The local checkpoint can still be current.
   }
   return latest
+}
+
+let startup: ReturnType<typeof loadDiagnosis> | undefined
+
+export function diagnosisAtStartup(): ReturnType<typeof loadDiagnosis> {
+  return startup ??= loadDiagnosis()
+}
+
+export function reloadForDiagnosis(): void {
+  window.location.reload()
 }

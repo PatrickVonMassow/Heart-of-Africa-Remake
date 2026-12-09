@@ -25,7 +25,7 @@ import { StateDump } from './StateDump'
 import { BenchmarkOverlay } from './BenchmarkOverlay'
 import { TouchControls } from './TouchControls'
 import { dispatchSyntheticKey, keyPressSource, onKeyPress, onTouchEngage } from '../systems/input'
-import { benchmarkFromUrl, openDiagnosisCheckpoint, startBenchmarkSafely } from '../systems/startBenchmark'
+import { benchmarkFromUrl, openDiagnosisCheckpoint, resumeBenchmarkDiagnosis, startBenchmarkSafely } from '../systems/startBenchmark'
 import { getStrings, useStrings } from '../i18n'
 import { UNSTUCK_KEY_CODE, UNSTUCK_KEY_LABEL } from '../systems/unstuck'
 import { planCursorHint, type HintPlacement } from './cursorHintPlacement'
@@ -762,11 +762,18 @@ export function Hud() {
   // entry point to hand a remote tester as a link. Fires once, after a short
   // settle so the scene and its streamed chunks are up.
   useEffect(() => {
-    if (openDiagnosisCheckpoint(window.location.search)) return
-    const { start, short } = benchmarkFromUrl(window.location.search)
-    if (!start) return
-    const timer = window.setTimeout(() => void startBenchmarkSafely({ short }), 4000)
-    return () => window.clearTimeout(timer)
+    let unmounted = false
+    let timer: number | undefined
+    void (async () => {
+      if (await resumeBenchmarkDiagnosis(() => unmounted) || unmounted) return
+      if (await openDiagnosisCheckpoint(window.location.search) || unmounted) return
+      const { start, short } = benchmarkFromUrl(window.location.search)
+      if (start) timer = window.setTimeout(() => void startBenchmarkSafely({ short }), 4000)
+    })()
+    return () => {
+      unmounted = true
+      window.clearTimeout(timer)
+    }
   }, [])
 
   return (
