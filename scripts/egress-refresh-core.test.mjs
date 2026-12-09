@@ -111,6 +111,8 @@ describe('only one refresher runs, and a dead one is a loud failure', () => {
   })
   it('does not start a second while ours runs', () => {
     expect(refresherDecision({ pidText: '42\n', cmdlineOf: () => 'node scripts/egress-refresh.mjs --daemon' })).toMatchObject({ start: false })
+    // /proc/<pid>/cmdline is NUL-separated
+    expect(refresherDecision({ pidText: '42', cmdlineOf: () => 'node\0scripts/egress-refresh.mjs\0--daemon\0' })).toMatchObject({ start: false })
   })
   it('reports a recorded refresher that is gone (or a reused pid) as died', () => {
     expect(refresherDecision({ pidText: '42', cmdlineOf: () => '/usr/bin/vim' })).toMatchObject({ start: true, died: true })

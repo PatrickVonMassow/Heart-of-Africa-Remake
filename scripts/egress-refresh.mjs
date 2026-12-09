@@ -12,7 +12,7 @@
 // boot set `allowed-domains` and its static published-CIDR entries stay as they are.
 import { execFileSync, spawn } from 'node:child_process'
 import { promises as dns } from 'node:dns'
-import { appendFileSync, openSync, readFileSync, statSync, truncateSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, openSync, readFileSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { isMainModule } from './is-main.mjs'
 import { repoPath } from './repo-paths.mjs'
@@ -204,6 +204,7 @@ export function armEgressRefresher({ say = (line) => log(line, { loud: true }) }
       stdio: ['ignore', out, out],
       windowsHide: true,
     })
+    closeSync(out) // the child holds its own copy
     child.on('error', (e) => say(failureLine({ kind: 'not-running', detail: `could not start: ${errText(e)}` })))
     if (!child.pid) {
       say(failureLine({ kind: 'not-running', detail: 'spawn returned no pid' }))
