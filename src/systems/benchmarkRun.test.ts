@@ -736,6 +736,32 @@ it('reloads past a probe when low-baseline restoration throws, then retries it',
   expect(result.phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'dpr-0.7').status).toBe('retried')
 })
 
+it('records a prologue restore failure without changing the skipped probe outcome', async () => {
+  const gl = diagnosisContext()
+  // Capture the in-flight marker for the first job and simulate a second page death.
+  const loading = startBenchmark({ diagnosis: true, short: true })
+  const snapshot = structuredClone((await loadDiagnosis())!.checkpoint)
+  useUi.getState().requestBenchAbort()
+  await pump(loading)
+  expect(snapshot.recovery.current).toMatchObject({ probe: DIAGNOSIS_BASELINE })
+  snapshot.recovery.attempts.push({ ...snapshot.recovery.current!, status: 'page-died' })
+  const setPixelRatio = gl.setPixelRatio
+  gl.setPixelRatio = (ratio) => {
+    gl.setPixelRatio = setPixelRatio
+    throw new Error(`prologue rejected DPR ${ratio}`)
+  }
+  vi.mocked(reloadForDiagnosis).mockClear()
+  await pump(startBenchmark({ diagnosis: true, resume: snapshot }))
+  expect(vi.mocked(reloadForDiagnosis)).toHaveBeenCalledOnce()
+  const restarted = (await loadDiagnosis())!.checkpoint
+  expect(restarted.recovery.attempts.at(-1)).toMatchObject({ probe: DIAGNOSIS_BASELINE, status: 'skipped' })
+  expect(restarted.recovery.restoreFailures).toMatchObject([{ probe: DIAGNOSIS_BASELINE, reason: expect.stringContaining('prologue rejected') }])
+  await pump(startBenchmark({ diagnosis: true, resume: restarted }), () => {
+    if (useUi.getState().benchProgress?.config === 'hide-terrain') useUi.getState().requestBenchAbort()
+  })
+  expect(report().rows).toEqual([])
+})
+
 it('waits for baseline scene geometry when only the compositor is drawing', async () => {
   const gl = diagnosisContext()
   gl.info.render.triangles = 1

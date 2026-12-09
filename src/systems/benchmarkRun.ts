@@ -1074,7 +1074,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
           await checkpoint('running')
           return true
         } catch (error) {
-          recovery.attempts.push({ ...job, stage: 'restore', status: 'errored', reason: String(error) })
+          (recovery.restoreFailures ??= []).push({ ...job, reason: String(error) })
           const durable = await checkpoint('running')
           reloading = true
           reloadForDiagnosis(durable)
@@ -1093,6 +1093,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       gpuErrorsAtStart = uncapturedErrors.length + omittedErrors
       const previousRows = rows.length
       let reload = false
+      let measured = false
       try {
         restoreLow()
         if (!phase.placeId) await leaveSettlement()
@@ -1110,7 +1111,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
           void scope.finish()
           probeGpuErrors = null
         }
-        finishDiagnosisJob(recovery, 'measured')
+        measured = true
       } catch (error) {
         rows.length = previousRows
         hitches?.reconcile(() => null)
@@ -1131,9 +1132,15 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       }
       try {
         restoreLow()
+        if (measured) finishDiagnosisJob(recovery, 'measured')
       } catch (error) {
         rows.length = previousRows
-        recovery.attempts.push({ ...job, stage: 'restore', status: 'errored', reason: String(error) })
+        if (measured) {
+          controls('restore')
+          finishDiagnosisJob(recovery, 'errored', String(error))
+        } else {
+          (recovery.restoreFailures ??= []).push({ ...job, reason: String(error) })
+        }
         reload = true
       }
       const durable = await checkpoint('running')
