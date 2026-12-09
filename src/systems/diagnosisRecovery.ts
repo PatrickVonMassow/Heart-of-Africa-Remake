@@ -26,6 +26,7 @@ export interface DiagnosisRecovery {
   pauses: Array<{ at: string; ms: number; position: DiagnosisPosition }>
   storageFailures: Array<{ position: DiagnosisPosition | null; reason: string }>
   activeMs?: number
+  setupFailures?: Array<DiagnosisPosition & { reason: string }>
   finishReason?: string
 }
 

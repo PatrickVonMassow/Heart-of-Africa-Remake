@@ -15,6 +15,7 @@ import { getRenderContext, setRenderContext, type RenderContext } from '../rende
 import { recordDeviceLost, resetGpuHealth } from '../render/gpuHealth'
 import { resetDevAsserts } from './devAssert'
 import { loadDiagnosis, reloadForDiagnosis } from './diagnosisCheckpoint'
+import * as diagnosisResults from './diagnosisResults'
 import type { BenchTimestampPool } from './benchmarkPasses'
 import { BENCH_CONFIGS, BENCH_PHASES, LOW_CONFIG_NAME, benchFrameCounts, type BenchReport } from './benchmark'
 
@@ -838,13 +839,36 @@ it('times out Cairo settling while outgoing frames keep drawing', { timeout: 150
       jumped = true
       now += 121_000
     }
-    if (useUi.getState().benchProgress?.config === 'hide-terrain' && ground && !ground.parent) {
-      slot?.add(ground)
-      useUi.getState().requestBenchAbort()
-    }
   })
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.recovery.attempts).toContainEqual(expect.objectContaining({
     phase: 'settlement-standing', probe: DIAGNOSIS_BASELINE, stage: 'settle', status: 'errored', reason: 'diagnosis: settle timed out',
   }))
+})
+
+it.each([false, true])('bounds failures between probes across reloads (persistent: %s)', { timeout: 15000 }, async (persistent) => {
+  diagnosisContext()
+  const ladder = vi.spyOn(diagnosisResults, 'diagnosisLadder').mockImplementationOnce(() => {
+    throw new Error('test ladder planning failure')
+  })
+  onTestFinished(() => ladder.mockRestore())
+  vi.mocked(reloadForDiagnosis).mockClear()
+  await pump(startBenchmark({ diagnosis: true, short: true }))
+  const snapshot = (await loadDiagnosis())!.checkpoint
+  expect(snapshot.status).toBe('running')
+  expect(snapshot.recovery.finishReason).toBeUndefined()
+  expect(snapshot.recovery.setupFailures).toMatchObject([{ probe: 'adaptive-ladder', reason: 'test ladder planning failure' }])
+  if (persistent) ladder.mockImplementationOnce(() => { throw new Error('test ladder planning failure again') })
+  await pump(startBenchmark({ diagnosis: true, resume: snapshot }))
+  expect(vi.mocked(reloadForDiagnosis)).toHaveBeenCalledOnce()
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.status).toBe('completed')
+  if (persistent) {
+    expect(result.recovery.finishReason).toContain('could not continue after a restart')
+    expect(result.rows).toHaveLength(snapshot.metrics.rows.length)
+  } else {
+    expect(result.recovery.finishReason).toBeUndefined()
+    expect(result.abort).toBeNull()
+    expect(result.rows.length).toBeGreaterThan(snapshot.metrics.rows.length)
+  }
 })

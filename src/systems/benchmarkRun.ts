@@ -1061,6 +1061,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   }
 
   const runDiagnosis = async (): Promise<void> => {
+    delete recovery.finishReason
     recoverDiagnosisJob(recovery)
     let index = 0
     const measure = async (phase: BenchPhase, probe: DiagnosisProbe, retry: boolean): Promise<boolean> => {
@@ -1144,6 +1145,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
     for (const phase of BENCH_PHASES) {
       const initial = diagnosisPhasePlan(phase)
       for (const probe of initial) if (!await measure(phase, probe, false)) return
+      position = { phase: phase.name, probe: 'adaptive-ladder', stage: 'setup' }
       const ladder = recovery.ladder[phase.name] ??= diagnosisLadder(phase, rows)
       for (const probe of ladder) if (!await measure(phase, probe, false)) return
       for (const probe of [...initial, ...ladder]) if (!await measure(phase, probe, true)) return
@@ -1194,11 +1196,19 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         detail: caught instanceof BenchAborted ? 'Esc pressed' : error instanceof Error ? error.message : String(error),
       }
       if (!(caught instanceof BenchAborted)) {
-        recovery.finishReason = diagnosisAbort.detail
         finishDiagnosisJob(recovery, 'errored', diagnosisAbort.detail)
-        reloading = true
-        const durable = await checkpoint('running')
-        reloadForDiagnosis(durable)
+        const failures = recovery.setupFailures ??= []
+        const failedHere = failures.some((entry) => entry.phase === position.phase &&
+          entry.probe === position.probe && entry.stage === position.stage)
+        failures.push({ ...position, reason: diagnosisAbort.detail })
+        if (failedHere) {
+          aborted = false
+          recovery.finishReason = `Diagnosis could not continue after a restart: ${diagnosisAbort.detail}`
+        } else {
+          reloading = true
+          const durable = await checkpoint('running')
+          reloadForDiagnosis(durable)
+        }
       }
     } else if (error instanceof BenchInvalid) {
       // Rows measured before the loss are dropped too: the loss's onset is
