@@ -646,7 +646,7 @@ if (section('low-diagnosis')) {
     const wrongSample = rows.find((row) => row.frame.n !== diagnosis.frames.sample - 1 || row.frame.fps <= 0 ||
       !Number.isFinite(row.cpu.median) || row.place !== phase.place)
     check(`low diagnosis renders all three baselines, DPR and empty floor in ${phase.phase}`,
-      result?.drift.readings.length === 3 && baseline?.pixelRatio === 0.8 && dpr?.pixelRatio === 0.4 &&
+      result?.drift.readings.length === 3 && baseline?.pixelRatio === 0.5 && dpr?.pixelRatio === 0.4 &&
         empty?.triangles < baseline.triangles && wrongSample === undefined,
     JSON.stringify({ baselines: result?.drift.readings.length, baselineDpr: baseline?.pixelRatio, dpr: dpr?.pixelRatio,
       baselineTriangles: baseline?.triangles, emptyTriangles: empty?.triangles, wrongSample }))

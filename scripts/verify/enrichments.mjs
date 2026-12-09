@@ -2786,7 +2786,7 @@ if (section('low-preset-levers')) {
     for (const sp of Object.keys(h)) if (Array.isArray(h[sp])) for (const a of h[sp]) if (!a.dead) { live++; if (a.heldPose) held++ }
     return { dpr: window.__renderer?.getPixelRatio?.() ?? null, thinned, full, missing, fills, held, live }
   }, B)
-  check('LOW: the renderer runs at the sub-1 dpr cap', res.dpr !== null && Math.abs(res.dpr - 0.8) < 1e-6, JSON.stringify(res.dpr))
+  check('LOW: the renderer runs at the sub-1 dpr cap', res.dpr !== null && Math.abs(res.dpr - 0.5) < 1e-6, JSON.stringify(res.dpr))
   const collidable = ['acacia', 'jungle', 'palm', 'baobab', 'kopje']
   const sum = (o, ks) => ks.reduce((n, k) => n + o[k], 0)
   const thin = ['bush', 'rock', 'termite', 'deadtree', 'papyrus']

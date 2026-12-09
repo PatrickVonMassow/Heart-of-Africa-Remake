@@ -208,14 +208,14 @@ export interface QualityPreset {
 
 export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
   // LOW — very frugal, usable on very weak GPUs. Lead with the fill-rate levers
-  // (dpr 0.8, all post off), then drop the sun-shadow passes entirely, then the
+  // (dpr 0.5, all post off), then drop the sun-shadow passes entirely, then the
   // geometry cuts that only weak GPUs feel. Sun shadows OFF is the point-305
   // M1-Pro tuning: the real-GPU benchmark (local/m1pro-bench.json) shows the
   // shadow passes cost ~8.5 ms GPU (resolution-independent — shadow-half moved
   // nothing), 880 extra draw calls (952→72) and ~2 M extra triangles per frame,
   // the biggest remaining lever once dpr + post are already minimal.
   low: {
-    dprCap: 0.8, // calibratable: 0.64x the pixels of dpr 1 — the primary LOW lever (docs/bench/310-projection.md)
+    dprCap: 0.5, // calibratable: one quarter of the pixels of dpr 1
     ssao: false,
     traa: false,
     bloom: false,
