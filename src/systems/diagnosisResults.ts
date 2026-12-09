@@ -71,14 +71,32 @@ export function diagnosisPhaseResults(rows: readonly BenchRow[], recovery: Diagn
         fps: row?.frame.fps ?? null, below20,
         qualifies: row !== undefined && row.frame.fps >= 30 && below20 !== null && below20 <= 0.05 }
     })
-    const qualify = ladder.filter((item) => item.qualifies)
+    const rankedSingleLevers = diagnosisLeverResults(phase, rows)
+    const stockAndSingles = [
+      { probe: 'low-baseline', levers: [], pixelRatio: null, passes: baseline },
+      ...rankedSingleLevers.flatMap(({ probe, levers, passes }) => {
+        const dpr = /^dpr-(0\.\d+)$/.exec(probe)
+        return levers.length || dpr
+          ? [{ probe, levers, pixelRatio: dpr ? Number(dpr[1]) : null, passes }] : []
+      }),
+    ].flatMap(({ passes, ...probe }) => {
+      const fps = mean(passes.map((row) => row.frame.fps))
+      const timed = passes.filter(({ cadence }) => cadence)
+      const n = timed.reduce((count, row) => count + row.frame.n, 0)
+      const below20 = n ? timed.reduce((count, row) => count + (row.cadence?.below20Fps ?? 0), 0) / n : null
+      if (fps === null) return []
+      return [{ ...probe, fps, below20, qualifies: fps >= 30 && below20 !== null && below20 <= 0.05 }]
+    })
+    const candidates = [...ladder, ...stockAndSingles]
+    const qualify = candidates.filter((item) => item.qualifies)
       .sort((a, b) => a.levers.length + Number(a.pixelRatio !== null) -
         b.levers.length - Number(b.pixelRatio !== null) || (b.pixelRatio ?? 1) - (a.pixelRatio ?? 1))[0]
-    const best = qualify ?? ladder.filter((item) => item.fps !== null)
+    const best = qualify ?? candidates.filter((item) => item.fps !== null)
       .sort((a, b) => (b.fps ?? 0) - (a.fps ?? 0) || (a.below20 ?? 1) - (b.below20 ?? 1))[0]
+
     return {
       phase: phase.name,
-      rankedSingleLevers: diagnosisLeverResults(phase, rows),
+      rankedSingleLevers,
       drift: { readings: baseline, frameSpreadMs: spread(baseline.map((r) => r.frame.median)),
         gpuSpreadMs: spread(baseline.flatMap((r) => r.gpu ? [r.gpu.median] : [])) },
       ladder,

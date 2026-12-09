@@ -160,7 +160,7 @@ export function diagnosisReportJson(
   abort: DiagnosisAbort | null,
   recovery?: DiagnosisRecovery,
 ): string {
-  const ranking = rankDiagnosisRows(metrics.rows)
+  const ranking = recovery ? undefined : rankDiagnosisRows(metrics.rows)
   const phases = recovery ? diagnosisPhaseResults(metrics.rows, recovery) : undefined
   const e = metrics.env
   const summary = [
@@ -175,10 +175,10 @@ export function diagnosisReportJson(
     const best = phase.recommended
     const target = best?.qualifies ? 'target met' : 'best measured'
     summary.push(best
-      ? `${phase.phase} · ${target} · ${best.levers.join(', ')}${best.pixelRatio !== null ? ` · DPR ${best.pixelRatio}` : ''} · ${best.fps?.toFixed(1)} fps · ${((best.below20 ?? 0) * 100).toFixed(1)}% below 20 fps`
+      ? `${phase.phase} · ${target} · ${best.levers.join(', ') || (best.pixelRatio === null ? 'low baseline' : 'DPR only')}${best.pixelRatio !== null ? ` · DPR ${best.pixelRatio}` : ''} · ${best.fps?.toFixed(1)} fps · ${((best.below20 ?? 0) * 100).toFixed(1)}% below 20 fps`
       : `${phase.phase} · no GPU-ranked stack measured`)
   }
-  for (const { phase, baselineFps, probes } of phases ? [] : ranking) {
+  for (const { phase, baselineFps, probes } of ranking ?? []) {
     if (baselineFps === null) continue
     summary.push('', `${phase} · low baseline ${baselineFps.toFixed(1)} fps`,
       'Probe → frame ms saved / resulting FPS / CPU ms saved / GPU ms saved')
@@ -213,6 +213,9 @@ export function diagnosisReportJson(
       resumeAvailability: 'Page-death resume was unavailable at each recorded storage failure',
     } : {}),
     openDecisions: [
+      'The gap cause is inferred from the dominant signal at half the measured interval. Presentation includes unaccounted scheduling time.',
+      'After 256 gaps, overlapping long-animation-frame times are retained and their script details are capped.',
+      'Each independently planned pass is retried at phase end. A second device loss for the same lever skips all its pending passes.',
       'The two-layer travel splat folds rock into sand and forest into grass; the independent slope projection is still available.',
       'Sea extent uses a camera-centred square with half-width at the live fog far distance, rounded down to ten world units.',
       'Cairo keeps its original group scope. Travel-only sea and splat shader probes are omitted there. River probes cover the Cairo surface, foam and backdrop.',

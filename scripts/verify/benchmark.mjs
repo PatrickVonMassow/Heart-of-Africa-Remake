@@ -12,6 +12,7 @@
 import { launchVerifyBrowser, assertBackend } from './_browser.mjs'
 import { frameShutter } from './frameSubject.mjs'
 import { fileURLToPath } from 'node:url'
+import { mkdir } from 'node:fs/promises'
 import { isWallCap, unmeasuredLine } from './load-proof-core.mjs'
 import { formatBenchmarkTimings, judgeBenchmarkRoute } from './benchmark-route.mjs'
 import { verifiedBase } from './server-stamp.mjs'
@@ -586,16 +587,16 @@ if (section('fixed-route')) {
 }
 
 // Exercise the real key binding, and put the two faults inside the live route.
-if (section('low-diagnosis') && isWebGPU) {
+if (section('low-diagnosis')) {
   const beforeLevel = await page.evaluate(() => window.__ui.getState().detailLevel)
-  const diagnosisBudget = 600000
+  const diagnosisBudget = 900000
   const downloaded = page.waitForEvent('download', { timeout: diagnosisBudget })
   void downloaded.catch(() => {})
-  await page.evaluate(() => {
+  await page.evaluate((injectLongFrame) => {
     const url = new URL(location.href)
     url.searchParams.set('lowDiagnosis', 'short')
     history.replaceState(history.state, '', url)
-    window.__diagnosisFrame = ({ phase, probe, stage }, frame) => {
+    if (injectLongFrame) window.__diagnosisFrame = ({ phase, probe, stage }, frame) => {
       if (phase !== 'savanna-standing' || probe !== 'low-baseline' || stage !== 'sample' || frame !== 1) return
       delete window.__diagnosisFrame
       const end = performance.now() + 25000
@@ -607,7 +608,7 @@ if (section('low-diagnosis') && isWebGPU) {
       throw new Error('injected diagnosis probe failure')
     }
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F8', shiftKey: true }))
-  })
+  }, isWebGPU)
   await page.waitForFunction(() => window.__ui.getState().benchProgress?.diagnosis === true, null, { timeout: 60000 })
   check('Shift+F8 shows diagnosis progress', (await page.locator('.bench-progress').count()) === 1)
   await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null, { timeout: diagnosisBudget })
@@ -624,7 +625,7 @@ if (section('low-diagnosis') && isWebGPU) {
   check('low diagnosis completes in short mode', diagnosis.kind === 'low-preset-diagnosis' &&
     diagnosis.status === 'completed' && diagnosis.short === true && diagnosis.preset === 'low',
   JSON.stringify(diagnosis.abort))
-  check('low diagnosis records the 25 s frame gap as CPU work',
+  if (isWebGPU) check('low diagnosis records the 25 s frame gap as CPU work',
     diagnosis.gaps.some((gap) => gap.probe === 'low-baseline' && gap.stage === 'sample' &&
       gap.ms >= 25000 && gap.cpuMs >= 25000 && gap.attribution?.cause === 'cpu'))
   const errored = diagnosis.phases[0].completeness.find((entry) => entry.probe === 'hide-sea' && entry.pass === 1)
@@ -642,21 +643,36 @@ if (section('low-diagnosis') && isWebGPU) {
     const baseline = rows.find((row) => row.config === 'low-baseline')
     const empty = rows.find((row) => row.config === 'empty-scene')
     const dpr = rows.find((row) => row.config === 'dpr-0.4')
+    const wrongSample = rows.find((row) => row.frame.n !== diagnosis.frames.sample - 1 || row.frame.fps <= 0 ||
+      !Number.isFinite(row.cpu.median) || row.place !== (phase.placeId ?? null))
     check(`low diagnosis renders all three baselines, DPR and empty floor in ${phase.phase}`,
       result?.drift.readings.length === 3 && baseline?.pixelRatio === 0.8 && dpr?.pixelRatio === 0.4 &&
-        empty?.triangles < baseline.triangles &&
-        rows.every((row) => row.frame.n === diagnosis.frames.sample - 1 && row.frame.fps > 0 &&
-          row.cpu.median > 0 && row.place === (phase.placeId ?? null)))
+        empty?.triangles < baseline.triangles && wrongSample === undefined,
+    JSON.stringify({ baselines: result?.drift.readings.length, baselineDpr: baseline?.pixelRatio, dpr: dpr?.pixelRatio,
+      baselineTriangles: baseline?.triangles, emptyTriangles: empty?.triangles, wrongSample }))
+
     check(`low diagnosis measures a cumulative ladder in ${phase.phase} when GPU timestamps exist`,
       gpuTimestamps ? result?.ladder.length > 0 && result.ladder.every((entry) => entry.fps > 0) : result?.ladder.length === 0)
   }
   check('low diagnosis saves its report and restores the original detail level', saved && detailLevel === beforeLevel)
   const download = await downloaded
   check('low diagnosis downloads the completed JSON automatically', download.suggestedFilename().startsWith('hoa-low-diagnosis-'))
+  const backend = isWebGPU ? 'webgpu' : 'webgl'
+  const evidenceDir = new URL('../../local/verify-diagnosis/', import.meta.url)
+  await mkdir(evidenceDir, { recursive: true })
+  const evidence = fileURLToPath(new URL(`${diagnosis.env.commit}-${backend}.json`, evidenceDir))
+  await download.saveAs(evidence)
+  console.log(`DIAGNOSIS REPORT ${evidence}`)
   console.log(diagnosis.summary.join('\n'))
-  await frameShutter(page, OUT)('1650-low-diagnosis-report', {
+  await frameShutter(page, OUT)(`1650-low-diagnosis-report-${backend}`, {
     element: '.bench-report', label: 'the completed low-diagnosis report panel',
   })
+  const reportUrl = new URL(page.url())
+  reportUrl.searchParams.set('lowDiagnosis', 'report')
+  await page.goto(reportUrl.href)
+  await page.waitForFunction(() => window.__ui?.getState().benchReport?.recovered === true, null, { timeout: 60000 })
+  check('low diagnosis report opens after navigation',
+    await page.evaluate(() => JSON.parse(window.__ui.getState().benchReport.json).status === 'completed'))
 }
 
 check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '))

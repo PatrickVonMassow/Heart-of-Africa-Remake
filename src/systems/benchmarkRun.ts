@@ -641,6 +641,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   let invalidReason: string | null = null
   let position: DiagnosisPosition = { phase: BENCH_PHASES[0].name, probe: DIAGNOSIS_BASELINE, stage: 'setup' }
   let diagnosisAbort: DiagnosisAbort | null = null
+  let diagnosisWorldPhase: BenchPhase['name'] | undefined
   const recovery = options.resume?.recovery ?? newDiagnosisRecovery()
   const gaps: DiagnosisGap[] = recovery.gaps
   const hitches = diagnosis ? captureDiagnosisHitches(ctx.gl, (gap) => { gaps.push(gap) },
@@ -777,8 +778,11 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
     if (timing) timings?.push(timing)
     try {
       const continuingCairo = diagnosisProbe && phase.placeId !== undefined &&
+        diagnosisWorldPhase === phase.name &&
         useGame.getState().mode === 'place' && useGame.getState().placeId === phase.placeId
+      if (diagnosisProbe && !continuingCairo && useGame.getState().mode === 'place') await leaveSettlement()
       const entryCost = continuingCairo ? undefined : resetWorld(phase)
+      if (diagnosisProbe) diagnosisWorldPhase = phase.name
       if (timing) timing.resetEndedAt = performance.now()
       publish(measured ? config.name : null, configIndex, phase.name)
       const sceneNodes = ctx.scene
@@ -1049,7 +1053,21 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
     let index = 0
     const measure = async (phase: BenchPhase, probe: DiagnosisProbe, retry: boolean): Promise<boolean> => {
       const job = { phase: phase.name, probe: probe.name, pass: probe.pass ?? 1, retry }
-      if (!diagnosisJobPending(recovery, job)) return true
+      const before = recovery.attempts.length
+      if (!diagnosisJobPending(recovery, job)) {
+        if (recovery.attempts.length === before) return true
+        try {
+          restoreLow()
+          await checkpoint('running')
+          return true
+        } catch (error) {
+          recovery.attempts.push({ ...job, stage: 'restore', status: 'errored', reason: String(error) })
+          const durable = await checkpoint('running')
+          reloading = true
+          reloadForDiagnosis(durable)
+          return false
+        }
+      }
       position = { phase: phase.name, probe: probe.name, stage: 'setup' }
       beginDiagnosisJob(recovery, job)
       await checkpoint('running')
