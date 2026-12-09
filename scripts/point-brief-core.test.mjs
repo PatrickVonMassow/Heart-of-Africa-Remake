@@ -33,6 +33,7 @@ import {
   buildDocRegistry,
   compareSectionIds,
   estimateTokens,
+  existingWorkBlock,
   extractPointRefs,
   isRenderPoint,
   orientationBlock,
@@ -41,12 +42,51 @@ import {
   parseSliceDeclarations,
   pathsIn,
   plannedCheck,
+  pointBranchRefs,
   parseWorkOrderPoints,
   sliceDocsFor,
   pointTitle,
   resolveSectionRefs,
   workOrderFingerprint,
 } from './point-brief-core.mjs'
+import { recordParkedBranch } from './batch-in-flight-core.mjs'
+
+describe('existing work in the brief', () => {
+  const tip = 'a'.repeat(40)
+  const local = { ref: 'refs/heads/feat/779-prior', tip, behind: 3, worktree: '/path/with space' }
+  const tracked = { ref: 'refs/remotes/origin/feat/779-prior', tip: 'b'.repeat(40), behind: 1 }
+  const refs = [
+    { ref: 'refs/heads/feat/1779-other' },
+    { ref: 'refs/heads/feat/779x-other' },
+    local,
+    tracked,
+  ]
+
+  it('selects only the requested point and reports each ref with its own distance', () => {
+    const matches = pointBranchRefs(refs, '779')
+    expect(matches).toEqual([local, tracked])
+    expect(existingWorkBlock({ branches: matches }).slice(1)).toEqual([
+      `- feat/779-prior at ${tip} · 3 behind main · not parked · worktree "/path/with space"`,
+      `- origin/feat/779-prior at ${tracked.tip} · 1 behind main · not parked`,
+    ])
+    expect(existingWorkBlock({ branches: pointBranchRefs(refs, '77') })).toEqual([])
+  })
+
+  it('honours the park at the local tip and names its reason after expiration', () => {
+    const record = recordParkedBranch({}, local.ref, 'waiting for review', { tip })
+    const lines = existingWorkBlock({ branches: [tracked, local], record })
+    expect(lines[1]).toContain('parked — waiting for review')
+    expect(lines[2]).toContain('parked — waiting for review')
+    expect(existingWorkBlock({ branches: [tracked], record })[1]).toContain('park expired — waiting for review')
+  })
+
+  it('reports unavailable readings separately from an empty census', () => {
+    expect(existingWorkBlock({ readable: false })).toContain('Git refs could not be read.')
+    const lines = existingWorkBlock({ branches: [{ ...local, behind: null }], record: { torn: true } })
+    expect(lines[1]).toContain('distance behind main unknown')
+    expect(lines[1]).toContain('park status unknown (commission record unreadable)')
+  })
+})
 
 const ROOT = resolve(process.cwd())
 

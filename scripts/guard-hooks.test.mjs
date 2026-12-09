@@ -717,6 +717,37 @@ describe('the CLI half of the tooling, spawned', () => {
     expect(line).toMatch(/work-order [0-9a-f]{12}/)
   })
 
+  it('reports checked-out and tracking-only refs using the main checkout park record', () => {
+    const head = git('rev-parse', 'HEAD').stdout.trim()
+    const priorTip = git('rev-parse', 'HEAD^').stdout.trim()
+    const worktree = resolve(repo, 'prior worktree')
+    const branch = 'feat/3-prior'
+    for (const [ref, tip] of [
+      ['refs/heads/main', head],
+      [`refs/heads/${branch}`, priorTip],
+      ['refs/remotes/origin/feat/3-pushed-only', head],
+      ['refs/heads/feat/33-lookalike', head],
+    ]) {
+      const update = git('update-ref', ref, tip)
+      expect(update.status, update.stderr).toBe(0)
+    }
+    const added = git('worktree', 'add', '--', worktree, branch)
+    expect(added.status, added.stderr).toBe(0)
+    write('.claude/commission-record.json', JSON.stringify({
+      parked: { [branch]: { tip: priorTip, reason: 'review in progress' } },
+    }))
+
+    // The fixture commit already contains the scripts; give the linked checkout
+    // the same small, uncommitted work order as the main checkout.
+    writeFileSync(resolve(worktree, 'TASKS.md'), readFileSync(resolve(repo, 'TASKS.md')))
+    const r = node([resolve(worktree, 'scripts', 'point-brief.mjs'), '3'], { cwd: worktree })
+    expect(r.status, r.stderr).toBe(0)
+    expect(r.stdout).toContain(`- ${branch} at ${priorTip} · 1 behind main · parked — review in progress · worktree `)
+    expect(r.stdout).toContain('prior worktree"')
+    expect(r.stdout).toContain(`- origin/feat/3-pushed-only at ${head} · 0 behind main · not parked`)
+    expect(r.stdout).not.toContain('feat/33-lookalike')
+  })
+
   it('exits 1 on a point number that does not exist', () => {
     const r = node([resolve(repo, 'scripts', 'point-brief.mjs'), '9999'])
     expect(r.status).toBe(1)

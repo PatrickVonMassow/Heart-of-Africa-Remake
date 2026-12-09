@@ -35,6 +35,7 @@
 import { createHash } from 'node:crypto'
 import { DEFAULT_SETTING as DEFAULT_LANE_ROUTING, briefLine as laneRoutingBriefLine } from './lane-routing-core.mjs'
 import { MAIN, VENDORS, trailerFor } from './model-lanes.mjs'
+import { normaliseBranchRef, openBranchSlots, pointOfBranch } from './batch-in-flight-core.mjs'
 
 /** Thrown for a failure the reader must see: unknown point, dangling section,
  *  adopted point that exists nowhere. */
@@ -1345,6 +1346,40 @@ function adoptionHeaderLines() {
   ]
 }
 
+/** Keep Git's full ref names so a local branch and its tracking ref can show different tips. */
+export function pointBranchRefs(refs, number) {
+  const point = Number(number)
+  return refs.filter(({ ref }) => pointOfBranch(ref) === point)
+}
+
+/** Git supplies the tip and distance. The commission record supplies only parking state. */
+export function existingWorkBlock({ branches = [], record, readable = true } = {}) {
+  if (!readable) return ['--- EXISTING WORK ---', 'Git refs could not be read.']
+  if (branches.length === 0) return []
+
+  // The slot census uses the local tip when both spellings exist. Keep that
+  // parking decision for the branch while reporting both Git refs.
+  const ordered = [...branches].sort((a, b) => a.ref.localeCompare(b.ref))
+  const { parkedOut, invalidParks } = openBranchSlots({ branches: ordered, parked: record?.parked })
+  const parked = new Map(parkedOut.map(({ ref, reason }) => [ref, reason]))
+  const invalid = new Map(invalidParks.map(({ ref, reason }) => [ref, reason]))
+  return [
+    '--- EXISTING WORK (Git refs in this checkout) ---',
+    ...ordered.map(({ ref, tip, behind, worktree }) => {
+      const name = normaliseBranchRef(ref)
+      const label = ref.replace(/^refs\/(heads|remotes)\//, '')
+      const distance = behind === null ? 'distance behind main unknown' : `${behind} behind main`
+      let park = 'not parked'
+      if (record?.torn) park = 'park status unknown (commission record unreadable)'
+      else if (parked.has(name)) park = `parked — ${parked.get(name)}`
+      else if (invalid.has(name)) park = `invalid park (missing baseline) — ${invalid.get(name)}`
+      else if (record?.parked?.[name]) park = `park expired — ${record.parked[name].reason}`
+      const checkout = worktree ? ` · worktree ${JSON.stringify(worktree)}` : ''
+      return `- ${label} at ${tip} · ${distance} · ${park}${checkout}`
+    }),
+  ]
+}
+
 /** Assemble the brief text from already-resolved parts (pure, no lookups). */
 export function assembleBrief({
   point,
@@ -1354,6 +1389,7 @@ export function assembleBrief({
   referenceMap = [],
   ladder = [],
   orientation = [],
+  existingWork = [],
   revision,
   adopted = [],
   adoptionBeyond = [],
@@ -1365,6 +1401,7 @@ export function assembleBrief({
     'Assembled by scripts/point-brief.mjs from the work order, design.md and the research docs.',
     formatRevisionLine(revision ?? {}),
     '',
+    ...(existingWork.length ? [...existingWork, ''] : []),
     ...headerLines(laneRouting),
     '',
     `--- THE POINT (verbatim, work-order point ${point.number}) ---`,
@@ -1474,6 +1511,7 @@ export function buildBrief({
   revision = {},
   readTree = null,
   diffPaths = [],
+  existingWork = [],
   laneRouting = DEFAULT_LANE_ROUTING,
 }) {
   const all = parseWorkOrderPoints(tasksText)
@@ -1713,6 +1751,7 @@ export function buildBrief({
     referenceMap,
     ladder: render ? VERIFICATION_LADDER : [],
     orientation,
+    existingWork,
     revision: stamp,
     adopted,
     adoptionBeyond,
