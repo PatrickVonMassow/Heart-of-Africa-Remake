@@ -862,6 +862,18 @@
       "why": "Deletion of the review fallback; no player impact, so it queues behind the game-facing work",
       "origin": "machine",
       "place": "last"
+    },
+    "1651": {
+      "at": "2026-12-09T16:16:50.629Z",
+      "why": "small board bookkeeping without player impact; behind the diagnosis run is right",
+      "origin": "machine",
+      "place": "last"
+    },
+    "1652": {
+      "at": "2026-12-09T16:16:51.232Z",
+      "why": "small board-check tightening without player impact; behind the diagnosis run is right",
+      "origin": "machine",
+      "place": "last"
     }
   },
   "boundary": {
@@ -872,7 +884,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-09T14:13:54.621Z",
+    "at": "2026-12-09T16:16:51.236Z",
     "points": [
       184,
       200,
@@ -1058,7 +1070,9 @@
       1647,
       1648,
       1649,
-      1650
+      1650,
+      1651,
+      1652
     ]
   }
 }
