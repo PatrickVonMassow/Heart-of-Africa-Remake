@@ -729,6 +729,20 @@ it('reloads past a probe when low-baseline restoration throws, then retries it',
   expect(result.phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'dpr-0.7').status).toBe('retried')
 })
 
+it('waits for baseline scene geometry when only the compositor is drawing', async () => {
+  const gl = diagnosisContext()
+  gl.info.render.triangles = 1
+  let baselineFrames = 0
+  await pump(startBenchmark({ diagnosis: true, short: true }), () => {
+    const probe = useUi.getState().benchProgress?.config
+    if (probe === DIAGNOSIS_BASELINE && ++baselineFrames === 22) {
+      gl.info.render.triangles = 12_000
+    }
+    if (probe === 'hide-terrain') useUi.getState().requestBenchAbort()
+  })
+  expect(report().rows).toMatchObject([{ config: DIAGNOSIS_BASELINE, readyTimeout: false, triangles: 12_000 }])
+})
+
 it('samples a probe and marks readiness timeout when pipeline compilation stays pending', async () => {
   const gl = diagnosisContext()
   const backend = Object.assign(gl.backend, {

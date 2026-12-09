@@ -822,7 +822,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       }
       // A settlement is sampled only once its scene stands (unmeasured,
       // uncounted frames; the GPU pool is drained, its samples discarded).
-      if (phase.placeId !== undefined && !continuingCairo) {
+      if ((phase.placeId !== undefined && !continuingCairo) || diagnosisProbe?.kind === 'baseline') {
         const budget = benchReadyBudget(short)
         let tris: number[] = []
         let ready = false
@@ -830,14 +830,16 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
           (ctx.gl as unknown as { backend?: PipelineBackend }).backend,
         )
         await waitReadiness(
-          diagnosisProbe && !short ? 90 : budget.maxFrames,
+          diagnosisProbe?.kind === 'baseline' ? 180 : diagnosisProbe && !short ? 90 : budget.maxFrames,
           () => {
             gpu.poll(gpuSink)
             const p = pipelines?.state()
-            // A frame counts only once the outgoing travel scene is gone and the
-            // settlement's pipelines are warm.
-            const travelMounted = sceneNodes.getObjectByName('travel-terrain') !== undefined
-            tris = benchReadinessPush(tris, renderInfo().triangles ?? 0, benchFrameReady(travelMounted, p ?? null))
+            const triangles = renderInfo().triangles ?? 0
+            const outgoing = phase.placeId !== undefined && sceneNodes.getObjectByName('travel-terrain') !== undefined
+            // A fullscreen compositor can draw while the whole scene is still
+            // compiling. It must not be the baseline used for savings or drift.
+            const sceneReady = !diagnosisProbe || triangles > 1
+            tris = benchReadinessPush(tris, triangles, sceneReady && benchFrameReady(outgoing, p ?? null))
             ready = benchTrisStable(tris, budget.stableFrames, budget.tolerance)
           },
           () => ready,

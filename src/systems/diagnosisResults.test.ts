@@ -27,6 +27,17 @@ describe('adaptive diagnosis', () => {
     )
   })
 
+  it('uses the warm baseline for savings and keeps a cold result from qualifying', () => {
+    const recovery = newDiagnosisRecovery()
+    recovery.ladder[phase.name] = diagnosisLadder(phase, rows)
+    const result = diagnosisPhaseResults([
+      ...rows.map((entry) => entry.config === 'low-baseline' ? { ...entry, readyTimeout: true } : entry),
+      { ...row('stack-1', 18, 30), readyTimeout: true },
+    ], recovery)[0]
+    expect(result.rankedSingleLevers.find((x) => x.probe === 'fog-haze-off')?.gpuSavedMs).toBe(65)
+    expect(result.ladder[0].qualifies).toBe(false)
+  })
+
   it('reports drift, both passes, unattempted probes and the smallest stack meeting both cadence targets', () => {
     const recovery = newDiagnosisRecovery()
     recovery.ladder[phase.name] = diagnosisLadder(phase, rows)

@@ -619,7 +619,7 @@ if (section('low-diagnosis')) {
       diagnosis: JSON.parse(state.benchReport.json),
       saved: (await loadDiagnosis())?.report === state.benchReport.json,
       detailLevel: state.detailLevel,
-      gpuTimestamps: window.__renderer.hasFeature('timestamp-query'),
+      gpuTimestamps: window.__renderer.backend.isWebGPUBackend === true && window.__renderer.hasFeature('timestamp-query'),
     }
   })
   check('low diagnosis completes in short mode', diagnosis.kind === 'low-preset-diagnosis' &&

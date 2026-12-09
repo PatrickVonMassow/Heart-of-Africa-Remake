@@ -213,6 +213,7 @@ export function diagnosisReportJson(
       resumeAvailability: 'Page-death resume was unavailable at each recorded storage failure',
     } : {}),
     openDecisions: [
+      'Warm baselines provide the reference when available. Timed-out rows are retained and cannot establish that the target was reached.',
       'The gap cause is inferred from the dominant signal at half the measured interval. Presentation includes unaccounted scheduling time.',
       'After 256 gaps, overlapping long-animation-frame times are retained and their script details are capped.',
       'Each independently planned pass is retried at phase end. A second device loss for the same lever skips all its pending passes.',
