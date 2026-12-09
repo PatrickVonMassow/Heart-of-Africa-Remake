@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { loadDiagnosis, persistDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
+import { DIAGNOSIS_RESTART, diagnosisAtStartup, loadDiagnosis, persistDiagnosis, reloadForDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import { newDiagnosisRecovery } from './diagnosisRecovery'
 
 function checkpoint(savedAt: number): DiagnosisCheckpoint {
@@ -28,7 +28,12 @@ describe('diagnosis checkpoints', () => {
     const fresh = checkpoint(3)
     const denied = () => { throw new Error('local storage denied') }
     const fail = async () => { throw new Error('IndexedDB denied') }
-    await persistDiagnosis(fresh, undefined, denied, fail)
+    expect(await persistDiagnosis(fresh, undefined, denied, fail)).toBe(false)
+    const restart = vi.fn()
+    window.addEventListener(DIAGNOSIS_RESTART, restart, { once: true })
+    reloadForDiagnosis(false)
+    expect(restart).toHaveBeenCalledOnce()
+    expect((await diagnosisAtStartup())?.checkpoint).toBe(fresh)
     expect((await loadDiagnosis(denied, fail))?.checkpoint).toBe(fresh)
     expect(fresh.recovery.storageFailures[0]?.reason).toContain('Page-death resume unavailable')
   })

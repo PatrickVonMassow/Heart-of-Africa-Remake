@@ -3,6 +3,7 @@ import type { DiagnosisRecovery } from './diagnosisRecovery'
 
 const RESUME_KEY = LOW_DIAGNOSIS_CHECKPOINT + ':resume'
 const DB_TIMEOUT_MS = 5000
+export const DIAGNOSIS_RESTART = 'hoa:diagnosis-restart'
 
 export interface DiagnosisCheckpoint {
   version: 1
@@ -10,7 +11,7 @@ export interface DiagnosisCheckpoint {
   status: 'running' | 'completed' | 'aborted'
   recovery: DiagnosisRecovery
   metrics: DiagnosisMetrics
-  deviceRetry?: { startedAt: number; attempts: number }
+  deviceRetry?: { startedAt: number; attempts: number; waitedMs?: number }
 }
 
 interface Snapshot {
@@ -38,16 +39,21 @@ function idbSnapshot(value?: Snapshot): Promise<Snapshot | undefined> {
     open.onsuccess = () => {
       const db = open.result
       if (expired) return db.close()
-      const tx = db.transaction('checkpoint', value ? 'readwrite' : 'readonly')
-      const store = tx.objectStore('checkpoint')
-      const request = value ? store.put(value, RESUME_KEY) : store.get(RESUME_KEY)
-      tx.oncomplete = () => {
+      try {
+        const tx = db.transaction('checkpoint', value ? 'readwrite' : 'readonly')
+        const store = tx.objectStore('checkpoint')
+        const request = value ? store.put(value, RESUME_KEY) : store.get(RESUME_KEY)
+        tx.oncomplete = () => {
+          db.close()
+          finish(null, value ?? request.result)
+        }
+        tx.onabort = () => {
+          db.close()
+          finish(tx.error ?? new Error('IndexedDB checkpoint transaction aborted'))
+        }
+      } catch (error) {
         db.close()
-        finish(null, value ?? request.result)
-      }
-      tx.onabort = () => {
-        db.close()
-        finish(tx.error ?? new Error('IndexedDB checkpoint transaction aborted'))
+        finish(error)
       }
     }
   })
@@ -65,7 +71,7 @@ export async function persistDiagnosis(
   checkpoint: DiagnosisCheckpoint, report?: string,
   local: () => Pick<Storage, 'setItem'> = () => window.localStorage,
   fallback: Fallback = idbSnapshot,
-): Promise<void> {
+): Promise<boolean> {
   const snapshot: Snapshot = { checkpoint, report }
   memory = snapshot
   try {
@@ -73,13 +79,17 @@ export async function persistDiagnosis(
   } catch (error) {
     try {
       await fallback(snapshot)
+      return true
     } catch (secondError) {
-      checkpoint.recovery.storageFailures.push({
-        position: checkpoint.recovery.current ?? checkpoint.recovery.attempts.at(-1) ?? null,
-        reason: `Page-death resume unavailable: ${String(error)}; ${String(secondError)}`,
-      })
+      const reason = `Page-death resume unavailable: ${String(error)}; ${String(secondError)}`
+      if (checkpoint.recovery.storageFailures.at(-1)?.reason !== reason) {
+        checkpoint.recovery.storageFailures.push({
+          position: checkpoint.recovery.current ?? checkpoint.recovery.attempts.at(-1) ?? null,
+          reason,
+        })
+      }
+      return false
     }
-    return
   }
   if (report !== undefined) {
     try {
@@ -88,6 +98,7 @@ export async function persistDiagnosis(
       // The resume snapshot also holds the final report.
     }
   }
+  return true
 }
 
 export async function loadDiagnosis(
@@ -117,6 +128,16 @@ export function diagnosisAtStartup(): ReturnType<typeof loadDiagnosis> {
   return startup ??= loadDiagnosis()
 }
 
-export function reloadForDiagnosis(): void {
-  window.location.reload()
+export function reloadForDiagnosis(durable = true): void {
+  if (durable) window.location.reload()
+  else {
+    // When both stores are blocked, remount the renderer without losing the
+    // checkpoint held by the current document.
+    startup = Promise.resolve(memory)
+    window.dispatchEvent(new Event(DIAGNOSIS_RESTART))
+  }
+}
+
+export function replaceInMemoryDiagnosisReport(report: string): void {
+  if (memory) memory.report = report
 }

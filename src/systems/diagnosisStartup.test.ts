@@ -9,6 +9,7 @@ vi.mock('./diagnosisCheckpoint', () => ({
   diagnosisAtStartup: vi.fn(),
   persistDiagnosis: vi.fn(),
   reloadForDiagnosis: vi.fn(),
+  replaceInMemoryDiagnosisReport: vi.fn(),
 }))
 
 function running(): DiagnosisCheckpoint {
@@ -45,6 +46,7 @@ describe('diagnosis startup recovery', () => {
 
   it('backs off with the original backend, then reports only after the ten-minute retry window', async () => {
     vi.useFakeTimers()
+    vi.mocked(persistDiagnosis).mockResolvedValue(true)
     const checkpoint = running()
     const startedAt = Date.now()
     const start = vi.fn(async () => {})
@@ -56,11 +58,11 @@ describe('diagnosis startup recovery', () => {
     expect(start).not.toHaveBeenCalled()
     expect(reloadForDiagnosis).toHaveBeenCalledOnce()
     expect(persistDiagnosis).toHaveBeenCalledWith(expect.objectContaining({
-      status: 'running', deviceRetry: { startedAt, attempts: 1 },
+      status: 'running', deviceRetry: { startedAt, attempts: 1, waitedMs: 2000 },
     }))
     vi.setSystemTime(startedAt + DEVICE_RETRY_MS - 250)
     vi.mocked(diagnosisAtStartup).mockResolvedValue({ checkpoint: {
-      ...checkpoint, deviceRetry: { startedAt, attempts: 30 },
+      ...checkpoint, deviceRetry: { startedAt, attempts: 30, waitedMs: DEVICE_RETRY_MS - 250 },
     } })
     result = resumeDiagnosis(() => false, start)
     await vi.advanceTimersByTimeAsync(250)

@@ -3,6 +3,8 @@
 // defeat overlays and the debug menu. All player-visible
 // text comes from the language files (design.md §17 localization).
 
+import { DIAGNOSIS_RESTART } from '../systems/diagnosisCheckpoint'
+
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { healthState, listCheckpoints, canCampHere, useGame, type EquipmentId } from '../state/store'
 import { TREASURE_IDS } from '../systems/economy'
@@ -764,6 +766,8 @@ export function Hud() {
   useEffect(() => {
     let unmounted = false
     let timer: number | undefined
+    const restart = () => { void resumeBenchmarkDiagnosis(() => unmounted) }
+    window.addEventListener(DIAGNOSIS_RESTART, restart)
     void (async () => {
       if (await resumeBenchmarkDiagnosis(() => unmounted) || unmounted) return
       if (await openDiagnosisCheckpoint(window.location.search) || unmounted) return
@@ -772,6 +776,7 @@ export function Hud() {
     })()
     return () => {
       unmounted = true
+      window.removeEventListener(DIAGNOSIS_RESTART, restart)
       window.clearTimeout(timer)
     }
   }, [])

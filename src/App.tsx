@@ -13,9 +13,9 @@ import { enableAsyncPipelineCompile, type PipelineBackend } from './render/async
 import { enableStagedTextureUpload } from './render/stagedTextureUpload'
 import { enableWebgpuPipelineReuse } from './render/webgpuPipelineReuse'
 import { hasWebgpuAdapter, renderSupportNow } from './render/renderSupport'
-import { armGpuHealth } from './render/gpuHealth'
+import { armGpuHealth, resetGpuHealth } from './render/gpuHealth'
 import { keepProjectedLabelsClear } from './render/hudLabelPlacement'
-import { diagnosisAtStartup } from './systems/diagnosisCheckpoint'
+import { DIAGNOSIS_RESTART, diagnosisAtStartup } from './systems/diagnosisCheckpoint'
 import { Hud } from './ui/Hud'
 import { AmbienceController } from './ui/AmbienceController'
 
@@ -81,6 +81,18 @@ export default function App() {
       live = false
     }
   }, [renderable])
+  const [canvasGeneration, setCanvasGeneration] = useState(0)
+  useEffect(() => {
+    const restart = () => {
+      setRenderContext(null)
+      resetGpuHealth()
+      useUi.getState().setDeviceLost(false)
+      setRenderable(true)
+      setCanvasGeneration((value) => value + 1)
+    }
+    window.addEventListener(DIAGNOSIS_RESTART, restart)
+    return () => window.removeEventListener(DIAGNOSIS_RESTART, restart)
+  }, [])
   // Pre-warm the read-aloud model shortly after mount (point 117) so the first
   // narration only synthesizes rather than cold-loading the model, and so the
   // WebGPU cold-load's one-time ~15 s GPU stall (user-accepted, reversing point
@@ -101,6 +113,7 @@ export default function App() {
     <div ref={root} className={touchActive ? 'game-root touch-active' : 'game-root'}>
       {renderable && (
         <Canvas
+          key={canvasGeneration}
           camera={{ fov: 50, near: 0.1, far: 2000, position: [0, 40, 20] }}
           dpr={dprCap ?? undefined}
           shadows
@@ -126,6 +139,7 @@ export default function App() {
               try {
                 await renderer.init()
               } catch {
+                setRenderable(false)
                 return new Promise<THREE.WebGPURenderer>(() => {})
               }
             } else await renderer.init()

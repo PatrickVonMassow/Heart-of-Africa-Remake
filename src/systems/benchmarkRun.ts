@@ -91,7 +91,7 @@ import {
   type DiagnosisStage,
 } from './lowDiagnosis'
 
-import { persistDiagnosis, reloadForDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
+import { persistDiagnosis, reloadForDiagnosis, replaceInMemoryDiagnosisReport, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import {
   beginDiagnosisJob, DIAGNOSIS_STALL_MS, diagnosisJobPending, diagnosisVisibility, DiagnosisStall,
   DiagnosisWaitTimeout, finishDiagnosisJob, newDiagnosisRecovery, recoverDiagnosisJob,
@@ -1027,9 +1027,9 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   }
 
   let savedAt = options.resume?.savedAt ?? 0
-  const checkpoint = async (status: DiagnosisCheckpoint['status'], report?: string): Promise<void> => {
+  const checkpoint = (status: DiagnosisCheckpoint['status'], report?: string): Promise<boolean> => {
     savedAt = Math.max(Date.now(), savedAt + 1)
-    await persistDiagnosis({ version: 1, savedAt, status, metrics: reportMetrics(), recovery }, report)
+    return persistDiagnosis({ version: 1, savedAt, status, metrics: reportMetrics(), recovery }, report)
   }
 
   const restoreLow = (): void => {
@@ -1103,10 +1103,10 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         recovery.attempts.push({ ...job, stage: 'restore', status: 'errored', reason: String(error) })
         reload = true
       }
-      await checkpoint('running')
+      const durable = await checkpoint('running')
       if (!reload) return true
       reloading = true
-      reloadForDiagnosis()
+      reloadForDiagnosis(durable)
       return false
     }
     for (const phase of BENCH_PHASES) {
@@ -1165,8 +1165,8 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         recovery.finishReason = diagnosisAbort.detail
         finishDiagnosisJob(recovery, 'errored', diagnosisAbort.detail)
         reloading = true
-        await checkpoint('running')
-        reloadForDiagnosis()
+        const durable = await checkpoint('running')
+        reloadForDiagnosis(durable)
       }
     } else if (error instanceof BenchInvalid) {
       // Rows measured before the loss are dropped too: the loss's onset is
@@ -1204,8 +1204,13 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   if (diagnosis) {
     if (reloading) return
     const status = aborted ? 'aborted' : 'completed'
-    const json = diagnosisReportJson(reportMetrics(), status, aborted ? position : null, gaps, diagnosisAbort, recovery)
-    await checkpoint(status, json)
+    if (aborted) finishDiagnosisJob(recovery, 'skipped', 'Esc pressed before the probe completed')
+    const report = () => diagnosisReportJson(reportMetrics(), status, aborted ? position : null, gaps, diagnosisAbort, recovery)
+    let json = report()
+    if (!await checkpoint(status, json)) {
+      json = report()
+      replaceInMemoryDiagnosisReport(json)
+    }
     if (!aborted) downloadBenchmarkFile(diagnosisFilename(backend, startedAt), json)
     useUi.getState().setBenchReport({
       filename: diagnosisFilename(backend, startedAt),
