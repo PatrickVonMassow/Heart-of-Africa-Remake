@@ -105,6 +105,7 @@ import { downloadBenchmarkFile } from './diagnosisStartup'
 interface DiagnosisFrameControl {
   visibility: DiagnosisVisibility
   observe: (startedAt: number, cpuAt?: number, cpuEnd?: number) => void
+  beforeFrame?: () => void
   failure: () => Error | null
   stage: DiagnosisStage
 }
@@ -413,6 +414,13 @@ function runFrames(
     const offBefore = addEffect(() => {
       cpuStart = performance.now()
       startedAt = control?.visibility.activeNow() ?? cpuStart
+      if (!control?.visibility.hidden()) {
+        try {
+          control?.beforeFrame?.()
+        } catch (error) {
+          finish(error instanceof Error ? error : new Error(String(error)))
+        }
+      }
       if (diagnostics) {
         boundaries = {}
         observeBenchmarkCpuFrame(boundaries)
@@ -662,6 +670,11 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       failure,
       visibility,
       stage,
+      ...(import.meta.env.DEV ? {
+        beforeFrame: () => (window as Window & {
+          __diagnosisFrame?: (position: DiagnosisPosition, frame: number) => void
+        }).__diagnosisFrame?.(position, frame),
+      } : {}),
       observe(start: number, cpuAt?: number, cpuEnd?: number) {
         const measurement = cpuAt !== undefined && cpuEnd !== undefined
           ? { at: cpuAt, end: cpuEnd, cpuMs: cpuEnd - cpuAt, rendererFrame: ctx.gl.info.frame }
@@ -1055,6 +1068,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       try {
         restoreLow()
       } catch (error) {
+        rows.length = previousRows
         recovery.attempts.push({ ...job, stage: 'restore', status: 'errored', reason: String(error) })
         reload = true
       }

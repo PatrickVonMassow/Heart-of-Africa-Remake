@@ -53,7 +53,9 @@ export function diagnosisPhaseResults(rows: readonly BenchRow[], recovery: Diagn
       const attempts = recovery.attempts.filter((a) => a.phase === phase.name && a.probe === probe.name &&
         a.pass === (probe.pass ?? 1))
       const last = attempts.at(-1)
-      const status = last?.status === 'measured' && (last.retry || attempts.length > 1) ? 'retried' : last?.status
+      let status: string | undefined = last?.status
+      if (last?.status === 'measured' && (last.retry || attempts.length > 1)) status = 'retried'
+      if (last?.status === 'device-loss') status = 'errored'
       return {
         probe: probe.name, pass: probe.pass, status: status ?? 'skipped',
         reason: last?.reason ?? (last ? null : recovery.finishReason ?? 'Probe had not run when this report was saved'),

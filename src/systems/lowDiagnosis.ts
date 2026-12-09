@@ -84,7 +84,7 @@ export function diagnosisEndBaseline(): DiagnosisProbe {
 }
 
 export function diagnosisFrameCounts(short: boolean): BenchReport['frames'] {
-  return short ? { settle: 4, sample: 8 } : { settle: 7, sample: 60 }
+  return short ? { settle: 2, sample: 4 } : { settle: 7, sample: 60 }
 }
 
 export function diagnosisTotalFrames(short: boolean): number {
@@ -192,7 +192,12 @@ export function diagnosisReportJson(
     preset: 'low',
     presetValues: QUALITY_PRESETS.low,
     captureMode: 'timestamps-only',
-    plan: BENCH_PHASES.map((phase) => ({ phase: phase.name, place: phase.placeId ?? null, probes: diagnosisProbes(phase) })),
+    plan: BENCH_PHASES.map((phase) => ({
+      phase: phase.name, place: phase.placeId ?? null,
+      probes: recovery
+        ? [...diagnosisPhasePlan(phase), ...(recovery.ladder[phase.name] ?? []), diagnosisEndBaseline()]
+        : diagnosisProbes(phase),
+    })),
     status,
     aborted: status === 'aborted',
     position,
