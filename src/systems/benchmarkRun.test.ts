@@ -4,6 +4,7 @@
 // fps. R3F's frame hooks are replaced by a pump this test drives.
 
 import { Group, Scene } from 'three/webgpu'
+import { enableAsyncPipelineCompile } from '../render/asyncPipelines'
 import { renderWithDiagnosis } from '../render/diagnosisRender'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { freshGame, withWorld } from '../test/store'
@@ -726,4 +727,66 @@ it('reloads past a probe when low-baseline restoration throws, then retries it',
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.status).toBe('completed')
   expect(result.phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'dpr-0.7').status).toBe('retried')
+})
+
+it('samples a probe and marks readiness timeout when pipeline compilation stays pending', async () => {
+  const gl = diagnosisContext()
+  const backend = Object.assign(gl.backend, {
+    createRenderPipeline: (_object: unknown, pending: unknown[] | null) => {
+      pending?.push(new Promise(() => {}))
+    },
+  })
+  const pipelines = enableAsyncPipelineCompile(backend)
+  onTestFinished(() => pipelines?.restore())
+  backend.createRenderPipeline({}, null)
+  await pump(startBenchmark({ diagnosis: true, short: true }), () => {
+    if (useUi.getState().benchProgress?.config === 'hide-terrain') useUi.getState().requestBenchAbort()
+  })
+  expect(report().rows).toMatchObject([{ config: DIAGNOSIS_BASELINE, readyTimeout: true }])
+})
+
+it('reloads past a timed-out timestamp readback without aborting diagnosis', { timeout: 15000 }, async () => {
+  const gl = diagnosisContext()
+  const backend = Object.assign(gl.backend, { isWebGPUBackend: true, trackTimestamp: false })
+  const live = Object.assign(gl, {
+    backend,
+    hasFeature: () => true,
+    resolveTimestampsAsync: () => new Promise<number>(() => {}),
+  })
+  let now = 100
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  onTestFinished(() => clock.mockRestore())
+  const hook = window as Window & { __diagnosisFrame?: (position: { stage: string }, frame: number) => void }
+  let readbackNext = false
+  let held = false
+  hook.__diagnosisFrame = ({ stage }, frame) => {
+    if (stage === 'sample' && frame === diagnosisFrameCounts(true).sample - 1) readbackNext = true
+  }
+  onTestFinished(() => { delete hook.__diagnosisFrame })
+  vi.mocked(reloadForDiagnosis).mockClear()
+  await pump(startBenchmark({ diagnosis: true, short: true }), async () => {
+    now += 16
+    if (readbackNext && !held) {
+      held = true
+      now += 121_000
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+  })
+  const snapshot = (await loadDiagnosis())!.checkpoint
+  expect(snapshot.status).toBe('running')
+  expect(snapshot.recovery.attempts.at(-1)).toMatchObject({
+    probe: DIAGNOSIS_BASELINE, status: 'errored', stage: 'gpu-readback', reason: 'diagnosis: gpu-readback timed out',
+  })
+  expect(vi.mocked(reloadForDiagnosis)).toHaveBeenCalledOnce()
+  live.resolveTimestampsAsync = async () => 6
+  // Resume the route and hand off to Esc as soon as the real measured ladder starts.
+  let stackMeasured = false
+  await pump(startBenchmark({ diagnosis: true, resume: snapshot }), () => {
+    if (useUi.getState().benchProgress?.config === 'stack-2') {
+      stackMeasured = true
+      useUi.getState().requestBenchAbort()
+    }
+  })
+  expect(stackMeasured).toBe(true)
+  expect(report().rows).toContainEqual(expect.objectContaining({ config: 'stack-1', gpu: expect.objectContaining({ median: 6 }) }))
 })

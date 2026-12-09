@@ -55,6 +55,7 @@ export function recoverDiagnosisJob(state: DiagnosisRecovery): void {
 
 export function diagnosisJobPending(state: DiagnosisRecovery, job: DiagnosisJob): boolean {
   const attempts = state.attempts.filter((attempt) => sameJob(attempt, job))
+  if (attempts.some(({ status }) => status === 'measured') && attempts.at(-1)?.status === 'measured') return false
   const deviceLosses = state.attempts.filter((a) => a.phase === job.phase && a.probe === job.probe &&
     a.status === 'device-loss')
   const deaths = attempts.filter((attempt) => attempt.status === 'page-died')

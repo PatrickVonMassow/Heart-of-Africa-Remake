@@ -37,6 +37,21 @@ describe('diagnosis recovery', () => {
     expect(reloaded.attempts.map(({ status }) => status)).toEqual(['page-died', 'page-died', 'skipped'])
   })
 
+  it('preserves a completed pass when the same lever loses the device twice on its other pass', () => {
+    const state = newDiagnosisRecovery()
+    beginDiagnosisJob(state, first)
+    finishDiagnosisJob(state, 'measured')
+    const second = { ...first, pass: 2 }
+    beginDiagnosisJob(state, second)
+    finishDiagnosisJob(state, 'device-loss')
+    beginDiagnosisJob(state, { ...second, retry: true })
+    finishDiagnosisJob(state, 'device-loss')
+    expect(diagnosisJobPending(state, first)).toBe(false)
+    expect(diagnosisJobPending(state, second)).toBe(false)
+    expect(state.attempts.at(-1)).toMatchObject({ status: 'skipped', pass: 2 })
+    expect(state.attempts.filter(({ pass }) => pass === 1)).toMatchObject([{ status: 'measured' }])
+  })
+
   it('freezes the watchdog clock while hidden and reports the pause on return', () => {
     let now = 100
     const doc = Object.assign(new EventTarget(), { hidden: false })
