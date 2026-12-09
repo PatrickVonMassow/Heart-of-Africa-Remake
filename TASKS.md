@@ -4925,3 +4925,25 @@ put it is the mistake this line exists to stop.
   Tests: `handwriting --section=entry-written` on both backends; frame 81 judged on both.
   Source: two agent findings of 08.12.2026 19:12 UTC via the findings carrier.
   Bundle: Testinfrastruktur.
+
+- [ ] 1648. Cross-vendor follow-up review of the egress refresher (658)
+  Cross-vendor follow-up review of the egress refresher commits (point 658, range 2c6967621..415008b79, merged in 3f2647bac).
+
+  All reviews of that range on 09.12.2026 between 04:43 and 04:46 UTC were done by Opus 4.8, a same-vendor fallback, because the OpenAI quota had run out overnight. The OpenAI lane is reachable again (measured 09.12.2026 11:21: api.openai.com HTTP 421, chatgpt.com HTTP 200).
+
+  Done when:
+  - The cross-vendor lane has reviewed the range through scripts/cross-review.mjs, and the result is recorded in .claude/mechanism-reviews.jsonl.
+  - Every finding from it is filed as its own point or in docs/backlog.md, following the CLAUDE.md §2 finding intake.
+  - The egress refresher is running again (node scripts/batch-launcher.mjs --arm). At session start it had not renewed for 321 minutes, while the launcher was re-armed.
+  Source: user request of 09.12.2026 10:23 UTC via the findings carrier (session unknown).
+
+- [ ] 1649. Drop the Opus 4.8 review fallback: review waits for Sol
+  User decision 09.12.2026: "Opus 4.8 raus, Review wartet auf Sol".
+
+  Target state:
+  - The main-fallback role (Opus 4.8) is removed from every review chain in scripts/cross-review-core.mjs (REVIEW_CHAINS) and from the lane registry scripts/model-lanes.mjs (fallback record, EXECUTION_ROLES, cliKeys opus48). Legacy readers that only parse old ledger rows may keep recognising the name.
+  - Review of work authored by Anthropic models (main or scarce): when the cross lane (Sol) is unreachable or out of quota, there is no hand-over to another Anthropic model. The review WAITS. The point stays unmerged with a recorded "waiting for cross lane" state, and the batch goes on with other work. It is retried once Sol is reachable again.
+  - Work Sol co-authored keeps its role-swap review by an Anthropic model (crossAuthored chain without main-fallback).
+  - Any doc, help text or test naming Opus 4.8 as a review fallback is updated or deleted.
+  - This is a deletion/simplification under the CLAUDE.md §2 infrastructure freeze: no new guard or ledger field. Reuse the existing unavailable/retry state.
+  Source: user request of 09.12.2026 10:26 UTC via the findings carrier (session unknown).
