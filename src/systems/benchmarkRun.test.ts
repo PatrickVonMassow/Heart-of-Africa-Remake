@@ -594,19 +594,23 @@ it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo
 it.each(['escape', 'error'] as const)('records %s while preserving prior probe rows', { timeout: 15000 }, async (reason) => {
   diagnosisContext()
   let injected = false
-  let duringProbe = 0
+  let throwOnDraw = false
   let now = 100
   const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
-  onTestFinished(() => clock.mockRestore())
-  await pump(startBenchmark({ diagnosis: true, short: true }), () => {
-    now += 600
-    if (injected || useUi.getState().benchProgress?.config !== 'hide-terrain' || ++duringProbe !== 3) return
+  const hook = window as Window & { __diagnosisFrame?: (position: { probe: string; stage: string }) => void }
+  hook.__diagnosisFrame = ({ probe, stage }) => {
+    if (injected || probe !== 'hide-terrain' || stage !== 'sample') return
     injected = true
     if (reason === 'escape') useUi.getState().requestBenchAbort()
+    else throwOnDraw = true
+  }
+  onTestFinished(() => { delete hook.__diagnosisFrame; clock.mockRestore() })
+  await pump(startBenchmark({ diagnosis: true, short: true }), () => {
+    now += 600
   }, () => {
     renderWithDiagnosis(() => {
-      if (duringProbe === 3 && reason === 'error') {
-        duringProbe++
+      if (throwOnDraw) {
+        throwOnDraw = false
         throw new Error('test render failure')
       }
     }, () => {}, 1 / 60)
