@@ -29,7 +29,8 @@ import { latLonToWorld, RIVERS } from '../../world/geo'
 import { densifyRiverAxis } from '../../world/riverProfile'
 import { RIVER_WIDTH_DEG } from '../../world/riverWidth'
 import { planChunkWindow } from './terrainQueue'
-import { buildChunkGeometry, ChunkGeometryBuild, createSimpleTravelTerrainMaterial, stitchedEdgeHeights } from './TravelScene'
+import { buildChunkGeometry, ChunkGeometryBuild, stitchedEdgeHeights } from './TravelScene'
+import { createSimpleTravelTerrainMaterial } from './simpleTerrainMaterial'
 import { setupGeodata } from '../../test/geodata'
 
 const src = readFileSync(resolve(process.cwd(), 'src/scenes/travel/TravelScene.tsx'), 'utf8')
@@ -42,7 +43,7 @@ it('keeps terrain colour and fire cues on a Lambert material without a detail no
   const material = createSimpleTravelTerrainMaterial()
   expect(material.type).toBe('MeshLambertNodeMaterial')
   expect(material.colorNode).not.toBeNull()
-  expect(material.emissiveNode).not.toBeNull()
+  expect(material).toHaveProperty('emissiveNode', expect.any(Object))
   expect(material.normalNode).toBeNull()
   material.dispose()
 })

@@ -87,6 +87,7 @@ import { CURRENT_WEATHER, nileFloodAt, okavangoFloodAt, seasonalSnowAt, sunDimFa
 import { crownCollapse, drynessFromTint, FLORA_COLOR_LIFT, groundSprout, seasonTintNode, wetGroundColor, wetGroundRoughness } from '../../render/seasonTint'
 import { seasonalSnowNode, setSeasonalSnow } from '../../render/seasonalSnow'
 import { bloodGroundColor, bloodGroundRoughness, groundStainMask } from '../../render/groundStains'
+import { createSimpleTravelTerrainMaterial } from './simpleTerrainMaterial'
 import { burnEmberEmissive, burnScarColor, burnScarMask } from './burnScarNode'
 import { RiversAndLakes } from './Rivers'
 import { NILE_FLOOD, waterSurfaceY } from './waterSurface'
@@ -580,16 +581,6 @@ const FAR_TERRAIN_MATERIAL = (() => {
   return m
 })()
 const SIMPLE_FAR_TERRAIN_MATERIAL = new THREE.MeshLambertNodeMaterial({ vertexColors: true })
-export function createSimpleTravelTerrainMaterial(): THREE.MeshLambertNodeMaterial {
-  const material = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide })
-  const tint = seasonTintNode(vertexColor().rgb, seasonFieldTintNode())
-  material.colorNode = bloodGroundColor(
-    burnScarColor(wetGroundColor(seasonalSnowNode(tint)), burnScarMask()),
-    groundStainMask(),
-  )
-  material.emissiveNode = burnEmberEmissive()
-  return material
-}
 let simpleTerrainMaterial: THREE.MeshLambertNodeMaterial | null = null
 
 const REMAINS_MATERIAL = new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true })

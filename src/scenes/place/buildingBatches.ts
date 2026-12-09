@@ -13,8 +13,10 @@ export function batchBuildingMeshes(root: Group, materials: ReadonlySet<Material
     const { geometry, material } = object
     if (geometry.morphAttributes.position || geometry.drawRange.count !== Infinity ||
       object.matrixWorld.determinant() <= 0) return
-    const attributes = Object.entries(geometry.attributes).sort(([a], [b]) => a.localeCompare(b))
-    const format = attributes.map(([name, attr]) => [name, attr.itemSize, attr.normalized, attr.array.constructor.name])
+    const format = Object.keys(geometry.attributes).sort().map((name) => {
+      const attr = geometry.getAttribute(name)
+      return [name, attr.itemSize, attr.normalized, attr.array.constructor.name]
+    })
     const key = JSON.stringify([material.id, object.castShadow, object.receiveShadow,
       object.layers.mask, object.renderOrder, object.frustumCulled, geometry.index !== null, format])
     const group = groups.get(key) ?? []
