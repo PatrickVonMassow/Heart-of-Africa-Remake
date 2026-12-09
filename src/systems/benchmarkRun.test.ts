@@ -11,7 +11,7 @@ import { freshGame, withWorld } from '../test/store'
 import { useUi } from '../state/ui'
 import { useGame } from '../state/store'
 import { markBenchmarkPostStart, markBenchmarkSceneStart } from '../render/benchmarkFrame'
-import { setRenderContext, type RenderContext } from '../render/renderContext'
+import { getRenderContext, setRenderContext, type RenderContext } from '../render/renderContext'
 import { recordDeviceLost, resetGpuHealth } from '../render/gpuHealth'
 import { resetDevAsserts } from './devAssert'
 import { loadDiagnosis, reloadForDiagnosis } from './diagnosisCheckpoint'
@@ -803,4 +803,38 @@ it('reloads past a timed-out timestamp readback without aborting diagnosis', { t
   })
   expect(stackMeasured).toBe(true)
   expect(report().rows).toContainEqual(expect.objectContaining({ config: 'stack-1', gpu: expect.objectContaining({ median: 6 }) }))
+})
+
+it('times out Cairo settling while outgoing frames keep drawing', { timeout: 15000 }, async () => {
+  diagnosisContext()
+  const scene = getRenderContext()!.scene
+  let now = 100
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  let ground: ReturnType<typeof scene.getObjectByName>
+  let slot: NonNullable<typeof ground>['parent'] = null
+  let jumped = false
+  const hook = window as Window & { __diagnosisFrame?: (position: { phase: string; probe: string; stage: string }) => void }
+  hook.__diagnosisFrame = (position) => {
+    if (position.phase !== 'settlement-standing' || position.probe !== DIAGNOSIS_BASELINE ||
+        position.stage !== 'settle' || ground) return
+    ground = scene.getObjectByName('ground-disc')!
+    slot = ground.parent
+    ground.removeFromParent()
+  }
+  onTestFinished(() => { delete hook.__diagnosisFrame; clock.mockRestore() })
+  await pump(startBenchmark({ diagnosis: true, short: true }), () => {
+    now += 16
+    if (ground && !jumped) {
+      jumped = true
+      now += 121_000
+    }
+    if (useUi.getState().benchProgress?.config === 'hide-terrain' && ground && !ground.parent) {
+      slot?.add(ground)
+      useUi.getState().requestBenchAbort()
+    }
+  })
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.recovery.attempts).toContainEqual(expect.objectContaining({
+    phase: 'settlement-standing', probe: DIAGNOSIS_BASELINE, stage: 'settle', status: 'errored', reason: 'diagnosis: settle timed out',
+  }))
 })

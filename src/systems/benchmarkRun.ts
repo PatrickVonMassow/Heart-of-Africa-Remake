@@ -409,6 +409,7 @@ function runFrames(
     let boundaries: BenchCpuBoundaries | null = null
     let lastFrameAt = control?.visibility.activeNow() ?? performance.now()
     const began = lastFrameAt
+    let lastAcceptedAt = began
     let startedAt = lastFrameAt
     let visibilityChanges = control?.visibility.changes()
     let done = false
@@ -449,6 +450,7 @@ function runFrames(
         if (control) lastFrameAt = control.visibility.activeNow()
         if (acceptFrame && !acceptFrame()) return
         if (!control) lastFrameAt = now
+        else lastAcceptedAt = lastFrameAt
         seen++
         collect?.push({
           startedAt,
@@ -476,8 +478,11 @@ function runFrames(
       if (now - lastFrameAt >= (control ? DIAGNOSIS_STALL_MS : FRAME_STALL_MS)) {
         control?.recordStall(now)
         finish(control ? new DiagnosisStall(seen) : new Error('benchmark: no frames'))
-      } else if (control && now - began >= DIAGNOSIS_STALL_MS &&
-          (control.stage === 'readiness' || control.stage === 'setup' || control.stage === 'restore')) {
+      } else if (control && (
+        (control.stage === 'settle' && acceptFrame && now - lastAcceptedAt >= DIAGNOSIS_STALL_MS) ||
+        (now - began >= DIAGNOSIS_STALL_MS &&
+          (control.stage === 'readiness' || control.stage === 'setup' || control.stage === 'restore'))
+      )) {
         finish(new DiagnosisWaitTimeout(`diagnosis: ${control.stage} timed out`))
       }
     }, 1000)
