@@ -913,6 +913,29 @@ try {
         // Drawing the new view can compile pipelines. Start the toast at the shutter.
         const drawn = await waitForSceneReady(page, { mode: 'drawn' })
         assert(!drawn.timedOut, `HUD layout scene did not finish drawing ${stamp}: ${drawn.reason}`)
+        // Point 1646: on WebGL 2 the frame stood without Chief and villagers. Judge
+        // the projection at the shutter: shown, inside the view, pipelines warm.
+        // The narrow portrait view frames only the Chief's hut, so villagers are
+        // asked of the desktop view.
+        const figures = await d.read(() => {
+          const cam = window.__placeCamera
+          cam.updateMatrixWorld()
+          const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true }
+          const inView = (o) => {
+            if (!shown(o)) return false
+            const v = o.getWorldPosition(o.position.clone()).project(cam)
+            return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 && v.z >= -1 && v.z <= 1
+          }
+          const chief = window.__placeScene.getObjectByName('chief')
+          const ofChief = (o) => { for (let p = o; p; p = p.parent) if (p === chief) return true; return false }
+          let villagers = 0
+          window.__placeScene.traverse((o) => { if (o.name === 'figure-head' && !ofChief(o) && inView(o)) villagers++ })
+          const p = window.__shaderPipelines?.() ?? null
+          return { chief: !!chief && inView(chief), villagers, pending: p ? p.pending + p.queued : null }
+        })
+        receipt.hudFigures = [...(receipt.hudFigures ?? []), { view, language, ...figures }]
+        check(`Chief and villagers are drawn in the Bambara scene ${stamp} (chief ${figures.chief}, ${figures.villagers} villager(s), ${figures.pending} pipeline(s) outstanding)`,
+          figures.chief && (view === 'portrait' || figures.villagers > 0) && (figures.pending === null || figures.pending === 0))
         const samplesBeforeCapture = receipt.hudNoticeLayouts.length
         await frame(`hud-notices-${view}-${language}`, { element: '.renderer-warning', label: 'graphics notice, success toast and Chief label' }, async () => {
           await d.read((toast) => window.__game.getState().setToast(toast), strings.toast)
