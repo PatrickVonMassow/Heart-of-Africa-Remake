@@ -1,6 +1,7 @@
 import { RenderTarget } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
-import { captureDiagnosisHitches, classifyDiagnosisGap } from './diagnosisHitches'
+import { capDiagnosisGaps, captureDiagnosisHitches, classifyDiagnosisGap, retainDiagnosisGap } from './diagnosisHitches'
+import { newDiagnosisRecovery } from './diagnosisRecovery'
 import type { DiagnosisGap } from './lowDiagnosis'
 
 describe('diagnosis hitch attribution', () => {
@@ -19,7 +20,7 @@ describe('diagnosis hitch attribution', () => {
     const backend = { createRenderPipeline: vi.fn() }
     const originalCompile = backend.createRenderPipeline
     const gaps: DiagnosisGap[] = []
-    const capture = captureDiagnosisHitches({ backend }, (gap) => { gaps.push(gap) })
+    const capture = captureDiagnosisHitches({ backend }, (gap) => Boolean(gaps.push(gap)))
     const position = { phase: 'savanna-standing', probe: 'dpr-0.7', stage: 'sample' } as const
     try {
       target.setSize(20, 10)
@@ -36,4 +37,17 @@ describe('diagnosis hitch attribution', () => {
     expect(target.setSize).toBe(setSize)
     expect(backend.createRenderPipeline).toBe(originalCompile)
   })
+})
+
+it('limits hitch details to the longest gaps while counting all observed gaps across a resume', () => {
+  const recovery = newDiagnosisRecovery()
+  const position = { phase: 'savanna-standing', probe: 'dpr-0.7', stage: 'sample' } as const
+  recovery.gaps = Array.from({ length: 140 }, (_, frame) => ({ ...position, frame, ms: 501 + frame }))
+  capDiagnosisGaps(recovery)
+  expect(retainDiagnosisGap(recovery, { ...position, frame: 140, ms: 502 })).toBe(false)
+  expect(retainDiagnosisGap(recovery, { ...position, frame: 141, ms: 10_000 })).toBe(true)
+  expect(recovery.gapCount).toBe(142)
+  expect(recovery.gaps).toHaveLength(128)
+  expect(recovery.gaps[0].ms).toBe(514)
+  expect(recovery.gaps.at(-1)?.ms).toBe(10_000)
 })

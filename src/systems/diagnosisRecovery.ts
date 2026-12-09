@@ -20,6 +20,7 @@ export interface DiagnosisJob {
 
 export interface DiagnosisRecovery {
   gaps: DiagnosisGap[]
+  gapCount?: number
   ladder: Partial<Record<BenchPhaseName, DiagnosisProbe[]>>
   current: (DiagnosisPosition & DiagnosisJob) | null
   attempts: DiagnosisAttempt[]

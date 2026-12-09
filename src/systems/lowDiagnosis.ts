@@ -178,10 +178,11 @@ export function diagnosisReportJson(
   const ranking = recovery ? undefined : rankDiagnosisRows(metrics.rows)
   const phases = recovery ? diagnosisPhaseResults(metrics.rows, recovery) : undefined
   const e = metrics.env
+  const gapCount = recovery?.gapCount ?? gaps.length
   const summary = [
     `${metrics.app} — low-preset diagnosis — ${status.toUpperCase()}${metrics.short ? ' (short mode)' : ''}`,
     `${e.startedAt} · ${e.backend} · ${e.viewport.width}x${e.viewport.height} @dpr ${e.devicePixelRatio} · build ${e.build} ${e.commit}`,
-    `${metrics.frames.sample} sampled frames per probe · ${gaps.length} frame gaps above ${DIAGNOSIS_GAP_MS} ms`,
+    `${metrics.frames.sample} sampled frames per probe · ${gapCount} frame gaps above ${DIAGNOSIS_GAP_MS} ms (${gaps.length} detailed)`,
   ]
   if (abort) summary.push(`Stopped at ${abort.phase} / ${abort.probe} / ${abort.stage} (${abort.reason}): ${abort.detail}`)
   if (!metrics.gpuTiming.available) summary.push(`GPU timings unavailable: ${metrics.gpuTiming.reason}`)
@@ -220,9 +221,9 @@ export function diagnosisReportJson(
     abort,
     frameGapThresholdMs: DIAGNOSIS_GAP_MS,
     gaps,
-    gapCount: gaps.length,
+    gapCount,
     ranking,
-    recovery,
+    recovery: recovery && { ...recovery, gaps: undefined, gapCount: undefined },
     phases,
     ...(recovery?.storageFailures.length ? {
       resumeAvailability: 'Page-death resume was unavailable at each recorded storage failure',
@@ -230,7 +231,7 @@ export function diagnosisReportJson(
     openDecisions: [
       'Warm baselines provide the reference when available. Timed-out rows are retained and cannot establish that the target was reached.',
       'The gap cause is inferred from the dominant signal at half the measured interval. Presentation includes unaccounted scheduling time.',
-      'After 256 gaps, overlapping long-animation-frame times are retained and their script details are capped.',
+      'The report keeps the 128 longest gaps and counts every gap. Script details are sampled from the first 32 gaps.',
       'Each independently planned pass is retried at phase end. A second device loss for the same lever skips all its pending passes.',
       'The two-layer travel splat folds rock into sand and forest into grass; the independent slope projection is still available.',
       'Sea extent uses a camera-centred square with half-width at the live fog far distance, rounded down to ten world units.',

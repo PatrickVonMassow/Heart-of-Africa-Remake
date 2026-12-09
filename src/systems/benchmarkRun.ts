@@ -87,7 +87,7 @@ import { captureBenchmarkUploads } from './benchmarkUploads'
 import {
   DIAGNOSIS_BASELINE, diagnosisCadence, diagnosisFilename, diagnosisFrameCounts, diagnosisProgress, diagnosisPhasePlan, diagnosisEndBaseline,
   diagnosisReportJson,
-  type DiagnosisAbort, type DiagnosisGap, type DiagnosisPosition, type DiagnosisProbe,
+  type DiagnosisAbort, type DiagnosisPosition, type DiagnosisProbe,
   type DiagnosisStage,
 } from './lowDiagnosis'
 
@@ -99,7 +99,7 @@ import {
 } from './diagnosisRecovery'
 
 import { captureDiagnosisGpuErrors } from './diagnosisGpuErrors'
-import { captureDiagnosisHitches } from './diagnosisHitches'
+import { capDiagnosisGaps, captureDiagnosisHitches, DIAGNOSIS_SCRIPT_GAP_LIMIT, retainDiagnosisGap } from './diagnosisHitches'
 import { diagnosisLadder } from './diagnosisResults'
 import { downloadBenchmarkFile } from './diagnosisStartup'
 
@@ -649,9 +649,9 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   let diagnosisAbort: DiagnosisAbort | null = null
   let diagnosisWorldPhase: BenchPhase['name'] | undefined
   const recovery = options.resume?.recovery ?? newDiagnosisRecovery()
-  const gaps: DiagnosisGap[] = recovery.gaps
-  const hitches = diagnosis ? captureDiagnosisHitches(ctx.gl, (gap) => { gaps.push(gap) },
-    () => gaps.length < 256) : null
+  if (diagnosis) capDiagnosisGaps(recovery)
+  const hitches = diagnosis ? captureDiagnosisHitches(ctx.gl, (gap) => retainDiagnosisGap(recovery, gap),
+    () => (recovery.gapCount ?? 0) < DIAGNOSIS_SCRIPT_GAP_LIMIT) : null
   const visibility = diagnosisVisibility(document, () => performance.now(), (ms) => {
     if (diagnosis) recovery.pauses.push({ at: new Date().toISOString(), ms, position })
   })
@@ -1247,7 +1247,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
     if (reloading) return
     const status = aborted ? 'aborted' : 'completed'
     if (aborted) finishDiagnosisJob(recovery, 'skipped', 'Esc pressed before the probe completed')
-    const report = () => diagnosisReportJson(reportMetrics(), status, aborted ? position : null, gaps, diagnosisAbort, recovery)
+    const report = () => diagnosisReportJson(reportMetrics(), status, aborted ? position : null, recovery.gaps, diagnosisAbort, recovery)
     let json = report()
     if (!await checkpoint(status, json)) {
       json = report()

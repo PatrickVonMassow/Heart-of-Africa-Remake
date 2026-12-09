@@ -1,6 +1,29 @@
 import { RenderTarget } from 'three/webgpu'
 import { watchProgramBuilds } from '../render/programBuildWatch'
+import type { DiagnosisRecovery } from './diagnosisRecovery'
 import { DIAGNOSIS_GAP_MS, type DiagnosisGap, type DiagnosisPosition } from './lowDiagnosis'
+
+const MAX_DIAGNOSIS_GAPS = 128
+export const DIAGNOSIS_SCRIPT_GAP_LIMIT = 32
+
+export function capDiagnosisGaps(recovery: DiagnosisRecovery): void {
+  recovery.gapCount ??= recovery.gaps.length
+  if (recovery.gaps.length <= MAX_DIAGNOSIS_GAPS) return
+  const largest = new Set([...recovery.gaps].sort((a, b) => b.ms - a.ms).slice(0, MAX_DIAGNOSIS_GAPS))
+  recovery.gaps = recovery.gaps.filter((gap) => largest.has(gap))
+}
+
+export function retainDiagnosisGap(recovery: DiagnosisRecovery, gap: DiagnosisGap): boolean {
+  const { gaps } = recovery
+  recovery.gapCount = (recovery.gapCount ?? gaps.length) + 1
+  if (gaps.length >= MAX_DIAGNOSIS_GAPS) {
+    const smallest = gaps.reduce((index, entry, i) => entry.ms < gaps[index].ms ? i : index, 0)
+    if (gap.ms <= gaps[smallest].ms) return false
+    gaps.splice(smallest, 1)
+  }
+  gaps.push(gap)
+  return true
+}
 
 export interface DiagnosisLoaf {
   startTime: number
@@ -48,7 +71,7 @@ interface HitchFrame {
 }
 
 export function captureDiagnosisHitches(
-  renderer: unknown, append: (gap: DiagnosisGap) => void, retainScripts: () => boolean = () => true,
+  renderer: unknown, append: (gap: DiagnosisGap) => boolean, retainScripts: () => boolean = () => true,
 ) {
   let resized = false
   let compiled = false
@@ -125,8 +148,7 @@ export function captureDiagnosisHitches(
           resized: last.resize || resized, compiled: last.compile || compiled, loaf: null,
         }
         if (!retainScripts()) gap.loafScriptsOmitted = true
-        append(gap)
-        pending.push({ gap, from: last.at, to: end, frame: last.rendererFrame })
+        if (append(gap)) pending.push({ gap, from: last.at, to: end, frame: last.rendererFrame })
         lastIntervalEnd = end
       }
       last = measurement ? { ...measurement, position, frame, resize: resized, compile: compiled } : undefined

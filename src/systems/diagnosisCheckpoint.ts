@@ -73,7 +73,13 @@ export async function persistDiagnosis(
   local: () => Pick<Storage, 'setItem'> = () => window.localStorage,
   fallback: Fallback = idbSnapshot,
 ): Promise<boolean> {
-  const snapshot: Snapshot = { checkpoint, report }
+  // A finished run is opened from its report and never resumed as a checkpoint.
+  const snapshot: Snapshot = {
+    checkpoint: checkpoint.status !== 'running' && report !== undefined
+      ? { ...checkpoint, recovery: { ...checkpoint.recovery, gaps: [] }, metrics: { ...checkpoint.metrics, rows: [] } }
+      : checkpoint,
+    report,
+  }
   memory = snapshot
   const mark = (state: string) => {
     try {
