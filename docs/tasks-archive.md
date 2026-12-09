@@ -48752,3 +48752,24 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Criticality: medium-high — a red nobody can own is the one state the charge ledger cannot
   express, and it blocks the render window for as long as it stands.
   Bundle: Steuerung & Performance.
+
+- [x] 886. A unit case fails on the first run after every push, because a network probe inside it
+  outlasts its own timeout. MEASURED 24.08.2026 in the point-848 worktree:
+  `scripts/guard-preflight-core.test.mjs` > "holds each gather step to the applicable/inputs
+  contract on the REAL repo" ran into its 30000 ms timeout. The cause was measured, not guessed, by
+  timing every gather step: `ci-status-guard` took 38150 ms and every other step stayed under
+  500 ms. GitHub Actions is unreachable from this container ("GitHub Actions could not be read"), so
+  the COLD probe burns its network timeout for each pushed ref before answering. Warm, the same file
+  passes in 3,4 s; on a branch whose refs were already probed, in 5,4 s.
+  WHY IT MATTERS MORE THAN A SLOW TEST: the red appears on the first full run after any push and is
+  green on the next, so it presents exactly like a flake and invites the retry that CLAUDE.md §7.2
+  calls SUSPECT and covering nothing. It cost this session two full suite runs to tell apart from a
+  real defect, and it will cost that to every session that pushes before it verifies.
+  FINAL STATE: the case no longer depends on reaching the network. Choose between a short probe
+  timeout under test, warming the probe before the suite, and budgeting the case for the cold
+  offline path — and write the REASON where the next reader of a red run will look.
+  VERIFIABLE: with the network unreachable and the probe cache emptied, the file passes on its first
+  run; a case pins whichever bound was chosen, so the fix cannot rot back into a timeout.
+  Criticality: low — no product behaviour, but it manufactures false reds in the one place the house
+  rules forbid treating a red as noise.
+  Bundle: Session- & Repo-Hygiene.
