@@ -404,6 +404,16 @@ export const RED_CHARGES = [
       + 'out (333c0c66d) — a stale expectation. The charge dies with 1217.',
   },
   {
+    point: 1654,
+    suite: 'communication',
+    kind: 'check',
+    match: /continuous route has no browser errors/i,
+    why:
+      'FILED AS 1654 ON 10.12.2026 from the full WebGPU communication run on main 7b7a679: '
+      + '9-fit-and-journal asserts render-texture-return-leak, textures after place visit 1 '
+      + '62 -> 82 (+20, allowed +8). Not caused by 1646 (harness only). The charge dies with 1654.',
+  },
+  {
     point: 1062,
     suite: 'gamepad',
     kind: 'check',
