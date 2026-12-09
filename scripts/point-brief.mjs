@@ -15,9 +15,44 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { ARCHIVE_PATH, readTasksAll, TASKS_PATH } from './tasks-source.mjs'
-import { BriefError, buildBrief, BRIEF_TOKEN_CEILING, ORIENTATION_LIMITS } from './point-brief-core.mjs'
+import {
+  BriefError, buildBrief, BRIEF_TOKEN_CEILING, existingWorkBlock, ORIENTATION_LIMITS, pointBranchRefs,
+} from './point-brief-core.mjs'
 import { CLAUDE_PATH, DESIGN_PATH, REPO_ROOT, readDocCorpus } from './doc-corpus.mjs'
 import { currentSetting, settingProblemLine } from './lane-routing.mjs'
+import { readCommissionRecord } from './batch-in-flight.mjs'
+import { COMMISSION_RECORD_PATH } from './batch-in-flight-core.mjs'
+import { repositoryCommonRoot } from './repo-paths.mjs'
+
+const git = (...args) =>
+  spawnSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8', windowsHide: true })
+
+/** Read standing refs even when their tips are already reachable from main. */
+function readExistingWork(number) {
+  const result = git(
+    'for-each-ref',
+    '--format=%(refname)%00%(objectname)%00%(committerdate:unix)%00%(worktreepath)%00',
+    'refs/heads/main', 'refs/heads/feat', 'refs/remotes/origin/feat',
+  )
+  if (result.status !== 0) return existingWorkBlock({ readable: false })
+
+  const refs = result.stdout.split(/\0\r?\n/).filter(Boolean).map((line) => {
+    const [ref, tip, stamp, worktree] = line.split('\0')
+    return { ref, tip, tipAt: stamp ? Number(stamp) * 1000 : null, worktree }
+  })
+  const matches = pointBranchRefs(refs, number)
+  if (!matches.length) return []
+
+  const main = refs.find(({ ref }) => ref === 'refs/heads/main')?.tip
+  const branches = matches.map((branch) => {
+    const distance = main ? git('rev-list', '--count', `${branch.tip}..${main}`) : null
+    const behind = distance?.status === 0 ? Number(distance.stdout.trim()) : null
+    return { ...branch, behind }
+  })
+  const recordRoot = repositoryCommonRoot({ checkoutRoot: REPO_ROOT })
+  const record = readCommissionRecord(resolve(recordRoot, COMMISSION_RECORD_PATH))
+  return existingWorkBlock({ branches, record })
+}
 
 /**
  * The suites' own section parser, loaded ONLY if scripts/verify/ is there.
@@ -43,8 +78,6 @@ try {
  * of a pristine tree, and this line exists precisely to be trusted.
  */
 function gitRevision() {
-  const git = (...args) =>
-    spawnSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8', windowsHide: true })
   const rel = (p) => relative(REPO_ROOT, p).split('\\').join('/')
   try {
     const head = git('rev-parse', '--short', 'HEAD')
@@ -75,8 +108,6 @@ function gitRevision() {
  * never a broken brief.
  */
 function currentDiffPaths() {
-  const git = (...args) =>
-    spawnSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8', windowsHide: true })
   // NOT trimmed at the front: `--porcelain` encodes the state in the first two
   // COLUMNS, and ` M path` loses a character to a left trim.
   const lines = (res) => (res.status === 0 ? res.stdout.split('\n').map((l) => l.replace(/\s+$/, '')).filter(Boolean) : [])
@@ -220,6 +251,7 @@ try {
     revision: gitRevision(),
     readTree,
     diffPaths: currentDiffPaths(),
+    existingWork: readExistingWork(number),
     // Which vendor the read-only work goes to right now (point 654). READ, never
     // assumed: the brief tells the agent what the switch actually says.
     // The whole STATE, not just the setting: a fallback must reach the brief AS a
