@@ -217,7 +217,7 @@ put it is the mistake this line exists to stop.
   Bundle: Dorfleben.
   Criticality: medium — visible at every river junction the player crosses in the bird's-eye view.
 
-- [ ] 1632. Low preset reaches the frame-rate target on the very slow PC AWAITING-CONFIRMATION(2026-12-08; user-input: Gen-8-PC: im Spiel Shift+F8 drücken, Low-Diagnose, etwa 15 min, Tab im Vordergrund, hand back: das Diagnose-JSON, where: Chat oder /backup/hoa, safe prepared state: Die drei Capture-JSONs vom 07.12. sind ausgewertet, Capture ist nicht die Ursache Ablauf in docs/perf-low-preset-findings.md)
+- [ ] 1632. Low preset reaches the frame-rate target on the very slow PC USER-ANSWERED(2026-12-09)
   Source: split from 1631 on 04.12.2026 (originally 1624; user order 03.12.2026 "Ja, als Auftrag
   einreihen, ganz vorne in der Queue").
   User target: on low mostly above 30 fps, rarely below 20.
