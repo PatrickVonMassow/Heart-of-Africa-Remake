@@ -50,6 +50,9 @@ scripts/.tile-cache
 # state of a container that has just come up.
 .claude/firewall-topup.pid
 .claude/firewall-topup.log
+.claude/egress-refresh.pid
+.claude/egress-refresh.log
+.claude/egress-refresh.status.json
 .batch-dashboard.html
 .batch-dashboard-archive.html
 # The derived queue's prose and order (point 400, delta C) — session state that
