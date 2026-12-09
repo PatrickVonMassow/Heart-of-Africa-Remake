@@ -233,7 +233,7 @@ try {
   /* an unreadable or unstartable launcher must never block session orientation */
 }
 
-// THE OPENAI LANE BEFORE THE FIRST CALL (point 658). The egress refresher's last
+// THE CROSS-VENDOR LANE BEFORE THE FIRST CALL (point 658). The egress refresher's last
 // status says whether the cross-vendor lane is reachable; when that status is
 // missing or stale a short live probe answers instead. REPORTS ONLY — it never
 // touches the firewall; the line names the repair and the §6 policy cost.

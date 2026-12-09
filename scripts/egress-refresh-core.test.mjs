@@ -124,8 +124,8 @@ describe('the start-up check reports the lane and never repairs', () => {
     expect(startupEgressLines({ status: { at: now, failures: [], lane: [{ host: 'api.openai.com', ok: true }] }, now })).toEqual([])
   })
   it('names the repair and the §6 policy cost when the lane is unreachable', () => {
-    const [line] = startupEgressLines({ status: { at: now, failures: [], lane: [{ host: 'api.openai.com', ok: false, detail: 'ECONNREFUSED' }] }, now })
-    expect(line).toMatch(/OPENAI LANE UNREACHABLE \(api\.openai\.com: ECONNREFUSED\)/)
+    const [line] = startupEgressLines({ status: { at: now, failures: [], lane: [{ host: 'lane.example', ok: false, detail: 'ECONNREFUSED' }] }, now })
+    expect(line).toMatch(/CROSS-VENDOR LANE UNREACHABLE \(lane\.example: ECONNREFUSED\)/)
     expect(line).toMatch(/node scripts\/firewall-allow\.mjs/)
     expect(line).toMatch(/cross-vendor review is unavailable/)
     expect(line).toMatch(/§6 two-vendor split is SUSPENDED/)
@@ -134,7 +134,7 @@ describe('the start-up check reports the lane and never repairs', () => {
   it('reports a stale or missing refresher and falls back to the live probe', () => {
     const lines = startupEgressLines({ status: { at: now - STATUS_STALE_MS - 60_000 }, now, probe: [{ host: 'chatgpt.com', ok: false, detail: 'timeout' }] })
     expect(lines[0]).toMatch(/EGRESS REFRESHER NOT RUNNING: its last status is \d+ min old/)
-    expect(lines[1]).toMatch(/OPENAI LANE UNREACHABLE \(chatgpt\.com: timeout\)/)
+    expect(lines[1]).toMatch(/CROSS-VENDOR LANE UNREACHABLE \(chatgpt\.com: timeout\)/)
     expect(startupEgressLines({ status: null, now })[0]).toMatch(/no status on record/)
   })
   it('surfaces the refresher’s own failures', () => {

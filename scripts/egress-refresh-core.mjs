@@ -27,7 +27,7 @@ export const DNS_GRACE_MS = 30 * 60_000
 export const ENTRY_TIMEOUT_S = 15 * 60
 /** A status older than this means the refresher is not running. */
 export const STATUS_STALE_MS = 3 * MAX_INTERVAL_MS
-/** The hosts the cross-vendor (OpenAI) lane needs; probed after every refresh. */
+/** The hosts the cross-vendor lane needs; probed after every refresh. */
 export const LANE_HOSTS = ['api.openai.com', 'chatgpt.com']
 
 /**
@@ -185,7 +185,7 @@ export function startupEgressLines({ status = null, now = Date.now(), probe = nu
   const unreachable = fresh ? (status.lane ?? []).filter((p) => !p.ok) : (probe ?? []).filter((p) => !p.ok)
   if (unreachable.length) {
     lines.push(
-      `OPENAI LANE UNREACHABLE (${unreachable.map((p) => `${p.host}: ${p.detail}`).join(', ')}). Repair: node scripts/firewall-allow.mjs. ` +
+      `CROSS-VENDOR LANE UNREACHABLE (${unreachable.map((p) => `${p.host}: ${p.detail}`).join(', ')}). Repair: node scripts/firewall-allow.mjs. ` +
         'While it holds, cross-vendor review is unavailable and authoring cannot go to Sol — the CLAUDE.md §6 two-vendor split is SUSPENDED, not ignored. ' +
         'This check only reports; it changed nothing.',
     )

@@ -55,6 +55,7 @@ function sudo(args, input) {
     timeout: COMMAND_TIMEOUT_MS,
     input,
     stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+    windowsHide: true,
   })
 }
 
@@ -201,6 +202,7 @@ export function armEgressRefresher({ say = (line) => log(line, { loud: true }) }
       cwd: repoPath(),
       detached: true,
       stdio: ['ignore', out, out],
+      windowsHide: true,
     })
     child.on('error', (e) => say(failureLine({ kind: 'not-running', detail: `could not start: ${errText(e)}` })))
     if (!child.pid) {
