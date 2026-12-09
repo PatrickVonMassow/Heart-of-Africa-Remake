@@ -210,14 +210,14 @@ describe('one pass per suite (point 1135)', () => {
   })
 
   it.each(['compatibility', 'core', null])('respects the WebGPU feature level: %s', async (featureLevel) => {
-    const name = 'the streamed dressing does not grow over a session at a fixed anchor (point 278)'
+    const name = 'first-person ground shows micro-detail (edge energy)'
     const result = await run({
-      suite: 'enrichments', backend: 'webgpu', outputs: [`FAIL  ${name} — no growth`],
-      records: [{ featureLevel, reds: [{ name, kind: 'check' }] }], tasks: '- [ ] 938. dressing repair',
+      suite: 'settings', backend: 'webgpu', outputs: [`FAIL  ${name} — laplacian mean 1.07`],
+      records: [{ featureLevel, reds: [{ name, kind: 'check' }] }], tasks: '- [ ] 514. ground detail repair',
     })
     expect(result.attempts).toHaveLength(1)
     if (featureLevel === 'compatibility') {
-      expect(result.log).toContain('open points 938')
+      expect(result.log).toContain('open points 514')
       expect(result.log).toContain('POINT REDS DO NOT HOLD')
     } else {
       expect(result.log).toContain('POINT REDS HOLD')
