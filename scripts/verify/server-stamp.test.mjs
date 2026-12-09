@@ -57,4 +57,9 @@ describe('verifiedBase', () => {
     expect(exit).toHaveBeenCalledWith(2)
     expect(log.mock.calls[0][0]).toContain('run-all.mjs enrichments')
   })
+  it('lets --section=list through without a server — it loads no page', async () => {
+    const exit = vi.fn()
+    expect(await verifiedBase({ env: {}, argv: ['node', 'collision.mjs', '--section=list'], exit, log: vi.fn() })).toBeNull()
+    expect(exit).not.toHaveBeenCalled()
+  })
 })

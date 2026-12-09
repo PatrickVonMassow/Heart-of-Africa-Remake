@@ -76,8 +76,10 @@ export async function checkServer({ base, checkout = OWN_CHECKOUT, fetchImpl = f
 /** The base URL every suite uses: refuses (exit 2) without BASE_URL or when the
  *  server serves another checkout. Call once at module top level, before the
  *  first page load — and so before the first screenshot. */
-export async function verifiedBase({ env = process.env, suite, exit = process.exit, log = console.error } = {}) {
-  const name = suite ?? (process.argv[1] ? process.argv[1].split(/[\\/]/).pop().replace(/\.mjs$/, '') : '<suite>')
+export async function verifiedBase({ env = process.env, argv = process.argv, suite, exit = process.exit, log = console.error } = {}) {
+  // `--section=list` only prints the section names and loads no page.
+  if (argv.includes('--section=list')) return env.BASE_URL ?? null
+  const name = suite ?? (argv[1] ? argv[1].split(/[\\/]/).pop().replace(/\.mjs$/, '') : '<suite>')
   const { base, refusal } = resolveBase(env, name)
   const problem = refusal ?? (await checkServer({ base }))
   if (problem) {
