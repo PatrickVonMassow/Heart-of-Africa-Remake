@@ -32,6 +32,7 @@ export interface QualityPreset {
   simpleSea: boolean
   simpleTravelTerrain: boolean
   skyCloudOctaves: number
+  batchSettlementBuildings: boolean
   /** Screen-space ambient occlusion (design.md §2.7) — high only (user: SSAO
    *  only in high). */
   ssao: boolean
@@ -222,6 +223,7 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     simpleSea: true, // calibratable
     simpleTravelTerrain: true, // calibratable
     skyCloudOctaves: 1, // calibratable
+    batchSettlementBuildings: true, // calibratable
     ssao: false,
     traa: false,
     bloom: false,
@@ -275,6 +277,7 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     simpleSea: false, // calibratable
     simpleTravelTerrain: false, // calibratable
     skyCloudOctaves: 4, // calibratable
+    batchSettlementBuildings: false, // calibratable
     ssao: false,
     traa: true,
     bloom: true,
@@ -327,6 +330,7 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     simpleSea: false, // calibratable
     simpleTravelTerrain: false, // calibratable
     skyCloudOctaves: 4, // calibratable
+    batchSettlementBuildings: false, // calibratable
     ssao: true,
     traa: true,
     bloom: true,

@@ -22,12 +22,14 @@ import { FLORA_COLOR_LIFT, SEASON_TINT_U, seasonFoliagePosition, seasonTintNode,
 import { useGame } from '../../state/store'
 import { PlaceReleaseTracker, pruneDeadBindGroups, releaseRenderLists } from './placeRelease'
 import { registerDetachedPlace } from '../../render/residentPlaceResources'
+import { batchBuildingMeshes } from './buildingBatches'
 import { usePlaceAtmosphere } from './placeAtmosphere'
 import { usePlaceRenderGroup, usePlaceVisitEffect, usePlaceVisitMemo, usePlaceVisitScope } from './placeVisitScope'
 import { FigureCacheContext, releaseFigureCaches, usePlaceFigureCache } from './figureCache'
 import {
   useUi,
   effectiveShadows,
+  effectiveBatchSettlementBuildings,
   effectiveShadowResolution,
   effectiveFireShadows,
   effectiveRainLightDamping,
@@ -3511,6 +3513,20 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
     if (uiNow.guessKeyArmed !== guessArmed) uiNow.setGuessKeyArmed(guessArmed)
   })
 
+  const batchBuildings = useUi(effectiveBatchSettlementBuildings)
+  const interactiveBuildings = useRef<THREE.Group>(null)
+  const dwellingBuildings = useRef<THREE.Group>(null)
+  useLayoutEffect(() => {
+    if (!batchBuildings || !interactiveBuildings.current || !dwellingBuildings.current) return
+    const shared = new Set([mats.plaster, mats.plasterDark, mats.mud, mats.thatch, mats.wood, mats.cloth])
+    const releaseInteractive = batchBuildingMeshes(interactiveBuildings.current, shared)
+    const releaseDwellings = batchBuildingMeshes(dwellingBuildings.current, shared)
+    return () => {
+      releaseInteractive()
+      releaseDwellings()
+    }
+  }, [batchBuildings, layout, place, groundPlate, mats, marketPlenty])
+
   if (!place || !layout || !groundPlate) return null
   const hasEhen = tentForm(place) === 'ehen'
 
@@ -3571,7 +3587,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
         />
       )}
 
-      <group userData={{ diagnosisGroup: 'buildings' }}>
+      <group ref={interactiveBuildings} userData={{ diagnosisGroup: 'buildings' }}>
         {layout.interactives.map((it, i) => {
           if (isPort) return <PortBuilding key={i} item={it} mats={mats} variant={i} />
           // A shelter camp's chief and trade spot: larger grass shelters, open
@@ -3620,7 +3636,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
         ))}
 
       {/* Non-enterable dwellings and outbuildings (design.md §2 lively settlements) */}
-      <group userData={{ diagnosisGroup: 'buildings' }}>
+      <group ref={dwellingBuildings} userData={{ diagnosisGroup: 'buildings' }}>
         {hasEhen && <EhenTents dwellings={layout.dwellings} />}
         {layout.dwellings.map((d, i) =>
           d.kind === 'tent' && hasEhen ? null : (
