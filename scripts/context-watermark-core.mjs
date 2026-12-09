@@ -81,14 +81,22 @@ export const CONTEXT_HANDOVER_RESERVE_TOKENS =
  * consumption-reducing points must edit, and three fresh sessions in a row were
  * stopped above the mark before beginning any work at all.
  *
- * RE-ARMING IS NOT AUTOMATIC and is not this point's business: it is a condition
- * inside point 747, once 757/614/742/744/597 have landed and the start floor has
- * been measured anew.
+ * DECIDED 09.12.2026 (point 932): STAYS 'observe'. Reading of the observe record
+ * (.claude/context-fence-observations.jsonl, 20.08.-09.12.2026, 66,947 calls):
+ * nearly every recorded call was one an armed fence would have denied, and the
+ * denials are mostly FINISHING calls (Bash 960 of 1,018 in the last 7 days) —
+ * an armed admission would strand a session past the ceiling without its
+ * boundary. Stopping NEW work past the mark is the handover brake's job
+ * (context-fence-core.mjs `handoverBrakeDecision`), armed with the launcher.
+ * ARMING CONDITION: the admission exempts finishing and boundary calls the way
+ * the brake does, AND seven consecutive days of the observe record show no call
+ * at or above the ceiling. Evidence: docs/context-fence-observe-reading.md.
  */
 export const CONTEXT_FENCE_MODES = Object.freeze(['observe', 'armed'])
 
-/** The mode in force while nothing overrides it. Flipping this constant to
- *  'armed' is what re-arming the fence means. */
+/** The mode in force while nothing overrides it. DORMANT ON PURPOSE: the reason
+ *  and the arming condition are in the block above. Flipping this constant to
+ *  'armed' is what arming the fence means. */
 export const CONTEXT_FENCE_MODE_DEFAULT = 'observe'
 
 /**
@@ -97,6 +105,16 @@ export const CONTEXT_FENCE_MODE_DEFAULT = 'observe'
  * rest of the fence takes, and the caller reports the mode it ended up with, so
  * a typo shows up in `--status` instead of silently arming or disarming.
  */
+/**
+ * THE CEILING ADMISSION VERDICT for one call. PURE. `fits === false` is what the
+ * observe record logs; armed turns exactly that into a denial, observe into a
+ * note only. An unknown fit (`undefined`) is neither.
+ */
+export function ceilingAdmissionVerdict({ mode = CONTEXT_FENCE_MODE_DEFAULT, fits } = {}) {
+  const over = fits === false
+  return { deny: over && mode === 'armed', observed: over && mode !== 'armed' }
+}
+
 export function normalizeFenceMode(raw, fallback = CONTEXT_FENCE_MODE_DEFAULT) {
   const v = String(raw ?? '').trim().toLowerCase()
   return CONTEXT_FENCE_MODES.includes(v) ? v : fallback

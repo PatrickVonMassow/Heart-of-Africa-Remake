@@ -2681,3 +2681,7 @@ Remaining offenders (findings carrier, focus reconcile) are backlog candidates.
   359-maasai-kraal frames, both backends, feat/1526 eb26df6 and main before
   it): a pale cattle leg shows as a thin vertical stripe through the gap
   between two fence panels. Pre-existing; cosmetic at kraal distance.
+- Context-incident trend undercounts ceiling overshoots (09.12.2026, point 932):
+  `context-incidents.mjs --trend` showed 0 overshoots for 02.-09.12. while the
+  fence observe record shows 9 sessions at/over 150k in the same window. Known
+  blind spot (no boundary, no record); the observe record is the better series.
