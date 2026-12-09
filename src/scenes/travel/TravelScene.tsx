@@ -143,6 +143,7 @@ import { buildMeroePyramids, buildGizaPyramids, buildStoneCity, buildRockChurche
 import { mulberry32, hashChunk } from '../../world/noise'
 import { PERF, maxFrameMs, recordBurst, recordCpuFrame, recordFrame, resetPerf } from './perfProbe'
 import { closeFrameWindow, markFrameWork, resetFrameWindow, takeFrameLedger } from '../../systems/longFrame'
+import { lowSceneWarming } from '../../render/lowPipelineWarmup'
 import { useTimedFrame } from '../../render/useTimedFrame'
 import { markInstancesForUpload } from '../../render/instanceUpload'
 import { Climate } from './Climate'
@@ -3273,7 +3274,7 @@ export function TravelScene() {
     return off
   }, [])
 
-  useTimedFrame('travel-core', (_, rawDt) => {
+  useTimedFrame('travel-core', ({ scene }, rawDt) => {
     if (import.meta.env.DEV) {
       const now = performance.now()
       recordFrame(now, rawDt * 1000)
@@ -3281,6 +3282,7 @@ export function TravelScene() {
       // window and reports a long one with its owning system.
       closeFrameWindow(now)
     }
+    if (lowSceneWarming(scene)) return
     const dt = Math.min(rawDt, 0.1)
     const s = useGame.getState()
 

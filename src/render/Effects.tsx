@@ -33,6 +33,8 @@ import { useSceneSun } from './sceneSun'
 import { markFrameWork } from '../systems/longFrame'
 import { createScenePass } from './scenePass'
 import { createSceneFrame } from './sceneFrame'
+import { renderWithLowPipelineWarmup } from './lowPipelineWarmup'
+import type { PipelineBackend } from './asyncPipelines'
 import { renderWithDiagnosis } from './diagnosisRender'
 import { markBenchmarkSceneStart } from './benchmarkFrame'
 import { useUi, effectiveSsao, effectiveTraa, effectiveBloom, effectiveEyeAdaptation, effectiveSunGlare } from '../state/ui'
@@ -326,7 +328,9 @@ export function Effects() {
   // Priority render: replaces R3F's default render with the post pipeline.
   useTimedFrame('render-submit', (_, delta) => {
     markBenchmarkSceneStart()
-    renderWithDiagnosis(post.render, post.renderRawCanvas, delta)
+    renderWithLowPipelineWarmup(scene, camera, gl.backend as unknown as PipelineBackend, delta, () => {
+      renderWithDiagnosis(post.render, post.renderRawCanvas, delta)
+    })
   }, POST_RENDER_PRIORITY)
 
   return null

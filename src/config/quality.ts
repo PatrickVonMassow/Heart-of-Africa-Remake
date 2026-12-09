@@ -33,6 +33,9 @@ export interface QualityPreset {
   simpleTravelTerrain: boolean
   skyCloudOctaves: number
   batchSettlementBuildings: boolean
+  pipelineWarmupMeshesPerFrame: number
+  pipelineWarmupStableFrames: number
+  pipelineWarmupMaxSeconds: number
   /** Screen-space ambient occlusion (design.md §2.7) — high only (user: SSAO
    *  only in high). */
   ssao: boolean
@@ -224,6 +227,9 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     simpleTravelTerrain: true, // calibratable
     skyCloudOctaves: 1, // calibratable
     batchSettlementBuildings: true, // calibratable
+    pipelineWarmupMeshesPerFrame: 12, // calibratable
+    pipelineWarmupStableFrames: 4, // calibratable
+    pipelineWarmupMaxSeconds: 60, // calibratable
     ssao: false,
     traa: false,
     bloom: false,
@@ -278,6 +284,9 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     simpleTravelTerrain: false, // calibratable
     skyCloudOctaves: 4, // calibratable
     batchSettlementBuildings: false, // calibratable
+    pipelineWarmupMeshesPerFrame: 0,
+    pipelineWarmupStableFrames: 0,
+    pipelineWarmupMaxSeconds: 0,
     ssao: false,
     traa: true,
     bloom: true,
@@ -331,6 +340,9 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     simpleTravelTerrain: false, // calibratable
     skyCloudOctaves: 4, // calibratable
     batchSettlementBuildings: false, // calibratable
+    pipelineWarmupMeshesPerFrame: 0,
+    pipelineWarmupStableFrames: 0,
+    pipelineWarmupMaxSeconds: 0,
     ssao: true,
     traa: true,
     bloom: true,

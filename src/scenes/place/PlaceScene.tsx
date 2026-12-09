@@ -22,6 +22,7 @@ import { FLORA_COLOR_LIFT, SEASON_TINT_U, seasonFoliagePosition, seasonTintNode,
 import { useGame } from '../../state/store'
 import { PlaceReleaseTracker, pruneDeadBindGroups, releaseRenderLists } from './placeRelease'
 import { registerDetachedPlace } from '../../render/residentPlaceResources'
+import { lowSceneWarming } from '../../render/lowPipelineWarmup'
 import { batchBuildingMeshes } from './buildingBatches'
 import { usePlaceAtmosphere } from './placeAtmosphere'
 import { usePlaceRenderGroup, usePlaceVisitEffect, usePlaceVisitMemo, usePlaceVisitScope } from './placeVisitScope'
@@ -3329,7 +3330,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
     let ts = 0
     // The open journal (even while narrating) no longer freezes walking
     // (design.md §16); only a modal dialog blocks it.
-    if (!useUi.getState().dialog) {
+    if (!useUi.getState().dialog && !lowSceneWarming(scene)) {
       // Q/E-free tank controls: WASD + arrows; ←/→ turn, A/D strafe.
       if (isKeyDown('ArrowLeft')) p.yaw += 2.2 * dt
       if (isKeyDown('ArrowRight')) p.yaw -= 2.2 * dt
