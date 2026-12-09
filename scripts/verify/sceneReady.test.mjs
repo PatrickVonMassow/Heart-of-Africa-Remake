@@ -75,6 +75,14 @@ describe('judgeSceneReady in the "drawn" mode', () => {
     const v = judgeSceneReady([{ t: now, drawCalls: 300, triangles: 900000 }], { now, mode: 'drawn' })
     expect(v.ready).toBe(true)
   })
+
+  it('still waits for the shader pipelines — the WebGL 2 Bambara frame without its villagers (point 1646)', () => {
+    const linking = judgeSceneReady([{ t: now, drawCalls: 300, triangles: 900000, pending: 0, queued: 4 }], { now, mode: 'drawn' })
+    expect(linking.ready).toBe(false)
+    expect(linking.reason).toMatch(/shader pipelines are still compiling \(0 pending, 4 queued\)/)
+    const warm = judgeSceneReady([{ t: now, drawCalls: 300, triangles: 900000, pending: 0, queued: 0 }], { now, mode: 'drawn' })
+    expect(warm.ready).toBe(true)
+  })
 })
 
 describe('judgeSceneReady', () => {
