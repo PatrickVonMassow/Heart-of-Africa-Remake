@@ -3,6 +3,7 @@ import type { DiagnosisRecovery } from './diagnosisRecovery'
 
 const RESUME_KEY = LOW_DIAGNOSIS_CHECKPOINT + ':resume'
 const STATE_KEY = RESUME_KEY + ':state'
+const FALLBACK_MARKER = 'hoa-diagnosis-state='
 const DB_TIMEOUT_MS = 5000
 export const DIAGNOSIS_RESTART = 'hoa:diagnosis-restart'
 
@@ -68,6 +69,22 @@ function parseSnapshot(json: string | null): Snapshot | undefined {
   return snapshot?.checkpoint?.version === 1 ? snapshot : undefined
 }
 
+function readFallbackMarker(): string | undefined {
+  try {
+    return document.cookie.split('; ').find((cookie) => cookie.startsWith(FALLBACK_MARKER))?.slice(FALLBACK_MARKER.length)
+  } catch {
+    return undefined
+  }
+}
+
+function writeFallbackMarker(state: string): void {
+  try {
+    document.cookie = `${FALLBACK_MARKER}${state}; Path=/; SameSite=Strict; Max-Age=${state ? 31_536_000 : 0}`
+  } catch {
+    // A denied cookie store cannot supply the hint for an otherwise readable IDB.
+  }
+}
+
 export async function persistDiagnosis(
   checkpoint: DiagnosisCheckpoint, report?: string,
   local: () => Pick<Storage, 'setItem'> = () => window.localStorage,
@@ -84,8 +101,10 @@ export async function persistDiagnosis(
   const mark = (state: string) => {
     try {
       local().setItem(STATE_KEY, state)
+      if (readFallbackMarker()) writeFallbackMarker('')
     } catch {
-      // A denied local store is detected again on startup.
+      // A readable but full local store may have no room even for this marker.
+      writeFallbackMarker(state)
     }
   }
   // Reserve the marker before trying the large write, so a full store can
@@ -149,7 +168,7 @@ export function diagnosisMayResume(
   if (memory?.checkpoint.status === 'running') return true
   try {
     const storage = local()
-    const state = storage.getItem(STATE_KEY)
+    const state = readFallbackMarker() ?? storage.getItem(STATE_KEY)
     if (state !== null) return state === 'r' || state === 'i'
     // Existing local checkpoints predate the marker. Classify them once.
     const legacy = parseSnapshot(storage.getItem(RESUME_KEY))

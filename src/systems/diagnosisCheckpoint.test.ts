@@ -51,6 +51,22 @@ describe('diagnosis checkpoints', () => {
     expect(fresh.recovery.storageFailures).toEqual([])
   })
 
+  it('signals an IndexedDB resume even when a full local store cannot write its marker', async () => {
+    const fresh = checkpoint(3)
+    const full = () => ({ setItem: () => { throw new Error('QuotaExceededError') } })
+    const write = vi.fn(async () => ({ checkpoint: fresh }))
+    try {
+      expect(await persistDiagnosis(fresh, undefined, full, write)).toBe(true)
+      vi.resetModules()
+      const newDocument = await import('./diagnosisCheckpoint')
+      expect(newDocument.diagnosisMayResume()).toBe(true)
+      await persistDiagnosis({ ...fresh, status: 'completed' }, '{}', full, write)
+      expect(newDocument.diagnosisMayResume()).toBe(false)
+    } finally {
+      document.cookie = 'hoa-diagnosis-state=; Path=/; Max-Age=0'
+    }
+  })
+
   it('keeps an in-memory checkpoint and records dual storage failure', async () => {
     const fresh = checkpoint(3)
     const denied = () => { throw new Error('local storage denied') }
@@ -63,5 +79,6 @@ describe('diagnosis checkpoints', () => {
     expect((await diagnosisAtStartup())?.checkpoint).toBe(fresh)
     expect((await loadDiagnosis(denied, fail))?.checkpoint).toBe(fresh)
     expect(fresh.recovery.storageFailures[0]?.reason).toContain('Page-death resume unavailable')
+    document.cookie = 'hoa-diagnosis-state=; Path=/; Max-Age=0'
   })
 })
