@@ -666,7 +666,7 @@ it('checkpoints device loss, resumes past the probe and skips it after a second 
   }))
 })
 
-it('pauses a hidden tab and skips a visible 120-second no-frame interval before retrying', { timeout: 15000 }, async () => {
+it('pauses a hidden tab and skips a visible 120-second no-frame interval by reloading before retrying', { timeout: 15000 }, async () => {
   diagnosisContext()
   let now = 100
   let hidden = false
@@ -679,6 +679,7 @@ it('pauses a hidden tab and skips a visible 120-second no-frame interval before 
     now += 121_000
     await new Promise((resolve) => setTimeout(resolve, 1100))
   }
+  vi.mocked(reloadForDiagnosis).mockClear()
   await pump(startBenchmark({ diagnosis: true, short: true }), async () => {
     now += 16
     const config = useUi.getState().benchProgress?.config
@@ -695,6 +696,11 @@ it('pauses a hidden tab and skips a visible 120-second no-frame interval before 
       await noFrames()
     }
   })
+  const snapshot = (await loadDiagnosis())!.checkpoint
+  expect(snapshot.status).toBe('running')
+  expect(snapshot.recovery.attempts.at(-1)).toMatchObject({ probe: 'hide-terrain', status: 'stalled' })
+  expect(vi.mocked(reloadForDiagnosis)).toHaveBeenCalledOnce()
+  await pump(startBenchmark({ diagnosis: true, resume: snapshot }))
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.status).toBe('completed')
   expect(result.recovery.pauses).toMatchObject([{ ms: 121_000, position: { probe: 'low-baseline' } }])

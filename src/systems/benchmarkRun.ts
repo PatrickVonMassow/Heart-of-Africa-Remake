@@ -1115,6 +1115,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
           reload = true
         } else if (error instanceof DiagnosisStall) {
           finishDiagnosisJob(recovery, 'stalled', reason, error.frame)
+          reload = true
         } else {
           finishDiagnosisJob(recovery, 'errored', reason)
           reload = error instanceof DiagnosisWaitTimeout &&
