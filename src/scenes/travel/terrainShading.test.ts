@@ -29,13 +29,22 @@ import { latLonToWorld, RIVERS } from '../../world/geo'
 import { densifyRiverAxis } from '../../world/riverProfile'
 import { RIVER_WIDTH_DEG } from '../../world/riverWidth'
 import { planChunkWindow } from './terrainQueue'
-import { buildChunkGeometry, ChunkGeometryBuild, stitchedEdgeHeights } from './TravelScene'
+import { buildChunkGeometry, ChunkGeometryBuild, createSimpleTravelTerrainMaterial, stitchedEdgeHeights } from './TravelScene'
 import { setupGeodata } from '../../test/geodata'
 
 const src = readFileSync(resolve(process.cwd(), 'src/scenes/travel/TravelScene.tsx'), 'utf8')
 
 beforeAll(async () => {
   await setupGeodata()
+})
+
+it('keeps terrain colour and fire cues on a Lambert material without a detail normal map', () => {
+  const material = createSimpleTravelTerrainMaterial()
+  expect(material.type).toBe('MeshLambertNodeMaterial')
+  expect(material.colorNode).not.toBeNull()
+  expect(material.emissiveNode).not.toBeNull()
+  expect(material.normalNode).toBeNull()
+  material.dispose()
 })
 
 describe('travel terrain shading (source witness on the unexported chunk builder)', () => {

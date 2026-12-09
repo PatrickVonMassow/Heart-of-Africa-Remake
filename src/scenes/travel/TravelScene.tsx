@@ -35,6 +35,8 @@ import {
   effectiveShadows,
   effectiveShadowResolution,
   effectiveTerrainRefine,
+  effectiveSimpleSea,
+  effectiveSimpleTravelTerrain,
   effectiveTerrainBuildBudgetMs,
   effectiveTerrainBuildSliced,
   effectiveTerrainBaseScale,
@@ -563,6 +565,7 @@ export class ChunkGeometryBuild {
 // programs per visit cycle and the first draw after leavePlace() links them
 // synchronously (~7-10 s main-thread freeze, CDP-profiled).
 let terrainMaterialCache: THREE.MeshStandardNodeMaterial | null = null
+let simpleWaterHandleCache: ReturnType<typeof createWaterMaterial> | null = null
 let waterHandleCache: ReturnType<typeof createWaterMaterial> | null = null
 // The far ring carries the same horizon-map terms as the near chunks (design.md
 // §2.7), or a shadowed slope would change brightness at the ring's seam when the
@@ -575,6 +578,19 @@ const FAR_TERRAIN_MATERIAL = (() => {
   m.aoNode = horizonSkyOcclusionNode()
   return m
 })()
+const SIMPLE_FAR_TERRAIN_MATERIAL = new THREE.MeshLambertNodeMaterial({ vertexColors: true })
+export function createSimpleTravelTerrainMaterial(): THREE.MeshLambertNodeMaterial {
+  const material = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide })
+  const tint = seasonTintNode(vertexColor().rgb, seasonFieldTintNode())
+  material.colorNode = bloodGroundColor(
+    burnScarColor(wetGroundColor(seasonalSnowNode(tint)), burnScarMask()),
+    groundStainMask(),
+  )
+  material.emissiveNode = burnEmberEmissive()
+  return material
+}
+let simpleTerrainMaterial: THREE.MeshLambertNodeMaterial | null = null
+
 const REMAINS_MATERIAL = new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true })
 const REMAINS_IVORY_MATERIAL = new THREE.MeshStandardMaterial({ roughness: 0.65, vertexColors: true })
 const LANDMARK_MATERIAL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })
@@ -748,7 +764,10 @@ function TerrainChunks() {
   const [active, setActive] = useState<string[]>([])
   const activeSig = useRef('')
   const lastCenter = useRef<string | null>(null)
-  const material = useMemo(() => createTerrainMaterial(), [])
+  const simpleMaterial = useUi(effectiveSimpleTravelTerrain)
+  const material = simpleMaterial
+    ? (simpleTerrainMaterial ??= createSimpleTravelTerrainMaterial())
+    : createTerrainMaterial()
   // Horizon maps (design.md §2.7): the fetch follows the EFFECTIVE level — none
   // at low, one when it rises — and the shading follows the scene sun.
   const horizonWanted = useUi(effectiveHorizonMaps)
@@ -987,7 +1006,10 @@ function TerrainChunks() {
 /** Animated water surface at sea level, following the player. */
 function WaterPlane() {
   const ref = useRef<THREE.Mesh>(null)
-  const { material, offset, calm, planeScale } = useMemo(() => (waterHandleCache ??= createWaterMaterial()), [])
+  const simple = useUi(effectiveSimpleSea)
+  const { material, offset, calm, planeScale } = simple
+    ? (simpleWaterHandleCache ??= createWaterMaterial(true))
+    : (waterHandleCache ??= createWaterMaterial())
   useTimedFrame('scene-misc', () => {
     const pos = useGame.getState().pos
     const zoom = useUi.getState().travelZoom
@@ -1092,7 +1114,7 @@ function FarTerrain() {
   const seed = useGame((s) => s.seed)
   const zoom = useUi((s) => s.travelZoom)
   const [geo, setGeo] = useState<THREE.BufferGeometry | null>(null)
-  const material = FAR_TERRAIN_MATERIAL
+  const material = useUi(effectiveSimpleTravelTerrain) ? SIMPLE_FAR_TERRAIN_MATERIAL : FAR_TERRAIN_MATERIAL
 
   // Reset on a new game (the biome warp is seeded).
   useEffect(() => {

@@ -29,6 +29,9 @@ export interface QualityPreset {
    *  canvas renders fewer pixels than CSS pixels and is upscaled: the LOW
    *  frame is pixel-bound (docs/bench/310-projection.md). */
   dprCap: number | null
+  simpleSea: boolean
+  simpleTravelTerrain: boolean
+  skyCloudOctaves: number
   /** Screen-space ambient occlusion (design.md §2.7) — high only (user: SSAO
    *  only in high). */
   ssao: boolean
@@ -216,6 +219,9 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
   // the biggest remaining lever once dpr + post are already minimal.
   low: {
     dprCap: 0.5, // calibratable: one quarter of the pixels of dpr 1
+    simpleSea: true, // calibratable
+    simpleTravelTerrain: true, // calibratable
+    skyCloudOctaves: 1, // calibratable
     ssao: false,
     traa: false,
     bloom: false,
@@ -266,6 +272,9 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
   // shadows, the point-289 256² campfire shadows on, full geometry.
   medium: {
     dprCap: 1, // calibratable: -26..30 % GPU on a dpr-1.25 notebook (user benchmark 18.11.2026)
+    simpleSea: false, // calibratable
+    simpleTravelTerrain: false, // calibratable
+    skyCloudOctaves: 4, // calibratable
     ssao: false,
     traa: true,
     bloom: true,
@@ -315,6 +324,9 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
   // the softer/higher-res campfire shadow variant, everything else full.
   high: {
     dprCap: null,
+    simpleSea: false, // calibratable
+    simpleTravelTerrain: false, // calibratable
+    skyCloudOctaves: 4, // calibratable
     ssao: true,
     traa: true,
     bloom: true,

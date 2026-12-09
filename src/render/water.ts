@@ -36,7 +36,7 @@ import { getDemMeta } from '../world/geodata'
 import { demElevation, seaSheetCover, terrainLandFraction } from './demElevation'
 
 interface WaterMaterialHandle {
-  material: THREE.MeshStandardNodeMaterial
+  material: THREE.NodeMaterial
   /** World position of the plane center as (x, −z); update when the plane moves. */
   offset: { value: THREE.Vector2 }
   /** 0 = normal sea; 1 = glassy calm (debug continent zoom, design.md §21):
@@ -53,10 +53,20 @@ interface WaterMaterialHandle {
 /** World units per degree (must match world/geo.ts). */
 const UNITS_PER_DEGREE = 10
 
-export function createWaterMaterial(): WaterMaterialHandle {
+export function createWaterMaterial(simple = false): WaterMaterialHandle {
   const offset = uniform(new THREE.Vector2(0, 0))
   const calm = uniform(0)
   const planeScale = uniform(1)
+  if (simple) {
+    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
+    const wp = positionLocal.xy.mul(planeScale).add(offset).div(UNITS_PER_DEGREE)
+    const land = terrainLandFraction(wp.x, wp.y)
+    const coast = smoothstep(float(0), float(0.55), land)
+    material.colorNode = mix(color('#1c5c86'), color('#3f9aa8'), coast)
+    // Keep the vector shoreline mask even where rivers run below sea level.
+    material.opacityNode = seaSheetCover(wp.x, wp.y).mul(mix(float(1), float(0.8), coast))
+    return { material, offset, calm, planeScale }
+  }
   const build = (levers: ReadonlySet<DiagnosisLever>): THREE.MeshStandardNodeMaterial => {
     const m = new THREE.MeshStandardNodeMaterial()
     m.transparent = true
