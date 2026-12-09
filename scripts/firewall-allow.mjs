@@ -88,14 +88,10 @@ export const DEFAULT_TOPUP = [
   // meant to cover. It buys reach nowhere and gives away reach everywhere. So exact
   // addresses, HERE rather than in the boot script, which runs once.
   //
-  // WHAT THIS DOES NOT DO, stated because two earlier wordings overclaimed it: the
-  // re-application does not COVER rotation, it REPAIRS it — and not "within one tick"
-  // either, but at the next tick that actually gets to run this and succeeds. A
-  // rotated host stays unreachable until then, so a review can still fail; what the
-  // mechanism buys is that it heals by itself instead of standing until someone
-  // notices. And nothing is ever removed, so yesterday's addresses accumulate for the
-  // life of the container; that is a slow widening of the allowlist, and if it ever
-  // matters the answer is an expiry on the entries, not a wider mask.
+  // The PERIODIC re-resolve is no longer this script's job: scripts/egress-refresh.mjs
+  // keeps these names current at the TTL-derived interval in its own timed-out set.
+  // A bare run here stays the manual repair, and its adds to the boot set persist
+  // until the next restart.
   // OPEN: the vendor API/auth hosts below and at the top belong in scripts/model-lanes.mjs
   // (a `hosts` field per VENDORS entry); until the registry carries them they stay spelled here.
   { host: 'chatgpt.com', net24: false },
