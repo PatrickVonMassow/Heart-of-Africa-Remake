@@ -3,8 +3,9 @@
 // overriding navigator.getGamepads. Dev server only.
 import { launchVerifyBrowser, assertBackend, waitForSceneBuilt } from './_browser.mjs'
 import { sectionGate } from './sections.mjs'
+import { verifiedBase } from './server-stamp.mjs'
 
-const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+const BASE = await verifiedBase()
 
 // SECTIONS (points 566/595). One block per control, each owning the scene it
 // needs — the first-person blocks stay in the start port, the travel block leaves

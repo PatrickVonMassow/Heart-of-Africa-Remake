@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { BUILD_INFO_FILE, buildInfoJson, buildInfoPayload, resolveBuildCommit } from './scripts/build-info.mjs'
+import { STAMP_PATH, stampPayload } from './scripts/verify/server-stamp.mjs'
 
 function gitOut(args: string): string {
   try {
@@ -44,6 +45,19 @@ function buildInfoPlugin(): Plugin {
   }
 }
 
+/** Publish the served checkout at `/<STAMP_PATH>` on the dev and preview
+ *  servers (point 574): a verify suite refuses a server whose stamp names
+ *  another checkout, so it can never photograph a stranger's code. */
+function checkoutStampPlugin(root: string): Plugin {
+  const serve = (server: { middlewares: { use: (path: string, fn: (req: unknown, res: { setHeader: (k: string, v: string) => void; end: (b: string) => void }) => void) => void } }) => {
+    server.middlewares.use(`/${STAMP_PATH}`, (_req, res) => {
+      res.setHeader('Content-Type', 'application/json')
+      res.end(stampPayload(root))
+    })
+  }
+  return { name: 'hoa-checkout-stamp', configureServer: serve, configurePreviewServer: serve }
+}
+
 /** Directories under the root the dev server must neither watch nor scan. */
 export const DEV_IGNORED_DIRS = ['.claude', 'local']
 const configRoot = fileURLToPath(new URL('.', import.meta.url))
@@ -54,7 +68,7 @@ export default defineConfig({
   // (GITHUB_ACTIONS is set on the runners) needs that base path; locally the
   // dev server and preview run at the root.
   base: process.env.GITHUB_ACTIONS ? '/Heart-of-Africa-Remake/' : '/',
-  plugins: [react(), buildInfoPlugin()],
+  plugins: [react(), buildInfoPlugin(), checkoutStampPlugin(configRoot)],
   define: {
     // The in-game benchmark report (design.md §21.1, F8) names the SHORT commit,
     // so a measurement sent back from the deployed build can be tied to it.

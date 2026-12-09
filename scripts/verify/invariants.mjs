@@ -21,8 +21,9 @@
 //  - I2 floating needs a rendered-y hook the data model does not expose.
 import { launchVerifyBrowser, assertBackend } from './_browser.mjs'
 import { sectionGate } from './sections.mjs'
+import { verifiedBase } from './server-stamp.mjs'
 
-const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+const BASE = await verifiedBase()
 
 // SECTIONS (points 566/595). The unit that costs time here is a ROUTE STOP — a
 // jump, a warm-up drive and twelve driven sim-seconds of frame-by-frame scanning,

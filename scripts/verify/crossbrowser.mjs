@@ -25,8 +25,9 @@ import { chromium, firefox, webkit } from 'playwright'
 import { applySeedRoute } from './verify-seed.mjs'
 import { splitConsoleErrors } from './vite-reload-signal.mjs'
 import { webglLaunchOptions } from './launch-args-core.mjs'
+import { verifiedBase } from './server-stamp.mjs'
 
-const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+const BASE = await verifiedBase()
 const DEPTH = ['minimal', 'standard', 'thorough'].includes(process.env.CROSSBROWSER_DEPTH ?? '')
   ? process.env.CROSSBROWSER_DEPTH
   : 'standard'

@@ -4,8 +4,9 @@
 // hardware. Dev server only.
 import { launchVerifyBrowser, waitForStable, assertBackend } from './_browser.mjs'
 import { sectionGate } from './sections.mjs'
+import { verifiedBase } from './server-stamp.mjs'
 
-const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+const BASE = await verifiedBase()
 
 // SECTIONS (points 566/595). One block per touch gesture. The order matters in
 // ONE place — the deliberate-input guard can only be read BEFORE the first touch

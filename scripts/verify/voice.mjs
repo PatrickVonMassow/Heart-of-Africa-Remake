@@ -20,8 +20,9 @@ import { installTtsCache, markTtsCacheComplete } from './ttsCache.mjs'
 import { attributeBlocks, maxGap } from './liveness.mjs'
 import { judgeSpeechSampling } from './speechSampler.mjs'
 import { fileURLToPath } from 'node:url'
+import { verifiedBase } from './server-stamp.mjs'
 
-const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+const BASE = await verifiedBase()
 const OUT = fileURLToPath(new URL('../../verification/', import.meta.url))
 
 // SECTIONS (points 566/595). Six blocks, each owning the language it needs and

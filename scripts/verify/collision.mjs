@@ -14,13 +14,14 @@ import { sectionGate } from './sections.mjs'
 import { installColliderProbe } from './colliderProbe.mjs'
 import { fileURLToPath } from 'node:url'
 import { timingVerdict, laneFpsProbe, laneHeader, unmeasuredLine } from './load-proof-core.mjs'
+import { verifiedBase } from './server-stamp.mjs'
 
 // A fixed dev seed makes the procedural settlement layout deterministic so the
 // collision/reachability checks are reproducible. It is applied by the LAUNCHER
 // (verify-seed.mjs via _browser.mjs, point 557) — written here it lived in a default
 // URL that `process.env.BASE_URL` discarded on every run-all run, so the suite
 // claimed a fixed layout it did not have.
-const BASE = process.env.BASE_URL ?? 'http://localhost:5173/'
+const BASE = await verifiedBase()
 const OUT = fileURLToPath(new URL('../../verification/', import.meta.url))
 
 // SECTIONS (point 566). Each settlement this suite walks through is a named
