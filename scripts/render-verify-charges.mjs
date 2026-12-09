@@ -743,14 +743,14 @@ export const RED_CHARGES = [
       'On the WebGPU compatibility lane every check that switches TRAA OFF falls back ' +
       'to an MSAA path that cannot exist there: `RGBA16Float does not support multisampling` ' +
       'arrives as an uncaptured GPUValidationError and the scene then renders black (mean 2.2-2.5), ' +
-      'which also reddens the ground-detail and F9 graphics-level checks and every "no new console ' +
+      'which also reddens the F9 graphics-level checks and every "no new console ' +
       'errors" assertion in the same run. WebGL 2 passes the same suite on the same tree minutes ' +
       'apart, and `baseline-classify` labelled 16 of 17 of these pre-existing (09.08.2026). ' +
       'Backend-scoped and suite-scoped on purpose: on WebGL 2 each of these stays a real red, and ' +
       'the charge dies with point 514, which must decide whether the lane records these as ' +
       'UNAVAILABLE rather than red. ' +
       'AND WHAT IT STILL CANNOT ASK, NAMED BY ITS OWNER (cross-vendor review, 28.08.2026, round ' +
-      '21): the entry excuses these six CHECKS on the measured lane without being able to verify ' +
+      '21): the entry excuses these CHECKS on the measured lane without being able to verify ' +
       'that the MSAA cascade is what reddened them, because a charge reads ONE red and never the ' +
       'run around it. That is POINT 990, which owns giving a charge a reading of the whole ' +
       'record; until it lands, suite, backend, level and kind are the whole of this scope, and ' +
@@ -763,11 +763,11 @@ export const RED_CHARGES = [
     // ANCHORED AT THE NAME'S START (review finding, 28.08.2026, round 22). The
     // fragments floated free, so "Graphics levels" inside any future settings
     // check would have been charged here. A stored CHECK name is the label the
-    // suite printed, so its start is exactly where these six begin. Measured
+    // suite printed, so its start is exactly where these checks begin. Measured
     // before the change: no red in the recorded window matches this pattern at
     // all, so nothing accounted for today stops being.
     match:
-      /^(TRAA (off again|toggle stress):|F9 low:|Graphics levels:|the leak block produced no OTHER|first-person ground shows micro-detail)/i,
+      /^(TRAA (off again|toggle stress):|F9 low:|Graphics levels:|the leak block produced no OTHER)/i,
   },
   {
     point: 514,
@@ -1367,18 +1367,6 @@ export const RED_CHARGES = [
       'recorded featureLevel=compatibility, twice on each lane. The two WebGPU timestamp rows of ' +
       'the same run fail for their own reasons and are NOT covered here. The charge dies with ' +
       'the point.',
-  },
-  {
-    point: 603,
-    suite: 'settings',
-    backend: 'webgl',
-    kind: 'check',
-    match: /first-person ground shows micro-detail/i,
-    why:
-      'Measured 13.08.2026 on main at 238d786f, WebGL 2: both attempts read a Laplacian mean of ' +
-      '1.08 and 1.09 against the bar of 1.1 while every other check of the suite passed, which is ' +
-      'the red point 603 declares itself the owner of ("UNTIL THEN this point is where that red is ' +
-      'charged") and which only the WebGPU half of the ledger had entered, under point 514.',
   },
   {
     point: 698,

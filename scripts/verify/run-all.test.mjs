@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 import * as core from '../render-verify-core.mjs'
+import { RED_CHARGES } from '../render-verify-charges.mjs'
 import * as classify from './baseline-classify-core.mjs'
 import * as tiers from './tiers.mjs'
 import * as load from './machine-load-core.mjs'
@@ -16,6 +17,13 @@ const { chargeReds, RETRY_ENV, runVerdict } = core
 const ground = 'first-person ground shows micro-detail (edge energy)'
 const known = `FAIL  ${ground} — laplacian mean 1.07`
 const unknown = 'FAIL  a new defect — unexpected measurement'
+// Historical ground-detail records exercise ownership without depending on the live ledger.
+const groundCharge = { suite: 'settings', kind: 'check', match: /^first-person ground shows micro-detail/i }
+const ledger = [
+  ...RED_CHARGES,
+  { ...groundCharge, point: 603, backend: 'webgl' },
+  { ...groundCharge, point: 514, backend: 'webgpu', featureLevel: 'compatibility' },
+]
 const runnerUrl = pathToFileURL(resolve('scripts/verify/run-all.mjs'))
 // Run the entrypoint's actual body in an isolated VM. Imports are replaced with
 // explicit dependencies, so no process, browser or server can escape the fixture.
@@ -45,13 +53,15 @@ async function run({ outputs = [known], records = [{}], tasks = '- [ ] 603. grou
     if (records[i] !== null) saved.push({
       suite, backend, startedAt: stamp, at: stamp, exit: status,
       asserted: true, terminalVerdict: true, crashed: false,
-      reds: chargeReds(classify.failedChecks(out), { suite, backend }),
+      reds: chargeReds(classify.failedChecks(out), { suite, backend, ledger }),
       ...records[i],
     })
     return { status, stdout: out, stderr: '', error: spawnError }
   }
   const context = {
     ...core, ...classify, ...tiers, ...load, ...sections, ...ownership, ...tagCore, ...loadProof,
+    chargeFor: (red, options) => core.chargeFor(red, { ...options, ledger }),
+    owned: (red, suite, lane, featureLevel, openPoints) => core.owned(red, suite, lane, featureLevel, openPoints, ledger),
     spawnSync, dirname, join, fileURLToPath, readFileSync,
     readRenderState: () => ({ runs: saved }), readTasksAll: () => tasks,
     launchServer: async () => ({ base: 'http://test', child: null }), killTree: () => {},
