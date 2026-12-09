@@ -856,10 +856,23 @@
       "why": "Infrastructure follow-up review; game-facing work in the order stays ahead under the CLAUDE.md infrastructure freeze",
       "origin": "machine",
       "place": "last"
+    },
+    "1649": {
+      "at": "2026-12-09T11:30:35.023Z",
+      "why": "Deletion of the review fallback; no player impact, so it queues behind the game-facing work",
+      "origin": "machine",
+      "place": "last"
     }
   },
+  "boundary": {
+    "at": "2026-08-21T00:55:14.962Z",
+    "points": [
+      733
+    ],
+    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
+  },
   "settled": {
-    "at": "2026-12-09T04:57:36.371Z",
+    "at": "2026-12-09T11:30:35.026Z",
     "points": [
       184,
       200,
@@ -1043,14 +1056,9 @@
       1635,
       1636,
       1646,
-      1647
+      1647,
+      1648,
+      1649
     ]
-  },
-  "boundary": {
-    "at": "2026-08-21T00:55:14.962Z",
-    "points": [
-      733
-    ],
-    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   }
 }
