@@ -98,7 +98,7 @@ export function diagnosisInitialEstimate(short: boolean): number {
   return short ? Math.round(diagnosisTotalFrames(true) * 1000 / 6) : 90 * 60_000
 }
 
-export type DiagnosisStage = 'setup' | 'readiness' | 'settle' | 'sample' | 'gpu-readback' | 'restore'
+export type DiagnosisStage = 'setup' | 'readiness' | 'settle' | 'sample' | 'pipeline-compile' | 'gpu-readback' | 'restore'
 export interface DiagnosisPosition {
   phase: BenchPhase['name']
   probe: string

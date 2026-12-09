@@ -612,13 +612,13 @@ it.each(['escape', 'error'] as const)('records %s while preserving prior probe r
   expect(result.rows[0].config).toBe(DIAGNOSIS_BASELINE)
   if (reason === 'escape') {
     expect(result).toMatchObject({
-      status: 'aborted', abort: { reason, phase: 'savanna-standing', probe: 'hide-terrain', stage: 'settle' },
+      status: 'aborted', abort: { reason, phase: 'savanna-standing', probe: 'hide-terrain', stage: 'sample' },
     })
     expect(result.rows).toHaveLength(1)
   } else {
     expect(result.status).toBe('completed')
     expect(result.recovery.attempts).toContainEqual(expect.objectContaining({
-      probe: 'hide-terrain', stage: 'settle', status: 'errored', reason: 'test render failure',
+      probe: 'hide-terrain', stage: 'sample', status: 'errored', reason: 'test render failure',
     }))
     expect(result.recovery.attempts).toContainEqual(expect.objectContaining({
       probe: 'hide-terrain', status: 'measured', retry: true,

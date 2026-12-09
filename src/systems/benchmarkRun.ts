@@ -98,6 +98,7 @@ import {
   type DiagnosisVisibility,
 } from './diagnosisRecovery'
 
+import { captureDiagnosisGpuErrors } from './diagnosisGpuErrors'
 import { captureDiagnosisHitches } from './diagnosisHitches'
 import { diagnosisLadder } from './diagnosisResults'
 import { downloadBenchmarkFile } from './diagnosisStartup'
@@ -440,6 +441,7 @@ function runFrames(
         }
         control?.observe(startedAt, cpuStart, now)
         // Still check for abort or device loss while the outgoing scene draws.
+        if (control && useUi.getState().benchAbort) return finish(new BenchAborted())
         const lost = deviceLostReason()
         if (lost !== null) return finish(new BenchInvalid(lost))
         if (useUi.getState().benchAbort) return finish(new BenchAborted())
@@ -464,9 +466,11 @@ function runFrames(
     })
     const watchdog = window.setInterval(() => {
       if (control) {
+        if (useUi.getState().benchAbort) return finish(new BenchAborted())
         const lost = deviceLostReason()
         if (lost !== null) return finish(new BenchInvalid(lost))
-        if (useUi.getState().benchAbort) return finish(new BenchAborted())
+        const failure = control.failure()
+        if (failure) return finish(failure)
       }
       if (control?.visibility.hidden()) return
       const now = control?.visibility.activeNow() ?? performance.now()
@@ -653,9 +657,12 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   })
   let reloading = false
   let gpuErrorsAtStart = 0
+  let probeGpuErrors: ReturnType<typeof captureDiagnosisGpuErrors> | null = null
   let diagnosisRender: ReturnType<typeof beginDiagnosisRender> | null = null
   const failure = (): Error | null => {
     if (diagnosisRender?.error) return diagnosisRender.error
+    const scoped = probeGpuErrors?.failure()
+    if (scoped) return scoped
     const { uncapturedErrors, omittedErrors } = gpuHealthSnapshot()
     if (uncapturedErrors.length + omittedErrors <= gpuErrorsAtStart) return null
     return new Error(uncapturedErrors.at(-1)?.message || 'uncaptured GPU error')
@@ -1036,6 +1043,9 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       position = { phase: phase.name, probe: probe.name, stage: 'setup' }
       beginDiagnosisJob(recovery, job)
       await checkpoint('running')
+      while (visibility.hidden() && !useUi.getState().benchAbort) {
+        await new Promise((resolve) => window.setTimeout(resolve, 200))
+      }
       if (useUi.getState().benchAbort) throw new BenchAborted()
       const { uncapturedErrors, omittedErrors } = gpuHealthSnapshot()
       gpuErrorsAtStart = uncapturedErrors.length + omittedErrors
@@ -1047,12 +1057,22 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         const injected = import.meta.env.DEV
           ? (window as Window & { __diagnosisProbeError?: (position: DiagnosisPosition) => void }).__diagnosisProbeError : null
         injected?.(position)
-        await runPhase({ name: probe.name, flags: {} }, ++index, phase, true, probe)
+        const device = (ctx.gl.backend as unknown as { device?: GPUDevice }).device
+        const scope = probeGpuErrors = captureDiagnosisGpuErrors(device)
+        try {
+          await runPhase({ name: probe.name, flags: {} }, ++index, phase, true, probe)
+          const scoped = await waitDiagnosis('pipeline-compile', scope.finish)
+          if (scoped) throw scoped
+        } finally {
+          // Restore device methods even when a render or readback throws.
+          void scope.finish()
+          probeGpuErrors = null
+        }
         finishDiagnosisJob(recovery, 'measured')
       } catch (error) {
         rows.length = previousRows
         hitches?.reconcile(() => null)
-        if (error instanceof BenchAborted) throw error
+        if (error instanceof BenchAborted || useUi.getState().benchAbort) throw new BenchAborted()
         const lost = deviceLostReason()
         const reason = error instanceof Error ? error.message : String(error)
         if (lost !== null) {
@@ -1062,7 +1082,8 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
           finishDiagnosisJob(recovery, 'stalled', reason, error.frame)
         } else {
           finishDiagnosisJob(recovery, 'errored', reason)
-          reload = error instanceof DiagnosisWaitTimeout && position.stage === 'gpu-readback'
+          reload = error instanceof DiagnosisWaitTimeout &&
+            (position.stage === 'gpu-readback' || position.stage === 'pipeline-compile')
         }
       }
       try {
@@ -1127,10 +1148,10 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
     if (diagnosis) {
       diagnosisAbort = {
         ...position,
-        reason: deviceLostReason() !== null ? 'device-loss' : error instanceof BenchAborted ? 'escape' : 'error',
-        detail: error instanceof BenchAborted ? 'Esc pressed' : error instanceof Error ? error.message : String(error),
+        reason: caught instanceof BenchAborted ? 'escape' : deviceLostReason() !== null ? 'device-loss' : 'error',
+        detail: caught instanceof BenchAborted ? 'Esc pressed' : error instanceof Error ? error.message : String(error),
       }
-      if (!(error instanceof BenchAborted)) {
+      if (!(caught instanceof BenchAborted)) {
         recovery.finishReason = diagnosisAbort.detail
         finishDiagnosisJob(recovery, 'errored', diagnosisAbort.detail)
         reloading = true
