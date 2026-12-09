@@ -506,7 +506,7 @@ export function groundSurface(base: string, alt: string, patch: string, sand = f
   const mottle = simple ? even : mix(even, color(patch), cells.oneMinus().pow(3).mul(patchWeight))
   const surface: GroundSurface = {
     mottle: mottle as unknown as ReturnType<typeof vec3>,
-    structure: simple ? vec3(1) : surfaceStructure('ground') as unknown as ReturnType<typeof vec3>,
+    structure: (simple ? vec3(1) : surfaceStructure('ground')) as unknown as ReturnType<typeof vec3>,
     openRelief: simple ? 0 : (sand ? 0.4 : 0.85) + 0.15,
     simple,
   }
