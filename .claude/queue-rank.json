@@ -89,12 +89,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "932": {
-      "at": "2026-08-26T07:24:48.189Z",
-      "why": "Der Zaun beobachtet weiter, waehrend er hinten steht; das Lesen des Beobachtungsprotokolls geht der Scharfstellung ohnehin voraus.",
-      "origin": "machine",
-      "place": "last"
-    },
     "939": {
       "at": "2026-08-26T10:10:38.893Z",
       "why": "Ein einzelner Lauf mit einer Umgebungsstoerung; er faellt aus dem Fenster, sobald startup wieder gruen laeuft, deshalb steht er hinter der Arbeit, die das Tor selbst betrifft.",
@@ -872,7 +866,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-08T23:48:21.292Z",
+    "at": "2026-12-09T01:11:41.876Z",
     "points": [
       184,
       200,
@@ -932,7 +926,6 @@
       917,
       926,
       927,
-      932,
       938,
       939,
       948,
