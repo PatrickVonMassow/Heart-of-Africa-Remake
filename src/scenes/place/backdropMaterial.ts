@@ -3,6 +3,8 @@
 // unit-testable (backdrop.test.ts): the backdrop mountains must shade as a
 // continuous ridge from the heightfield's interpolated vertex normals —
 // never hard per-face facets.
+import { registerDiagnosisVariant } from '../../render/diagnosisRender'
+
 import * as THREE from 'three/webgpu'
 import {
   attribute,
@@ -172,67 +174,76 @@ interface BackdropMaterialHandle {
  *   `waterDetailOctaves` quality lever).
  */
 export function createBackdropMaterial(waterOctaves: number, ground: GroundSurface): BackdropMaterialHandle {
-  const m = new THREE.MeshStandardNodeMaterial()
-  // Biome vertex colours, multiplied in BELOW rather than by three's automatic
-  // vertex-colour factor, so the water and the seam can carry exact colours of
-  // their own (they used to divide that factor back out, clamped).
-  m.vertexColors = false
-  m.roughness = 0.95
-  m.metalness = 0
-  m.side = THREE.DoubleSide
-  // Smooth shading (user-reported hard facets on the Cairo dunes): the mesh
-  // computes vertex normals and proceduralBump perturbs the interpolated
-  // normalView, so flatShading must stay off for the ridge to read smooth.
-  m.flatShading = false
-  const p = positionWorld
-  const rock = screenFadedFbm(p, ROCK_FREQ, ROCK_OCTAVES, true)
-  const fine = screenFadedFbm(p, [FINE_FREQ, FINE_FREQ, FINE_FREQ], FINE_OCTAVES, false)
-  // Steepness from the mesh normal: flat ground keeps its biome color,
-  // steeper faces mix toward a bare rock tone with banded structure.
-  // The walkable ground's own share (point 428): 1 on the disc edge, easing to
-  // 0 across `balance.backdropSeam.blendWidth` (backdropSeamWeight). There the
-  // backdrop takes the disc's albedo, normal and roughness — the SAME nodes —
-  // and none of its own rock terms, so the two read as one ground.
-  const seam = float(attribute('seam', 'float') as never).clamp(0, 1)
-  const steep = smoothstep(float(0.95), float(0.55), normalWorldGeometry.y).mul(seam.oneMinus())
-  const biome = attribute('color', 'vec3') as unknown as ReturnType<typeof vec3>
-  const col = mix(biome, color('#8d7f6a').mul(rock.mul(0.5).add(0.7)), steep.mul(0.75)) as typeof biome
-  // The fine octave and the bump are distance-faded: past ~200 units they
-  // are sub-pixel and only fed the TRAA trembling (the low-frequency rock
-  // banding carries the far silhouette structure on its own). Both noises also
-  // fade their octaves by screen frequency inside screenFadedFbm.
-  const fade = detailFade(70, 200)
-  // The biome factor three used to apply through `vertexColors` (see above).
-  const relief = col.mul(rock.mul(0.22).add(0.89)).mul(fine.sub(0.5).mul(0.12).mul(fade).add(1.0)).mul(biome)
-  const land = mix(relief, groundOpenColor(ground) as unknown as typeof relief, seam)
-
-  // The river the settlement stands on, carried on out to the horizon.
   const flow = uniform(new THREE.Vector4(0, 1, 1, 0))
   const waterline = uniform(0)
-  const mask = float(attribute('waterMask', 'float') as never).clamp(0, 1)
-  const water = riverWaterSurface({
-    along: p.x.mul(flow.x).add(p.z.mul(flow.y)),
-    across: p.x.mul(flow.z).add(p.z.mul(flow.w)).sub(waterline),
-    octaves: waterOctaves,
-    // The fine grain only where the heightfield lies ON the river plane; it
-    // fades out within a few cm of leaving it, so the tucked inner rim (which
-    // dips to meet the ground disc) never carries it. Height interpolates
-    // linearly over each facet, so the fade has no edge of its own.
-    // (Ordered smoothstep edges: GLSL ES leaves reversed ones undefined.)
-    fineWeight: smoothstep(float(0), float(FINE_OFF_PLANE), positionLocal.y.sub(BACKDROP_RIVER_Y).abs()).oneMinus(),
-  })
+  const build = (octaves: number, detailOff: boolean) => {
+    const m = new THREE.MeshStandardNodeMaterial()
+    // Biome vertex colours, multiplied in BELOW rather than by three's automatic
+    // vertex-colour factor, so the water and the seam can carry exact colours of
+    // their own (they used to divide that factor back out, clamped).
+    m.vertexColors = false
+    m.roughness = 0.95
+    m.metalness = 0
+    m.side = THREE.DoubleSide
+    // Smooth shading (user-reported hard facets on the Cairo dunes): the mesh
+    // computes vertex normals and proceduralBump perturbs the interpolated
+    // normalView, so flatShading must stay off for the ridge to read smooth.
+    m.flatShading = false
+    const p = positionWorld
+    const rock = screenFadedFbm(p, ROCK_FREQ, ROCK_OCTAVES, true)
+    const fine = screenFadedFbm(p, [FINE_FREQ, FINE_FREQ, FINE_FREQ], FINE_OCTAVES, false)
+    // Steepness from the mesh normal: flat ground keeps its biome color,
+    // steeper faces mix toward a bare rock tone with banded structure.
+    // The walkable ground's own share (point 428): 1 on the disc edge, easing to
+    // 0 across `balance.backdropSeam.blendWidth` (backdropSeamWeight). There the
+    // backdrop takes the disc's albedo, normal and roughness — the SAME nodes —
+    // and none of its own rock terms, so the two read as one ground.
+    const seam = float(attribute('seam', 'float') as never).clamp(0, 1)
+    const steep = smoothstep(float(0.95), float(0.55), normalWorldGeometry.y).mul(seam.oneMinus())
+    const biome = attribute('color', 'vec3') as unknown as ReturnType<typeof vec3>
+    const col = mix(biome, color('#8d7f6a').mul(rock.mul(0.5).add(0.7)), steep.mul(0.75)) as typeof biome
+    // The fine octave and the bump are distance-faded: past ~200 units they
+    // are sub-pixel and only fed the TRAA trembling (the low-frequency rock
+    // banding carries the far silhouette structure on its own). Both noises also
+    // fade their octaves by screen frequency inside screenFadedFbm.
+    const fade = detailFade(70, 200)
+    // The biome factor three used to apply through `vertexColors` (see above).
+    const relief = col.mul(rock.mul(0.22).add(0.89)).mul(fine.sub(0.5).mul(0.12).mul(fade).add(1.0)).mul(biome)
+    const land = mix(relief, groundOpenColor(ground) as unknown as typeof relief, seam)
 
-  // The water is NOT tinted by the biome tone under it — it is the same water
-  // as the surface drawn at the bank.
-  m.colorNode = mix(land, water.color, mask)
-  m.roughnessNode = mix(mix(float(0.95), groundOpenRoughness(), seam), water.roughness, mask)
-  m.metalnessNode = mask.mul(WATER_METALNESS)
-  // World up in view space, which is the space proceduralBump returns.
-  const flat = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz.normalize()
-  const rockNormal = proceduralBump(rock.mul(0.7).add(fine.mul(0.3)), float(2.6).mul(fade))
-  m.normalNode = mix(mix(rockNormal, groundOpenNormal(ground), seam), flat, mask).normalize()
-  // The shared terms, for the seam test (backdrop.test.ts).
-  m.userData.seamGround = ground
+    // The river the settlement stands on, carried on out to the horizon.
+    const mask = float(attribute('waterMask', 'float') as never).clamp(0, 1)
+    const water = riverWaterSurface({
+      along: p.x.mul(flow.x).add(p.z.mul(flow.y)),
+      across: p.x.mul(flow.z).add(p.z.mul(flow.w)).sub(waterline),
+      octaves, detailOff,
+      // The fine grain only where the heightfield lies ON the river plane; it
+      // fades out within a few cm of leaving it, so the tucked inner rim (which
+      // dips to meet the ground disc) never carries it. Height interpolates
+      // linearly over each facet, so the fade has no edge of its own.
+      // (Ordered smoothstep edges: GLSL ES leaves reversed ones undefined.)
+      fineWeight: smoothstep(float(0), float(FINE_OFF_PLANE), positionLocal.y.sub(BACKDROP_RIVER_Y).abs()).oneMinus(),
+    })
+
+    // The water is NOT tinted by the biome tone under it — it is the same water
+    // as the surface drawn at the bank.
+    m.colorNode = mix(land, water.color, mask)
+    m.roughnessNode = mix(mix(float(0.95), groundOpenRoughness(), seam), water.roughness, mask)
+    m.metalnessNode = mask.mul(WATER_METALNESS)
+    // World up in view space, which is the space proceduralBump returns.
+    const flat = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz.normalize()
+    const rockNormal = proceduralBump(rock.mul(0.7).add(fine.mul(0.3)), float(2.6).mul(fade))
+    m.normalNode = mix(mix(rockNormal, groundOpenNormal(ground), seam), flat, mask).normalize()
+    // The shared terms, for the seam test (backdrop.test.ts).
+    m.userData.seamGround = ground
+    return m
+  }
+  const m = build(waterOctaves, false)
+  registerDiagnosisVariant(m, (levers) => {
+    const octaves = levers.has('water-octaves-1') ? 1 : waterOctaves
+    const detailOff = levers.has('river-detail-off')
+    return octaves !== waterOctaves || detailOff ? build(octaves, detailOff) : null
+  })
   return {
     material: m,
     flow: flow as unknown as { value: THREE.Vector4 },

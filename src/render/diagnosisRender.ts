@@ -45,6 +45,7 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
   const replacements = new Map<Material, Material>()
   const geometries = new Map<string, PlaneGeometry | SphereGeometry>()
   const terrainGroups = groupNames.terrain
+  const hasRiverLever = levers.has('river-detail-off') || levers.has('water-octaves-1')
   const group = probe.hide ?? probe.flat
   const targets: Object3D[] = []
   const lights: Light[] = []
@@ -122,7 +123,8 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
             const terrain = terrainGroups.includes(root.name)
             const sky = root.name === 'travel-sky' || root.userData.diagnosisGroup === 'sky'
             const sea = root.name === 'travel-sea'
-            const river = root.name === 'travel-rivers'
+            const river = hasRiverLever &&
+              (root.name === 'travel-rivers' || root.name === 'place-river-surface' || root.name === 'place-river-foam')
             if (!terrain && !sky && !sea && !river) return
             if (sky && levers.has('sky-last')) moveSky(root)
             let verified = 0

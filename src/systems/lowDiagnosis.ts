@@ -46,7 +46,7 @@ export function diagnosisProbes(phase: BenchPhase): DiagnosisProbe[] {
     ...[0.7, 0.6, 0.5, 0.45, 0.4].map((pixelRatio) => ({ name: `dpr-${pixelRatio}`, pixelRatio })),
     ...([
       ...SKY_LEVERS,
-      ...(phase.placeId ? ['terrain-front-side', 'terrain-lambert'] as const : [...TERRAIN_LEVERS, ...SEA_LEVERS, 'river-detail-off'] as const),
+      ...(phase.placeId ? ['terrain-front-side', 'terrain-lambert', 'water-octaves-1', 'river-detail-off'] as const : [...TERRAIN_LEVERS, ...SEA_LEVERS, 'river-detail-off'] as const),
       'fog-haze-off', 'lighting-reduced', 'canvas-post-off',
     ] as const).map((lever) => makeLeverProbe(lever, [lever])),
     { name: 'terrain-front-to-back', verify: 'terrain-front-to-back' },
@@ -215,7 +215,7 @@ export function diagnosisReportJson(
     openDecisions: [
       'The two-layer travel splat folds rock into sand and forest into grass; the independent slope projection is still available.',
       'Sea extent uses a camera-centred square with half-width at the live fog far distance, rounded down to ten world units.',
-      'Cairo keeps its original group scope. Travel-only sea, river and splat shader probes are omitted there.',
+      'Cairo keeps its original group scope. Travel-only sea and splat shader probes are omitted there. River probes cover the Cairo surface, foam and backdrop.',
       'Ladder order is frozen before phase-end retries so a reload cannot change the hardware recipe of an already measured stack.',
     ],
   }, null, 2)
