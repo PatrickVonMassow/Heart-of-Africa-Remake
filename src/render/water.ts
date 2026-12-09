@@ -184,11 +184,11 @@ export function createWaterMaterial(): WaterMaterialHandle {
     const camDist = positionWorld.sub(cameraPosition).length()
     if (!levers.has('sea-worley-off')) {
       const w = mx_worley_noise_float(vec3(wp.mul(1.7), time.mul(0.3)))
-    const glintVis = smoothstep(float(16), float(32), camDist)
-    const sparkle = pow(smoothstep(float(0.9), float(1.0), w.oneMinus()), float(6))
-      .mul(0.12)
-      .mul(lively)
-      .mul(glintVis)
+      const glintVis = smoothstep(float(16), float(32), camDist)
+      const sparkle = pow(smoothstep(float(0.9), float(1.0), w.oneMinus()), float(6))
+        .mul(0.12)
+        .mul(lively)
+        .mul(glintVis)
       col = col.add(vec3(sparkle, sparkle, sparkle))
     }
 

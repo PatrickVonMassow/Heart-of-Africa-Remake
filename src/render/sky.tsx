@@ -160,10 +160,10 @@ export function SkyDome({
       // noise as the clouds, so it reads as cloud rather than as a flat tint.
       if (!washOff) {
         const deck = mix(color(RAIN_GRAY).mul(0.4), color(RAIN_GRAY).mul(0.62), n)
-      col = mix(col, deck, OVERCAST_LOOK_U.mul(0.94))
-      // The harmattan pall (point 140): a whitish-ochre dust wash, NOT the wet
-      // gray — the sky loses its blue into a milky pall. Applied after the rain
-      // mix; the two never fire together (the dust season is the dry season).
+        col = mix(col, deck, OVERCAST_LOOK_U.mul(0.94))
+        // The harmattan pall (point 140): a whitish-ochre dust wash, NOT the wet
+        // gray — the sky loses its blue into a milky pall. Applied after the rain
+        // mix; the two never fire together (the dust season is the dry season).
         col = mix(col, color(HARMATTAN_PALE).mul(0.9), dust)
       }
 
