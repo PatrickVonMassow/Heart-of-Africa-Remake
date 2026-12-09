@@ -1,0 +1,30 @@
+import { describe, expect, it, vi } from 'vitest'
+import { loadDiagnosis, persistDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
+import { newDiagnosisRecovery } from './diagnosisRecovery'
+
+function checkpoint(savedAt: number): DiagnosisCheckpoint {
+  return { version: 1, savedAt, status: 'running', recovery: newDiagnosisRecovery(), metrics: { rows: [] } } as DiagnosisCheckpoint
+}
+
+describe('diagnosis checkpoints', () => {
+  it('uses the durable fallback if local storage is full and prefers the newest snapshot', async () => {
+    const old = checkpoint(1)
+    const fresh = checkpoint(2)
+    const storage = { getItem: () => JSON.stringify({ checkpoint: old }) }
+    const fail = () => ({ setItem: () => { throw new Error('QuotaExceededError') } })
+    const write = vi.fn(async () => ({ checkpoint: fresh }))
+    await persistDiagnosis(fresh, undefined, fail, write)
+    expect(write).toHaveBeenCalledWith({ checkpoint: fresh, report: undefined })
+    expect((await loadDiagnosis(() => storage, async () => ({ checkpoint: fresh })))?.checkpoint).toBe(fresh)
+    expect(fresh.recovery.storageFailures).toEqual([])
+  })
+
+  it('keeps an in-memory checkpoint and records dual storage failure', async () => {
+    const fresh = checkpoint(3)
+    const denied = () => { throw new Error('local storage denied') }
+    const fail = async () => { throw new Error('IndexedDB denied') }
+    await persistDiagnosis(fresh, undefined, denied, fail)
+    expect((await loadDiagnosis(denied, fail))?.checkpoint).toBe(fresh)
+    expect(fresh.recovery.storageFailures[0]?.reason).toContain('Page-death resume unavailable')
+  })
+})

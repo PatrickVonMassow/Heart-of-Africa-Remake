@@ -77,7 +77,7 @@ export function diagnosisCadence(intervals: readonly number[]): NonNullable<Benc
   }
 }
 
-type DiagnosisMetrics = Pick<BenchReport,
+export type DiagnosisMetrics = Pick<BenchReport,
   'app' | 'short' | 'seed' | 'day' | 'dt' | 'frames' | 'env' | 'gpuTiming' | 'gpuPassTiming' | 'rows' | 'durationMs'
 >
 type DiagnosisStatus = 'running' | 'completed' | 'aborted'
