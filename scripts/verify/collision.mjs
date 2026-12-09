@@ -489,10 +489,16 @@ if (section('port')) {
     }
     const x = c.x + dx * outside
     const z = c.z + dz * outside
+    // Measure the outward normal from the collider's clearance. A radial
+    // approach slides along the face while the forward key is held.
+    const sample = 0.01
+    const nx = window.__clearanceTo(c, x + sample, z) - window.__clearanceTo(c, x - sample, z)
+    const nz = window.__clearanceTo(c, x, z + sample) - window.__clearanceTo(c, x, z - sample)
+    const normalLength = Math.hypot(nx, nz)
     const p = window.__placePlayer
-    p.x = x + dx * 0.5
-    p.z = z + dz * 0.5
-    p.yaw = Math.atan2(dx, dz)
+    p.x = x + (nx / normalLength) * 0.5
+    p.z = z + (nz / normalLength) * 0.5
+    p.yaw = Math.atan2(nx, nz)
     p.pitch = 0
     return { contact: { x, z }, dx, dz, wall: { x: c.x, y: 1.5, z: c.z } }
   })
@@ -507,6 +513,7 @@ if (section('port')) {
     const p = window.__placePlayer
     p.x = contact.x + dx * 3
     p.z = contact.z + dz * 3
+    p.yaw = Math.atan2(dx, dz)
   }, rammedWall)
   await shot('52-collision-port-wall', { local: rammedWall.wall, label: 'the port wall around the doorway' })
 
