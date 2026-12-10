@@ -49029,3 +49029,50 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Then one more F8 run by the user on the Gen-8 PC. If it lands just below the target, the fallback is a lower DPR (visibly blurrier) - decide with the user then.
   Target unchanged: low mostly above 30 fps, rarely below 20, in savanna-standing, desert-standing, savanna-driving (and settlement).
   Source: user request of 09.12.2026 22:18 UTC via the findings carrier (session 42d17f62).
+
+- [x] 1653. Shift+F8 diagnosis with preset selection, two-stage lever measurement and spike attribution for medium/high on the main PC
+  SPLIT (owner decision 10.12.2026 under the standing split rule, along the split the point itself names): this point delivers part (a) only — scope item 1 (Shift+F8 selection window, all checked presets in one run with own baseline and report section, preset in every attempt/retry/ladder/baseline key, versioned saved plan, 1650 robustness across presets), the fps addendum for the report, and the Vitest/Playwright proof for those. Scope items 2, 3, 9, 10 moved to point 1656; items 4-8 and the high-hitch addendum moved to point 1657. The text below stays verbatim as the source.
+  New point: Shift+F8 diagnosis with preset selection, two-stage lever measurement and spike attribution for medium/high on the main PC.
+
+  Placement (user order 09.12.2026): directly after 1632 and any points split off from 1632. Prerequisite: the readiness fix from 1632. Bundle: Steuerung & Performance. Likely splits into (a) run scaffold + selection window + multi-preset checkpoint, (b) levers, routes, attribution.
+
+  Main PC (user screenshot 09.12.2026): Intel i5-13400F, 32 GB DDR4-3200, NVIDIA RTX 4070 Ti 12 GB, Windows 11, Chrome; earlier F8 run "schnellerPC.json" at 2752x1152 @ dpr 1.25 (GPU median <= 6.1 ms; CPU spikes: driving high p95 38 / max 63 ms, settlement p95 18-40 / max 85-96 ms incl. medium).
+
+  User targets (confirmed 09.12.2026), judged by measured CPU/GPU frame time, independent of display refresh cap:
+  - Medium: >= 90 % of frames under 10 ms, <= 1 % over 16.7 ms; hitches (frame > 100 ms): zero per scene.
+  - High: >= 90 % under 16.7 ms, <= 1 % over 33 ms.
+  - Low (Gen-8 PC, point 1632): mostly above 30, rarely below 20. Low results on the main PC only screen candidates.
+  Run length acceptable: about 1.5-3 h per selected preset.
+
+  Scope:
+  1. Shift+F8 opens a window with one checkbox per preset (low, medium, high); all checked presets run in one run, each against its own baseline, own report section. 1650 robustness (Esc-only stop, checkpoint, auto-resume, device-loss retry, completeness table) spans all presets; preset is part of every attempt/retry/ladder/baseline key, saved plan versioned (Sol A17).
+  2. Complete lever list (Sol A1, A2): every QUALITY_KEYS field and every existing shader lever gets a cheaper value (not only off) and an active scene; probes that are no-ops in a preset or dependency-blocked (e.g. medium SSAO/herd gait already off; bloom-off also removes glare on high) are marked with a coverage status instead of measured. Cheaper variants e.g. half-res shadows, fewer cascades, half-res SSAO and bloom; DPR steps.
+  3. CPU levers as real A/Bs (Sol A3): figure and dressing batching/instancing, off-screen update intervals, wildlife and flora density, terrain build budget and slicing, shadow update frequency; record draws, instances, build backlog.
+  4. Attribute ordinary slow frames, not only gaps > 500 ms (Sol A9, A13): game-system, render-submit, GPU-pass and frame-interval timings, heap/resource growth, GC evidence; unattributed time visible; instrumentation overhead measured.
+  5. Seeded routes with triggers (Sol A5): dense herd, fast traversal across streaming boundaries, crowded Cairo, first-person glare/exposure, heavy rain, night campfire with moving casters; plus short grass-fire, Giza and spring phases (Sol A6).
+  6. Readiness proof and cold costs (Sol A10): sampling only once intended objects draw and pipelines/assets are ready; first-use costs (shader compile, glTF, horizon-map upload) recorded separately; a readiness timeout makes the row invalid.
+  7. Measurement design (Sol A7, A8, A11, A14, A12): budget-share reporting for 10/16.7/33.3/50 ms and hitches per minute; shuffled probe order with interleaved baselines; targeted 2x2 interaction blocks; log effective dimensions, DPR, refresh rate, visibility, thermal/clock drift.
+  8. Two stages, decided at run time with rules fixed in advance: a short screening pass over all levers and scenes always runs completely; then dynamic follow-ups: longer repeats for promising levers, interaction pairs only among the strongest levers, detailed per-system timing switched on only in scenes with spikes, automatic repeats of noisy rows or drifting baselines, re-runs of invalid rows, final check of the winning stack on a second route. The report names the reason for every follow-up and lists what the time budget left unmeasured.
+  9. Pictures: one still per probe captured outside the timing window; short clips only for TRAA and shadow finalists (deviation from Sol A16, user-approved).
+  10. Not included: render-target formats / MSAA / post-chain order probes (Sol A4, dropped).
+
+  Verifiable: Vitest for planner, checkpoint keys, dynamic follow-up rules and report; Playwright run of a shortened diagnosis on WebGPU. Evidence: the user's run on the main PC with medium and high checked.
+  Source: user request of 09.12.2026 22:38 UTC via the findings carrier (session 42d17f62).
+  ADDENDUM — report in fps (user 09.12.2026, "Ja, Ergebnisse im Bericht direkt in fps ausweisen"):
+  Addendum to the request "Shift+F8-Diagnose mit Preset-Auswahl, zweistufiger Hebelmessung und Spitzen-Zuordnung für Medium/High auf dem Haupt-PC" (deposited 09.12.2026 23:38), and to the low diagnosis report generally:
+
+  The report states its results directly in fps (user order 09.12.2026 23:45). Measurement stays in ms per frame internally; every row, summary line and target check additionally shows fps = 1000 / ms (median, p95/p99 as fps, budget shares phrased as "x % above 100 / 60 / 30 fps", hitches as "drops below 10 fps"), computed from measured CPU/GPU frame time independent of the display refresh cap; displayed wall-clock fps stays labelled separately.
+
+  Targets in fps: medium >= 90 % above 100 fps, <= 1 % below 60 fps, no drop below 10 fps; high >= 90 % above 60 fps, <= 1 % below 30 fps; low (Gen-8) mostly above 30, rarely below 20.
+  Source: user request of 09.12.2026 22:46 UTC via the findings carrier (session 42d17f62).
+  ADDENDUM — hitches on high too (user 09.12.2026, "Ja, passt, so einreihen"):
+  Addendum to the request "Shift+F8-Diagnose mit Preset-Auswahl, zweistufiger Hebelmessung und Spitzen-Zuordnung für Medium/High auf dem Haupt-PC" (deposited 09.12.2026 23:38):
+
+  Hitches are to be eliminated on high as well, slightly less strictly than on medium (user order 09.12.2026 23:49/23:50).
+  - Medium: no drop below 10 fps (frame > 100 ms) per scene (unchanged).
+  - High: at most one drop below 10 fps per scene and no drop below 5 fps (frame > 200 ms).
+  Evaluation rules:
+  1. Every hitch on high gets an attributed cause. The report marks the levers that remove a hitch without visibly changing the picture, with a comparison still as evidence.
+  2. Such levers (e.g. pipeline precompile, spreading bunched per-frame work, GC/allocation fixes, streaming/loading moved off the frame) are applied to the high preset too (and to every preset where they apply). A lever that removes a hitch only at a visible quality cost goes into high only after the user's OK.
+  Source: user request of 09.12.2026 22:50 UTC via the findings carrier (session 42d17f62).
+  Bundle: Steuerung & Performance.
