@@ -29,6 +29,7 @@ import { asyncPipelineHandle, type PipelineBackend } from '../render/asyncPipeli
 import { describeBackend } from '../render/backendInfo'
 import { observeBenchmarkCpuFrame, type BenchCpuBoundaries } from '../render/benchmarkFrame'
 import { beginDiagnosisRender, diagnosisSceneReady, hasDiagnosisRender } from '../render/diagnosisRender'
+import { lowSceneWarming } from '../render/lowPipelineWarmup'
 import { getRenderContext } from '../render/renderContext'
 import { gpuHealthSnapshot, isDeviceLost } from '../render/gpuHealth'
 import { getTerrainRefine, resetTerrainRefine, setTerrainRefine } from '../scenes/travel/terrainLod'
@@ -402,6 +403,7 @@ function runFrames(
   acceptFrame?: () => boolean,
   diagnostics?: { uploads: ReturnType<typeof captureBenchmarkUploads> },
   control?: DiagnosisFrameControl,
+  stallMs = control ? DIAGNOSIS_STALL_MS : FRAME_STALL_MS,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     let seen = 0
@@ -475,7 +477,7 @@ function runFrames(
       }
       if (control?.visibility.hidden()) return
       const now = control?.visibility.activeNow() ?? performance.now()
-      if (now - lastFrameAt >= (control ? DIAGNOSIS_STALL_MS : FRAME_STALL_MS)) {
+      if (now - lastFrameAt >= stallMs) {
         control?.recordStall(now)
         finish(control ? new DiagnosisStall(seen) : new Error('benchmark: no frames'))
       } else if (control && (
@@ -819,6 +821,15 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         setClimateHazeEnabled(!diagnosisProbe.fogOff)
         ctx.gl.setPixelRatio(Math.min(nativePixelRatio, diagnosisProbe.pixelRatio ?? QUALITY_PRESETS.low.dprCap ?? nativePixelRatio))
       }
+      const budget = benchReadyBudget(short)
+      // The regular F8 route measures the Low scene after the same preroll as
+      // play. Shift+F8 owns its own per-probe readiness and recovery below.
+      if (!diagnosisProbe && config.name === LOW_CONFIG_NAME && sceneNodes.isScene) {
+        const warm = () => !lowSceneWarming(sceneNodes)
+        await runFrames(budget.maxFrames, null, () => gpu.poll(null), warm,
+          undefined, undefined, undefined, DIAGNOSIS_STALL_MS)
+        if (!warm()) throw new Error('benchmark: the low preset scene did not finish warming')
+      }
       if (phase.drive) pressKey('KeyW', true)
       if (timing) timing.settleStartedAt = performance.now()
       await runFrames(counts.settle, null, timing === null ? tick : () => {
@@ -830,7 +841,6 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         timing.settledAt = performance.now()
         timing.settleFrames = counts.settle
       }
-      const budget = benchReadyBudget(short)
       if (diagnosisProbe) {
         let warmFrames = 0
         let tris: number[] = []

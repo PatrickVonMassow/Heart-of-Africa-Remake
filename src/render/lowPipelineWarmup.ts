@@ -15,9 +15,9 @@ const warmups = new WeakMap<Scene, Warmup>()
 
 function warmupKey(): string | null {
   const ui = useUi.getState()
-  if (ui.detailLevel !== 'low' || ui.benchProgress || ui.deviceLost) return null
+  if (ui.detailLevel !== 'low' || ui.benchProgress?.diagnosis || ui.deviceLost) return null
   const { mode, placeId, seed } = useGame.getState()
-  return `${seed}/${mode}/${placeId ?? ''}`
+  return `${seed}/${mode}/${placeId ?? ''}/${ui.benchProgress?.phase ?? ''}`
 }
 
 export function lowSceneWarming(scene: Scene): boolean {

@@ -43,6 +43,13 @@ it('stages offscreen meshes in the live draw and holds movement until pipelines 
     await Promise.resolve()
     for (let i = 0; i < frames; i++) renderWithLowPipelineWarmup(scene, camera, backend, draw)
     expect(lowSceneWarming(scene)).toBe(false)
+    const progress = { config: 'low-preset', configIndex: 0, configCount: 1, framesDone: 0, framesTotal: 10,
+      remainingMs: null, phase: 'savanna-standing' }
+    useUi.setState({ benchProgress: progress })
+    expect(lowSceneWarming(scene)).toBe(true)
+    useUi.setState({ benchProgress: { ...progress, diagnosis: true } })
+    expect(lowSceneWarming(scene)).toBe(false)
+    useUi.setState({ benchProgress: null })
     useGame.setState({ mode: 'place', placeId: 'cairo' })
     expect(lowSceneWarming(scene)).toBe(true)
   } finally {
