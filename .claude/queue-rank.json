@@ -815,12 +815,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1632": {
-      "at": "2026-12-09T23:05:45.975Z",
-      "why": "User 09.12.2026 'Ja, ganz vorne einreihen'",
-      "origin": "user",
-      "place": "ahead"
-    },
     "1634": {
       "at": "2026-12-07T18:12:56.132Z",
       "why": "an unattributed suite red with no player report: it measures first and does not outrank the ready bundle work ahead of it",
@@ -886,17 +880,22 @@
       "why": "Sichtbarer Lichtfehler, aber keine Blockade; reiht sich im Bündel Sonne & Himmel hinter die laufende Performance-Arbeit",
       "origin": "machine",
       "place": "last"
+    },
+    "1656": {
+      "at": "2026-12-10T05:23:47.652Z",
+      "why": "split from priority point 1653 on 10.12.2026; inherits its place",
+      "origin": "machine",
+      "place": "ahead"
+    },
+    "1657": {
+      "at": "2026-12-10T05:23:48.294Z",
+      "why": "split from priority point 1653 on 10.12.2026; inherits its place",
+      "origin": "machine",
+      "place": "ahead"
     }
   },
-  "boundary": {
-    "at": "2026-08-21T00:55:14.962Z",
-    "points": [
-      733
-    ],
-    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
-  },
   "settled": {
-    "at": "2026-12-10T02:13:28.390Z",
+    "at": "2026-12-10T04:33:08.074Z",
     "points": [
       184,
       200,
@@ -1073,7 +1072,6 @@
       1627,
       1628,
       1629,
-      1632,
       1634,
       1635,
       1636,
@@ -1084,7 +1082,16 @@
       1652,
       1653,
       1654,
-      1655
+      1655,
+      1656,
+      1657
     ]
+  },
+  "boundary": {
+    "at": "2026-08-21T00:55:14.962Z",
+    "points": [
+      733
+    ],
+    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   }
 }
