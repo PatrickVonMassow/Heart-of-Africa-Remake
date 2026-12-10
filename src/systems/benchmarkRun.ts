@@ -1303,6 +1303,7 @@ export async function startBenchmark(options: {
       const { uncapturedErrors, omittedErrors } = gpuHealthSnapshot()
       gpuErrorsAtStart = uncapturedErrors.length + omittedErrors
       const previousRows = rows.length
+      const previousEnvironment = recovery.environment?.length ?? 0
       let reload = false
       let measured = false
       let media: DiagnosisMedia | undefined
@@ -1326,6 +1327,7 @@ export async function startBenchmark(options: {
         measured = true
       } catch (error) {
         rows.length = previousRows
+        if (recovery.environment) recovery.environment.length = previousEnvironment
         hitches?.reconcile(() => null)
         if (error instanceof BenchAborted || useUi.getState().benchAbort) throw new BenchAborted()
         const lost = deviceLostReason()
@@ -1355,6 +1357,7 @@ export async function startBenchmark(options: {
         }
       } catch (error) {
         rows.length = previousRows
+        if (recovery.environment) recovery.environment.length = previousEnvironment
         if (measured) {
           controls('restore')
           finishDiagnosisJob(recovery, 'errored', String(error))

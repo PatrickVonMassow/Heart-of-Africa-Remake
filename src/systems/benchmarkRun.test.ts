@@ -609,6 +609,10 @@ it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo
     ['savanna-standing', 'low-baseline-detail', 3],
   ])
   expect(result.rows.every((row: Row) => row.frame.n === diagnosisFrameCounts(true).sample - 1)).toBe(true)
+  const baselineKeys = result.rows.filter(({ config }: Row) => config.startsWith('low-baseline'))
+    .map(({ phase, config, diagnosisPass }: Row) => `${phase}/${config}/${diagnosisPass}`)
+  expect(result.sections[0].analysis.environment.samples
+    .map(({ phase, probe, pass }: { phase: string; probe: string; pass: number }) => `${phase}/${probe}/${pass}`)).toEqual(baselineKeys)
   expect(result.rows.filter((row: BenchReport['rows'][number]) => row.config === DIAGNOSIS_BASELINE)
     .map((row: BenchReport['rows'][number]) => [row.pixelRatio, row.place]))
     .toEqual([[0.5, null], [0.5, null], [0.5, null], [0.5, 'cairo']])
