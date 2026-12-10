@@ -79,6 +79,7 @@ put it is the mistake this line exists to stop.
 
 
 - [ ] 1653. Shift+F8 diagnosis with preset selection, two-stage lever measurement and spike attribution for medium/high on the main PC
+  SPLIT (owner decision 10.12.2026 under the standing split rule, along the split the point itself names): this point delivers part (a) only — scope item 1 (Shift+F8 selection window, all checked presets in one run with own baseline and report section, preset in every attempt/retry/ladder/baseline key, versioned saved plan, 1650 robustness across presets), the fps addendum for the report, and the Vitest/Playwright proof for those. Scope items 2, 3, 9, 10 moved to point 1656; items 4-8 and the high-hitch addendum moved to point 1657. The text below stays verbatim as the source.
   New point: Shift+F8 diagnosis with preset selection, two-stage lever measurement and spike attribution for medium/high on the main PC.
 
   Placement (user order 09.12.2026): directly after 1632 and any points split off from 1632. Prerequisite: the readiness fix from 1632. Bundle: Steuerung & Performance. Likely splits into (a) run scaffold + selection window + multi-preset checkpoint, (b) levers, routes, attribution.
@@ -122,6 +123,16 @@ put it is the mistake this line exists to stop.
   1. Every hitch on high gets an attributed cause. The report marks the levers that remove a hitch without visibly changing the picture, with a comparison still as evidence.
   2. Such levers (e.g. pipeline precompile, spreading bunched per-frame work, GC/allocation fixes, streaming/loading moved off the frame) are applied to the high preset too (and to every preset where they apply). A lever that removes a hitch only at a visible quality cost goes into high only after the user's OK.
   Source: user request of 09.12.2026 22:50 UTC via the findings carrier (session 42d17f62).
+  Bundle: Steuerung & Performance.
+
+- [ ] 1656. Shift+F8 diagnosis: complete GPU and CPU lever list with cheaper variants and probe stills
+  Source: split from point 1653 on 10.12.2026 (owner decision under the standing split rule). Prerequisite: point 1653 (preset selection and multi-preset run). Scope = point 1653 scope items 2, 3, 9 and 10, verbatim there: every QUALITY_KEYS field and existing shader lever gets a cheaper value and an active scene, no-op/dependency-blocked probes carry a coverage status instead of a measurement; CPU levers as real A/Bs with draws, instances and build backlog recorded; one still per probe outside the timing window, short clips only for TRAA and shadow finalists; no render-target/MSAA/post-order probes.
+  Verifiable: Vitest for the lever catalogue (every QUALITY_KEYS field covered, coverage status per preset) and the CPU-lever A/B rows; Playwright run of a shortened diagnosis on WebGPU with stills.
+  Bundle: Steuerung & Performance.
+
+- [ ] 1657. Shift+F8 diagnosis: spike attribution, seeded routes, readiness proof and the two-stage follow-up plan
+  Source: split from point 1653 on 10.12.2026 (owner decision under the standing split rule). Prerequisite: points 1653 and 1656. Scope = point 1653 scope items 4-8 and its high-hitch addendum, verbatim there: ordinary slow frames attributed (game-system, render-submit, GPU-pass, frame-interval, heap/GC, unattributed time, instrumentation overhead); seeded routes with triggers; readiness proof, cold costs separate, timeout invalidates the row; budget shares, shuffled order with interleaved baselines, 2x2 interaction blocks, environment logging; screening pass then rule-fixed dynamic follow-ups with a named reason each and the unmeasured remainder listed; every high hitch attributed, invisible hitch fixes marked.
+  Verifiable: Vitest for attribution, route plan, readiness rules, follow-up rules and report; Playwright run of a shortened diagnosis on WebGPU. Evidence: the user's run on the main PC with medium and high checked.
   Bundle: Steuerung & Performance.
 
 - [ ] 1062. The position query stops answering after a language switch, and no gamepad
