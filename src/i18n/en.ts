@@ -398,7 +398,8 @@ export const en: Strings = {
         'spike-detail': 'Profile slow frames', 'winner-second-route': 'Validate on a second route',
       },
       reasons: {
-        'invalid-rerun': ([reason]) => `Screening row was invalid (${reason})`,
+        'invalid-rerun': ([rowCause]) => rowCause === 'trigger-missed'
+          ? 'The route trigger was not reached' : 'The screening row was invalid',
         'baseline-drift': ([spread, share, base]) => `Baselines spread ${spread} (${share} % of ${base})`,
         'noisy-repeat': ([spread, share]) => `Passes differ by ${spread} (${share} %)`,
         'promising-repeat': ([saved, base, factor]) => `Saves ${saved} of ${base} · ${factor}× as many samples`,
@@ -411,7 +412,7 @@ export const en: Strings = {
       budget: (phase, shares, hitches, causes, unattributed, overhead) =>
         `${phase} · budget · ${shares} · ${hitches} hitches/min · slow frames by cause: ${causes} · ${unattributed} unattributed · overhead ${overhead} ms/frame`,
       hitches: (preset, count, unknown, neutral, visible) =>
-        `${preset} · ${count} hitches attributed (${unknown} without a known fix class) · ${neutral} picture-neutral hitch fixes · ${visible} visible fixes need player approval`,
+        `${preset} · ${count} hitches attributed (${unknown} without a known fix class) · ${neutral} picture-neutral hitch fixes · ${visible} visible ones need the user's OK`,
       readiness: (preset, firstUse, invalid) => `${preset} · ${firstUse} first-use cold costs recorded separately · ${invalid} invalid rows`,
       followUps: (preset, planned, measured, unmeasured) => `${preset} · follow-ups: ${planned} planned (${measured} measured), ${unmeasured} left unmeasured`,
       followUp: (rule, route, probe, detail) => `  follow-up · ${rule} · ${route} / ${probe}${detail ? ` · ${detail}` : ''}`,

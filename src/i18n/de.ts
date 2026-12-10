@@ -398,7 +398,7 @@ export const de: Strings = {
         'winner-second-route': 'Auf zweiter Strecke prüfen',
       },
       reasons: {
-        'invalid-rerun': ([reason]) => reason === 'trigger-missed'
+        'invalid-rerun': ([rowCause]) => rowCause === 'trigger-missed'
           ? 'Die Streckenbedingung wurde nicht erfüllt' : 'Die Messung war beim ersten Durchlauf ungültig',
         'baseline-drift': ([spread, share, base]) => `Referenzmessungen streuen um ${spread} (${share} % von ${base})`,
         'noisy-repeat': ([spread, share]) => `Die Durchläufe weichen um ${spread} (${share} %) ab`,

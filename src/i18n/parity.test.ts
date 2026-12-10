@@ -191,8 +191,9 @@ describe('template-function callability (de and en behave alike)', () => {
     // with them). A drift here means a template was added/removed and this
     // suite should follow. Minus the one the murmured pointer at the knowing
     // people took with it on 07.09.2026, and the two obsolete chief hint templates.
-    // Plus the invalid-benchmark note and the low-diagnosis progress line.
-    expect(FUNCTION_PATHS.length).toBe(72)
+    // Plus the invalid-benchmark note and the low-diagnosis progress line,
+    // and the 17 Shift+F8 analysis templates (budget, hitches, follow-ups).
+    expect(FUNCTION_PATHS.length).toBe(89)
   })
 
   it.each(FUNCTION_PATHS)('%s: renders in both languages (or throws in both)', (path) => {
