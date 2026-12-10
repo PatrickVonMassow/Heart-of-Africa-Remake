@@ -473,12 +473,12 @@ export const effectiveFireShadows = (s: UiState): boolean => currentQuality(s).f
 export const effectiveFireShadowResolution = (s: UiState): number => currentQuality(s).fireShadowResolution
 /** Soft (PCF) campfire shadows — the costlier high-only variant. */
 export const effectiveFireShadowSoft = (s: UiState): boolean => currentQuality(s).fireShadowSoft
-/** Near-ring terrain refinement (point 209) for the current level. */
 export const effectiveSimpleSea = (s: UiState): boolean => currentQuality(s).simpleSea
 export const effectiveSimpleTerrain = (s: UiState): boolean => currentQuality(s).simpleTerrain
 export const effectiveBatchSettlementBuildings = (s: UiState): boolean => currentQuality(s).batchSettlementBuildings
 export const effectiveSkyCloudOctaves = (s: UiState): number => currentQuality(s).skyCloudOctaves
 
+/** Near-ring terrain refinement (point 209) for the current level. */
 export const effectiveTerrainRefine = (s: UiState): boolean => currentQuality(s).terrainRefine
 /** Per-frame terrain chunk build budget (ms) for the current level. */
 export const effectiveTerrainBuildBudgetMs = (s: UiState): number => currentQuality(s).terrainBuildBudgetMs
