@@ -23,7 +23,12 @@ vi.mock('react/jsx-dev-runtime', async (importOriginal) => {
   const runtime = await importOriginal<typeof import('react/jsx-dev-runtime')>()
   return {
     ...runtime,
-    jsxDEV: (...args: Parameters<typeof runtime.jsxDEV>) => typeof args[0] === 'string' ? null : runtime.jsxDEV(...args),
+    jsxDEV: (...args: Parameters<typeof runtime.jsxDEV>) => {
+      if (typeof args[0] === 'string') {
+        return runtime.jsxDEV(runtime.Fragment, { children: args[1].children }, args[2], false)
+      }
+      return runtime.jsxDEV(...args)
+    },
   }
 })
 
