@@ -381,7 +381,7 @@ export const de: Strings = {
       streamingTraversal: 'Schnelle Fahrt über Streaming-Grenzen',
       firstPersonGlare: 'Ich-Perspektive in Kairo mit Blendung und Belichtung',
       heavyRain: 'Starkregen in einem Dorf',
-      nightCampfire: 'Dorffeuer mit bewegten Figuren',
+      nightCampfire: 'Nächtliches Lagerfeuer im Dorf mit bewegten Figuren',
       grassFire: 'Steppenbrand in der Savanne',
       giza: 'Auf dem Plateau von Gizeh',
       spring: 'An einer Flussquelle',
