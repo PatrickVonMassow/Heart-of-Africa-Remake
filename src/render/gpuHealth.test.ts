@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   armGpuHealth,
+  checkGpuLossAfterStall,
   GPU_ERROR_CAP,
   gpuHealthSnapshot,
   isDeviceLost,
@@ -42,6 +43,31 @@ afterEach(() => {
 })
 
 describe('gpu health (device loss and uncaptured errors)', () => {
+  it('records loss from the device promise even without the renderer callback', async () => {
+    const { promise, resolve } = Promise.withResolvers<{ reason: string; message: string }>()
+    const check = checkGpuLossAfterStall({ backend: { device: { lost: promise } } })
+    expect(isDeviceLost()).toBe(false)
+    resolve({ reason: 'unknown', message: 'Instance dropped' })
+    await check
+    expect(gpuHealthSnapshot().deviceLost).toMatchObject({ api: 'WebGPU', message: 'Instance dropped' })
+    expect(useUi.getState().deviceLost).toBe(true)
+  })
+
+  it('bounds the wait for a live WebGPU device and checks WebGL context loss directly', async () => {
+    vi.useFakeTimers()
+    try {
+      const { promise } = Promise.withResolvers()
+      const check = checkGpuLossAfterStall({ backend: { device: { lost: promise } } })
+      await vi.advanceTimersByTimeAsync(1000)
+      await check
+      expect(isDeviceLost()).toBe(false)
+      await checkGpuLossAfterStall({ backend: { gl: { isContextLost: () => true } } })
+      expect(gpuHealthSnapshot().deviceLost).toMatchObject({ api: 'WebGL 2', reason: 'context lost' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a simulated device.lost keeps three\'s default, asserts with the reason and raises the notice', () => {
     const r = fakeRenderer()
     armGpuHealth(r)
