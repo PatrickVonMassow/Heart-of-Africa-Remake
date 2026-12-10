@@ -335,3 +335,12 @@ it('renders diagnosis analysis in the current locale even when the saved report 
   expect(summary.textContent).toContain('Die zweite Strecke gehört nicht zu diesem Lauf')
   expect(summary.textContent).toContain('Wechselwirkung 1.00 ms')
 })
+
+it('keeps the diagnosis progress bar below 100% while one sample remains', () => {
+  useUi.setState({ benchProgress: { ...progress, diagnosis: true, framesDone: 2999 } })
+  render(<BenchmarkOverlay />)
+  const bar = document.querySelector<HTMLElement>('.bench-bar-fill')!
+  expect(bar.style.width).toBe('99%')
+  act(() => useUi.setState({ benchProgress: { ...progress, diagnosis: true, framesDone: 3000 } }))
+  expect(bar.style.width).toBe('100%')
+})

@@ -197,7 +197,8 @@ export function BenchmarkOverlay() {
   }
 
   if (!progress) return picker ? <DiagnosisPicker /> : null
-  const pct = progress.framesTotal > 0 ? Math.round((progress.framesDone / progress.framesTotal) * 100) : 0
+  const percent = progress.framesTotal > 0 ? progress.framesDone / progress.framesTotal * 100 : 0
+  const pct = progress.diagnosis ? Math.floor(percent) : Math.round(percent)
   return (
     <div className="dialog-backdrop bench-backdrop">
       <div className="dialog bench-progress">
