@@ -527,6 +527,20 @@ export interface BenchRow {
   sceneTriangles: Record<string, BenchTriGroup>
 }
 
+export type BenchStage = 'setup' | 'warmup' | 'settle' | 'readiness' | 'sample' | 'gpu-readback' | 'remount' | 'restore'
+
+export interface BenchIssue {
+  status: 'failed' | 'aborted' | 'warning'
+  reason: string
+  config: string | null
+  phase: BenchPhaseName | null
+  stage: BenchStage
+  warmupPass: boolean
+  /** Time since the run began, in ms, of the last frame with draw calls. */
+  lastGoodFrameMs: number | null
+  deviceLost: { api: string; reason: string; message: string; at: string } | null
+}
+
 export interface BenchReport {
   app: string
   kind: 'render-benchmark'
@@ -554,9 +568,9 @@ export interface BenchReport {
   /** Wall-clock duration of the whole sweep (ms). */
   durationMs: number
   aborted: boolean
-  /** Set when the run was declared INVALID (point 507): a lost GPU device or
-   *  a measured phase that drew nothing. Its rows are then dropped — frames
-   *  that drew nothing are never published as fps. Absent in older reports. */
+  /** Absent in reports from builds predating phase recovery. */
+  issues?: BenchIssue[]
+  /** Set when loss invalidated the sweep or no valid measurements remain. */
   invalidReason?: string
 }
 
@@ -733,6 +747,8 @@ export function benchSummaryLines(report: BenchReport): string[] {
   const lines = [
     `${report.app} — render benchmark${report.short ? ' (short mode)' : ''}${report.invalidReason ? ' — INVALID' : report.aborted ? ' — ABORTED' : ''}`,
     ...(report.invalidReason ? [`INVALID RUN — ${report.invalidReason}; no rows were recorded.`] : []),
+    ...(report.issues ?? []).map((issue) =>
+      `${issue.status.toUpperCase()} — ${[issue.config, issue.phase, issue.stage].filter(Boolean).join(' / ')}: ${issue.reason}`),
     `${e.startedAt} · ${e.backend} · ${e.viewport.width}x${e.viewport.height} @dpr ${e.devicePixelRatio} · build ${e.build} ${e.commit}`,
     `fixed timestep ${report.dt.toFixed(5)}s · ${report.frames.sample} sampled frames per phase · seed ${report.seed} · day ${report.day}`,
     // An INVALID run measured nothing, so no timing series is the headline.

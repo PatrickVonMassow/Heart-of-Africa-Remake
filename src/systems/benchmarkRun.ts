@@ -31,7 +31,7 @@ import { observeBenchmarkCpuFrame, type BenchCpuBoundaries } from '../render/ben
 import { beginDiagnosisRender, diagnosisSceneReady, hasDiagnosisRender } from '../render/diagnosisRender'
 import { lowSceneWarmupStatus } from '../render/lowPipelineWarmup'
 import { getRenderContext } from '../render/renderContext'
-import { gpuHealthSnapshot, isDeviceLost } from '../render/gpuHealth'
+import { checkGpuLossAfterStall, gpuHealthSnapshot, isDeviceLost } from '../render/gpuHealth'
 import { getTerrainRefine, resetTerrainRefine, setTerrainRefine } from '../scenes/travel/terrainLod'
 import { getClimateHazeEnabled, setClimateHazeEnabled } from '../scenes/travel/Climate'
 import { matchCpuProbeFrames, PERF } from '../scenes/travel/perfProbe'
@@ -74,6 +74,7 @@ import {
   vsyncLikely,
   type BenchConfig,
   type BenchFrameDiagnostic,
+  type BenchIssue,
   type BenchPhase,
   type BenchReport,
   type BenchRow,
@@ -168,12 +169,6 @@ interface BenchPhaseTiming {
 
 let phaseTimings: BenchPhaseTiming[] | null = null
 
-/** A timed-out Low warmup resumes play exactly as the game does, so F8 measures
- *  it; only a warmup still running after the frame budget aborts the run. */
-export function lowWarmupAbortsRun(status: ReturnType<typeof lowSceneWarmupStatus>): boolean {
-  return status === 'warming'
-}
-
 export function captureBenchmarkPhaseTimings(): { phases: readonly Readonly<BenchPhaseTiming>[]; stop: () => void } {
   if (!import.meta.env.DEV || phaseTimings !== null) throw new Error('benchmark phase capture is unavailable')
   const phases: BenchPhaseTiming[] = []
@@ -189,9 +184,11 @@ export function captureBenchmarkPhaseTimings(): { phases: readonly Readonly<Benc
 /** Raised when Esc aborts the run; unwinds to the restore block. */
 class BenchAborted extends Error {}
 
-/** Raised when the measurement cannot be trusted (a lost device, a measured
- *  phase that drew nothing): the run ends INVALID and writes no rows. */
+/** A proven loss, or a diagnosis sample that cannot be trusted. */
 class BenchInvalid extends Error {}
+class BenchStall extends Error {}
+class BenchTimeout extends Error {}
+class BenchEmptyPhase extends Error {}
 
 /** The invalid reason from the GPU health record alone (a lost device). */
 function deviceLostReason(): string | null {
@@ -201,6 +198,7 @@ function deviceLostReason(): string | null {
 /** A run that stops receiving frames (backgrounded tab, lost context) must not
  *  hang the overlay forever. */
 const FRAME_STALL_MS = 20000
+const PHASE_WAIT_MS = 120000
 
 /** Guards a second run: the HUD checks the UI store, this catches the rest. */
 let running = false
@@ -369,7 +367,7 @@ function createGpuTimer(gl: unknown, enabled: boolean): GpuTimer {
     if (inFlight) return inFlight
     inFlight = (renderer.resolveTimestampsAsync as (type?: string) => Promise<number | undefined>)('render')
       .then((ms) => {
-        if (restored) return
+        if (restored || !timer.available) return
         if (!timer.passesAvailable) {
           if (typeof ms === 'number' && ms > 0 && sink !== null) sink.totals.push(ms)
           return
@@ -406,7 +404,7 @@ function createGpuTimer(gl: unknown, enabled: boolean): GpuTimer {
   timer.flush = async (sink) => {
     if (!timer.available) return
     if (inFlight) await inFlight
-    await resolveOnce(sink)
+    if (timer.available && !restored) await resolveOnce(sink)
   }
   return timer
 }
@@ -431,7 +429,7 @@ function runFrames(
   acceptFrame?: () => boolean,
   diagnostics?: { uploads: ReturnType<typeof captureBenchmarkUploads> | null; detail?: boolean },
   control?: DiagnosisFrameControl,
-  stallMs = control ? DIAGNOSIS_STALL_MS : FRAME_STALL_MS,
+  timeoutMs = PHASE_WAIT_MS,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     let seen = 0
@@ -480,10 +478,9 @@ function runFrames(
         if (useUi.getState().benchAbort) return finish(new BenchAborted())
         const failure = control?.failure()
         if (failure) return finish(failure)
-        if (control) lastFrameAt = control.visibility.activeNow()
+        lastFrameAt = control?.visibility.activeNow() ?? now
         if (acceptFrame && !acceptFrame()) return
-        if (!control) lastFrameAt = now
-        else lastAcceptedAt = lastFrameAt
+        lastAcceptedAt = lastFrameAt
         seen++
         let sample: FrameSample | undefined
         if (collect) {
@@ -510,8 +507,8 @@ function runFrames(
       }
     })
     const watchdog = window.setInterval(() => {
+      if (useUi.getState().benchAbort) return finish(new BenchAborted('Esc pressed'))
       if (control) {
-        if (useUi.getState().benchAbort) return finish(new BenchAborted())
         const lost = deviceLostReason()
         if (lost !== null) return finish(new BenchInvalid(lost))
         const failure = control.failure()
@@ -519,9 +516,11 @@ function runFrames(
       }
       if (control?.visibility.hidden()) return
       const now = control?.visibility.activeNow() ?? performance.now()
-      if (now - lastFrameAt >= stallMs) {
+      if (now - lastFrameAt >= (control ? DIAGNOSIS_STALL_MS : FRAME_STALL_MS)) {
         control?.recordStall(now)
-        finish(control ? new DiagnosisStall(seen) : new Error('benchmark: no frames'))
+        finish(control ? new DiagnosisStall(seen) : new BenchStall('No frame callbacks for 20 s'))
+      } else if (!control && now - began >= timeoutMs) {
+        finish(new BenchTimeout(`Stage exceeded ${timeoutMs / 1000} s`))
       } else if (control && (
         (control.stage === 'settle' && acceptFrame && now - lastAcceptedAt >= DIAGNOSIS_STALL_MS) ||
         (now - began >= DIAGNOSIS_STALL_MS &&
@@ -637,8 +636,7 @@ function applyPreset(level: DetailLevel, nativePixelRatio: number, exact = false
 }
 
 /**
- * Run the whole sweep. Resolves once the report is in the UI store (or the run
- * was aborted); never throws at the caller — a failure lands in a toast.
+ * Run the whole sweep and publish its outcome in the UI store.
  */
 export async function startBenchmark(options: {
   short?: boolean; diagnosis?: boolean; resume?: DiagnosisCheckpoint; presets?: readonly DiagnosisPreset[]
@@ -647,12 +645,20 @@ export async function startBenchmark(options: {
 } = {}): Promise<void> {
   if (running) return
   const ctx = getRenderContext()
-  const ui = useUi.getState()
-  if (!ctx) {
-    useGame.getState().setToast(getStrings().benchmark.unavailable)
-    return
-  }
+  if (!ctx) throw new Error(getStrings().benchmark.unavailable)
   running = true
+  try {
+    await runBenchmark(ctx, options)
+  } finally {
+    running = false
+  }
+}
+
+async function runBenchmark(
+  ctx: NonNullable<ReturnType<typeof getRenderContext>>,
+  options: NonNullable<Parameters<typeof startBenchmark>[0]>,
+): Promise<void> {
+  const ui = useUi.getState()
   if (import.meta.env.DEV) (window as unknown as { __f8detail?: unknown[] }).__f8detail = []
   const search = typeof location === 'undefined' ? '' : location.search
   const diagnosis = options.diagnosis === true
@@ -681,13 +687,11 @@ export async function startBenchmark(options: {
   // sweep and the uncapped presets render at the NATIVE ratio instead.
   const defaultPixelRatio = ctx.gl.getPixelRatio()
   const nativePixelRatio = benchNativePixelRatio(window.devicePixelRatio)
-  const restoreClock = installFixedClock(ctx.clock, BENCH_DT)
   // Real GPU milliseconds where the backend can measure them — the only series
   // that answers the geometry question under vsync.
   const gpu = createGpuTimer(ctx.gl, captureMode !== 'off')
   const renderInfo = (): { drawCalls?: number; triangles?: number } =>
     (ctx.gl.info as { render?: { drawCalls?: number; triangles?: number } }).render ?? {}
-  if (!diagnosis) Math.random = mulberry32(BENCH_SEED)
 
   if (!options.resume) ui.clearBenchAbort()
   ui.setBenchReport(null)
@@ -699,6 +703,56 @@ export async function startBenchmark(options: {
   let probeFrames = 0
   let aborted = false
   let invalidReason: string | null = null
+  let dprRestoreError: unknown = null
+  const issues: BenchIssue[] = []
+  let benchmarkPosition: Pick<BenchIssue, 'config' | 'phase' | 'stage' | 'warmupPass'> = {
+    config: null, phase: null, stage: 'setup', warmupPass: false,
+  }
+  let lastGoodFrameMs: number | null = null
+  let checkingLoss = false
+  const recordIssue = (status: BenchIssue['status'], reason: string): void => {
+    issues.push({ ...benchmarkPosition, status, reason, lastGoodFrameMs, deviceLost: gpuHealthSnapshot().deviceLost })
+  }
+  const classifyBenchmarkError = async (error: unknown): Promise<unknown> => {
+    if (error instanceof BenchStall || error instanceof BenchTimeout || error instanceof BenchEmptyPhase) {
+      checkingLoss = true
+      try {
+        await checkGpuLossAfterStall(ctx.gl)
+      } finally {
+        checkingLoss = false
+      }
+    }
+    const lost = deviceLostReason()
+    if (lost !== null) return new BenchInvalid(lost)
+    return useUi.getState().benchAbort ? new BenchAborted('Esc pressed') : error
+  }
+  const flushBenchmarkGpu = async (sink: GpuSink | null): Promise<void> => {
+    if (!gpu.available) return
+    const began = performance.now()
+    let watchdog: number | undefined
+    try {
+      await Promise.race([
+        gpu.flush(sink),
+        new Promise<never>((_, reject) => {
+          watchdog = window.setInterval(() => {
+            const lost = deviceLostReason()
+            if (lost !== null) reject(new BenchInvalid(lost))
+            else if (useUi.getState().benchAbort) reject(new BenchAborted('Esc pressed'))
+            else if (performance.now() - began >= FRAME_STALL_MS) reject(new BenchTimeout('GPU timestamp readback exceeded 20 s'))
+          }, 1000)
+        }),
+      ])
+    } catch (error) {
+      if (error instanceof BenchTimeout) {
+        gpu.available = false
+        gpu.reason = error.message
+      }
+      throw error
+    } finally {
+      window.clearInterval(watchdog)
+    }
+    if (!gpu.available) recordIssue('warning', gpu.reason)
+  }
   const selected = diagnosisPresetOrder(options.presets ?? ['low'])
   const recovery = options.resume?.recovery ?? newDiagnosisRecovery(selected.length ? selected : ['low'])
   if (diagnosis && !options.resume) recovery.routes = diagnosisRoutePlan(short, options.routes).map(({ name }) => name)
@@ -878,6 +932,9 @@ export async function startBenchmark(options: {
     measured: boolean,
     diagnosisProbe?: DiagnosisProbe,
   ): Promise<DiagnosisMedia | undefined> => {
+    if (!diagnosisProbe) benchmarkPosition = {
+      config: config.name, phase: phase.name, stage: 'setup', warmupPass: !measured,
+    }
     let sinceUpdate = 0
     // GPU durations of the measured frames. During the settle the queries are
     // still resolved but DISCARDED (an unresolved pool overflows at 2048).
@@ -916,7 +973,13 @@ export async function startBenchmark(options: {
       const placePhase = phase.placeId !== undefined
       const pipelines = asyncPipelineHandle((ctx.gl as unknown as { backend?: PipelineBackend }).backend)
       const waitReadiness = (count: number, draw: () => void, until?: () => boolean, accept?: () => boolean) =>
-        runFrames(count, null, draw, until, accept, undefined, diagnosisProbe ? controls('readiness') : undefined)
+        runFrames(count, null, draw, until, accept, undefined, diagnosisProbe ? controls('readiness') : undefined,
+          QUALITY_PRESETS.low.pipelineWarmupMaxMs)
+      const warnWarmupTimeout = async (error: BenchTimeout): Promise<void> => {
+        const classified = await classifyBenchmarkError(error)
+        if (!(classified instanceof BenchTimeout)) throw classified
+        recordIssue('warning', classified.message)
+      }
       // Triggers gate the start of sampling only: a herd or a fire may leave the view mid-row.
       const diagnosisReady = (withTriggers = true) => diagnosisProbe !== undefined &&
         (placePhase ? settlementMounted() : sceneNodes.getObjectByName('travel-terrain') !== undefined) &&
@@ -945,16 +1008,22 @@ export async function startBenchmark(options: {
       // The regular F8 route measures the Low scene after the same preroll as
       // play. Shift+F8 owns its own per-probe readiness and recovery below.
       if (!diagnosisProbe && config.name === LOW_CONFIG_NAME && sceneNodes.isScene) {
+        benchmarkPosition.stage = 'warmup'
         const warm = () => lowSceneWarmupStatus(sceneNodes) !== 'warming'
-        await runFrames(budget.maxFrames, null, () => gpu.poll(null), warm,
-          undefined, undefined, undefined, DIAGNOSIS_STALL_MS)
-        if (lowWarmupAbortsRun(lowSceneWarmupStatus(sceneNodes))) {
-          throw new Error('benchmark: the low preset scene did not finish warming')
+        try {
+          await waitReadiness(budget.maxFrames, () => gpu.poll(null), warm)
+          if (lowSceneWarmupStatus(sceneNodes) !== 'ready') {
+            throw new BenchTimeout('Low scene pipeline warmup reached its frame or time limit')
+          }
+        } catch (error) {
+          if (!(error instanceof BenchTimeout)) throw error
+          await warnWarmupTimeout(error)
         }
       }
       const streamComparison = phase.drive && diagnosisProbe !== undefined
       if (phase.drive && !streamComparison) pressKey('KeyW', true)
       if (timing) timing.settleStartedAt = performance.now()
+      if (!diagnosisProbe) benchmarkPosition.stage = 'settle'
       await runFrames(counts.settle, null, timing === null ? tick : () => {
         timing.firstSceneFrameAt ??= performance.now()
         tick()
@@ -1006,15 +1075,21 @@ export async function startBenchmark(options: {
         }
         readyTimeout = false
       } else if (placePhase) {
-        // Preserve the regular F8 settlement's diagnostic timeout flag.
+        benchmarkPosition.stage = 'readiness'
         let tris: number[] = []
         let ready = false
-        await waitReadiness(budget.maxFrames, () => {
-          gpu.poll(gpuSink)
-          const outgoing = sceneNodes.getObjectByName('travel-terrain') !== undefined
-          tris = benchReadinessPush(tris, renderInfo().triangles ?? 0, benchFrameReady(outgoing, pipelines?.state() ?? null))
-          ready = benchTrisStable(tris, budget.stableFrames, budget.tolerance)
-        }, () => ready)
+        try {
+          await waitReadiness(budget.maxFrames, () => {
+            gpu.poll(gpuSink)
+            const outgoing = sceneNodes.getObjectByName('travel-terrain') !== undefined
+            tris = benchReadinessPush(tris, renderInfo().triangles ?? 0, benchFrameReady(outgoing, pipelines?.state() ?? null))
+            ready = benchTrisStable(tris, budget.stableFrames, budget.tolerance)
+          }, () => ready)
+          if (!ready) throw new BenchTimeout('Settlement pipelines or geometry did not stabilize before the frame limit')
+        } catch (error) {
+          if (!(error instanceof BenchTimeout)) throw error
+          await warnWarmupTimeout(error)
+        }
         readyTimeout = !ready
       }
       const needsMedia = diagnosisProbe && !recovery.media?.some((image) =>
@@ -1036,6 +1111,7 @@ export async function startBenchmark(options: {
         ? captureDiagnosisWork(ctx.gl.info) : null
       if (timing) timing.sampleStartedAt = performance.now()
       const detail = diagnosisProbe?.detail === true
+      if (!diagnosisProbe) benchmarkPosition.stage = 'sample'
       if (detail) setDetailFrameTiming(true)
       try {
         await runFrames(counts.sample * (diagnosisProbe?.sampleFactor ?? 1), samples, () => {
@@ -1069,7 +1145,10 @@ export async function startBenchmark(options: {
         await waitDiagnosis('gpu-readback', () => gpu.flush(gpuSink))
         if (timestamps && !gpu.available) throw new Error(gpu.reason)
       }
-      else await gpu.flush(gpuSink)
+      else {
+        benchmarkPosition.stage = 'gpu-readback'
+        await flushBenchmarkGpu(gpuSink)
+      }
       if (import.meta.env.DEV) {
         const w = window as unknown as { __f8detail?: unknown[] }
         ;(w.__f8detail ??= []).push({
@@ -1087,7 +1166,13 @@ export async function startBenchmark(options: {
         deviceLost: gpuHealthSnapshot().deviceLost,
         drawCalls: render.drawCalls ?? 0,
       })
-      if (invalid !== null) throw new BenchInvalid(invalid)
+      if (invalid !== null) {
+        if (!diagnosisProbe && !isDeviceLost()) {
+          benchmarkPosition.stage = 'sample'
+          throw new BenchEmptyPhase(invalid)
+        }
+        throw new BenchInvalid(invalid)
+      }
       const frame = frameStats(intervals)
       const gpuPasses = [...new Set(rendererFrames)]
         .flatMap((id) => {
@@ -1201,19 +1286,44 @@ export async function startBenchmark(options: {
       () => mountedFrames >= 2,
       undefined, undefined, diagnosis ? controls('setup') : undefined,
     )
-    if (mountedFrames < 2) throw new Error('benchmark: the travel scene did not remount after the settlement')
+    if (mountedFrames < 2) throw new BenchTimeout('Travel scene did not remount after the settlement')
   }
 
-  const runPreset = async (level: DetailLevel, configIndex: number): Promise<void> => {
-    applyPreset(level, nativePixelRatio)
-    const config: BenchConfig = { name: PRESET_CONFIG_NAMES[level], flags: {} }
-    for (const phase of BENCH_PHASES) await runPhase(config, configIndex, phase, true)
+  const runPass = async (config: BenchConfig, index: number, measured: boolean, apply: () => void): Promise<void> => {
+    benchmarkPosition = { config: config.name, phase: BENCH_PHASES[0].name, stage: 'remount', warmupPass: !measured }
+    try {
+      if (index !== 1 && useGame.getState().mode === 'place') await leaveSettlement()
+    } catch (error) {
+      await recoverPhase(error)
+    }
+    benchmarkPosition.stage = 'setup'
+    apply()
+    for (const phase of BENCH_PHASES) {
+      try {
+        await runPhase(config, index, phase, measured)
+      } catch (error) {
+        await recoverPhase(error)
+      }
+    }
+  }
+
+  const recoverPhase = async (caught: unknown): Promise<void> => {
+    const error = await classifyBenchmarkError(caught)
+    if (error instanceof BenchStall || error instanceof BenchTimeout || error instanceof BenchEmptyPhase) {
+      recordIssue('failed', error.message)
+      return
+    }
+    throw error
+  }
+
+  const runPreset = (level: DetailLevel, configIndex: number): Promise<void> => {
+    return runPass({ name: PRESET_CONFIG_NAMES[level], flags: {} }, configIndex, true, () => applyPreset(level, nativePixelRatio))
   }
 
   const { backend, adapter } = describeBackend(ctx.gl)
   const reportMetrics = () => {
     // Completed probe timings survive a later abort or a failed resolve.
-    const gpuMeasured = (diagnosis || gpu.available) && rows.some((row) => row.gpu !== null)
+    const gpuMeasured = rows.some((row) => row.gpu !== null)
     const gpuReason = gpuMeasured ? '' : gpu.reason || 'no GPU timestamps were resolved'
     const passesMeasured = gpuMeasured && (diagnosis || gpu.passesAvailable) && rows.some((row) => row.gpuPasses != null)
     return {
@@ -1403,6 +1513,11 @@ export async function startBenchmark(options: {
     }
   }
 
+  const stopBenchmarkFrames = diagnosis ? undefined : addAfterEffect(() => {
+    if (!checkingLoss && !isDeviceLost() && (renderInfo().drawCalls ?? 0) > 0) lastGoodFrameMs = performance.now() - t0
+  })
+  const restoreClock = installFixedClock(ctx.clock, BENCH_DT)
+  if (!diagnosis) Math.random = mulberry32(BENCH_SEED)
   try {
     if (diagnosis) await runDiagnosis()
     else {
@@ -1412,23 +1527,25 @@ export async function startBenchmark(options: {
       await runPreset(firstPreset, 1)
 
       // Warm the baseline caches before measuring the forced-high levers.
-      await leaveSettlement()
-      // Presets neutralize the fire-shadow flag. The lever sweep inherits the
-      // player's flag, as it did before the low pass ran first.
-      useUi.setState({ fireShadowsEnabled: uiSnapshot.fireShadowsEnabled })
-      applyConfig(BENCH_CONFIGS[0], nativePixelRatio)
-      for (const phase of BENCH_PHASES) await runPhase(BENCH_CONFIGS[0], 0, phase, false)
+      await runPass(BENCH_CONFIGS[0], 0, false, () => {
+        // The lever sweep inherits the player's fire-shadow flag.
+        useUi.setState({ fireShadowsEnabled: uiSnapshot.fireShadowsEnabled })
+        applyConfig(BENCH_CONFIGS[0], nativePixelRatio)
+      })
 
       for (let i = 0; i < BENCH_CONFIGS.length; i++) {
         const config = BENCH_CONFIGS[i]
-        await leaveSettlement()
-        applyConfig(config, nativePixelRatio)
-        for (const phase of BENCH_PHASES) await runPhase(config, i + 2, phase, true)
+        await runPass(config, i + 2, true, () => applyConfig(config, nativePixelRatio))
       }
 
       for (let i = 0; i < remainingPresets.length; i++) {
-        await leaveSettlement()
         await runPreset(remainingPresets[i], BENCH_CONFIGS.length + i + 2)
+      }
+      const lost = deviceLostReason()
+      if (lost !== null) throw new BenchInvalid(lost)
+      if (rows.length === 0) {
+        invalidReason = issues.find((issue) => issue.status === 'failed')?.reason ?? 'No valid measurements'
+        aborted = true
       }
     }
   } catch (caught) {
@@ -1459,15 +1576,16 @@ export async function startBenchmark(options: {
           reloadForDiagnosis(durable)
         }
       }
-    } else if (error instanceof BenchInvalid) {
-      // Rows measured before the loss are dropped too: the loss's onset is
-      // unknown, so none of them is known to have drawn the scene.
-      invalidReason = error.message
-      rows.length = 0
-    } else if (!(error instanceof BenchAborted)) {
-      useGame.getState().setToast(getStrings().benchmark.failed(error instanceof Error ? error.message : String(error)))
+    } else {
+      const reason = error instanceof BenchAborted ? 'Esc pressed' : error instanceof Error ? error.message : String(error)
+      recordIssue('aborted', reason)
+      if (isDeviceLost()) {
+        invalidReason = reason
+        rows.length = 0
+      }
     }
   } finally {
+    stopBenchmarkFrames?.()
     visibility.stop()
     assets.stop()
     setDetailFrameTiming(false)
@@ -1481,7 +1599,6 @@ export async function startBenchmark(options: {
     resetTerrainRefine()
     setTerrainRefine(terrainSnapshot)
     setClimateHazeEnabled(true)
-    ctx.gl.setPixelRatio(defaultPixelRatio)
     balance.travelSpeed = balanceSnapshot.travelSpeed
     balance.randomEventsEnabled = balanceSnapshot.randomEventsEnabled
     balance.deadline.enabled = balanceSnapshot.deadlineEnabled
@@ -1492,10 +1609,15 @@ export async function startBenchmark(options: {
     useUi.setState({ ...uiSnapshot, deviceLost, deviceLostDismissed })
     useUi.getState().setBenchProgress(null)
     useUi.getState().clearBenchAbort()
-    running = false
+    try {
+      if (!isDeviceLost()) ctx.gl.setPixelRatio(defaultPixelRatio)
+    } catch (error) {
+      dprRestoreError = error
+    }
   }
 
   if (diagnosis) {
+    if (dprRestoreError !== null) throw dprRestoreError
     if (reloading) return
     const status = aborted ? 'aborted' : 'completed'
     if (aborted) finishDiagnosisJob(recovery, 'skipped', 'Esc pressed before the probe completed')
@@ -1515,6 +1637,30 @@ export async function startBenchmark(options: {
     return
   }
 
+  benchmarkPosition.stage = 'restore'
+  if (dprRestoreError !== null) {
+    recordIssue('failed', dprRestoreError instanceof Error ? dprRestoreError.message : String(dprRestoreError))
+  }
+  if (ctx.restartDrawing && !isDeviceLost() && getRenderContext() === ctx) {
+    try {
+      const frame = ctx.gl.info.frame
+      await runFrames(1, null, () => {}, undefined, () =>
+        ctx.gl.info.frame !== frame && (renderInfo().triangles ?? 0) > 0, undefined, undefined, FRAME_STALL_MS)
+    } catch (caught) {
+      const error = await classifyBenchmarkError(caught)
+      if (!(error instanceof BenchAborted)) {
+        recordIssue(isDeviceLost() ? 'aborted' : 'failed', error instanceof Error ? error.message : String(error))
+        if (!isDeviceLost() && getRenderContext() === ctx) ctx.restartDrawing()
+      }
+    }
+  }
+  const lossAtRestore = deviceLostReason()
+  if (lossAtRestore !== null) {
+    aborted = true
+    invalidReason = lossAtRestore
+    rows.length = 0
+  }
+
   const metrics = reportMetrics()
   // "Capped" if the wall clock sat at a refresh period in most rows.
   const capped = rows.length > 0 && rows.filter((r) => r.vsyncLikely).length * 2 >= rows.length
@@ -1525,6 +1671,7 @@ export async function startBenchmark(options: {
     headline: headlineSeries(metrics.gpuTiming.available, capped),
     lowProfile: invalidReason === null ? buildLowProfile(rows) : null,
     aborted,
+    issues,
     ...(invalidReason !== null ? { invalidReason } : {}),
   }
   useUi.getState().setBenchReport({

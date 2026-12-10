@@ -1,7 +1,5 @@
-// The F8 render benchmark's runner against a lost GPU device (point 507): a
-// loss — or a measured phase that drew nothing — ends the run INVALID with its
-// reason and writes no rows, instead of publishing vsync-paced empty frames as
-// fps. R3F's frame hooks are replaced by a pump this test drives.
+// The F8 runner drops the sweep on confirmed GPU loss and rejects empty phase
+// samples. R3F's frame hooks are replaced by a pump this test drives.
 
 import { BoxGeometry, Group, Mesh, Scene } from 'three/webgpu'
 import { enableAsyncPipelineCompile } from '../render/asyncPipelines'
@@ -53,11 +51,11 @@ vi.mock('./benchmarkEntry', () => ({
 
 withWorld()
 
-const { captureBenchmarkPhaseTimings, lowWarmupAbortsRun, startBenchmark } = await import('./benchmarkRun')
+const { captureBenchmarkPhaseTimings, startBenchmark } = await import('./benchmarkRun')
 
 interface FakeGl {
   info: { frame: number; render: { drawCalls: number; triangles: number } }
-  backend: { isWebGPUBackend: boolean }
+  backend: { isWebGPUBackend: boolean; device?: { lost: Promise<{ reason: string; message: string }> } }
   getPixelRatio(): number
   setPixelRatio(r: number): void
 }
@@ -183,6 +181,10 @@ it('starts at low and writes all completed rows when Esc interrupts a low phase'
   const r = report()
   expect(r.aborted).toBe(true)
   expect(r.invalidReason).toBeUndefined()
+  expect(r.issues).toEqual([expect.objectContaining({
+    status: 'aborted', reason: 'Esc pressed', config: LOW_CONFIG_NAME, phase: third.name,
+    stage: 'sample', deviceLost: null, lastGoodFrameMs: expect.any(Number),
+  })])
   expect(r.rows.map(({ config, phase }) => [config, phase])).toEqual([
     [LOW_CONFIG_NAME, first.name],
     [LOW_CONFIG_NAME, second.name],
@@ -507,7 +509,7 @@ describe('render benchmark on a lost GPU device (point 507)', () => {
     expect(r.rows).toEqual([])
   })
 
-  it('a measured phase with zero draw calls ends the run INVALID instead of reporting fps', async () => {
+  it('a sweep with zero draw calls ends INVALID instead of reporting fps', async () => {
     fakeContext(0)
     await pump(startBenchmark({ short: true }))
     const r = report()
@@ -535,6 +537,143 @@ describe('render benchmark on a lost GPU device (point 507)', () => {
     const r = report()
     expect(r.invalidReason).toContain('0 draw calls')
     expect(r.rows).toEqual([])
+  })
+})
+
+describe('regular benchmark phase recovery', () => {
+  let now: number
+  beforeEach(() => {
+    now = 100
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+  })
+  afterEach(() => {
+    vi.mocked(performance.now).mockRestore()
+    vi.useRealTimers()
+  })
+
+  it('checks the device after the watchdog fires and drops previous rows only on confirmed loss', async () => {
+    const gl = fakeContext(42)
+    let lose!: (info: { reason: string; message: string }) => void
+    gl.backend.device = { lost: new Promise((resolve) => { lose = resolve }) }
+    let stalled = false
+    await pump(startBenchmark({ short: true }), async () => {
+      if (stalled || useUi.getState().benchProgress?.phase !== 'desert-standing') return
+      stalled = true
+      now += 21000
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(useUi.getState().benchReport).toBeNull()
+      lose({ reason: 'unknown', message: 'Instance dropped after watchdog' })
+    })
+    const r = report()
+    expect(r.rows).toEqual([])
+    expect(r.invalidReason).toContain('Instance dropped after watchdog')
+    expect(r.issues).toEqual([expect.objectContaining({
+      status: 'aborted', config: LOW_CONFIG_NAME, phase: 'desert-standing', stage: 'settle',
+      reason: expect.stringContaining('Instance dropped after watchdog'),
+      lastGoodFrameMs: 0, deviceLost: expect.objectContaining({ api: 'WebGPU' }),
+    })])
+    expect(useUi.getState().deviceLost).toBe(true)
+    expect(useUi.getState().benchProgress).toBeNull()
+  })
+
+  it('continues past a stalled phase without losing completed rows', async () => {
+    fakeContext(42)
+    let stalled = false
+    await pump(startBenchmark({ short: true }), async () => {
+      if (stalled || useUi.getState().benchProgress?.phase !== 'desert-standing') return
+      stalled = true
+      now += 21000
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    const r = report()
+    expect(r.aborted).toBe(false)
+    expect(r.invalidReason).toBeUndefined()
+    expect(r.issues).toEqual([{
+      status: 'failed', config: LOW_CONFIG_NAME, phase: 'desert-standing', stage: 'settle',
+      warmupPass: false, reason: 'No frame callbacks for 20 s', lastGoodFrameMs: 0, deviceLost: null,
+    }])
+    expect(r.rows.filter((row) => row.config === LOW_CONFIG_NAME).map((row) => row.phase))
+      .toEqual(['savanna-standing', 'savanna-driving', 'settlement-standing'])
+  })
+
+  it('times out a settlement that never mounts even while frames arrive', async () => {
+    fakeContext(42, () => useGame.getState().mode === 'place' && useUi.getState().detailLevel !== 'low')
+    await pump(startBenchmark({ short: true }), async () => {
+      if (useUi.getState().benchProgress?.config !== LOW_CONFIG_NAME ||
+        useGame.getState().mode !== 'place') return
+      now += 10000
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    const r = report()
+    expect(r.aborted).toBe(false)
+    expect(r.issues).toEqual([expect.objectContaining({
+      status: 'failed', config: LOW_CONFIG_NAME, phase: 'settlement-standing', stage: 'settle',
+      reason: 'Stage exceeded 120 s', lastGoodFrameMs: 110000, deviceLost: null,
+    })])
+    expect(r.rows.some((row) => row.config === LOW_CONFIG_NAME && row.phase === 'settlement-standing')).toBe(false)
+    expect(r.rows.some((row) => row.config === 'baseline' && row.phase === 'settlement-standing')).toBe(true)
+  })
+
+  it('restores the original world, renderer settings and frame hooks when setup fails', async () => {
+    const gl = fakeContext(42)
+    const random = Math.random
+    const { mode, placeId, seed } = useGame.getState()
+    const { detailLevel } = useUi.getState()
+    const clock = getRenderContext()!.clock
+    const { getDelta } = clock
+    vi.spyOn(gl, 'setPixelRatio').mockImplementationOnce(() => { throw new Error('DPR change failed') })
+    await startBenchmark({ short: true })
+    expect(report().issues).toEqual([expect.objectContaining({
+      status: 'aborted', config: LOW_CONFIG_NAME, phase: 'savanna-standing', stage: 'setup',
+      reason: 'DPR change failed', deviceLost: null, lastGoodFrameMs: null,
+    })])
+    expect(Math.random).toBe(random)
+    expect(clock.getDelta).toBe(getDelta)
+    expect(gl.getPixelRatio()).toBe(1)
+    expect(useGame.getState()).toMatchObject({ mode, placeId, seed })
+    expect(useUi.getState()).toMatchObject({ detailLevel, benchProgress: null, benchAbort: false, deviceLost: false })
+    expect(before.size).toBe(0)
+    expect(after.size).toBe(0)
+  })
+
+  it.each([true, false])('after a failed run, checks the restored drawing before deciding to restart (%s)', async (draws) => {
+    const gl = fakeContext(42)
+    const restartDrawing = vi.fn()
+    Object.assign(getRenderContext()!, { restartDrawing })
+    vi.spyOn(gl, 'setPixelRatio').mockImplementationOnce(() => { throw new Error('DPR change failed') })
+    const run = startBenchmark({ short: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useUi.getState().benchReport).toBeNull()
+    if (draws) {
+      gl.info.frame++
+      for (const cb of [...after]) cb()
+    } else {
+      now += 21000
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    await run
+    expect(restartDrawing).toHaveBeenCalledTimes(draws ? 0 : 1)
+    const restore = report().issues?.find((issue) => issue.stage === 'restore')
+    if (draws) expect(restore).toBeUndefined()
+    else expect(restore).toMatchObject({ status: 'failed', reason: 'No frame callbacks for 20 s', deviceLost: null })
+  })
+
+  it('reports the Low warmup limit and samples the phase anyway', async () => {
+    const scene = new Scene()
+    const terrain = new Group()
+    terrain.name = 'travel-terrain'
+    scene.add(terrain)
+    fakeContext(42, undefined, scene)
+    await pump(startBenchmark({ short: true }), () => {
+      if (useUi.getState().benchProgress?.phase === 'desert-standing') useUi.getState().requestBenchAbort()
+    })
+    const r = report()
+    expect(r.issues?.[0]).toMatchObject({
+      status: 'warning', config: LOW_CONFIG_NAME, phase: 'savanna-standing', stage: 'warmup',
+      reason: expect.stringContaining('pipeline warmup'), deviceLost: null,
+    })
+    expect(r.rows.map((row) => row.phase)).toEqual(['savanna-standing'])
   })
 })
 
@@ -1058,12 +1197,6 @@ it('resumes a page-death marker with measured progress and the elapsed estimate'
     status: 'retried',
     attempts: [{ status: 'page-died', stage: 'settle' }, { status: 'measured' }],
   })
-})
-
-it('measures a timed-out Low warmup like play and aborts only a still-warming one', () => {
-  expect(lowWarmupAbortsRun('timed-out')).toBe(false)
-  expect(lowWarmupAbortsRun('ready')).toBe(false)
-  expect(lowWarmupAbortsRun('warming')).toBe(true)
 })
 
 it('invalidates a trigger route whose trigger never appears and keeps its cold costs apart', { timeout: 30000 }, async () => {
