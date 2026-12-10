@@ -2810,6 +2810,30 @@ if (section('low-preset-levers')) {
   }
   if (await jumpBeside(page, 31.36, 30.6, 'Low Rosetta bank')) {
     await lowShot('rosetta', { world: { lat: 31.42, lon: 30.43 }, label: 'Low Mediterranean shore at Rosetta' })
+    const previous = await page.evaluate(() => {
+      const game = window.__game.getState()
+      const before = { day: game.day, hour: window.__balance.sun.hour }
+      // Winter civil twilight at Rosetta, with the sun just below the horizon.
+      window.__balance.sun.hour = 17.25
+      window.__game.setState({ day: 0 })
+      game.bumpBalance()
+      return before
+    })
+    try {
+      await page.waitForFunction(() => {
+        const sun = window.__sceneSun
+        const sky = window.__skySun
+        return sun?.angles.elevation < -2 && sun.angles.elevation > -8 &&
+          sky && Math.abs(sky.y - sun.disc[1]) < 1e-3
+      }, null, { timeout: 30000 })
+      await lowShot('rosetta-dusk', { world: { lat: 31.42, lon: 30.43 }, label: 'Low Mediterranean shore at Rosetta at civil twilight' })
+    } finally {
+      await page.evaluate(({ day, hour }) => {
+        window.__balance.sun.hour = hour
+        window.__game.setState({ day })
+        window.__game.getState().bumpBalance()
+      }, previous)
+    }
   }
   const buildingMeshes = () => page.evaluate(async () => {
     const { getRenderContext } = await import('/src/render/renderContext.ts')

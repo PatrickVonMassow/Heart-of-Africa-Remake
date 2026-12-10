@@ -58,7 +58,8 @@ export function createWaterMaterial(simple = false): WaterMaterialHandle {
   const calm = uniform(0)
   const planeScale = uniform(1)
   if (simple) {
-    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
+    // The flat surface still receives the travel sun and hemisphere light.
+    const material = new THREE.MeshLambertNodeMaterial({ transparent: true, depthWrite: false })
     const wp = positionLocal.xy.mul(planeScale).add(offset).div(UNITS_PER_DEGREE)
     const land = terrainLandFraction(wp.x, wp.y)
     const coast = smoothstep(float(0), float(0.55), land)
