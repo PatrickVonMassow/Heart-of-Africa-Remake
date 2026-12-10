@@ -44,7 +44,7 @@ it('stages offscreen meshes in the live draw and holds movement until pipelines 
     for (let i = 0; i < frames; i++) renderWithLowPipelineWarmup(scene, camera, backend, draw)
     expect(lowSceneWarming(scene)).toBe(false)
     const progress = { config: 'low-preset', configIndex: 0, configCount: 1, framesDone: 0, framesTotal: 10,
-      remainingMs: null, phase: 'savanna-standing' }
+      remainingMs: 1000, phase: 'savanna-standing' }
     useUi.setState({ benchProgress: progress })
     expect(lowSceneWarming(scene)).toBe(true)
     useUi.setState({ benchProgress: { ...progress, diagnosis: true } })

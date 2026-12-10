@@ -2805,9 +2805,11 @@ if (section('low-preset-levers')) {
   for (const [name, world, label] of [
     ['savanna', B, 'Low savanna beside the lake'],
     ['desert', { lat: 23, lon: 15 }, 'Low desert terrain'],
-    ['rosetta', { lat: 31.42, lon: 30.43 }, 'Low Mediterranean shore at Rosetta'],
   ]) {
     if (await jumpBeside(page, world.lat, world.lon, label)) await lowShot(name, { world, label })
+  }
+  if (await jumpBeside(page, 31.36, 30.6, 'Low Rosetta bank')) {
+    await lowShot('rosetta', { world: { lat: 31.42, lon: 30.43 }, label: 'Low Mediterranean shore at Rosetta' })
   }
   const buildingMeshes = () => page.evaluate(async () => {
     const { getRenderContext } = await import('/src/render/renderContext.ts')
