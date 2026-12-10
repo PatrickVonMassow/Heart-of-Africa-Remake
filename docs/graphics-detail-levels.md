@@ -28,7 +28,13 @@ device pixel ratio is kept (no cap).
 
 | Setting | Low | Medium | High |
 | --- | --- | --- | --- |
-| `dprCap` | 0.8 | 1 | native |
+| `dprCap` | 0.5 | 1 | native |
+| `simpleSea` | on | off | off |
+| `simpleTerrain` | on | off | off |
+| `skyCloudOctaves` | 1 | 4 | 4 |
+| `batchSettlementBuildings` | on | off | off |
+| `pipelineWarmupMeshesPerFrame` | 12 | 0 | 0 |
+| `pipelineWarmupStableFrames` | 4 | 0 | 0 |
 | `ssao` | off | off | on |
 | `traa` | off | on | on |
 | `bloom` | off | on | on |
@@ -85,11 +91,21 @@ added.
 - **`dprCap`** — Device-pixel-ratio cap; `native` keeps R3F's native ratio, `1`
   caps it to one physical pixel per CSS pixel, below 1 renders fewer pixels than
   CSS pixels and upscales. The single biggest fill-rate lever on real hardware
-  (~35 % GPU), so low leads with it: `0.8` (0.64x the pixels of dpr 1,
+  (~35 % GPU), so low leads with it: `0.5` (one quarter of the pixels of dpr 1,
   calibratable) because the LOW frame is pixel-bound
   (`docs/bench/310-projection.md`). Medium caps at `1` (calibratable, point
   1541: -26..30 % GPU on a dpr-1.25 notebook); high keeps `native`. The internal allow-flag `subOneDprEnabled`
   clamps a sub-1 cap back to 1 for A/B tuning within the level.
+- **`simpleSea`** — Low uses an unlit flat surface and keeps the vector shoreline mask.
+- **`simpleTerrain`** — Low keeps biome tints and seasonal cues with simpler
+  travel and settlement shading.
+- **`skyCloudOctaves`** — Noise octaves for the drifting cloud layer.
+- **`batchSettlementBuildings`** — Low combines static building meshes that
+  share a material and render state.
+- **`pipelineWarmupMeshesPerFrame`** — Offscreen meshes to prepare per frame
+  in the live low-preset render pass.
+- **`pipelineWarmupStableFrames`** — Consecutive frames with a drained
+  pipeline queue before movement and regular F8 sampling. Zero disables warmup.
 - **`ssao`** — Screen-space ambient occlusion (design.md §2.7). High only — a
   ~25 % GPU cost kept for the richest level.
 - **`traa`** — Temporal anti-aliasing (design.md §2.7). Off only on low; when a
