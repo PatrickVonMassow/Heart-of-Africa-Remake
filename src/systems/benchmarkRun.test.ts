@@ -44,7 +44,7 @@ vi.mock('./benchmarkEntry', () => ({
 
 withWorld()
 
-const { captureBenchmarkPhaseTimings, startBenchmark } = await import('./benchmarkRun')
+const { captureBenchmarkPhaseTimings, lowWarmupAbortsRun, startBenchmark } = await import('./benchmarkRun')
 
 interface FakeGl {
   info: { frame: number; render: { drawCalls: number; triangles: number } }
@@ -974,4 +974,10 @@ it('resumes a page-death marker with measured progress and the elapsed estimate'
     status: 'retried',
     attempts: [{ status: 'page-died', stage: 'settle' }, { status: 'measured' }],
   })
+})
+
+it('measures a timed-out Low warmup like play and aborts only a still-warming one', () => {
+  expect(lowWarmupAbortsRun('timed-out')).toBe(false)
+  expect(lowWarmupAbortsRun('ready')).toBe(false)
+  expect(lowWarmupAbortsRun('warming')).toBe(true)
 })

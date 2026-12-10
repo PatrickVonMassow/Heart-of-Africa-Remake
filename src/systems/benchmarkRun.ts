@@ -146,6 +146,12 @@ interface BenchPhaseTiming {
 
 let phaseTimings: BenchPhaseTiming[] | null = null
 
+/** A timed-out Low warmup resumes play exactly as the game does, so F8 measures
+ *  it; only a warmup still running after the frame budget aborts the run. */
+export function lowWarmupAbortsRun(status: ReturnType<typeof lowSceneWarmupStatus>): boolean {
+  return status === 'warming'
+}
+
 export function captureBenchmarkPhaseTimings(): { phases: readonly Readonly<BenchPhaseTiming>[]; stop: () => void } {
   if (!import.meta.env.DEV || phaseTimings !== null) throw new Error('benchmark phase capture is unavailable')
   const phases: BenchPhaseTiming[] = []
@@ -828,7 +834,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         const warm = () => lowSceneWarmupStatus(sceneNodes) !== 'warming'
         await runFrames(budget.maxFrames, null, () => gpu.poll(null), warm,
           undefined, undefined, undefined, DIAGNOSIS_STALL_MS)
-        if (lowSceneWarmupStatus(sceneNodes) !== 'ready') {
+        if (lowWarmupAbortsRun(lowSceneWarmupStatus(sceneNodes))) {
           throw new Error('benchmark: the low preset scene did not finish warming')
         }
       }
