@@ -37,6 +37,45 @@ describe('diagnosis hitch attribution', () => {
     expect(target.setSize).toBe(setSize)
     expect(backend.createRenderPipeline).toBe(originalCompile)
   })
+
+  it('records a canvas resize only when restoring renderer state changes its dimensions', () => {
+    const canvas = { width: 100, height: 50 }
+    let pixelRatio = 1
+    const renderer = {
+      domElement: canvas,
+      setSize(width: number, height: number) {
+        canvas.width = width * pixelRatio
+        canvas.height = height * pixelRatio
+      },
+      setPixelRatio(ratio: number) {
+        if (ratio === pixelRatio) return
+        canvas.width *= ratio / pixelRatio
+        canvas.height *= ratio / pixelRatio
+        pixelRatio = ratio
+      },
+    }
+    const gaps: DiagnosisGap[] = []
+    const capture = captureDiagnosisHitches(renderer, (gap) => Boolean(gaps.push(gap)))
+    const position = { preset: 'medium', phase: 'savanna-standing', probe: 'medium-baseline', stage: 'sample' } as const
+    try {
+      renderer.setPixelRatio(1)
+      renderer.setSize(100, 50)
+      capture.observe(position, 1, 0, { at: 100, cpuMs: 850, rendererFrame: 1 })
+      capture.observe(position, 2, 860, { at: 960, cpuMs: 20, rendererFrame: 2 })
+      renderer.setPixelRatio(2)
+      capture.observe(position, 3, 700, { at: 1660, cpuMs: 20, rendererFrame: 3 })
+      renderer.setSize(120, 60)
+      capture.observe(position, 4, 800, { at: 2460, cpuMs: 20, rendererFrame: 4 })
+      capture.reconcile(() => null)
+      expect(gaps).toMatchObject([
+        { resized: false, attribution: { cause: 'cpu' } },
+        { resized: true },
+        { resized: true },
+      ])
+    } finally {
+      capture.stop()
+    }
+  })
 })
 
 it('limits hitch details to the longest gaps while counting all observed gaps across a resume', () => {
