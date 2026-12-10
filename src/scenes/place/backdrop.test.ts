@@ -792,3 +792,15 @@ describe('backdrop rock footprint estimate (point 1532)', () => {
     expect(rockCyclesPerPx(300, 1, projY, 984)).toBeCloseTo(footprint * Math.hypot(0.16, 0.28, 0.16), 9)
   })
 })
+
+it('shares the simplified ground palette across the disc and backdrop without micro normals', () => {
+  const ground = groundSurface(...PORT_GROUND, false, true)
+  const disc = createGroundMaterial(...PORT_GROUND, undefined, { simple: true })
+  const { material } = createBackdropMaterial(1, ground)
+  expect(disc.userData.groundSurface).toBe(ground)
+  expect(material.userData.seamGround).toBe(ground)
+  expect(disc.normalNode).toBeNull()
+  expect(material.normalNode).toBeNull()
+  disc.dispose()
+  material.dispose()
+})

@@ -28,7 +28,8 @@ import { getStrings } from '../i18n'
 import { asyncPipelineHandle, type PipelineBackend } from '../render/asyncPipelines'
 import { describeBackend } from '../render/backendInfo'
 import { observeBenchmarkCpuFrame, type BenchCpuBoundaries } from '../render/benchmarkFrame'
-import { beginDiagnosisRender, hasDiagnosisRender } from '../render/diagnosisRender'
+import { beginDiagnosisRender, diagnosisSceneReady, hasDiagnosisRender } from '../render/diagnosisRender'
+import { lowSceneWarmupStatus } from '../render/lowPipelineWarmup'
 import { getRenderContext } from '../render/renderContext'
 import { gpuHealthSnapshot, isDeviceLost } from '../render/gpuHealth'
 import { getTerrainRefine, resetTerrainRefine, setTerrainRefine } from '../scenes/travel/terrainLod'
@@ -144,6 +145,12 @@ interface BenchPhaseTiming {
 }
 
 let phaseTimings: BenchPhaseTiming[] | null = null
+
+/** A timed-out Low warmup resumes play exactly as the game does, so F8 measures
+ *  it; only a warmup still running after the frame budget aborts the run. */
+export function lowWarmupAbortsRun(status: ReturnType<typeof lowSceneWarmupStatus>): boolean {
+  return status === 'warming'
+}
 
 export function captureBenchmarkPhaseTimings(): { phases: readonly Readonly<BenchPhaseTiming>[]; stop: () => void } {
   if (!import.meta.env.DEV || phaseTimings !== null) throw new Error('benchmark phase capture is unavailable')
@@ -402,6 +409,7 @@ function runFrames(
   acceptFrame?: () => boolean,
   diagnostics?: { uploads: ReturnType<typeof captureBenchmarkUploads> },
   control?: DiagnosisFrameControl,
+  stallMs = control ? DIAGNOSIS_STALL_MS : FRAME_STALL_MS,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     let seen = 0
@@ -475,7 +483,7 @@ function runFrames(
       }
       if (control?.visibility.hidden()) return
       const now = control?.visibility.activeNow() ?? performance.now()
-      if (now - lastFrameAt >= (control ? DIAGNOSIS_STALL_MS : FRAME_STALL_MS)) {
+      if (now - lastFrameAt >= stallMs) {
         control?.recordStall(now)
         finish(control ? new DiagnosisStall(seen) : new Error('benchmark: no frames'))
       } else if (control && (
@@ -622,7 +630,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   }
   const terrainSnapshot = getTerrainRefine()
   // The ratio active when F8 was pressed — restored afterwards. It is NOT the
-  // sweep's ratio: started from LOW it is the 0.8 cap, which made the
+  // sweep's ratio: started from LOW it is the preset cap, which made the
   // reference's forced-HIGH baseline cheaper than `dpr-1` (point 1524). The
   // sweep and the uncapped presets render at the NATIVE ratio instead.
   const defaultPixelRatio = ctx.gl.getPixelRatio()
@@ -797,14 +805,15 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       const sceneNodes = ctx.scene
       const settlementMounted = () => sceneNodes.getObjectByName('ground-disc') !== undefined
       let readyTimeout: boolean | undefined
-      const waitReadiness = async (count: number, draw: () => void, until?: () => boolean, accept?: () => boolean) => {
-        try {
-          await runFrames(count, null, draw, until, accept, undefined, diagnosisProbe ? controls('readiness') : undefined)
-        } catch (error) {
-          if (!(error instanceof DiagnosisWaitTimeout)) throw error
-          readyTimeout = true
-        }
-      }
+      const placePhase = phase.placeId !== undefined
+      const pipelines = asyncPipelineHandle((ctx.gl as unknown as { backend?: PipelineBackend }).backend)
+      const waitReadiness = (count: number, draw: () => void, until?: () => boolean, accept?: () => boolean) =>
+        runFrames(count, null, draw, until, accept, undefined, diagnosisProbe ? controls('readiness') : undefined)
+      const diagnosisReady = () => diagnosisProbe !== undefined &&
+        (placePhase ? settlementMounted() : sceneNodes.getObjectByName('travel-terrain') !== undefined) &&
+        benchFrameReady(placePhase && sceneNodes.getObjectByName('travel-terrain') !== undefined, pipelines?.state() ?? null) &&
+        diagnosisSceneReady(sceneNodes, diagnosisProbe, placePhase) &&
+        (diagnosisProbe.empty || (renderInfo().triangles ?? 0) > 1)
       if (diagnosisProbe && !continuingCairo && (phase.placeId !== undefined || !sceneNodes.getObjectByName('travel-terrain'))) {
         ctx.gl.setPixelRatio(Math.min(nativePixelRatio, QUALITY_PRESETS.low.dprCap ?? nativePixelRatio))
         const mounted = phase.placeId === undefined
@@ -818,6 +827,17 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         setClimateHazeEnabled(!diagnosisProbe.fogOff)
         ctx.gl.setPixelRatio(Math.min(nativePixelRatio, diagnosisProbe.pixelRatio ?? QUALITY_PRESETS.low.dprCap ?? nativePixelRatio))
       }
+      const budget = benchReadyBudget(short)
+      // The regular F8 route measures the Low scene after the same preroll as
+      // play. Shift+F8 owns its own per-probe readiness and recovery below.
+      if (!diagnosisProbe && config.name === LOW_CONFIG_NAME && sceneNodes.isScene) {
+        const warm = () => lowSceneWarmupStatus(sceneNodes) !== 'warming'
+        await runFrames(budget.maxFrames, null, () => gpu.poll(null), warm,
+          undefined, undefined, undefined, DIAGNOSIS_STALL_MS)
+        if (lowWarmupAbortsRun(lowSceneWarmupStatus(sceneNodes))) {
+          throw new Error('benchmark: the low preset scene did not finish warming')
+        }
+      }
       if (phase.drive) pressKey('KeyW', true)
       if (timing) timing.settleStartedAt = performance.now()
       await runFrames(counts.settle, null, timing === null ? tick : () => {
@@ -829,38 +849,34 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         timing.settledAt = performance.now()
         timing.settleFrames = counts.settle
       }
-      // A settlement is sampled only once its scene stands (unmeasured,
-      // uncounted frames; the GPU pool is drained, its samples discarded).
-      if ((phase.placeId !== undefined && !continuingCairo) || diagnosisProbe?.kind === 'baseline') {
-        const budget = benchReadyBudget(short)
+      if (diagnosisProbe) {
+        let warmFrames = 0
         let tris: number[] = []
         let ready = false
-        const pipelines = asyncPipelineHandle(
-          (ctx.gl as unknown as { backend?: PipelineBackend }).backend,
-        )
-        await waitReadiness(
-          diagnosisProbe?.kind === 'baseline' ? 180 : diagnosisProbe && !short ? 90 : budget.maxFrames,
-          () => {
-            gpu.poll(gpuSink)
-            const p = pipelines?.state()
-            const triangles = renderInfo().triangles ?? 0
-            const outgoing = phase.placeId !== undefined && sceneNodes.getObjectByName('travel-terrain') !== undefined
-            // A fullscreen compositor can draw while the whole scene is still
-            // compiling. It must not be the baseline used for savings or drift.
-            const sceneReady = !diagnosisProbe || triangles > 1
-            tris = benchReadinessPush(tris, triangles, sceneReady && benchFrameReady(outgoing, p ?? null))
+        await waitReadiness(budget.maxFrames, () => {
+          gpu.poll(null)
+          const warm = diagnosisReady()
+          warmFrames = warm ? warmFrames + 1 : 0
+          // Driving changes the visible chunk set. Every standing probe needs
+          // stable geometry: one streamed mesh per group is not a full scene.
+          if (!phase.drive) {
+            tris = benchReadinessPush(tris, renderInfo().triangles ?? 0, warm)
             ready = benchTrisStable(tris, budget.stableFrames, budget.tolerance)
-          },
-          () => ready,
-        )
-        readyTimeout ||= !ready
-      } else if (diagnosisProbe) {
-        const pipeline = asyncPipelineHandle((ctx.gl as unknown as { backend?: PipelineBackend }).backend)
-        const warm = () => benchFrameReady(false, pipeline?.state() ?? null)
-        if (!warm()) {
-          await waitReadiness(short ? 8 : 24, () => gpu.poll(gpuSink), warm)
-          readyTimeout ||= !warm()
-        }
+          } else ready = warmFrames >= 2
+        }, () => ready)
+        if (!ready) throw new DiagnosisWaitTimeout('diagnosis: readiness timed out before the scene and pipelines were ready')
+        readyTimeout = false
+      } else if (placePhase) {
+        // Preserve the regular F8 settlement's diagnostic timeout flag.
+        let tris: number[] = []
+        let ready = false
+        await waitReadiness(budget.maxFrames, () => {
+          gpu.poll(gpuSink)
+          const outgoing = sceneNodes.getObjectByName('travel-terrain') !== undefined
+          tris = benchReadinessPush(tris, renderInfo().triangles ?? 0, benchFrameReady(outgoing, pipelines?.state() ?? null))
+          ready = benchTrisStable(tris, budget.stableFrames, budget.tolerance)
+        }, () => ready)
+        readyTimeout = !ready
       }
       gpuSink = measured ? gpuSamples : null
       const samples: FrameSample[] = []
@@ -873,6 +889,9 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       if (timing) timing.sampleStartedAt = performance.now()
       try {
         await runFrames(counts.sample, samples, () => {
+          if (diagnosisProbe && !diagnosisReady()) {
+            throw new Error('diagnosis: the scene or its pipelines became unready during sampling')
+          }
           tick()
           render = { ...renderInfo() }
           // This is the f<number> field of three’s render-pass timestamp UIDs.

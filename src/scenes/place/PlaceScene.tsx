@@ -22,12 +22,16 @@ import { FLORA_COLOR_LIFT, SEASON_TINT_U, seasonFoliagePosition, seasonTintNode,
 import { useGame } from '../../state/store'
 import { PlaceReleaseTracker, pruneDeadBindGroups, releaseRenderLists } from './placeRelease'
 import { registerDetachedPlace } from '../../render/residentPlaceResources'
+import { lowSceneWarming } from '../../render/lowPipelineWarmup'
+import { batchBuildingMeshes } from './buildingBatches'
 import { usePlaceAtmosphere } from './placeAtmosphere'
 import { usePlaceRenderGroup, usePlaceVisitEffect, usePlaceVisitMemo, usePlaceVisitScope } from './placeVisitScope'
 import { FigureCacheContext, releaseFigureCaches, usePlaceFigureCache } from './figureCache'
 import {
   useUi,
   effectiveShadows,
+  effectiveBatchSettlementBuildings,
+  effectiveSimpleTerrain,
   effectiveShadowResolution,
   effectiveFireShadows,
   effectiveRainLightDamping,
@@ -302,6 +306,7 @@ function usePlaceMaterials(
   // Debug diagnosis (point 111): swap the ground for a plain material to see
   // whether a WebGPU-only black patch comes from the TSL ground node material.
   const flatGround = useUi((s) => s.groundDebugFlat)
+  const simple = useUi(effectiveSimpleTerrain)
   const mats = useMemo(() => {
     // Wall/roof materials carry real micro-relief and weathering (design.md
     // §2.6) from the baked tileable maps: fine plaster grain, coarser mud
@@ -326,12 +331,12 @@ function usePlaceMaterials(
     const sand = isMonument
     const ground = flatGround
       ? new THREE.MeshStandardMaterial({ color: palette[0], roughness: 1, metalness: 0 })
-      : createGroundMaterial(...palette, pathOpts, { sand })
+      : createGroundMaterial(...palette, pathOpts, { sand, simple })
     // The disc's open-land terms, which the backdrop takes on at the seam
     // (point 428) — the same memoized nodes the ground material is built on.
-    const groundOpen = groundSurface(...palette, sand)
+    const groundOpen = groundSurface(...palette, sand, simple)
     return { plaster, plasterDark, mud, thatch, wood, cloth, ground, groundOpen }
-  }, [isPort, isMonument, style, pathTex, flatGround])
+  }, [isPort, isMonument, style, pathTex, flatGround, simple])
   // Seven node materials per settlement (its own wall, thatch and ground
   // colours): a rebuild or leaving the place disposes them, which releases
   // their render objects and pipelines (point 1447).
@@ -3035,7 +3040,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
       // A modal dialog freezes looking as it cuts walking input (design.md §16.1):
       // without the lock there is no look anyway, but under automation the raw
       // movement below would still turn the head.
-      if (useUi.getState().dialog) return
+      if (useUi.getState().dialog || lowSceneWarming(r3fScene)) return
       if (settling) {
         settling = false
         return
@@ -3068,7 +3073,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
       lock.dispose()
       if (document.pointerLockElement === el) document.exitPointerLock()
     }
-  }, [gl])
+  }, [gl, r3fScene])
 
   // Functional buildings are entered with the Space use key while standing at
   // their door (design.md §2.3).
@@ -3327,7 +3332,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
     let ts = 0
     // The open journal (even while narrating) no longer freezes walking
     // (design.md §16); only a modal dialog blocks it.
-    if (!useUi.getState().dialog) {
+    if (!useUi.getState().dialog && !lowSceneWarming(scene)) {
       // Q/E-free tank controls: WASD + arrows; ←/→ turn, A/D strafe.
       if (isKeyDown('ArrowLeft')) p.yaw += 2.2 * dt
       if (isKeyDown('ArrowRight')) p.yaw -= 2.2 * dt
@@ -3511,6 +3516,20 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
     if (uiNow.guessKeyArmed !== guessArmed) uiNow.setGuessKeyArmed(guessArmed)
   })
 
+  const batchBuildings = useUi(effectiveBatchSettlementBuildings)
+  const interactiveBuildings = useRef<THREE.Group>(null)
+  const dwellingBuildings = useRef<THREE.Group>(null)
+  useLayoutEffect(() => {
+    if (!batchBuildings || !interactiveBuildings.current || !dwellingBuildings.current) return
+    const shared = new Set([mats.plaster, mats.plasterDark, mats.mud, mats.thatch, mats.wood, mats.cloth])
+    const releaseInteractive = batchBuildingMeshes(interactiveBuildings.current, shared)
+    const releaseDwellings = batchBuildingMeshes(dwellingBuildings.current, shared)
+    return () => {
+      releaseInteractive()
+      releaseDwellings()
+    }
+  }, [batchBuildings, layout, place, groundPlate, mats, marketPlenty])
+
   if (!place || !layout || !groundPlate) return null
   const hasEhen = tentForm(place) === 'ehen'
 
@@ -3571,7 +3590,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
         />
       )}
 
-      <group userData={{ diagnosisGroup: 'buildings' }}>
+      <group ref={interactiveBuildings} userData={{ diagnosisGroup: 'buildings' }}>
         {layout.interactives.map((it, i) => {
           if (isPort) return <PortBuilding key={i} item={it} mats={mats} variant={i} />
           // A shelter camp's chief and trade spot: larger grass shelters, open
@@ -3620,7 +3639,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
         ))}
 
       {/* Non-enterable dwellings and outbuildings (design.md §2 lively settlements) */}
-      <group userData={{ diagnosisGroup: 'buildings' }}>
+      <group ref={dwellingBuildings} userData={{ diagnosisGroup: 'buildings' }}>
         {hasEhen && <EhenTents dwellings={layout.dwellings} />}
         {layout.dwellings.map((d, i) =>
           d.kind === 'tent' && hasEhen ? null : (

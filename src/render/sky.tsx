@@ -27,7 +27,7 @@ import {
 import { HARMATTAN_PALE, RAIN_GRAY } from '../systems/season'
 import { HARMATTAN_DUST_U, OVERCAST_CLOUDS_U, OVERCAST_LOOK_U } from './skyOvercast'
 import type { SkyPreset } from './skyPresets'
-import { useUi, effectiveSunDiscGain, BIRDSEYE_SUN_DISC_GAIN } from '../state/ui'
+import { useUi, effectiveSkyCloudOctaves, effectiveSunDiscGain, BIRDSEYE_SUN_DISC_GAIN } from '../state/ui'
 import { useGame } from '../state/store'
 
 /**
@@ -51,6 +51,7 @@ export function SkyDome({
   // disc well above the bloom threshold so it blooms on its own. A uniform, so
   // an F9 change never rebuilds the dome.
   const firstPerson = useGame((s) => s.mode) === 'place'
+  const cloudOctaves = useUi(effectiveSkyCloudOctaves)
   const discGain = useUi((s) => effectiveSunDiscGain(s, firstPerson))
   const discGainU = useMemo(() => uniform(BIRDSEYE_SUN_DISC_GAIN), [])
   useLayoutEffect(() => {
@@ -137,7 +138,7 @@ export function SkyDome({
       // the presence factor fades a very thin deck out.
       const cuv = dir.xz.div(y.abs().add(0.22)).mul(0.9)
       // Remap the signed MaterialX noise to [0, 1] before thresholding.
-      const n = cloudsOff ? float(0.5) : mx_fractal_noise_float(vec3(cuv.x.add(time.mul(0.006)), cuv.y, 3.7), 4)
+      const n = cloudsOff ? float(0.5) : mx_fractal_noise_float(vec3(cuv.x.add(time.mul(0.006)), cuv.y, 3.7), cloudOctaves)
         .mul(0.5)
         .add(0.5)
       if (!cloudsOff) {
@@ -174,7 +175,8 @@ export function SkyDome({
     registerDiagnosisVariant(original, (levers) =>
       levers.has('sky-clouds-off') || levers.has('sky-wash-off') ? build(levers) : null)
     return original
-  }, [preset, sunU, discGainU])
+  }, [preset, sunU, discGainU, cloudOctaves])
+  useLayoutEffect(() => () => material.dispose(), [material])
 
   // Keep the dome glued to the camera so it behaves like a far sky.
   useTimedFrame('scene-misc', ({ camera }) => {

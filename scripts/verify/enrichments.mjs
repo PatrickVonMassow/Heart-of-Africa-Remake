@@ -2743,6 +2743,7 @@ if (section('streaming-despawn')) {
 // run them with this one at LOW by the same level switch.
 if (section('low-preset-levers')) {
   const B = { lat: -2.5, lon: 34.0 }
+  const lowShot = frameShutter(page, fileURLToPath(new URL(`../../local/verify-1632/pictures/${VERIFY_GL}/`, import.meta.url)))
   const res = await page.evaluate(async (B) => {
     const ui = window.__ui.getState()
     ui.setTravelZoom(0.5)
@@ -2786,7 +2787,7 @@ if (section('low-preset-levers')) {
     for (const sp of Object.keys(h)) if (Array.isArray(h[sp])) for (const a of h[sp]) if (!a.dead) { live++; if (a.heldPose) held++ }
     return { dpr: window.__renderer?.getPixelRatio?.() ?? null, thinned, full, missing, fills, held, live }
   }, B)
-  check('LOW: the renderer runs at the sub-1 dpr cap', res.dpr !== null && Math.abs(res.dpr - 0.8) < 1e-6, JSON.stringify(res.dpr))
+  check('LOW: the renderer runs at the sub-1 dpr cap', res.dpr !== null && Math.abs(res.dpr - 0.5) < 1e-6, JSON.stringify(res.dpr))
   const collidable = ['acacia', 'jungle', 'palm', 'baobab', 'kopje']
   const sum = (o, ks) => ks.reduce((n, k) => n + o[k], 0)
   const thin = ['bush', 'rock', 'termite', 'deadtree', 'papyrus']
@@ -2801,10 +2802,75 @@ if (section('low-preset-levers')) {
   check('LOW: the small dressing is thinned, not removed (savanna still dressed)',
     retained > 0 && retained < 1 && Math.abs(retained - res.fills.thinned?.density) < 0.12, JSON.stringify(res))
   check('LOW: off-screen ambient animals hold a throttled pose', res.live > 0 && res.held > 0, `${res.held}/${res.live}`)
-  for (const [name, world] of [['310-low-savanna', B], ['1622-low-desert', { lat: 23, lon: 15 }]]) {
-    if (await jumpBeside(page, world.lat, world.lon, name)) await shot(name, { world, label: name })
+  for (const [name, world, label] of [
+    ['savanna', B, 'Low savanna beside the lake'],
+    ['desert', { lat: 23, lon: 15 }, 'Low desert terrain'],
+  ]) {
+    if (await jumpBeside(page, world.lat, world.lon, label)) await lowShot(name, { world, label })
   }
-  await page.evaluate(() => window.__ui.getState().setDetailLevel('medium'))
+  // Day (default hour 16) and civil twilight, each on Low (simple sea) and on
+  // Medium (detailed sea) from the same spot: the two seas must agree on the light.
+  const rosettaWorld = { lat: 31.42, lon: 30.43 }
+  const rosettaPair = async (name, label) => {
+    await lowShot(name, { world: rosettaWorld, label: `${label} on Low` })
+    await page.evaluate(async () => { window.__ui.getState().setDetailLevel('medium'); await window.__sleepSim(2) })
+    await lowShot(`${name}-medium`, { world: rosettaWorld, label: `${label} on Medium` })
+    await page.evaluate(async () => { window.__ui.getState().setDetailLevel('low'); await window.__sleepSim(2) })
+  }
+  if (await jumpBeside(page, 31.36, 30.6, 'Low Rosetta bank')) {
+    await rosettaPair('rosetta-h16', 'Mediterranean shore at Rosetta at hour 16')
+    const previous = await page.evaluate(() => {
+      const game = window.__game.getState()
+      const before = { day: game.day, hour: window.__balance.sun.hour }
+      // Winter civil twilight at Rosetta, with the sun just below the horizon.
+      window.__balance.sun.hour = 17.25
+      window.__game.setState({ day: 0 })
+      game.bumpBalance()
+      return before
+    })
+    try {
+      await page.waitForFunction(() => {
+        const sun = window.__sceneSun
+        const sky = window.__skySun
+        return sun?.angles.elevation < -2 && sun.angles.elevation > -8 &&
+          sky && Math.abs(sky.y - sun.disc[1]) < 1e-3
+      }, null, { timeout: 30000 })
+      await rosettaPair('rosetta-h1715-dusk', 'Mediterranean shore at Rosetta at civil twilight, hour 17.25')
+    } finally {
+      await page.evaluate(({ day, hour }) => {
+        window.__balance.sun.hour = hour
+        window.__game.setState({ day })
+        window.__game.getState().bumpBalance()
+      }, previous)
+    }
+  }
+  const buildingMeshes = () => page.evaluate(async () => {
+    const { getRenderContext } = await import('/src/render/renderContext.ts')
+    const scene = getRenderContext()?.scene
+    let count = 0
+    scene?.traverseVisible((root) => {
+      if (root.userData.diagnosisGroup !== 'buildings') return
+      root.traverseVisible((object) => { if (object.isMesh) count++ })
+    })
+    return count
+  })
+  await page.evaluate(() => {
+    const game = window.__game.getState()
+    game.enterPlace('cairo')
+    game.setJournalOpen(false)
+  })
+  if (await lowShot('cairo', { place: 'cairo', label: 'Cairo buildings and ground on Low' })) {
+    const lowBuildings = await buildingMeshes()
+    await page.evaluate(() => window.__ui.getState().setDetailLevel('medium'))
+    await page.evaluate(() => window.__sleepSim(2))
+    const mediumBuildings = await buildingMeshes()
+    check('LOW Cairo batches a substantial share of building meshes',
+      lowBuildings > 0 && lowBuildings < mediumBuildings * 0.75, `${lowBuildings}/${mediumBuildings}`)
+  }
+  await page.evaluate(() => {
+    window.__ui.getState().setDetailLevel('medium')
+    window.__game.getState().leavePlace()
+  })
 }
 
 // --- The dressing must NOT grow over a session (point 278) -------------------

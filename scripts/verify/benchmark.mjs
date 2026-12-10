@@ -383,11 +383,11 @@ if (section('fixed-route')) {
     const n = report.rows.filter((r) => r.config === name).length
     check(`the sweep includes the ${name} pass (one row per phase)`, n === phases.length, `${n} ${name} rows`)
   }
-  // Point 1541: low caps at 0.8, medium at one pixel per CSS pixel, high keeps the native 1.25.
+  // Point 1541: low caps at 0.5, medium at one pixel per CSS pixel, high keeps the native 1.25.
   const presetRatios = (name) => JSON.stringify([...new Set(report.rows.filter((r) => r.config === name).map((r) => r.pixelRatio))])
   check(
-    'the low/medium/high preset rows render at pixel ratio 0.80 / 1.00 / the native 1.25',
-    presetRatios('low-preset') === '[0.8]' && presetRatios('medium-preset') === '[1]' && presetRatios('high-preset') === '[1.25]',
+    'the low/medium/high preset rows render at pixel ratio 0.50 / 1.00 / the native 1.25',
+    presetRatios('low-preset') === '[0.5]' && presetRatios('medium-preset') === '[1]' && presetRatios('high-preset') === '[1.25]',
     `low ${presetRatios('low-preset')}, medium ${presetRatios('medium-preset')}, high ${presetRatios('high-preset')}`,
   )
   check(
@@ -646,7 +646,7 @@ if (section('low-diagnosis')) {
     const wrongSample = rows.find((row) => row.frame.n !== diagnosis.frames.sample - 1 || row.frame.fps <= 0 ||
       !Number.isFinite(row.cpu.median) || row.place !== phase.place)
     check(`low diagnosis renders all three baselines, DPR and empty floor in ${phase.phase}`,
-      result?.drift.readings.length === 3 && baseline?.pixelRatio === 0.8 && dpr?.pixelRatio === 0.4 &&
+      result?.drift.readings.length === 3 && baseline?.pixelRatio === 0.5 && dpr?.pixelRatio === 0.4 &&
         empty?.triangles < baseline.triangles && wrongSample === undefined,
     JSON.stringify({ baselines: result?.drift.readings.length, baselineDpr: baseline?.pixelRatio, dpr: dpr?.pixelRatio,
       baselineTriangles: baseline?.triangles, emptyTriangles: empty?.triangles, wrongSample }))

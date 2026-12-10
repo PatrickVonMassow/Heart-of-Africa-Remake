@@ -29,6 +29,14 @@ export interface QualityPreset {
    *  canvas renders fewer pixels than CSS pixels and is upscaled: the LOW
    *  frame is pixel-bound (docs/bench/310-projection.md). */
   dprCap: number | null
+  simpleSea: boolean
+  simpleTerrain: boolean
+  skyCloudOctaves: number
+  batchSettlementBuildings: boolean
+  pipelineWarmupMeshesPerFrame: number
+  pipelineWarmupStableFrames: number
+  /** Elapsed time before gameplay resumes even if pipelines are still pending. */
+  pipelineWarmupMaxMs: number
   /** Screen-space ambient occlusion (design.md §2.7) — high only (user: SSAO
    *  only in high). */
   ssao: boolean
@@ -208,14 +216,21 @@ export interface QualityPreset {
 
 export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
   // LOW — very frugal, usable on very weak GPUs. Lead with the fill-rate levers
-  // (dpr 0.8, all post off), then drop the sun-shadow passes entirely, then the
+  // (dpr 0.5, all post off), then drop the sun-shadow passes entirely, then the
   // geometry cuts that only weak GPUs feel. Sun shadows OFF is the point-305
   // M1-Pro tuning: the real-GPU benchmark (local/m1pro-bench.json) shows the
   // shadow passes cost ~8.5 ms GPU (resolution-independent — shadow-half moved
   // nothing), 880 extra draw calls (952→72) and ~2 M extra triangles per frame,
   // the biggest remaining lever once dpr + post are already minimal.
   low: {
-    dprCap: 0.8, // calibratable: 0.64x the pixels of dpr 1 — the primary LOW lever (docs/bench/310-projection.md)
+    dprCap: 0.5, // calibratable: one quarter of the pixels of dpr 1
+    simpleSea: true, // calibratable
+    simpleTerrain: true, // calibratable
+    skyCloudOctaves: 1, // calibratable
+    batchSettlementBuildings: true, // calibratable
+    pipelineWarmupMeshesPerFrame: 12, // calibratable
+    pipelineWarmupStableFrames: 4, // calibratable
+    pipelineWarmupMaxMs: 30_000, // calibratable
     ssao: false,
     traa: false,
     bloom: false,
@@ -266,6 +281,13 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
   // shadows, the point-289 256² campfire shadows on, full geometry.
   medium: {
     dprCap: 1, // calibratable: -26..30 % GPU on a dpr-1.25 notebook (user benchmark 18.11.2026)
+    simpleSea: false, // calibratable
+    simpleTerrain: false, // calibratable
+    skyCloudOctaves: 4, // calibratable
+    batchSettlementBuildings: false, // calibratable
+    pipelineWarmupMeshesPerFrame: 0,
+    pipelineWarmupStableFrames: 0,
+    pipelineWarmupMaxMs: 0,
     ssao: false,
     traa: true,
     bloom: true,
@@ -315,6 +337,13 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
   // the softer/higher-res campfire shadow variant, everything else full.
   high: {
     dprCap: null,
+    simpleSea: false, // calibratable
+    simpleTerrain: false, // calibratable
+    skyCloudOctaves: 4, // calibratable
+    batchSettlementBuildings: false, // calibratable
+    pipelineWarmupMeshesPerFrame: 0,
+    pipelineWarmupStableFrames: 0,
+    pipelineWarmupMaxMs: 0,
     ssao: true,
     traa: true,
     bloom: true,
