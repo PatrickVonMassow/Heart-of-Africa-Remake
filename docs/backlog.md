@@ -2703,3 +2703,9 @@ Remaining offenders (findings carrier, focus reconcile) are backlog candidates.
   not pin `batchSettlementBuildings`/`pipelineWarmup*` for medium/high.
   None makes a false approval or a player-visible defect; re-check (d) if
   the user's Gen-8 rerun still shows multi-second gaps.
+- Board has no command to card an already-landed point (10.12.2026, findings
+  carrier, two duplicate entries): after a context handover 1657 was ticked
+  with no board card; `board.mjs done/now/queue` refuse a point that is
+  nowhere on the board, so `attest` stayed red (erledigt-missing) until the
+  card was inserted by hand in the Erledigt format. Infrastructure freeze: no
+  new mechanism unless it recurs.
