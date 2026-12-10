@@ -78,21 +78,6 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1658. F8 benchmark survives stalls and device loss, reports every abort, and leaves a drawing game
-  Goal: the F8 benchmark runs through safely on the user's Intel Gen 8 PC (WebGPU, low preset). It is the user's final acceptance instrument after the Low retune of the companion request "Kairo auf dem Low-Preset unspielbar langsam auf dem Intel-Gen-8-PC"; this request lands first.
-  Evidence: local/sehrLangsamerPC6.json (build 3eb75d2, copy from /backup/hoa/local/). The 4th phase settlement-standing (Cairo) never delivered a row; the JSON says only `aborted: true`, the reason went to a toast only. Afterwards the game showed no 3D picture, only the HTML building labels (dead canvas, presumably a GPU device loss not detected because the 20 s no-frames watchdog fired first). The user's first run the same morning ended INVALID ("no measurements").
-  Final state:
-  1. Every abort, failure, stall or timeout is written into the report JSON with reason, config, phase, stage, last good frame time and device-lost state; nothing is reported by toast only.
-  2. A GPU device loss is detected even when the stall watchdog fires first (check the device's lost state after the stall before classifying); rows measured before it are dropped by the existing INVALID rule only when the loss is proven.
-  3. A phase that stalls or times out is recorded as failed and the run continues with the remaining phases instead of aborting the whole run; a proven device loss ends the run.
-  4. After any run end the game draws again, or, after a real device loss, the device-lost notice with the reload hint shows. Never a dead canvas with only labels.
-  5. Entering a heavy scene (Cairo) warms its pipelines before sampling, with a bounded wait whose expiry is recorded, not fatal.
-  6. Tests: a Vitest case per path (stall-then-loss, stall without loss, phase timeout continues, restore after failure) and one Playwright run on WebGPU covering all four phases to completion.
-  QUEUE RANK (user order 10.12.2026 09:26 UTC): both requests of session 18d8ca7b go to the FRONT of the queue, directly after point 1657 and any points split off from 1657; this one first, the Cairo request second. "Das soll alles vorne in die Queue (nach 1657 und dessen eventuell folgende abgesplittete Tickets)."
-  Source: user request of 10.12.2026 09:21 UTC via the findings carrier (session 18d8ca7b).
-  Criticality: high — user order, queue front after 1657.
-  Bundle: Steuerung & Performance.
-
 - [ ] 1659. Cairo playable on the low preset on the Intel Gen 8 PC: one-run Shift+F8 coverage, Low retune, F8 acceptance
   Goal: Cairo becomes playable on the low preset on the user's Intel Gen 8 PC (WebGPU) with exactly three more user runs: one Shift+F8 run that yields everything needed to tune Low, then a Low retune, then one F8 acceptance run that must pass. No further exploratory benchmarks by the user. Prerequisite: the companion request "F8-Benchmark: Grafikgerät-Ausfall wird nicht erkannt, Abbruchgrund fehlt im Bericht, Spiel bleibt danach ohne Bild" lands first.
   Evidence: local/sehrLangsamerPC6.json (build 3eb75d2, copy from /backup/hoa/local/). Travel phases now GPU 17-29 ms median (was 118-217 ms), savanna standing 30.8 fps, desert standing 16 fps, savanna driving 5.3 fps with a median frame gap of 124 ms not covered by CPU or GPU time (one frame 3.5 s), dressing uploads ~223 KB per frame even when standing. Cairo never measured. Walking in Cairo on Low by hand: single-digit fps with frequent hitches.
