@@ -703,6 +703,7 @@ async function runBenchmark(
   let probeFrames = 0
   let aborted = false
   let invalidReason: string | null = null
+  let dprRestoreError: unknown = null
   const issues: BenchIssue[] = []
   let benchmarkPosition: Pick<BenchIssue, 'config' | 'phase' | 'stage' | 'warmupPass'> = {
     config: null, phase: null, stage: 'setup', warmupPass: false,
@@ -1611,13 +1612,12 @@ async function runBenchmark(
     try {
       if (!isDeviceLost()) ctx.gl.setPixelRatio(defaultPixelRatio)
     } catch (error) {
-      if (diagnosis) throw error
-      benchmarkPosition.stage = 'restore'
-      recordIssue('failed', error instanceof Error ? error.message : String(error))
+      dprRestoreError = error
     }
   }
 
   if (diagnosis) {
+    if (dprRestoreError !== null) throw dprRestoreError
     if (reloading) return
     const status = aborted ? 'aborted' : 'completed'
     if (aborted) finishDiagnosisJob(recovery, 'skipped', 'Esc pressed before the probe completed')
@@ -1635,6 +1635,30 @@ async function runBenchmark(
       aborted,
     })
     return
+  }
+
+  benchmarkPosition.stage = 'restore'
+  if (dprRestoreError !== null) {
+    recordIssue('failed', dprRestoreError instanceof Error ? dprRestoreError.message : String(dprRestoreError))
+  }
+  if (ctx.restartDrawing && !isDeviceLost() && getRenderContext() === ctx) {
+    try {
+      const frame = ctx.gl.info.frame
+      await runFrames(1, null, () => {}, undefined, () =>
+        ctx.gl.info.frame !== frame && (renderInfo().triangles ?? 0) > 0, undefined, undefined, FRAME_STALL_MS)
+    } catch (caught) {
+      const error = await classifyBenchmarkError(caught)
+      if (!(error instanceof BenchAborted)) {
+        recordIssue(isDeviceLost() ? 'aborted' : 'failed', error instanceof Error ? error.message : String(error))
+        if (!isDeviceLost() && getRenderContext() === ctx) ctx.restartDrawing()
+      }
+    }
+  }
+  const lossAtRestore = deviceLostReason()
+  if (lossAtRestore !== null) {
+    aborted = true
+    invalidReason = lossAtRestore
+    rows.length = 0
   }
 
   const metrics = reportMetrics()

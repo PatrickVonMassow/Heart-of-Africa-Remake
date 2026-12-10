@@ -639,6 +639,28 @@ describe('regular benchmark phase recovery', () => {
     expect(after.size).toBe(0)
   })
 
+  it.each([true, false])('after a failed run, checks the restored drawing before deciding to restart (%s)', async (draws) => {
+    const gl = fakeContext(42)
+    const restartDrawing = vi.fn()
+    Object.assign(getRenderContext()!, { restartDrawing })
+    vi.spyOn(gl, 'setPixelRatio').mockImplementationOnce(() => { throw new Error('DPR change failed') })
+    const run = startBenchmark({ short: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useUi.getState().benchReport).toBeNull()
+    if (draws) {
+      gl.info.frame++
+      for (const cb of [...after]) cb()
+    } else {
+      now += 21000
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    await run
+    expect(restartDrawing).toHaveBeenCalledTimes(draws ? 0 : 1)
+    const restore = report().issues?.find((issue) => issue.stage === 'restore')
+    if (draws) expect(restore).toBeUndefined()
+    else expect(restore).toMatchObject({ status: 'failed', reason: 'No frame callbacks for 20 s', deviceLost: null })
+  })
+
   it('reports the Low warmup limit and samples the phase anyway', async () => {
     const scene = new Scene()
     const terrain = new Group()
