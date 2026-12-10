@@ -447,11 +447,12 @@ export function diagnosisReportJson(
         : `${phase.phase} · no stack measured`)
     }
     const a = section.analysis
-    const baselineShares = a.attribution.flatMap((route) => route.baselines.map((row) => ({ phase: route.phase, ...row })))
-    for (const row of baselineShares.filter((entry) => entry.probe === diagnosisBaseline(section.preset))) {
+    for (const { phase, baselines } of a.attribution) {
+      const row = baselines.find((entry) => entry.probe === diagnosisBaseline(section.preset)) ?? baselines[0]
+      if (!row) continue
       const over = DIAGNOSIS_ANALYSIS.budgetLinesMs.map((line) => `${pct(row.shares.over[String(line)] ?? 0)} over ${line} ms`)
       const causes = Object.entries(row.attribution.byCause).map(([cause, n]) => `${cause} ${n}`).join(', ') || 'none'
-      summary.push(`${row.phase} · budget · ${over.join(' · ')} · ${row.shares.hitchesPerMinute.toFixed(1)} hitches/min · slow frames by cause: ${causes} · ${pct(row.attribution.unattributedShare)} unattributed · overhead ${row.attribution.overheadMedianMs.toFixed(2)} ms/frame`)
+      summary.push(`${phase} · budget · ${over.join(' · ')} · ${row.shares.hitchesPerMinute.toFixed(1)} hitches/min · slow frames by cause: ${causes} · ${pct(row.attribution.unattributedShare)} unattributed · overhead ${row.attribution.overheadMedianMs.toFixed(2)} ms/frame`)
     }
     const invisible = a.hitchFixes.filter((fix) => fix.invisibleFix).length
     summary.push(`${section.preset} · ${a.hitches.length} hitches attributed (${a.hitchesUnattributed} without a known fix class) · ${invisible} picture-neutral hitch fixes · ${a.hitchFixes.length - invisible} visible ones need the user's OK`)

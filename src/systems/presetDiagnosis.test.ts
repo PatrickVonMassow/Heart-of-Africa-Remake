@@ -1,3 +1,4 @@
+import { analyseRow } from './diagnosisAnalysis'
 import { newDiagnosisRecovery } from './diagnosisRecovery'
 import { describe, expect, it } from 'vitest'
 import { BENCH_PHASES, frameStats, type BenchRow } from './benchmark'
@@ -254,4 +255,14 @@ it('allows the WebGL 2 program release queue to drain for split batches', () => 
   expect(diagnosisReadinessFrames(180, true, probe)).toBe(720)
   expect(diagnosisReadinessFrames(180, false, probe)).toBe(180)
   expect(diagnosisReadinessFrames(180, true, { name: 'medium-baseline' })).toBe(180)
+})
+
+it('prints the route budget and attribution from a valid alternate baseline', () => {
+  const opening = { ...row('low-baseline', savanna.name, 16), readyTimeout: true }
+  const middle = { ...row('low-baseline-middle', savanna.name, 18),
+    analysis: analyseRow('low', [{ intervalMs: 50, cpuMs: 40, updateMs: 35, submitMs: 5,
+      gpuPasses: null, heapDeltaBytes: null, overheadMs: 0.1 }]) }
+  const recovery = newDiagnosisRecovery(['low'])
+  const { summary } = JSON.parse(diagnosisReportJson({ ...metrics, rows: [opening, middle] }, 'completed', null, [], null, recovery))
+  expect(summary.find((line: string) => line.startsWith('savanna-standing · budget'))).toContain('game-system 1')
 })
