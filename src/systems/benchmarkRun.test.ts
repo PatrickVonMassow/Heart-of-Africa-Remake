@@ -578,26 +578,37 @@ it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo
   onTestFinished(() => useUi.setState({
     detailLevel: original.detailLevel, subOneDprEnabled: original.subOneDprEnabled,
   }))
+  let now = 0
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const hook = window as Window & { __diagnosisFrame?: (position: { phase: string; probe: string; stage: string }, frame: number) => void }
+  hook.__diagnosisFrame = ({ phase, probe, stage }, frame) => {
+    if (phase === 'savanna-standing' && probe === DIAGNOSIS_BASELINE && stage === 'sample' && frame === 1) now += 180
+  }
+  onTestFinished(() => {
+    clock.mockRestore()
+    delete hook.__diagnosisFrame
+  })
   const draws = () => {
     if (useUi.getState().benchProgress) expect(useUi.getState().detailLevel).toBe('low')
     gl.info.frame++
   }
-  await pump(startBenchmark({ diagnosis: true, short: true, routes: F8_PHASES }), undefined,
+  await pump(startBenchmark({ diagnosis: true, short: true, routes: F8_PHASES }), () => { now += 16 },
     () => renderWithDiagnosis(draws, draws, 1 / 60))
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.kind).toBe('preset-diagnosis')
   expect(result.status, JSON.stringify(result.abort)).toBe('completed')
-  // Every follow-up names its rule and reason; the screening rows come first and complete.
+  // A deliberately slow baseline interval selects and executes the detailed follow-up.
   const followUps = result.sections[0].analysis.followUps
-  expect(followUps.planned.every(({ rule, reason }: { rule: string; reason: string }) => rule && reason)).toBe(true)
-  expect(result.rows.filter((row: BenchReport['rows'][number]) => row.diagnosisPass === 3).length)
-    .toBe(followUps.planned.filter(({ measured }: { measured: boolean }) => measured).length)
-  expect(result.rows.filter((row: BenchReport['rows'][number]) => row.diagnosisPass !== 3)
-    .map((row: BenchReport['rows'][number]) => [row.phase, row.config])).toEqual(BENCH_PHASES.flatMap(
-    (phase) => [...diagnosisPhasePlan(phase, 'low'), diagnosisEndBaseline('low')]
-      .filter(({ visualOnly }) => !visualOnly).map((probe) => [phase.name, probe.name]),
-  ))
-  expect(result.rows.every((row: BenchReport['rows'][number]) => row.frame.n === diagnosisFrameCounts(true).sample - 1)).toBe(true)
+  expect(followUps.planned).toEqual([expect.objectContaining({
+    rule: 'spike-detail', route: 'savanna-standing', probe: 'low-baseline-detail', measured: true,
+  })])
+  type Row = BenchReport['rows'][number]
+  expect(result.rows.map((row: Row) => [row.phase, row.config, row.diagnosisPass])).toEqual([
+    ...BENCH_PHASES.flatMap((phase) => [...diagnosisPhasePlan(phase, 'low'), diagnosisEndBaseline('low')]
+      .filter(({ visualOnly }) => !visualOnly).map((probe) => [phase.name, probe.name, probe.pass])),
+    ['savanna-standing', 'low-baseline-detail', 3],
+  ])
+  expect(result.rows.every((row: Row) => row.frame.n === diagnosisFrameCounts(true).sample - 1)).toBe(true)
   expect(result.rows.filter((row: BenchReport['rows'][number]) => row.config === DIAGNOSIS_BASELINE)
     .map((row: BenchReport['rows'][number]) => [row.pixelRatio, row.place]))
     .toEqual([[0.5, null], [0.5, null], [0.5, null], [0.5, 'cairo']])
