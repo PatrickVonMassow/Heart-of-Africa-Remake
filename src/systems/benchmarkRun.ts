@@ -491,7 +491,7 @@ function runFrames(
             startedAt,
             ...(import.meta.env.DEV ? { frameTimestamp } : {}),
             cpuMs: now - cpuStart,
-            cpuPhases: cpuPhases(cpuStart, now, boundaries),
+            cpuPhases: cpuPhases(cpuStart + hookMs, now, boundaries),
             uploadBytes,
             ...(control ? { heapBytes: heapBytes(), systems: diagnostics?.detail ? takeDetailLedger() : undefined } : {}),
           }
@@ -500,7 +500,11 @@ function runFrames(
         onFrame()
         const finished = seen >= count || (until !== undefined && until())
         if (finished) finish(null)
-        if (sample && control) sample.overheadMs = hookMs + performance.now() - now
+        if (sample && control) {
+          const ended = performance.now()
+          sample.cpuMs = ended - cpuStart
+          sample.overheadMs = hookMs + ended - now
+        }
       } catch (error) {
         finish(error instanceof Error ? error : new Error(String(error)))
       }

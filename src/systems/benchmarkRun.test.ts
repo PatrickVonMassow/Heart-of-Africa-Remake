@@ -1144,5 +1144,8 @@ it('accounts for diagnosis bookkeeping after the render in measured overhead', a
   })
   await pump(startBenchmark({ diagnosis: true, short: true, routes: ['savanna-standing'] }),
     () => { now += 16 }, () => { gl.info.frame++ })
-  expect(report().rows[0].analysis?.attribution.overheadMedianMs).toBeGreaterThanOrEqual(6)
+  const [row] = report().rows
+  const overhead = row.analysis?.attribution.overheadMedianMs ?? 0
+  expect(overhead).toBeGreaterThanOrEqual(6)
+  expect(row.cpu.median).toBeGreaterThanOrEqual(overhead)
 })
