@@ -4959,3 +4959,14 @@ put it is the mistake this line exists to stop.
   Related: 1578 (render-pipeline-leak assertion on the first place visit) — check for a shared cause first.
   Source: agent finding of 09.12.2026 23:02 UTC via the findings carrier.
   Bundle: Testinfrastruktur.
+
+- [ ] 1655. Civil twilight leaves the land lit like day
+  Observed: Rosetta (31.42N 30.43E), day 0, sun.hour 17.25, sun elevation between -2 and -8 deg (section
+  `enrichments --section=low-preset-levers`, WebGPU, build 1e81815d1): on Low AND Medium the sand is as bright
+  as at hour 16; only the sea darkens slightly. Medium also shows stars in the far dark sea at hour 16.
+  Player impact: dusk and night lighting do not reach the terrain.
+  Final state: at civil twilight the terrain darkens together with the sea and sky on every preset; no stars
+  over the sea in daylight.
+  Verifiable: Vitest for any pure light-level logic; picture check of the Rosetta day/dusk pair on both backends.
+  Source: agent finding of 10.12.2026 01:36 UTC via the findings carrier (point 1632 picture check).
+  Bundle: Sonne & Himmel.
