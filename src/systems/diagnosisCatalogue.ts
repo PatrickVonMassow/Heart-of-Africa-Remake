@@ -151,5 +151,7 @@ export const diagnosisBatchCoverage: readonly DiagnosisCoverage[] = [
     render: { splitBatches: { group: 'travel-herd-batches', size: 1 } } },
   { probe: 'dressing-instancing', scene: savanna, status: 'measured', cpu: true,
     baseline: 'species batch', cheaper: 'species batch', comparison: 'smaller-batches',
-    render: { splitBatches: { group: 'travel-flora-batches', size: 8 } } },
+    // Keep this arm usable on WebGL 2. Eight-instance batches produced more
+    // than 1,500 draws and exhausted readiness before the measurement.
+    render: { splitBatches: { group: 'travel-flora-batches', size: 64 } } },
 ]

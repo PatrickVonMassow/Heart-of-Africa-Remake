@@ -203,7 +203,14 @@ if (section('diagnosis-pictures')) {
     const row = report.rows.find(({ config }) => config === probe)
     const images = media.filter((entry) => entry.probe === probe)
     check(`short diagnosis measures and captures ${probe}`, row?.frame.n === report.frames.sample - 1 &&
-      images.length === 1 && images[0].kind === kind && !!images[0].file, JSON.stringify(images))
+      images.length === 1 && images[0].kind === kind && !!images[0].file,
+    JSON.stringify({ images, attempts: report.recovery.attempts.filter((entry) => entry.probe === probe) }))
+  }
+  const baseline = report.rows.find(({ config }) => config === 'medium-baseline')?.diagnosisWork
+  for (const name of ['figure-instancing', 'dressing-instancing']) {
+    const work = report.rows.find(({ config }) => config === name)?.diagnosisWork
+    check(`smaller batches submit more draws for ${name}`, work?.draws > baseline?.draws &&
+      Number.isInteger(work?.instances) && work.instances > 0, JSON.stringify({ baseline, work }))
   }
   const { writeFile, readFile } = await import('node:fs/promises')
   const output = new URL('../../local/verify-diagnosis/', import.meta.url)
@@ -822,7 +829,14 @@ if (section('diagnosis-pictures')) {
     const row = report.rows.find(({ config }) => config === probe)
     const images = media.filter((entry) => entry.probe === probe)
     check(`short diagnosis measures and captures ${probe}`, row?.frame.n === report.frames.sample - 1 &&
-      images.length === 1 && images[0].kind === kind && !!images[0].file, JSON.stringify(images))
+      images.length === 1 && images[0].kind === kind && !!images[0].file,
+    JSON.stringify({ images, attempts: report.recovery.attempts.filter((entry) => entry.probe === probe) }))
+  }
+  const baseline = report.rows.find(({ config }) => config === 'medium-baseline')?.diagnosisWork
+  for (const name of ['figure-instancing', 'dressing-instancing']) {
+    const work = report.rows.find(({ config }) => config === name)?.diagnosisWork
+    check(`smaller batches submit more draws for ${name}`, work?.draws > baseline?.draws &&
+      Number.isInteger(work?.instances) && work.instances > 0, JSON.stringify({ baseline, work }))
   }
   const { writeFile, readFile } = await import('node:fs/promises')
   const output = new URL('../../local/verify-diagnosis/', import.meta.url)
