@@ -192,7 +192,7 @@ describe('template-function callability (de and en behave alike)', () => {
     // suite should follow. Minus the one the murmured pointer at the knowing
     // people took with it on 07.09.2026, and the two obsolete chief hint templates.
     // Plus the invalid-benchmark note and the low-diagnosis progress line.
-    expect(FUNCTION_PATHS.length).toBe(71)
+    expect(FUNCTION_PATHS.length).toBe(72)
   })
 
   it.each(FUNCTION_PATHS)('%s: renders in both languages (or throws in both)', (path) => {

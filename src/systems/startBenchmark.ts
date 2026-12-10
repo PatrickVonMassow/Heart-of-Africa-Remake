@@ -18,10 +18,12 @@ import { useGame } from '../state/store'
 import { getStrings } from '../i18n'
 import { loadDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import { publishDiagnosisFile, resumeDiagnosis } from './diagnosisStartup'
-import { readDiagnosisCheckpoint } from './presetDiagnosis'
+import { readDiagnosisCheckpoint, type DiagnosisPreset } from './presetDiagnosis'
 
 /** Start the benchmark, or explain why it could not start. Never throws. */
-export async function startBenchmarkSafely(options: { short?: boolean; diagnosis?: boolean; resume?: DiagnosisCheckpoint } = {}): Promise<void> {
+export async function startBenchmarkSafely(options: {
+  short?: boolean; diagnosis?: boolean; resume?: DiagnosisCheckpoint; presets?: readonly DiagnosisPreset[]
+} = {}): Promise<void> {
   const ui = useUi.getState()
   if (ui.benchProgress || ui.benchReport) return // already running or showing its report
   try {

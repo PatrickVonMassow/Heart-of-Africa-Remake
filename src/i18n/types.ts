@@ -322,6 +322,16 @@ export interface Strings {
     diagnosisCheckpoint: string
     diagnosisNoCheckpoint: string
     diagnosisProbe: (name: string, index: number, count: number) => string
+    /** Line naming the preset the running diagnosis probe measures. */
+    diagnosisPreset: (preset: string) => string
+    /** Shift+F8 selection window: which presets one diagnosis run covers. */
+    diagnosisPicker: {
+      title: string
+      intro: string
+      presets: { low: string; medium: string; high: string }
+      start: string
+      cancel: string
+    }
     /** Line naming the running config, e.g. "Setting 3/10: ssao-off". */
     config: (name: string, index: number, count: number) => string
     /** The discarded warm-up pass ahead of the sweep. */

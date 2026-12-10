@@ -355,11 +355,19 @@ export const en: Strings = {
 
   benchmark: {
     title: 'Render Benchmark',
-    diagnosisTitle: 'Low-preset diagnosis',
-    diagnosisResult: 'Low-preset diagnosis report',
-    diagnosisCheckpoint: 'Saved low-preset diagnosis report',
-    diagnosisNoCheckpoint: 'No saved low-preset diagnosis report was found.',
+    diagnosisTitle: 'Preset diagnosis',
+    diagnosisResult: 'Preset diagnosis report',
+    diagnosisCheckpoint: 'Saved preset diagnosis report',
+    diagnosisNoCheckpoint: 'No saved preset diagnosis report was found.',
     diagnosisProbe: (name, index, count) => `Probe ${index}/${count}: ${name}`,
+    diagnosisPreset: (preset) => `Preset: ${preset}`,
+    diagnosisPicker: {
+      title: 'Preset diagnosis',
+      intro: 'Every checked preset runs in this one diagnosis, each against its own baseline and in its own report section. Plan on about 1.5 to 3 hours per preset.',
+      presets: { low: 'Low', medium: 'Medium', high: 'High' },
+      start: 'Start diagnosis',
+      cancel: 'Cancel',
+    },
     config: (name, index, count) => `Setting ${index}/${count}: ${name}`,
     warmup: 'Warm-up pass (not measured)',
     phase: (name) => `Section: ${name}`,

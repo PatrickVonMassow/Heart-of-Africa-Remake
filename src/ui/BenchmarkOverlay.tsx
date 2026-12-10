@@ -12,7 +12,10 @@ import { useGame } from '../state/store'
 import { useUi } from '../state/ui'
 import { formatDominance, formatDuration, type BenchHeadline, type BenchLowProfile, type BenchPhaseName } from '../systems/benchmark'
 import { getStrings, useStrings } from '../i18n'
+import { useState } from 'react'
 import { downloadBenchmarkFile } from '../systems/diagnosisStartup'
+import { startBenchmarkSafely } from '../systems/startBenchmark'
+import { DIAGNOSIS_PRESETS, type DiagnosisPreset } from '../systems/presetDiagnosis'
 import type { Strings } from '../i18n/types'
 
 function phaseLabel(t: Strings, phase: string): string {
@@ -51,10 +54,52 @@ function reportDigest(json: string): {
   }
 }
 
+/** Shift+F8: one checkbox per preset; the checked ones run in one diagnosis.
+ *  The current graphics level starts checked. */
+function DiagnosisPicker() {
+  const t = useStrings()
+  const [checked, setChecked] = useState<ReadonlySet<DiagnosisPreset>>(
+    () => new Set([useUi.getState().detailLevel]),
+  )
+  const toggle = (preset: DiagnosisPreset) => setChecked((before) => {
+    const next = new Set(before)
+    if (!next.delete(preset)) next.add(preset)
+    return next
+  })
+  const close = () => useUi.getState().setDiagnosisPicker(false)
+  const start = () => {
+    close()
+    void startBenchmarkSafely({ diagnosis: true, presets: DIAGNOSIS_PRESETS.filter((preset) => checked.has(preset)) })
+  }
+  return (
+    <div className="dialog-backdrop bench-backdrop">
+      <div className="dialog bench-picker">
+        <h3>{t.benchmark.diagnosisPicker.title}</h3>
+        <p className="flavor">{t.benchmark.diagnosisPicker.intro}</p>
+        {DIAGNOSIS_PRESETS.map((preset) => (
+          <label className="row bench-picker-preset" key={preset}>
+            <input type="checkbox" name={preset} checked={checked.has(preset)} onChange={() => toggle(preset)} />
+            <span>{t.benchmark.diagnosisPicker.presets[preset]}</span>
+          </label>
+        ))}
+        <div className="actions">
+          <button className="hud-button bench-picker-start" onClick={start} disabled={checked.size === 0}>
+            {t.benchmark.diagnosisPicker.start}
+          </button>
+          <button className="hud-button bench-picker-cancel" onClick={close}>
+            {t.benchmark.diagnosisPicker.cancel}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function BenchmarkOverlay() {
   const t = useStrings()
   const progress = useUi((s) => s.benchProgress)
   const report = useUi((s) => s.benchReport)
+  const picker = useUi((s) => s.diagnosisPicker)
 
   if (report) {
     const digest = reportDigest(report.json)
@@ -114,7 +159,7 @@ export function BenchmarkOverlay() {
     )
   }
 
-  if (!progress) return null
+  if (!progress) return picker ? <DiagnosisPicker /> : null
   const pct = progress.framesTotal > 0 ? Math.round((progress.framesDone / progress.framesTotal) * 100) : 0
   return (
     <div className="dialog-backdrop bench-backdrop">
@@ -127,6 +172,9 @@ export function BenchmarkOverlay() {
               progress.config, progress.configIndex, progress.configCount,
             )}
         </p>
+        {progress.diagnosis && progress.preset && (
+          <p className="bench-preset">{t.benchmark.diagnosisPreset(t.benchmark.diagnosisPicker.presets[progress.preset])}</p>
+        )}
         <p className="bench-phase">{t.benchmark.phase(phaseLabel(t, progress.phase))}</p>
         <div className="bench-bar">
           <div className="bench-bar-fill" style={{ width: `${pct}%` }} />
