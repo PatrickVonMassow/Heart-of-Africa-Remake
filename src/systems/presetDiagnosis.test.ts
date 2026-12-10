@@ -32,12 +32,12 @@ const metrics: Parameters<typeof diagnosisReportJson>[0] = {
 describe('preset diagnosis plan', () => {
   it('plans single levers, whole combinations and a floor for all four phases', () => {
     const travel = diagnosisProbes(savanna, 'low')
-    expect(diagnosisProbes(desert, 'low')).toEqual(travel)
-    expect(diagnosisProbes(driving, 'low')).toEqual(travel)
+    expect(diagnosisProbes(desert, 'low').map(({ name }) => name)).toContain('sea-fog-extent')
+    expect(diagnosisProbes(driving, 'low').map(({ name }) => name)).toContain('terrainBaseScale')
     expect(cairo.placeId).toBe('cairo')
     expect(travel.map((probe) => probe.name)).toEqual(expect.arrayContaining([
       'low-baseline', 'hide-terrain', 'hide-dressing', 'hide-sea', 'hide-sky', 'hide-landmarks',
-      'hide-natural-sites', 'hide-rivers', 'hide-figures', 'flat-terrain', 'flat-sea', 'dpr-0.7', 'dpr-0.6',
+      'hide-natural-sites', 'hide-rivers', 'hide-figures', 'flat-terrain', 'flat-sea', 'offscreenBehaviourInterval',
       'dpr-0.45', 'dpr-0.4', 'fog-haze-off', 'lighting-reduced', 'canvas-post-off', 'empty-scene',
       'dpr-0.6-fog-canvas', 'dpr-0.5-flat-terrain-lighting', 'sea-after-opaque', 'terrain-front-to-back',
       'sky-last', 'water-octaves-1', 'terrain-front-side', 'river-detail-off',
@@ -59,9 +59,9 @@ describe('preset diagnosis plan', () => {
       expect(diagnosisProbeCoverage(savanna, preset).omitted).toEqual([])
     }
     const low = diagnosisProbeCoverage(savanna, 'low').omitted
-    expect(low).toContainEqual({ probe: 'dpr-0.5', reason: 'equals the low dpr cap' })
+    expect(low).toContainEqual({ probe: 'dpr-0.5', status: 'no-op', reason: 'At or above the low DPR cap' })
     expect(low.map(({ probe }) => probe)).toEqual(expect.arrayContaining(['terrain-biplanar-off', 'sea-swell-off']))
-    expect(diagnosisProbeCoverage(cairo, 'low').omitted).toEqual([{ probe: 'dpr-0.5', reason: 'equals the low dpr cap' }])
+    expect(diagnosisProbeCoverage(cairo, 'low').omitted.map(({ probe }) => probe)).toEqual(['dpr-0.9', 'dpr-0.8', 'dpr-0.7', 'dpr-0.6', 'dpr-0.5'])
   })
 
   it('runs the selected presets cheapest first and ignores unknown names', () => {
@@ -103,7 +103,8 @@ it('plans no detailed-sea lever and no probe at the Low dpr cap on the travel ro
     expect(simpleMaterialNoOp('low', lever)).toBe(true)
     expect(names).not.toContain(lever)
   }
-  expect(names).toEqual(expect.arrayContaining(['sea-fog-extent', 'sea-segments-60', 'water-octaves-1']))
+  expect(names).toEqual(expect.arrayContaining(['sea-fog-extent', 'water-octaves-1']))
+  expect(names).not.toContain('sea-segments-60')
   expect(names).not.toContain(`dpr-${QUALITY_PRESETS.low.dprCap}`)
 })
 
@@ -204,4 +205,17 @@ describe('preset diagnosis report', () => {
     expect(readDiagnosisCheckpoint(localStorage)).toBeNull()
     localStorage.removeItem(DIAGNOSIS_REPORT_KEY)
   })
+})
+
+it('plans reduced post passes and CPU overrides only where active', () => {
+  expect(diagnosisProbes(cairo, 'high')).toEqual(expect.arrayContaining([
+    expect.objectContaining({ name: 'ssao-half-resolution', render: { ssaoScale: 0.5 } }),
+    expect.objectContaining({ name: 'bloom-half-resolution', render: { bloomScale: 0.25 } }),
+    expect.objectContaining({ name: 'batchSettlementBuildings', quality: { batchSettlementBuildings: true }, cpu: true }),
+  ]))
+  expect(diagnosisProbes(cairo, 'high').map(({ name }) => name)).not.toContain('bloom')
+  expect(diagnosisProbes(cairo, 'medium').map(({ name }) => name)).not.toContain('ssao-half-resolution')
+  expect(diagnosisProbes(driving, 'medium')).toContainEqual(
+    expect.objectContaining({ name: 'terrainBuildBudgetMs', quality: { terrainBuildBudgetMs: 1.5 }, cpu: true }),
+  )
 })

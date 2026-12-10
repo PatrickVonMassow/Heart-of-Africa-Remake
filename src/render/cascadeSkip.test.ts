@@ -78,3 +78,12 @@ describe('shadow cascade skip', () => {
     }
   })
 })
+
+it('holds the shadow maps on cadence skips and resumes only visible cascades', () => {
+  const csm = csmStub()
+  const camera = travelCamera(DEFAULT_TRAVEL_ZOOM, 16 / 9)
+  expect(updateCascadeSkip(csm, camera, 0, false)).toBe(1)
+  expect(csm.lights.map(({ shadow }) => shadow.autoUpdate)).toEqual([false, false, false])
+  expect(updateCascadeSkip(csm, camera, 0, true)).toBe(1)
+  expect(csm.lights.map(({ shadow }) => shadow.autoUpdate)).toEqual([true, false, false])
+})

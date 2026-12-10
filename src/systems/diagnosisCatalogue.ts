@@ -97,13 +97,22 @@ export interface DiagnosisCoverage {
   cheaper: QualityPreset[keyof QualityPreset]
   cpu?: boolean
   clip?: boolean
+  quality?: Partial<QualityPreset>
+  render?: DiagnosisRenderOverrides
+}
+
+export interface DiagnosisRenderOverrides {
+  ssaoScale?: number
+  bloomScale?: number
+  sunShadowInterval?: number
+  sunCascades?: number
 }
 
 function qualityCoverage<K extends keyof QualityPreset>(preset: QualityPreset, key: K): DiagnosisCoverage {
   const { scene, cheaper, cpu, clip, status, reason, blocked } = quality[key]
   const baseline = preset[key]
   const candidate = typeof cheaper === 'function' ? cheaper(baseline) : cheaper
-  const entry = { probe: key, scene, baseline, cheaper: candidate, cpu, clip }
+  const entry = { probe: key, scene, baseline, cheaper: candidate, cpu, clip, quality: { [key]: candidate } }
   if (status && status !== 'visual-only') return { ...entry, status, reason: deferredReasons[status] }
   if (Object.is(baseline, candidate)) return { ...entry, status: 'no-op', reason: 'The preset already uses this value' }
   const dependency = blocked?.(preset)
@@ -113,4 +122,21 @@ function qualityCoverage<K extends keyof QualityPreset>(preset: QualityPreset, k
 
 export function diagnosisQualityCoverage(preset: DetailLevel): DiagnosisCoverage[] {
   return QUALITY_KEYS.map((key) => qualityCoverage(QUALITY_PRESETS[preset], key))
+}
+
+/** Changes to the active passes that have no persistent graphics setting. */
+export function diagnosisPassCoverage(preset: DetailLevel): DiagnosisCoverage[] {
+  const values = QUALITY_PRESETS[preset]
+  const passes = [
+    { probe: 'ssao-half-resolution', scene: cairo, baseline: 1, cheaper: 0.5,
+      enabled: values.ssao, render: { ssaoScale: 0.5 } },
+    { probe: 'bloom-half-resolution', scene: cairo, baseline: 0.5, cheaper: 0.25,
+      enabled: values.bloom, render: { bloomScale: 0.25 } },
+    { probe: 'sun-shadows-every-other-frame', scene: driving, baseline: 1, cheaper: 2,
+      enabled: values.sunShadows, cpu: true, clip: true, render: { sunShadowInterval: 2 } },
+    { probe: 'sun-shadows-two-cascades', scene: savanna, baseline: 3, cheaper: 2,
+      enabled: values.sunShadows, clip: true, render: { sunCascades: 2 } },
+  ] as const
+  return passes.map(({ enabled, ...pass }) => enabled ? { ...pass, status: 'measured' }
+    : { ...pass, status: 'dependency-blocked', reason: 'The pass is off in this preset' })
 }

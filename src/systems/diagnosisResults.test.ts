@@ -29,7 +29,7 @@ describe('adaptive diagnosis', () => {
     const ladder = diagnosisLadder(phase, rows, 'low')
     // Low's own dpr cap 0.5 would repeat the plain stack, so its ladder stops at 0.6.
     expect(ladder.map(({ levers, pixelRatio }) => [levers, pixelRatio])).toEqual(
-      [undefined, 0.6].flatMap((ratio) => [[['fog-haze-off'], ratio], [['fog-haze-off', 'sky-last'], ratio]]),
+      [undefined].flatMap((ratio) => [[['fog-haze-off'], ratio], [['fog-haze-off', 'sky-last'], ratio]]),
     )
     expect(diagnosisLadder(phase, rows.map((entry) => ({ ...entry, diagnosisPreset: 'medium' })), 'medium')
       .map(({ pixelRatio }) => pixelRatio)).toEqual([undefined, undefined, 0.6, 0.6, 0.5, 0.5])

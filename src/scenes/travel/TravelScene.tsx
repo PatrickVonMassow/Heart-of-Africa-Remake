@@ -1028,13 +1028,15 @@ class StableCSMShadowNode extends CSMShadowNode {
 }
 
 const SUN_BASE_INTENSITY = 2.4
-let sunSingleton: {
+interface TravelSun {
   light: THREE.DirectionalLight
   target: THREE.Object3D
   csm: StableCSMShadowNode
-} | null = null
-function getSun() {
-  if (sunSingleton) return sunSingleton
+}
+const travelSuns = new Map<number, TravelSun>()
+function getSun(cascades: number): TravelSun {
+  const existing = travelSuns.get(cascades)
+  if (existing) return existing
   const light = new THREE.DirectionalLight('#fff1da', SUN_BASE_INTENSITY)
   light.castShadow = true
   light.shadow.mapSize.set(2048, 2048)
@@ -1043,11 +1045,12 @@ function getSun() {
   light.shadow.bias = -0.0004
   const target = new THREE.Object3D()
   light.target = target
-  const csm = new StableCSMShadowNode(light, { cascades: 3, maxFar: 240, mode: 'practical' })
+  const csm = new StableCSMShadowNode(light, { cascades, maxFar: 240, mode: 'practical' })
   csm.fade = true
   ;(light.shadow as unknown as { shadowNode: unknown }).shadowNode = csm
-  sunSingleton = { light, target, csm }
-  return sunSingleton
+  const sun = { light, target, csm }
+  travelSuns.set(cascades, sun)
+  return sun
 }
 
 /**
@@ -1055,7 +1058,8 @@ function getSun() {
  * high resolution near the camera, softer/coarser further out.
  */
 function Sun() {
-  const { light, target, csm } = getSun()
+  const cascades = useUi((s) => s.diagnosisRender?.sunCascades ?? 3)
+  const { light, target, csm } = getSun(cascades)
   // Re-derived on date/latitude change only; the per-frame follow below reads
   // the memoised vector.
   const sunDir = useSceneSun().light
@@ -1101,8 +1105,17 @@ function Sun() {
   // Only the cascades the view can sample re-render (point 1524), selected on
   // THIS frame's camera: after the follow (priority 0), before the post render.
   // The travel ground never lies below sea level, the plane measured against.
-  useTimedFrame('scene-misc', ({ camera }) => {
-    const cascadesInUse = updateCascadeSkip(csm, camera as THREE.PerspectiveCamera, 0)
+  useTimedFrame('scene-misc', ({ camera, gl }) => {
+    const interval = useUi.getState().diagnosisRender?.sunShadowInterval ?? 1
+    const cascadesInUse = updateCascadeSkip(csm, camera as THREE.PerspectiveCamera, 0, (gl as unknown as THREE.WebGPURenderer).info.frame % interval === 0)
+    // CSM copies the source shadow into its own lights at initialization.
+    // Resolution changes on subsequent probes must reach those copies too.
+    for (const cascade of csm.lights) {
+      const shadow = cascade.shadow
+      if (!shadow || shadow.mapSize.x === shadowSize) continue
+      shadow.mapSize.set(shadowSize, shadowSize)
+      shadow.needsUpdate = true
+    }
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__cascadesInUse = cascadesInUse
   }, CASCADE_SELECT_PRIORITY)
 

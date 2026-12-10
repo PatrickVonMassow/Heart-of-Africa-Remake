@@ -6,7 +6,8 @@ import { create } from 'zustand'
 import type { UtteranceId } from '../communication/lexicon'
 import type { DrumMessageId, DrumMessagePlan } from '../communication/drumMessage'
 import type { TreasureId } from '../systems/economy'
-import { QUALITY_PRESETS, nextDetailLevel, type DetailLevel } from '../config/quality'
+import { QUALITY_PRESETS, nextDetailLevel, type DetailLevel, type QualityPreset } from '../config/quality'
+import type { DiagnosisRenderOverrides } from '../systems/diagnosisCatalogue'
 import { startDetailLevelForAdapter, startQualityFromUrl } from '../config/startQuality'
 
 export type BuildingType = 'shop' | 'weapons' | 'tools' | 'market' | 'bazaar' | 'agency' | 'chief'
@@ -221,6 +222,8 @@ interface UiState {
   /** F6 state-dump popup (design.md §21.1): the full game state for bug reports. */
   stateDumpOpen: boolean
   /** Live in-game benchmark (design.md §21.1, F8); null while none runs. */
+  diagnosisQuality: Partial<QualityPreset> | null
+  diagnosisRender: DiagnosisRenderOverrides | null
   benchProgress: BenchProgress | null
   /** Finished benchmark report awaiting download/copy; null when none. */
   benchReport: BenchReportFile | null
@@ -343,6 +346,8 @@ export const useUi = create<UiState>()((set) => ({
   groundDebugFlat: false,
   seasonCollapseEnabled: true,
   stateDumpOpen: false,
+  diagnosisQuality: null,
+  diagnosisRender: null,
   benchProgress: null,
   benchReport: null,
   diagnosisPicker: false,
@@ -451,113 +456,116 @@ export const useUi = create<UiState>()((set) => ({
 // 'high' shift every lever together.
 
 /** The quality preset for the current graphics level. */
-const currentQuality = (s: UiState) => QUALITY_PRESETS[s.detailLevel]
+const qualityValue = <K extends keyof QualityPreset>(s: UiState, key: K): QualityPreset[K] => {
+  const override = s.diagnosisQuality?.[key]
+  return override === undefined ? QUALITY_PRESETS[s.detailLevel][key] : override
+}
 
 /** Device-pixel-ratio cap for the current level; null keeps the native ratio. A
  *  cap below 1 holds only while its allow-flag is on (off clamps it to 1). */
 export const effectiveDprCap = (s: UiState): number | null => {
-  const cap = currentQuality(s).dprCap
+  const cap = qualityValue(s, 'dprCap')
   return cap !== null && cap < 1 && !s.subOneDprEnabled ? 1 : cap
 }
 /** SSAO renders when the level allows it AND the player has not tuned it off. */
-export const effectiveSsao = (s: UiState): boolean => currentQuality(s).ssao && s.ssaoEnabled
+export const effectiveSsao = (s: UiState): boolean => qualityValue(s, 'ssao') && s.ssaoEnabled
 /** TRAA renders when the level allows it AND the player has not tuned it off. */
-export const effectiveTraa = (s: UiState): boolean => currentQuality(s).traa && s.traaEnabled
+export const effectiveTraa = (s: UiState): boolean => qualityValue(s, 'traa') && s.traaEnabled
 /** Bloom renders when the level allows it (no player-facing bloom flag). */
-export const effectiveBloom = (s: UiState): boolean => currentQuality(s).bloom
+export const effectiveBloom = (s: UiState): boolean => qualityValue(s, 'bloom')
 /** Sun shadows cast when the level allows it AND the player has not tuned them off. */
-export const effectiveShadows = (s: UiState): boolean => currentQuality(s).sunShadows && s.shadowsEnabled
+export const effectiveShadows = (s: UiState): boolean => qualityValue(s, 'sunShadows') && s.shadowsEnabled
 /** Sun shadow-map resolution: the level's value, halved once more if the touch/
  *  debug half-map override is set (floored so it never reaches 0). */
 export const effectiveShadowResolution = (s: UiState): number =>
-  Math.max(256, Math.round(currentQuality(s).sunShadowResolution / (s.shadowMapHalf ? 2 : 1)))
+  Math.max(256, Math.round(qualityValue(s, 'sunShadowResolution') / (s.shadowMapHalf ? 2 : 1)))
 /** Campfire shadows (point 289) cast when the level allows it AND the player has
  *  not tuned them off. */
-export const effectiveFireShadows = (s: UiState): boolean => currentQuality(s).fireShadows && s.fireShadowsEnabled
+export const effectiveFireShadows = (s: UiState): boolean => qualityValue(s, 'fireShadows') && s.fireShadowsEnabled
 /** Campfire cube-shadow map resolution for the current level (0 on a level
  *  without campfire shadows; the fireShadowsEnabled flag gates
  *  effectiveFireShadows, not this). */
-export const effectiveFireShadowResolution = (s: UiState): number => currentQuality(s).fireShadowResolution
+export const effectiveFireShadowResolution = (s: UiState): number => qualityValue(s, 'fireShadowResolution')
 /** Soft (PCF) campfire shadows — the costlier high-only variant. */
-export const effectiveFireShadowSoft = (s: UiState): boolean => currentQuality(s).fireShadowSoft
-export const effectiveSimpleSea = (s: UiState): boolean => currentQuality(s).simpleSea
-export const effectiveSimpleTerrain = (s: UiState): boolean => currentQuality(s).simpleTerrain
-export const effectiveBatchSettlementBuildings = (s: UiState): boolean => currentQuality(s).batchSettlementBuildings
-export const effectiveSkyCloudOctaves = (s: UiState): number => currentQuality(s).skyCloudOctaves
+export const effectiveFireShadowSoft = (s: UiState): boolean => qualityValue(s, 'fireShadowSoft')
+export const effectiveSimpleSea = (s: UiState): boolean => qualityValue(s, 'simpleSea')
+export const effectiveSimpleTerrain = (s: UiState): boolean => qualityValue(s, 'simpleTerrain')
+export const effectiveBatchSettlementBuildings = (s: UiState): boolean => qualityValue(s, 'batchSettlementBuildings')
+export const effectiveSkyCloudOctaves = (s: UiState): number => qualityValue(s, 'skyCloudOctaves')
 
 /** Near-ring terrain refinement (point 209) for the current level. */
-export const effectiveTerrainRefine = (s: UiState): boolean => currentQuality(s).terrainRefine
+export const effectiveTerrainRefine = (s: UiState): boolean => qualityValue(s, 'terrainRefine')
 /** Per-frame terrain chunk build budget (ms) for the current level. */
-export const effectiveTerrainBuildBudgetMs = (s: UiState): number => currentQuality(s).terrainBuildBudgetMs
+export const effectiveTerrainBuildBudgetMs = (s: UiState): number => qualityValue(s, 'terrainBuildBudgetMs')
 /** Whether terrain chunk builds are sliced across frames at the current level. */
-export const effectiveTerrainBuildSliced = (s: UiState): boolean => currentQuality(s).terrainBuildSliced
+export const effectiveTerrainBuildSliced = (s: UiState): boolean => qualityValue(s, 'terrainBuildSliced')
 /** Base terrain segment scale for the current level or its development override. */
 export const effectiveTerrainBaseScale = (s: UiState): number => {
   const scale = s.terrainBaseScaleOverride
-  return scale !== null && Number.isFinite(scale) ? Math.min(1, Math.max(0.25, scale)) : currentQuality(s).terrainBaseScale
+  return scale !== null && Number.isFinite(scale) ? Math.min(1, Math.max(0.25, scale)) : qualityValue(s, 'terrainBaseScale')
 }
 /** Flora fog-radius factor for the current level (<1 tightens the spawn circle). */
-export const effectiveFloraFogFactor = (s: UiState): number => currentQuality(s).floraFogFactor
+export const effectiveFloraFogFactor = (s: UiState): number => qualityValue(s, 'floraFogFactor')
 /** Flora/dressing density factor for the current level (1 = full); the
  *  allow-flag off draws the full dressing. */
 export const effectiveFloraDensity = (s: UiState): number =>
-  s.floraThinningEnabled ? currentQuality(s).floraDensity : 1
+  s.floraThinningEnabled ? qualityValue(s, 'floraDensity') : 1
 /** Travel flora mesh scale for the current level. */
-export const effectiveFloraMeshScale = (s: UiState): number => currentQuality(s).floraMeshScale
+export const effectiveFloraMeshScale = (s: UiState): number => qualityValue(s, 'floraMeshScale')
 /** Whether ground flora casts sun shadows at the current level. */
-export const effectiveFloraCastShadow = (s: UiState): boolean => currentQuality(s).floraCastShadow
+export const effectiveFloraCastShadow = (s: UiState): boolean => qualityValue(s, 'floraCastShadow')
 /** Atmospheric haze/rain intensity factor for the current level (1 = full). */
-export const effectiveWeatherIntensity = (s: UiState): number => currentQuality(s).weatherIntensity
+export const effectiveWeatherIntensity = (s: UiState): number => qualityValue(s, 'weatherIntensity')
 /** Frames between behaviour steps of an off-screen ambient animal (1 = every
  *  frame); the allow-flag off steps everyone every frame. */
 export const effectiveOffscreenBehaviourInterval = (s: UiState): number =>
-  s.offscreenThrottleEnabled ? currentQuality(s).offscreenBehaviourInterval : 1
+  s.offscreenThrottleEnabled ? qualityValue(s, 'offscreenBehaviourInterval') : 1
 /** Radial segments of the villager figures' limb primitives (point 479). */
-export const effectiveFigureLimbSegments = (s: UiState): number => currentQuality(s).figureLimbSegments
+export const effectiveFigureLimbSegments = (s: UiState): number => qualityValue(s, 'figureLimbSegments')
 /** Segments along the current of a settlement river's surface (work-order 482). */
-export const effectivePlaceRiverSegments = (s: UiState): number => currentQuality(s).placeRiverSegments
+export const effectivePlaceRiverSegments = (s: UiState): number => qualityValue(s, 'placeRiverSegments')
 /** How many items of flotsam ride that current (work-orders 482, 1280). */
-export const effectivePlaceRiverFlotsam = (s: UiState): number => currentQuality(s).placeRiverFlotsam
-export const effectiveSpringSegments = (s: UiState): number => currentQuality(s).springSegments
-export const effectiveSpringBubbles = (s: UiState): number => currentQuality(s).springBubbles
+export const effectivePlaceRiverFlotsam = (s: UiState): number => qualityValue(s, 'placeRiverFlotsam')
+export const effectiveSpringSegments = (s: UiState): number => qualityValue(s, 'springSegments')
+export const effectiveSpringBubbles = (s: UiState): number => qualityValue(s, 'springBubbles')
 /** Octaves of the one water detail field both halves of a settlement river read
  *  (work-order 525). */
-export const effectiveWaterDetailOctaves = (s: UiState): number => currentQuality(s).waterDetailOctaves
+export const effectiveWaterDetailOctaves = (s: UiState): number => qualityValue(s, 'waterDetailOctaves')
 /** Radial segments of the detailed ungulates' swept bodies (work-order 1284). */
-export const effectiveFaunaBodySegments = (s: UiState): number => currentQuality(s).faunaBodySegments
+export const effectiveFaunaBodySegments = (s: UiState): number => qualityValue(s, 'faunaBodySegments')
 /** Whether the bird's-eye herds walk on pivoted legs (work-order 414). */
-export const effectiveHerdGait = (s: UiState): boolean => currentQuality(s).herdGait
+export const effectiveHerdGait = (s: UiState): boolean => qualityValue(s, 'herdGait')
 /** The Great Sphinx's site mesh level for the current preset. */
-export const effectiveSphinxSiteDetail = (s: UiState) => currentQuality(s).sphinxSiteDetail
+export const effectiveSphinxSiteDetail = (s: UiState) => qualityValue(s, 'sphinxSiteDetail')
 /** The villagers' skinned-body resolution; 0 = the primitive figure (work-order "villager dress"). */
-export const effectiveFigureBodySegments = (s: UiState): number => currentQuality(s).figureBodySegments
+export const effectiveFigureBodySegments = (s: UiState): number => qualityValue(s, 'figureBodySegments')
 /** Whether the villagers' skinned body is the glTF one (work-order "glTF villager body"). */
-export const effectiveFigureGltfBody = (s: UiState): boolean => currentQuality(s).figureGltfBody
+export const effectiveFigureGltfBody = (s: UiState): boolean => qualityValue(s, 'figureGltfBody')
 /** Flame billboards and smoke puffs of the grass fire (design.md §19.8/§19.13). */
-export const effectiveGrassFireFlames = (s: UiState): number => currentQuality(s).grassFireFlames
-export const effectiveGrassFireSmoke = (s: UiState): number => currentQuality(s).grassFireSmoke
+export const effectiveGrassFireFlames = (s: UiState): number => qualityValue(s, 'grassFireFlames')
+export const effectiveGrassFireSmoke = (s: UiState): number => qualityValue(s, 'grassFireSmoke')
 /** Smoke billboards over the village fire and the walker-dust pool (design.md §19.10). */
-export const effectiveFireSmokePuffs = (s: UiState): number => currentQuality(s).fireSmokePuffs
-export const effectiveWalkerDustPuffs = (s: UiState): number => currentQuality(s).walkerDustPuffs
+export const effectiveFireSmokePuffs = (s: UiState): number => qualityValue(s, 'fireSmokePuffs')
+export const effectiveWalkerDustPuffs = (s: UiState): number => qualityValue(s, 'walkerDustPuffs')
 /** Settlement rain impacts and lit drops (design.md §19.13). */
-export const effectiveRainImpacts = (s: UiState): number => currentQuality(s).rainImpacts
-export const effectiveRainLitDrops = (s: UiState): boolean => currentQuality(s).rainLitDrops
-export const effectiveRainDrops = (s: UiState): number => currentQuality(s).rainDrops
-export const effectiveRainLayers = (s: UiState): number => currentQuality(s).rainLayers
-export const effectiveRainLightDamping = (s: UiState): boolean => currentQuality(s).rainLightDamping
+export const effectiveRainImpacts = (s: UiState): number => qualityValue(s, 'rainImpacts')
+export const effectiveRainLitDrops = (s: UiState): boolean => qualityValue(s, 'rainLitDrops')
+export const effectiveRainDrops = (s: UiState): number => qualityValue(s, 'rainDrops')
+export const effectiveRainLayers = (s: UiState): number => qualityValue(s, 'rainLayers')
+export const effectiveRainLightDamping = (s: UiState): boolean => qualityValue(s, 'rainLightDamping')
 /** First-person eye adaptation at this level (design.md §2.7); the consumer
  *  additionally limits it to the settlement scene. */
-export const effectiveEyeAdaptation = (s: UiState): boolean => currentQuality(s).eyeAdaptation
+export const effectiveEyeAdaptation = (s: UiState): boolean => qualityValue(s, 'eyeAdaptation')
 /** Sun glare at this level: it is built on the bloom, so it needs bloom too. */
 /** Horizon maps (design.md §2.7): fetched and applied only where this holds. */
-export const effectiveHorizonMaps = (s: UiState): boolean => currentQuality(s).horizonMaps
-export const effectiveSunGlare = (s: UiState): boolean => currentQuality(s).sunGlare && currentQuality(s).bloom
+export const effectiveHorizonMaps = (s: UiState): boolean => qualityValue(s, 'horizonMaps')
+export const effectiveSunGlare = (s: UiState): boolean => qualityValue(s, 'sunGlare') && qualityValue(s, 'bloom')
 /** The sun disc's gain before point 344; the bird's-eye view keeps it at every level. */
 export const BIRDSEYE_SUN_DISC_GAIN = 3
 /** Sky-dome sun-disc gain at this level; the raised gain feeds the glare and
  *  so applies in the first-person view only (design.md §2.7). */
 export const effectiveSunDiscGain = (s: UiState, firstPerson: boolean): number =>
-  firstPerson ? currentQuality(s).sunDiscGain : BIRDSEYE_SUN_DISC_GAIN
+  firstPerson ? qualityValue(s, 'sunDiscGain') : BIRDSEYE_SUN_DISC_GAIN
 
 // Dev hook for the headless verification (CLAUDE.md §7.2).
 if (import.meta.env.DEV && typeof window !== 'undefined') {

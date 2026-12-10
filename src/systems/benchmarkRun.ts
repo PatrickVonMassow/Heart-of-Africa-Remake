@@ -579,13 +579,15 @@ function applyPreset(level: DetailLevel, nativePixelRatio: number, exact = false
   const preset = QUALITY_PRESETS[level]
   useUi.setState({
     detailLevel: level,
+    diagnosisQuality: null,
+    diagnosisRender: null,
     terrainBaseScaleOverride: null,
     traaEnabled: true,
     ssaoEnabled: true,
     shadowsEnabled: true,
     shadowMapHalf: false,
     fireShadowsEnabled: true,
-    ...(exact ? { subOneDprEnabled: true } : {}),
+    ...(exact ? { subOneDprEnabled: true, floraThinningEnabled: true, offscreenThrottleEnabled: true } : {}),
   })
   resetTerrainRefine()
   setTerrainRefine({ enabled: preset.terrainRefine })
@@ -806,6 +808,9 @@ export async function startBenchmark(options: {
         diagnosisWorldPhase === phase.name &&
         useGame.getState().mode === 'place' && useGame.getState().placeId === phase.placeId
       if (diagnosisProbe && !continuingCairo && useGame.getState().mode === 'place') await leaveSettlement()
+      if (diagnosisProbe?.quality || diagnosisProbe?.render) {
+        useUi.setState({ diagnosisQuality: diagnosisProbe.quality ?? null, diagnosisRender: diagnosisProbe.render ?? null })
+      }
       const entryCost = continuingCairo ? undefined : resetWorld(phase)
       if (diagnosisProbe) diagnosisWorldPhase = phase.name
       if (timing) timing.resetEndedAt = performance.now()
@@ -1086,6 +1091,7 @@ export async function startBenchmark(options: {
     const currentUi = useUi.getState()
     const ratio = effectiveDprCap(currentUi) ?? nativePixelRatio
     if (currentUi.detailLevel !== preset || currentUi.terrainBaseScaleOverride !== null ||
+        currentUi.diagnosisQuality !== null || currentUi.diagnosisRender !== null ||
         !currentUi.traaEnabled || !currentUi.ssaoEnabled || !currentUi.shadowsEnabled ||
         currentUi.shadowMapHalf || !currentUi.fireShadowsEnabled || !currentUi.subOneDprEnabled ||
         hasDiagnosisRender() || !getClimateHazeEnabled() ||

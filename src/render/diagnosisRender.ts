@@ -182,11 +182,13 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
               if (sea && (levers.has('sea-fog-extent') || levers.has('sea-segments-60'))) {
                 const size = levers.has('sea-fog-extent') && fog instanceof Fog
                   ? Math.min(SEA_PLANE_SIZE, (2 * fog.far) / object.scale.x) : SEA_PLANE_SIZE
-                const segments = levers.has('sea-segments-60') ? 60 : SEA_PLANE_SEGMENTS
+                const original = object.geometry
+                const segments = original instanceof PlaneGeometry ? original.parameters.widthSegments : SEA_PLANE_SEGMENTS
+                const cheaperSegments = levers.has('sea-segments-60') ? Math.min(segments, 60) : segments
                 // Fog may ease every frame. Quantise the size to avoid allocating a mesh per frame.
                 const extent = Math.floor(size / 10) * 10
-                const key = `sea:${extent}:${segments}`
-                if (!geometries.has(key)) geometries.set(key, new PlaneGeometry(extent, extent, segments, segments))
+                const key = `sea:${extent}:${cheaperSegments}`
+                if (!geometries.has(key)) geometries.set(key, new PlaneGeometry(extent, extent, cheaperSegments, cheaperSegments))
                 geometry.set(object, object.geometry)
                 object.geometry = geometries.get(key)!
               }
