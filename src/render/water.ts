@@ -53,6 +53,48 @@ interface WaterMaterialHandle {
 /** World units per degree (must match world/geo.ts). */
 const UNITS_PER_DEGREE = 10
 
+/** Meters of water below sea level. Point 314: the DEM's own depth crosses
+ *  its coastal texels in one blocky step, and where the terrain's coast lies
+ *  seaward of the DEM's it reads 0 m over open terrain sea — the shallowest,
+ *  most transparent tone, rimmed by shore foam that traced the texel steps
+ *  (the pale, foam-edged plates off the Rosetta mouth). A shelf grown from
+ *  the terrain's own smooth land fraction (0 m at its shore, SHORE_SHELF_M a
+ *  band's width out) sets the floor of the depth, so tone and shore foam
+ *  follow the terrain's waterline instead of the DEM's texels. Outside the
+ *  DEM bbox the texture would clamp-repeat its edge texels into endless
+ *  streaks across the far sea, so it blends to plain deep ocean there. */
+function seaDepthMeters(lon: THREE.Node<'float'>, lat: THREE.Node<'float'>, elevation: THREE.Node<'float'>) {
+  const meta = getDemMeta()
+  const SHORE_SHELF_M = 30
+  const depthSampled = max(
+    max(elevation.negate(), 0),
+    smoothstep(float(0.5), float(0.0), terrainLandFraction(lon, lat)).mul(SHORE_SHELF_M),
+  )
+  const inLon = smoothstep(float(meta.lonMin - 1), float(meta.lonMin), lon).mul(
+    smoothstep(float(meta.lonMax), float(meta.lonMax + 1), lon).oneMinus(),
+  )
+  const inLat = smoothstep(float(meta.latMin - 1), float(meta.latMin), lat).mul(
+    smoothstep(float(meta.latMax), float(meta.latMax + 1), lat).oneMinus(),
+  )
+  return mix(float(3500), depthSampled, inLon.mul(inLat))
+}
+
+/** Depth-dependent absorption (design.md §2), shared by both sea materials. */
+function seaDepthTone(depthM: THREE.Node<'float'>) {
+  const riverTone = color('#2c6285') // the shallowest tone, at depth 0
+  const shallow = color('#3f9aa8')
+  const mid = color('#1c5c86')
+  const deep = color('#0b2f4e')
+  let col = mix(riverTone, shallow, smoothstep(float(0), float(25), depthM))
+  col = mix(col, mid, smoothstep(float(30), float(400), depthM))
+  // Fully deep by ~1600 m: abyssal plains, removed open-sea land (-3000 m
+  // stamps, world/redSea.ts) and the outside-bbox mask all share one deep
+  // tone, so no trimmed silhouette stands out against a shallower basin;
+  // removed shore spits instead inherit their local shelf depth there.
+  col = mix(col, deep, smoothstep(float(500), float(1600), depthM))
+  return col
+}
+
 export function createWaterMaterial(simple = false): WaterMaterialHandle {
   const offset = uniform(new THREE.Vector2(0, 0))
   const calm = uniform(0)
@@ -61,15 +103,14 @@ export function createWaterMaterial(simple = false): WaterMaterialHandle {
     // The flat surface still receives the travel sun and hemisphere light.
     const material = new THREE.MeshLambertNodeMaterial({ transparent: true, depthWrite: false })
     const wp = positionLocal.xy.mul(planeScale).add(offset).div(UNITS_PER_DEGREE)
-    const land = terrainLandFraction(wp.x, wp.y)
-    const coast = smoothstep(float(0), float(0.55), land)
-    // One mid tone (no pale coast tint: it glowed along the mask steps at dusk).
-    material.colorNode = color('#2a6f97') // calibratable
-    // Like the detailed sea, shallow water near the coast turns see-through
-    // (0.92 -> 0.55), so the terrain's own smooth shoreline shows under the
-    // coarse sheet-cover steps. Keep the vector shoreline mask even where rivers
-    // run below sea level.
-    material.opacityNode = seaSheetCover(wp.x, wp.y).mul(mix(float(0.92), float(0.55), coast)) // calibratable
+    // Same depth tone and depth opacity as the detailed sea (one DEM sample,
+    // the terrain's shore shelf), without waves, foam or glints: the shallows
+    // read turquoise over the sand instead of a dark sheet thinned to grey.
+    const depthM = seaDepthMeters(wp.x, wp.y, demElevation(wp.x, wp.y))
+    material.colorNode = seaDepthTone(depthM)
+    // Keep the vector shoreline mask even where rivers run below sea level.
+    material.opacityNode = smoothstep(float(0), float(60), depthM).mul(0.35).add(0.58)
+      .mul(seaSheetCover(wp.x, wp.y))
     return { material, offset, calm, planeScale }
   }
   const build = (levers: ReadonlySet<DiagnosisLever>): THREE.MeshStandardNodeMaterial => {
@@ -140,34 +181,10 @@ export function createWaterMaterial(simple = false): WaterMaterialHandle {
     // the terrain's own smooth land fraction (0 m at its shore, SHORE_SHELF_M a
     // band's width out) sets the floor of the depth, so tone and shore foam
     // follow the terrain's waterline instead of the DEM's texels.
-    const SHORE_SHELF_M = 30
-    const depthSampled = max(
-      max(elevation.negate(), 0),
-      smoothstep(float(0.5), float(0.0), landHere).mul(SHORE_SHELF_M),
-    )
-    // Outside the DEM bbox the texture would clamp-repeat its edge texels into
-    // endless streaks across the far sea (visible at the continent zoom,
-    // especially northeast). Blend to plain deep ocean beyond the bbox instead.
-    const inLon = smoothstep(float(meta.lonMin - 1), float(meta.lonMin), lon).mul(
-      smoothstep(float(meta.lonMax), float(meta.lonMax + 1), lon).oneMinus(),
-    )
-    const inLat = smoothstep(float(meta.latMin - 1), float(meta.latMin), lat).mul(
-      smoothstep(float(meta.latMax), float(meta.latMax + 1), lat).oneMinus(),
-    )
-    const depthM = mix(float(3500), depthSampled, inLon.mul(inLat))
+    const depthM = seaDepthMeters(lon, lat, elevation)
 
     // --- Depth-dependent absorption (design.md §2) --------------------------
-    const riverTone = color('#2c6285') // the shallowest tone, at depth 0
-    const shallow = color('#3f9aa8')
-    const mid = color('#1c5c86')
-    const deep = color('#0b2f4e')
-    let col = mix(riverTone, shallow, smoothstep(float(0), float(25), depthM))
-    col = mix(col, mid, smoothstep(float(30), float(400), depthM))
-    // Fully deep by ~1600 m: abyssal plains, removed open-sea land (-3000 m
-    // stamps, world/redSea.ts) and the outside-bbox mask all share one deep
-    // tone, so no trimmed silhouette stands out against a shallower basin;
-    // removed shore spits instead inherit their local shelf depth there.
-    col = mix(col, deep, smoothstep(float(500), float(1600), depthM))
+    let col = seaDepthTone(depthM)
     // Gentle ripple modulation keeps large surfaces alive. Multiplicative
     // (±5 % brightness), NOT additive: a flat additive lift is invisible on
     // bright shallows but bleaches the dark deep-ocean tone into pale cloudy
