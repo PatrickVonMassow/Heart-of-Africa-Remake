@@ -177,7 +177,59 @@ if (section('fixed-route')) {
     check(routeName, route.done, detail)
   }
   if (!route.done) {
-    check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '))
+    // Exercise the real render and export path before the longer regression's
+// multi-preset route. Escape at the first legacy shader probe, after the new
+// savanna quality and CPU probes and their pictures have been captured.
+if (section('diagnosis-pictures')) {
+  const backend = isWebGPU ? 'webgpu' : 'webgl'
+  await page.evaluate(async () => {
+    window.__diagnosisFrame = ({ phase, probe, stage }) => {
+      if (phase !== 'savanna-standing' || probe !== 'sky-last' || stage !== 'settle') return
+      delete window.__diagnosisFrame
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }))
+    }
+    const { startBenchmark } = await import('/src/systems/benchmarkRun.ts')
+    void startBenchmark({ diagnosis: true, short: true, presets: ['medium'] })
+  })
+  await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null,
+    { timeout: 300000, polling: 500 })
+  const raw = await page.evaluate(() => window.__ui.getState().benchReport.json)
+  const report = JSON.parse(raw)
+  check('short picture run stops at the requested probe', report.abort?.reason === 'escape' &&
+    report.abort.probe === 'sky-last', JSON.stringify(report.abort))
+  const media = report.recovery.media ?? []
+  for (const [probe, kind] of [['medium-baseline', 'still'], ['floraDensity', 'still'],
+    ['sunShadows', 'clip'], ['sunShadowResolution', 'clip'], ['figure-instancing', 'still'], ['dressing-instancing', 'still']]) {
+    const row = report.rows.find(({ config }) => config === probe)
+    const images = media.filter((entry) => entry.probe === probe)
+    check(`short diagnosis measures and captures ${probe}`, row?.frame.n === report.frames.sample - 1 &&
+      images.length === 1 && images[0].kind === kind && !!images[0].file, JSON.stringify(images))
+  }
+  const { writeFile, readFile } = await import('node:fs/promises')
+  const output = new URL('../../local/verify-diagnosis/', import.meta.url)
+  await mkdir(output, { recursive: true })
+  const reportPath = fileURLToPath(new URL(`${report.env.commit}-${backend}-picture-sample.json`, output))
+  await writeFile(reportPath, raw)
+  console.log(`DIAGNOSIS PICTURE REPORT ${reportPath}`)
+  if (media.some(({ file }) => file)) {
+    const downloaded = page.waitForEvent('download', { timeout: 60000 })
+    await page.locator('.bench-media').click()
+    const archive = fileURLToPath(new URL(`${report.env.commit}-${backend}-picture-sample.zip`, output))
+    await (await downloaded).saveAs(archive)
+    const { unzipSync } = await import('three/addons/libs/fflate.module.js')
+    const files = unzipSync(await readFile(archive))
+    check('picture ZIP delivers the captured PNG and WebM files',
+      media.filter(({ file }) => file).every(({ file, kind }) =>
+        kind === 'still' ? files[file]?.[0] === 0x89 && files[file]?.[1] === 0x50
+          : files[file]?.[0] === 0x1a && files[file]?.[1] === 0x45))
+    console.log(`DIAGNOSIS PICTURE MEDIA ${archive}`)
+  }
+  await frameShutter(page, OUT)(`1656-diagnosis-picture-sample-${backend}`, {
+    element: '.bench-report', label: 'the medium diagnosis report stopped after the savanna picture sample',
+  })
+}
+
+check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '))
     await browser.close()
     if (failures > 0) console.log(`${failures} CHECK(S) FAILED`)
     if (route.verdict === 'unmeasured') console.log('unmeasured checks: 1 (report checks did not run; not both-backend coverage)')
@@ -742,6 +794,58 @@ if (section('preset-diagnosis')) {
   await page.waitForFunction(() => window.__ui?.getState().benchReport?.recovered === true, null, { timeout: 60000 })
   check('preset diagnosis report opens after navigation',
     await page.evaluate(() => JSON.parse(window.__ui.getState().benchReport.json).status === 'completed'))
+}
+
+// Exercise the real render and export path before the longer regression's
+// multi-preset route. Escape at the first legacy shader probe, after the new
+// savanna quality and CPU probes and their pictures have been captured.
+if (section('diagnosis-pictures')) {
+  const backend = isWebGPU ? 'webgpu' : 'webgl'
+  await page.evaluate(async () => {
+    window.__diagnosisFrame = ({ phase, probe, stage }) => {
+      if (phase !== 'savanna-standing' || probe !== 'sky-last' || stage !== 'settle') return
+      delete window.__diagnosisFrame
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }))
+    }
+    const { startBenchmark } = await import('/src/systems/benchmarkRun.ts')
+    void startBenchmark({ diagnosis: true, short: true, presets: ['medium'] })
+  })
+  await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null,
+    { timeout: 300000, polling: 500 })
+  const raw = await page.evaluate(() => window.__ui.getState().benchReport.json)
+  const report = JSON.parse(raw)
+  check('short picture run stops at the requested probe', report.abort?.reason === 'escape' &&
+    report.abort.probe === 'sky-last', JSON.stringify(report.abort))
+  const media = report.recovery.media ?? []
+  for (const [probe, kind] of [['medium-baseline', 'still'], ['floraDensity', 'still'],
+    ['sunShadows', 'clip'], ['sunShadowResolution', 'clip'], ['figure-instancing', 'still'], ['dressing-instancing', 'still']]) {
+    const row = report.rows.find(({ config }) => config === probe)
+    const images = media.filter((entry) => entry.probe === probe)
+    check(`short diagnosis measures and captures ${probe}`, row?.frame.n === report.frames.sample - 1 &&
+      images.length === 1 && images[0].kind === kind && !!images[0].file, JSON.stringify(images))
+  }
+  const { writeFile, readFile } = await import('node:fs/promises')
+  const output = new URL('../../local/verify-diagnosis/', import.meta.url)
+  await mkdir(output, { recursive: true })
+  const reportPath = fileURLToPath(new URL(`${report.env.commit}-${backend}-picture-sample.json`, output))
+  await writeFile(reportPath, raw)
+  console.log(`DIAGNOSIS PICTURE REPORT ${reportPath}`)
+  if (media.some(({ file }) => file)) {
+    const downloaded = page.waitForEvent('download', { timeout: 60000 })
+    await page.locator('.bench-media').click()
+    const archive = fileURLToPath(new URL(`${report.env.commit}-${backend}-picture-sample.zip`, output))
+    await (await downloaded).saveAs(archive)
+    const { unzipSync } = await import('three/addons/libs/fflate.module.js')
+    const files = unzipSync(await readFile(archive))
+    check('picture ZIP delivers the captured PNG and WebM files',
+      media.filter(({ file }) => file).every(({ file, kind }) =>
+        kind === 'still' ? files[file]?.[0] === 0x89 && files[file]?.[1] === 0x50
+          : files[file]?.[0] === 0x1a && files[file]?.[1] === 0x45))
+    console.log(`DIAGNOSIS PICTURE MEDIA ${archive}`)
+  }
+  await frameShutter(page, OUT)(`1656-diagnosis-picture-sample-${backend}`, {
+    element: '.bench-report', label: 'the medium diagnosis report stopped after the savanna picture sample',
+  })
 }
 
 check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '))
