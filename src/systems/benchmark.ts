@@ -472,8 +472,21 @@ export interface BenchRow {
    *  that answers the geometry question. null where unavailable (WebGL 2, or
    *  an adapter without `timestamp-query`); never fabricated. */
   gpu: FrameStats | null
-  /** Distribution against the low-diagnosis FPS targets. */
+  /** Wall-clock interval counts against 30 / 20 fps (refresh-capped). */
   cadence?: { above30Fps: number; below20Fps: number }
+  /** Diagnosis rows: the per-frame cost (max of CPU and GPU time, wall
+   *  interval where no GPU time is paired) and its frame counts above /
+   *  below / dropping below the reported fps levels, keyed by fps. */
+  budget?: {
+    basis: 'cpu-gpu' | 'mixed' | 'wall'
+    gpuPaired: number
+    cost: FrameStats
+    above: Record<string, number>
+    below: Record<string, number>
+    drops: Record<string, number>
+  }
+  /** Diagnosis rows: the graphics preset the probe was measured in. */
+  diagnosisPreset?: DetailLevel
   diagnosisPass?: number
   verification?: { status: 'already-in-effect' | 'different-state'; reason: string }
   /** Per-pass split of the measured GPU frames, in pass order (point 1549).

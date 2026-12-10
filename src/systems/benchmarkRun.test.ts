@@ -20,8 +20,10 @@ import type { BenchTimestampPool } from './benchmarkPasses'
 import { BENCH_CONFIGS, BENCH_PHASES, LOW_CONFIG_NAME, benchFrameCounts, type BenchReport } from './benchmark'
 
 import {
-  DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisEndBaseline, diagnosisFrameCounts, diagnosisPhasePlan, diagnosisProgress,
+  DIAGNOSIS_REPORT_KEY, diagnosisBaseline, diagnosisEndBaseline, diagnosisFrameCounts, diagnosisPhasePlan, diagnosisProgress,
 } from './presetDiagnosis'
+
+const DIAGNOSIS_BASELINE = diagnosisBaseline('low')
 
 const before = new Set<() => void>()
 const after = new Set<() => void>()
@@ -557,7 +559,7 @@ function diagnosisContext() {
   })
   onTestFinished(() => {
     unsubscribe()
-    localStorage.removeItem(LOW_DIAGNOSIS_CHECKPOINT)
+    localStorage.removeItem(DIAGNOSIS_REPORT_KEY)
   })
   return fakeContext(42, undefined, scene)
 }
@@ -576,19 +578,48 @@ it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo
   await pump(startBenchmark({ diagnosis: true, short: true }), undefined,
     () => renderWithDiagnosis(draws, draws, 1 / 60))
   const result = JSON.parse(useUi.getState().benchReport!.json)
-  expect(result.kind).toBe('low-preset-diagnosis')
+  expect(result.kind).toBe('preset-diagnosis')
   expect(result.status, JSON.stringify(result.abort)).toBe('completed')
   expect(result.rows.map((row: BenchReport['rows'][number]) => [row.phase, row.config])).toEqual(BENCH_PHASES.flatMap(
-    (phase) => [...diagnosisPhasePlan(phase), diagnosisEndBaseline()].map((probe) => [phase.name, probe.name]),
+    (phase) => [...diagnosisPhasePlan(phase, 'low'), diagnosisEndBaseline('low')].map((probe) => [phase.name, probe.name]),
   ))
   expect(result.rows.every((row: BenchReport['rows'][number]) => row.frame.n === diagnosisFrameCounts(true).sample - 1)).toBe(true)
   expect(result.rows.filter((row: BenchReport['rows'][number]) => row.config === DIAGNOSIS_BASELINE)
     .map((row: BenchReport['rows'][number]) => [row.pixelRatio, row.place]))
     .toEqual([[0.5, null], [0.5, null], [0.5, null], [0.5, 'cairo']])
   expect(result.rows.find((row: BenchReport['rows'][number]) => row.config === 'dpr-0.4').pixelRatio).toBe(0.4)
-  expect(localStorage.getItem(LOW_DIAGNOSIS_CHECKPOINT)).toBe(useUi.getState().benchReport!.json)
+  expect(localStorage.getItem(DIAGNOSIS_REPORT_KEY)).toBe(useUi.getState().benchReport!.json)
   expect(useUi.getState()).toMatchObject({ detailLevel: 'high', subOneDprEnabled: false, benchProgress: null })
   expect(gl.getPixelRatio()).toBe(1)
+})
+
+it('runs every selected preset against its own baselines in one run', { timeout: 30000 }, async () => {
+  const gl = diagnosisContext()
+  const levels: string[] = []
+  const hook = window as Window & { __diagnosisFrame?: (position: { preset: string }) => void }
+  hook.__diagnosisFrame = ({ preset }) => {
+    if (useUi.getState().detailLevel !== preset) levels.push(`${preset}≠${useUi.getState().detailLevel}`)
+  }
+  onTestFinished(() => { delete hook.__diagnosisFrame })
+  const draws = () => { gl.info.frame++ }
+  await pump(startBenchmark({ diagnosis: true, short: true, presets: ['medium', 'low'] }), undefined,
+    () => renderWithDiagnosis(draws, draws, 1 / 60))
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.status, JSON.stringify(result.abort)).toBe('completed')
+  expect(result.presets).toEqual(['low', 'medium'])
+  expect(levels).toEqual([])
+  type Row = BenchReport['rows'][number]
+  const planned = (preset: 'low' | 'medium') => BENCH_PHASES.flatMap((phase) =>
+    [...diagnosisPhasePlan(phase, preset), diagnosisEndBaseline(preset)].map((probe) => [preset, phase.name, probe.name]))
+  expect(result.rows.map((row: Row) => [row.diagnosisPreset, row.phase, row.config]))
+    .toEqual([...planned('low'), ...planned('medium')])
+  expect(result.rows.filter((row: Row) => row.config === 'medium-baseline').map((row: Row) => row.pixelRatio))
+    .toEqual([1, 1, 1, 1])
+  expect(result.rows.every((row: Row) => row.budget?.cost.n === diagnosisFrameCounts(true).sample - 1)).toBe(true)
+  expect(result.recovery.attempts.every((attempt: { preset: string }) => ['low', 'medium'].includes(attempt.preset))).toBe(true)
+  expect(result.sections.map((section: { preset: string }) => section.preset)).toEqual(['low', 'medium'])
+  expect(result.sections[1].phases[0].completeness.every(({ status }: { status: string }) => status === 'measured')).toBe(true)
+  expect(result.summary).toContain('medium preset · target ≥ 90.0 % above 100 fps, ≤ 1.0 % below 60 fps, no drop below 10 fps')
 })
 
 it.each(['escape', 'error'] as const)('records %s while preserving prior probe rows', { timeout: 15000 }, async (reason) => {
@@ -713,7 +744,7 @@ it('pauses a hidden tab and skips a visible 120-second no-frame interval by relo
   expect(result.recovery.pauses).toMatchObject([{ ms: 121_000, position: { probe: 'low-baseline' } }])
   const stalls = result.recovery.attempts.filter(({ status }: { status: string }) => status === 'stalled')
   expect(stalls).toMatchObject([{ phase: 'savanna-standing', probe: 'hide-terrain', stage: 'settle', frame: 0 }])
-  expect(result.phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'hide-terrain').status).toBe('retried')
+  expect(result.sections[0].phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'hide-terrain').status).toBe('retried')
 })
 
 it('reloads past a probe when low-baseline restoration throws, then retries it', { timeout: 15000 }, async () => {
@@ -739,7 +770,7 @@ it('reloads past a probe when low-baseline restoration throws, then retries it',
   await pump(startBenchmark({ diagnosis: true, resume }))
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.status).toBe('completed')
-  expect(result.phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'dpr-0.7').status).toBe('retried')
+  expect(result.sections[0].phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'dpr-0.7').status).toBe('retried')
 })
 
 it('records a prologue restore failure without changing the skipped probe outcome', async () => {
@@ -949,7 +980,7 @@ it('records an uncaptured GPU error against the active probe and measures its ph
   await pump(startBenchmark({ diagnosis: true, short: true }))
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.status).toBe('completed')
-  expect(result.phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'hide-terrain')).toMatchObject({
+  expect(result.sections[0].phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'hide-terrain')).toMatchObject({
     status: 'retried',
     attempts: [
       { status: 'errored', stage: 'sample', reason: 'test uncaptured validation error' },
@@ -988,7 +1019,7 @@ it('resumes a page-death marker with measured progress and the elapsed estimate'
   expect(checked).toBe(true)
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.rows.map(({ config }: { config: string }) => config)).toEqual([DIAGNOSIS_BASELINE, 'hide-terrain'])
-  expect(result.phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'hide-terrain')).toMatchObject({
+  expect(result.sections[0].phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'hide-terrain')).toMatchObject({
     status: 'retried',
     attempts: [{ status: 'page-died', stage: 'settle' }, { status: 'measured' }],
   })

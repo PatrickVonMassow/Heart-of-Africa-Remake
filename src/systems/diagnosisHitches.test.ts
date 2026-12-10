@@ -21,7 +21,7 @@ describe('diagnosis hitch attribution', () => {
     const originalCompile = backend.createRenderPipeline
     const gaps: DiagnosisGap[] = []
     const capture = captureDiagnosisHitches({ backend }, (gap) => Boolean(gaps.push(gap)))
-    const position = { phase: 'savanna-standing', probe: 'dpr-0.7', stage: 'sample' } as const
+    const position = { preset: 'low', phase: 'savanna-standing', probe: 'dpr-0.7', stage: 'sample' } as const
     try {
       target.setSize(20, 10)
       backend.createRenderPipeline()
@@ -41,7 +41,7 @@ describe('diagnosis hitch attribution', () => {
 
 it('limits hitch details to the longest gaps while counting all observed gaps across a resume', () => {
   const recovery = newDiagnosisRecovery()
-  const position = { phase: 'savanna-standing', probe: 'dpr-0.7', stage: 'sample' } as const
+  const position = { preset: 'low', phase: 'savanna-standing', probe: 'dpr-0.7', stage: 'sample' } as const
   recovery.gaps = Array.from({ length: 140 }, (_, frame) => ({ ...position, frame, ms: 501 + frame }))
   capDiagnosisGaps(recovery)
   expect(retainDiagnosisGap(recovery, { ...position, frame: 140, ms: 502 })).toBe(false)

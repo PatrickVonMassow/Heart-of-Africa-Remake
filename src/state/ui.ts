@@ -28,6 +28,8 @@ export const LABEL_MODIFIERS: readonly LabelModifier[] = ['ctrl', 'shift', 'alt'
 /** Progress of the running in-game benchmark (design.md §21.1, F8). */
 interface BenchProgress {
   diagnosis?: boolean
+  /** Shift+F8: the graphics preset of the running probe. */
+  preset?: DetailLevel
   /** Config name, or null while the discarded warm-up pass runs. */
   config: string | null
   configIndex: number

@@ -4723,3 +4723,25 @@ export const VILLAGER_POSE = {
 if (import.meta.env.DEV && typeof window !== 'undefined') {
   ;(window as unknown as Record<string, unknown>).__villagerMotion = VILLAGER_MOTION
 }
+
+/**
+ * Frame-rate targets of the Shift+F8 preset diagnosis, judged per scene on the
+ * measured per-frame cost (the larger of CPU and GPU time), never on the
+ * refresh-capped wall clock. Medium and high are the user's targets of
+ * 09.12.2026; low's "mostly above 30, rarely below 20 fps" (Gen-8 PC, point
+ * 1632) is read as the two shares below — CALIBRATABLE educated guesses.
+ * `maxDropsBelow10` / `maxDropsBelow5` count frames slower than 100 / 200 ms;
+ * null means the preset sets no hitch limit.
+ */
+export const DIAGNOSIS_FPS_TARGETS = {
+  low: { aboveFps: 30, minAboveShare: 0.5, belowFps: 20, maxBelowShare: 0.05, maxDropsBelow10: null, maxDropsBelow5: null },
+  medium: { aboveFps: 100, minAboveShare: 0.9, belowFps: 60, maxBelowShare: 0.01, maxDropsBelow10: 0, maxDropsBelow5: 0 },
+  high: { aboveFps: 60, minAboveShare: 0.9, belowFps: 30, maxBelowShare: 0.01, maxDropsBelow10: 1, maxDropsBelow5: 0 },
+} as const satisfies Record<'low' | 'medium' | 'high', {
+  aboveFps: number; minAboveShare: number; belowFps: number; maxBelowShare: number
+  maxDropsBelow10: number | null; maxDropsBelow5: number | null
+}>
+
+/** The fps levels every diagnosis row and summary line reports its frame
+ *  shares against: above / below / drops below these frame rates. */
+export const DIAGNOSIS_FPS_LEVELS = { above: [100, 60, 30], below: [60, 30, 20], drops: [10, 5] } as const

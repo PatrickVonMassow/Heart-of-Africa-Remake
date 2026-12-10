@@ -4,7 +4,7 @@ import { getRenderContext } from '../render/renderContext'
 import { useUi } from '../state/ui'
 import { diagnosisAtStartup, persistDiagnosis, reloadForDiagnosis, replaceInMemoryDiagnosisReport, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import { diagnosisVisibility, recoverDiagnosisJob } from './diagnosisRecovery'
-import { diagnosisFilename, diagnosisProgress, diagnosisReportJson, DIAGNOSIS_BASELINE } from './presetDiagnosis'
+import { diagnosisBaseline, diagnosisFilename, diagnosisProgress, diagnosisReportJson } from './presetDiagnosis'
 
 export const DEVICE_RETRY_MS = 10 * 60_000
 
@@ -70,14 +70,16 @@ async function resumeFromCheckpoint(
   const { metrics, recovery } = checkpoint
   const expected = metrics.env.backend
   const retry = checkpoint.deviceRetry ?? { startedAt: Date.now(), attempts: 0 }
-  const position = recovery.current ?? { phase: 'savanna-standing', probe: DIAGNOSIS_BASELINE, stage: 'setup' } as const
+  const preset = recovery.presets[0]
+  const position = recovery.current ?? { preset, phase: 'savanna-standing', probe: diagnosisBaseline(preset), stage: 'setup' } as const
   const visibility = diagnosisVisibility(document, () => Date.now(), (ms) => {
     recovery.pauses.push({ at: new Date().toISOString(), ms, position })
   })
   const attemptStarted = visibility.activeNow()
   const attemptDeadline = attemptStarted + diagnosisDeviceDelay(retry.attempts)
   useUi.getState().setBenchProgress({
-    diagnosis: true, config: recovery.current?.probe ?? null, phase: recovery.current?.phase ?? 'savanna-standing',
+    diagnosis: true, preset: recovery.current?.preset ?? preset, config: recovery.current?.probe ?? null,
+    phase: recovery.current?.phase ?? 'savanna-standing',
     ...diagnosisProgress(metrics.short, recovery, recovery.activeMs ?? metrics.durationMs),
   })
   try {

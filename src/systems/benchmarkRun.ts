@@ -86,13 +86,13 @@ import {
 } from './benchmarkPasses'
 import { captureBenchmarkUploads } from './benchmarkUploads'
 import {
-  DIAGNOSIS_BASELINE, diagnosisCadence, diagnosisFilename, diagnosisFrameCounts, diagnosisProgress, diagnosisPhasePlan, diagnosisEndBaseline,
-  diagnosisReportJson,
-  type DiagnosisAbort, type DiagnosisPosition, type DiagnosisProbe,
+  diagnosisBaseline, diagnosisBudget, diagnosisCadence, diagnosisFilename, diagnosisFrameCounts, diagnosisLadderKey,
+  diagnosisProgress, diagnosisPhasePlan, diagnosisEndBaseline, diagnosisPresetOrder, diagnosisReportJson,
+  type DiagnosisAbort, type DiagnosisPosition, type DiagnosisPreset, type DiagnosisProbe,
   type DiagnosisStage,
 } from './presetDiagnosis'
 
-import { persistDiagnosis, reloadForDiagnosis, replaceInMemoryDiagnosisReport, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
+import { DIAGNOSIS_CHECKPOINT_VERSION, persistDiagnosis, reloadForDiagnosis, replaceInMemoryDiagnosisReport, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import {
   beginDiagnosisJob, DIAGNOSIS_STALL_MS, diagnosisJobPending, diagnosisVisibility, DiagnosisStall,
   DiagnosisWaitTimeout, finishDiagnosisJob, newDiagnosisRecovery, recoverDiagnosisJob,
@@ -598,7 +598,9 @@ function applyPreset(level: DetailLevel, nativePixelRatio: number, exact = false
  * Run the whole sweep. Resolves once the report is in the UI store (or the run
  * was aborted); never throws at the caller — a failure lands in a toast.
  */
-export async function startBenchmark(options: { short?: boolean; diagnosis?: boolean; resume?: DiagnosisCheckpoint } = {}): Promise<void> {
+export async function startBenchmark(options: {
+  short?: boolean; diagnosis?: boolean; resume?: DiagnosisCheckpoint; presets?: readonly DiagnosisPreset[]
+} = {}): Promise<void> {
   if (running) return
   const ctx = getRenderContext()
   const ui = useUi.getState()
@@ -653,10 +655,15 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   let probeFrames = 0
   let aborted = false
   let invalidReason: string | null = null
-  let position: DiagnosisPosition = { phase: BENCH_PHASES[0].name, probe: DIAGNOSIS_BASELINE, stage: 'setup' }
+  const selected = diagnosisPresetOrder(options.presets ?? ['low'])
+  const recovery = options.resume?.recovery ?? newDiagnosisRecovery(selected.length ? selected : ['low'])
+  // The preset whose probes run now; every probe restores to its baseline.
+  let diagnosisPreset: DiagnosisPreset = recovery.current?.preset ?? recovery.presets[0]
+  let position: DiagnosisPosition = {
+    preset: diagnosisPreset, phase: BENCH_PHASES[0].name, probe: diagnosisBaseline(diagnosisPreset), stage: 'setup',
+  }
   let diagnosisAbort: DiagnosisAbort | null = null
   let diagnosisWorldPhase: BenchPhase['name'] | undefined
-  const recovery = options.resume?.recovery ?? newDiagnosisRecovery()
   if (diagnosis) capDiagnosisGaps(recovery)
   const hitches = diagnosis ? captureDiagnosisHitches(ctx.gl, (gap) => retainDiagnosisGap(recovery, gap),
     () => (recovery.gapCount ?? 0) < DIAGNOSIS_SCRIPT_GAP_LIMIT) : null
@@ -758,6 +765,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       phase,
       ...(progress ? {
         diagnosis: true,
+        preset: diagnosisPreset,
         ...progress,
         configIndex: progress.configIndex + 1,
       } : {
@@ -815,7 +823,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         diagnosisSceneReady(sceneNodes, diagnosisProbe, placePhase) &&
         (diagnosisProbe.empty || (renderInfo().triangles ?? 0) > 1)
       if (diagnosisProbe && !continuingCairo && (phase.placeId !== undefined || !sceneNodes.getObjectByName('travel-terrain'))) {
-        ctx.gl.setPixelRatio(Math.min(nativePixelRatio, QUALITY_PRESETS.low.dprCap ?? nativePixelRatio))
+        ctx.gl.setPixelRatio(Math.min(nativePixelRatio, QUALITY_PRESETS[diagnosisPreset].dprCap ?? nativePixelRatio))
         const mounted = phase.placeId === undefined
           ? () => sceneNodes.getObjectByName('travel-terrain') !== undefined
           : settlementMounted
@@ -825,7 +833,8 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         controls('setup')
         diagnosisRender = beginDiagnosisRender(ctx.scene, diagnosisProbe, ctx.gl)
         setClimateHazeEnabled(!diagnosisProbe.fogOff)
-        ctx.gl.setPixelRatio(Math.min(nativePixelRatio, diagnosisProbe.pixelRatio ?? QUALITY_PRESETS.low.dprCap ?? nativePixelRatio))
+        ctx.gl.setPixelRatio(Math.min(nativePixelRatio,
+          diagnosisProbe.pixelRatio ?? QUALITY_PRESETS[diagnosisPreset].dprCap ?? nativePixelRatio))
       }
       const budget = benchReadyBudget(short)
       // The regular F8 route measures the Low scene after the same preroll as
@@ -951,7 +960,12 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         phase: phase.name,
         frame,
         ...(diagnosisProbe ? {
-          cadence: diagnosisCadence(intervals), diagnosisPass: diagnosisProbe.pass,
+          cadence: diagnosisCadence(intervals),
+          budget: diagnosisBudget(samples.slice(1).map((s) => s.cpuMs), rendererFrames.slice(1).map((id) => {
+            const passes = id === null || !gpu.available ? undefined : gpuSamples.passesByFrame.get(id)
+            return passes === undefined ? null : passes.reduce((total, pass) => total + pass.ms, 0)
+          }), intervals),
+          diagnosisPreset, diagnosisPass: diagnosisProbe.pass,
           ...(diagnosisRender?.verification ? { verification: diagnosisRender.verification } : {}),
         } : {}),
         cpu: frameStats(samples.slice(1).map((s) => s.cpuMs)),
@@ -1064,19 +1078,19 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
   const checkpoint = (status: DiagnosisCheckpoint['status'], report?: string): Promise<boolean> => {
     savedAt = Math.max(Date.now(), savedAt + 1)
     recovery.activeMs = diagnosisActiveMs()
-    return persistDiagnosis({ version: 1, savedAt, status, metrics: reportMetrics(), recovery }, report)
+    return persistDiagnosis({ version: DIAGNOSIS_CHECKPOINT_VERSION, savedAt, status, metrics: reportMetrics(), recovery }, report)
   }
 
-  const restoreLow = (): void => {
-    applyPreset('low', nativePixelRatio, true)
+  const restorePreset = (preset: DiagnosisPreset): void => {
+    applyPreset(preset, nativePixelRatio, true)
     const currentUi = useUi.getState()
     const ratio = effectiveDprCap(currentUi) ?? nativePixelRatio
-    if (currentUi.detailLevel !== 'low' || currentUi.terrainBaseScaleOverride !== null ||
+    if (currentUi.detailLevel !== preset || currentUi.terrainBaseScaleOverride !== null ||
         !currentUi.traaEnabled || !currentUi.ssaoEnabled || !currentUi.shadowsEnabled ||
         currentUi.shadowMapHalf || !currentUi.fireShadowsEnabled || !currentUi.subOneDprEnabled ||
         hasDiagnosisRender() || !getClimateHazeEnabled() ||
-        getTerrainRefine().enabled !== QUALITY_PRESETS.low.terrainRefine ||
-        ctx.gl.getPixelRatio() !== ratio) throw new Error('Could not verify restoration to low baseline')
+        getTerrainRefine().enabled !== QUALITY_PRESETS[preset].terrainRefine ||
+        ctx.gl.getPixelRatio() !== ratio) throw new Error(`Could not verify restoration to ${preset} baseline`)
   }
 
   const runDiagnosis = async (): Promise<void> => {
@@ -1085,13 +1099,16 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
     recoverDiagnosisJob(recovery)
     if (useUi.getState().benchAbort) throw new BenchAborted()
     let index = 0
-    const measure = async (phase: BenchPhase, probe: DiagnosisProbe, retry: boolean): Promise<boolean> => {
-      const job = { phase: phase.name, probe: probe.name, pass: probe.pass ?? 1, retry }
+    const measure = async (
+      preset: DiagnosisPreset, phase: BenchPhase, probe: DiagnosisProbe, retry: boolean,
+    ): Promise<boolean> => {
+      const job = { preset, phase: phase.name, probe: probe.name, pass: probe.pass ?? 1, retry }
       const before = recovery.attempts.length
+      diagnosisPreset = preset
       if (!diagnosisJobPending(recovery, job)) {
         if (recovery.attempts.length === before) return true
         try {
-          restoreLow()
+          restorePreset(preset)
           await checkpoint('running')
           return true
         } catch (error) {
@@ -1103,7 +1120,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         }
       }
       probeFrames = 0
-      position = { phase: phase.name, probe: probe.name, stage: 'setup' }
+      position = { preset, phase: phase.name, probe: probe.name, stage: 'setup' }
       beginDiagnosisJob(recovery, job)
       await checkpoint('running')
       while (visibility.hidden() && !useUi.getState().benchAbort) {
@@ -1116,7 +1133,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       let reload = false
       let measured = false
       try {
-        restoreLow()
+        restorePreset(preset)
         if (!phase.placeId) await leaveSettlement()
         const injected = import.meta.env.DEV
           ? (window as Window & { __diagnosisProbeError?: (position: DiagnosisPosition) => void }).__diagnosisProbeError : null
@@ -1152,7 +1169,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
         }
       }
       try {
-        restoreLow()
+        restorePreset(preset)
         if (measured) finishDiagnosisJob(recovery, 'measured')
       } catch (error) {
         rows.length = previousRows
@@ -1170,15 +1187,15 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       reloadForDiagnosis(durable)
       return false
     }
-    for (const phase of BENCH_PHASES) {
-      const initial = diagnosisPhasePlan(phase)
-      for (const probe of initial) if (!await measure(phase, probe, false)) return
-      position = { phase: phase.name, probe: 'adaptive-ladder', stage: 'setup' }
-      const ladder = recovery.ladder[phase.name] ??= diagnosisLadder(phase, rows)
-      for (const probe of ladder) if (!await measure(phase, probe, false)) return
-      for (const probe of [...initial, ...ladder]) if (!await measure(phase, probe, true)) return
-      const end = diagnosisEndBaseline()
-      if (!await measure(phase, end, false) || !await measure(phase, end, true)) return
+    for (const preset of recovery.presets) for (const phase of BENCH_PHASES) {
+      const initial = diagnosisPhasePlan(phase, preset)
+      for (const probe of initial) if (!await measure(preset, phase, probe, false)) return
+      position = { preset, phase: phase.name, probe: 'adaptive-ladder', stage: 'setup' }
+      const ladder = recovery.ladder[diagnosisLadderKey(preset, phase.name)] ??= diagnosisLadder(phase, rows, preset)
+      for (const probe of ladder) if (!await measure(preset, phase, probe, false)) return
+      for (const probe of [...initial, ...ladder]) if (!await measure(preset, phase, probe, true)) return
+      const end = diagnosisEndBaseline(preset)
+      if (!await measure(preset, phase, end, false) || !await measure(preset, phase, end, true)) return
     }
   }
 
@@ -1226,7 +1243,7 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       if (!(caught instanceof BenchAborted)) {
         finishDiagnosisJob(recovery, 'errored', diagnosisAbort.detail)
         const failures = recovery.setupFailures ??= []
-        const failedHere = failures.some((entry) => entry.phase === position.phase &&
+        const failedHere = failures.some((entry) => entry.preset === position.preset && entry.phase === position.phase &&
           entry.probe === position.probe && entry.stage === position.stage)
         failures.push({ ...position, reason: diagnosisAbort.detail })
         if (failedHere) {

@@ -3,7 +3,7 @@ import { DIAGNOSIS_RESTART, diagnosisAtStartup, diagnosisMayResume, loadDiagnosi
 import { newDiagnosisRecovery } from './diagnosisRecovery'
 
 function checkpoint(savedAt: number): DiagnosisCheckpoint {
-  return { version: 1, savedAt, status: 'running', recovery: newDiagnosisRecovery(), metrics: {
+  return { version: 2, savedAt, status: 'running', recovery: newDiagnosisRecovery(), metrics: {
     app: 'HOA', short: true, seed: 1, day: 1, dt: 1 / 60, frames: { settle: 4, sample: 8 },
     env: { backend: 'webgpu', adapter: '', build: '', commit: '', startedAt: '2026-12-09',
       userAgent: '', viewport: { width: 800, height: 600 }, devicePixelRatio: 1 },
@@ -65,6 +65,15 @@ describe('diagnosis checkpoints', () => {
     } finally {
       document.cookie = 'hoa-diagnosis-state=; Path=/; Max-Age=0'
     }
+  })
+
+  it('never resumes a checkpoint saved before the preset dimension', async () => {
+    const old = { ...checkpoint(5), version: 1 }
+    const storage = { getItem: () => JSON.stringify({ checkpoint: old }), setItem: vi.fn() }
+    vi.resetModules()
+    const fresh = await import('./diagnosisCheckpoint')
+    expect(fresh.diagnosisMayResume(() => ({ ...storage, getItem: (key: string) => key.endsWith(':state') ? null : storage.getItem() }))).toBe(false)
+    expect(await fresh.loadDiagnosis(() => storage, async () => ({ checkpoint: old as unknown as DiagnosisCheckpoint }))).toBeUndefined()
   })
 
   it('keeps an in-memory checkpoint and records dual storage failure', async () => {
