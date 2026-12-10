@@ -888,8 +888,8 @@
       "place": "ahead"
     },
     "1657": {
-      "at": "2026-12-10T04:33:08.070Z",
-      "why": "split from priority point 1653 (10.12.2026)",
+      "at": "2026-12-10T05:23:48.294Z",
+      "why": "split from priority point 1653 on 10.12.2026; inherits its place",
       "origin": "machine",
       "place": "ahead"
     }
