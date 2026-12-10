@@ -610,6 +610,7 @@ function getGraveyardGeos(seed: number, layout: GraveyardLayout) {
  * normal maps and bi-planar rock on steep slopes.
  */
 function createTerrainMaterial(): THREE.MeshStandardNodeMaterial {
+  // Shared by chunk renders and travel remounts. The meshes opt out of disposal.
   if (terrainMaterialCache) return terrainMaterialCache
   const base = import.meta.env.BASE_URL
   const loader = new THREE.TextureLoader()
@@ -747,6 +748,13 @@ let committedTerrainChunks: ReadonlySet<string> = new Set()
 // usually finds its chunks already built.
 const PREFETCH_LOOKAHEAD = CHUNK_SIZE / 2
 
+export function useTravelTerrainMaterial() {
+  const simple = useUi(effectiveSimpleTerrain)
+  return simple
+    ? (simpleTerrainMaterial ??= createSimpleTravelTerrainMaterial())
+    : createTerrainMaterial()
+}
+
 function TerrainChunks() {
   const seed = useGame((s) => s.seed)
   const terrainRefine = useUi(effectiveTerrainRefine)
@@ -757,10 +765,7 @@ function TerrainChunks() {
   const [active, setActive] = useState<string[]>([])
   const activeSig = useRef('')
   const lastCenter = useRef<string | null>(null)
-  const simpleMaterial = useUi(effectiveSimpleTerrain)
-  const material = simpleMaterial
-    ? (simpleTerrainMaterial ??= createSimpleTravelTerrainMaterial())
-    : createTerrainMaterial()
+  const material = useTravelTerrainMaterial()
   // Horizon maps (design.md §2.7): the fetch follows the EFFECTIVE level — none
   // at low, one when it rises — and the shading follows the scene sun.
   const horizonWanted = useUi(effectiveHorizonMaps)
