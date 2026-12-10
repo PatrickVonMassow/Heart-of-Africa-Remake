@@ -39,9 +39,11 @@ export function diagnosisSceneReady(scene: Scene, probe: DiagnosisProbe, settlem
     for (const group of required) {
       if (root.userData.diagnosisGroup !== group && !groupNames[group].includes(root.name)) continue
       root.traverseVisible((object) => {
-        if (object instanceof Mesh && (object.geometry.getAttribute('position')?.count ?? 0) > 0) {
-          required.delete(group)
-        }
+        if (!(object instanceof Mesh) || object.count === 0 || object.geometry.drawRange.count === 0 ||
+          !(object.geometry.getAttribute('position')?.count > 0)) return
+        const hasMaterial = Array.isArray(object.material)
+          ? object.material.some((material) => material.visible) : object.material.visible
+        if (hasMaterial) required.delete(group)
       })
     }
   })
