@@ -35,6 +35,7 @@ device pixel ratio is kept (no cap).
 | `batchSettlementBuildings` | on | off | off |
 | `pipelineWarmupMeshesPerFrame` | 12 | 0 | 0 |
 | `pipelineWarmupStableFrames` | 4 | 0 | 0 |
+| `pipelineWarmupMaxMs` | 30000 | 0 | 0 |
 | `ssao` | off | off | on |
 | `traa` | off | on | on |
 | `bloom` | off | on | on |
@@ -96,7 +97,7 @@ added.
   (`docs/bench/310-projection.md`). Medium caps at `1` (calibratable, point
   1541: -26..30 % GPU on a dpr-1.25 notebook); high keeps `native`. The internal allow-flag `subOneDprEnabled`
   clamps a sub-1 cap back to 1 for A/B tuning within the level.
-- **`simpleSea`** — Low uses an unlit flat surface and keeps the vector shoreline mask.
+- **`simpleSea`** — Low lights a flat surface with the scene lights and keeps the vector shoreline mask.
 - **`simpleTerrain`** — Low keeps biome tints and seasonal cues with simpler
   travel and settlement shading.
 - **`skyCloudOctaves`** — Noise octaves for the drifting cloud layer.
@@ -105,7 +106,9 @@ added.
 - **`pipelineWarmupMeshesPerFrame`** — Offscreen meshes to prepare per frame
   in the live low-preset render pass.
 - **`pipelineWarmupStableFrames`** — Consecutive frames with a drained
-  pipeline queue before movement and regular F8 sampling. Zero disables warmup.
+  pipeline queue before movement and regular F8 sampling.
+- **`pipelineWarmupMaxMs`** — Low resumes movement after this many milliseconds
+  even if pipelines are still pending. Regular F8 rejects a timed-out warmup.
 - **`ssao`** — Screen-space ambient occlusion (design.md §2.7). High only — a
   ~25 % GPU cost kept for the richest level.
 - **`traa`** — Temporal anti-aliasing (design.md §2.7). Off only on low; when a
