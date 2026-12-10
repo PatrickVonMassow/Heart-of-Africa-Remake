@@ -2808,8 +2808,17 @@ if (section('low-preset-levers')) {
   ]) {
     if (await jumpBeside(page, world.lat, world.lon, label)) await lowShot(name, { world, label })
   }
+  // Day (default hour 16) and civil twilight, each on Low (simple sea) and on
+  // Medium (detailed sea) from the same spot: the two seas must agree on the light.
+  const rosettaWorld = { lat: 31.42, lon: 30.43 }
+  const rosettaPair = async (name, label) => {
+    await lowShot(name, { world: rosettaWorld, label: `${label} on Low` })
+    await page.evaluate(async () => { window.__ui.getState().setDetailLevel('medium'); await window.__sleepSim(2) })
+    await lowShot(`${name}-medium`, { world: rosettaWorld, label: `${label} on Medium` })
+    await page.evaluate(async () => { window.__ui.getState().setDetailLevel('low'); await window.__sleepSim(2) })
+  }
   if (await jumpBeside(page, 31.36, 30.6, 'Low Rosetta bank')) {
-    await lowShot('rosetta', { world: { lat: 31.42, lon: 30.43 }, label: 'Low Mediterranean shore at Rosetta' })
+    await rosettaPair('rosetta-h16', 'Mediterranean shore at Rosetta at hour 16')
     const previous = await page.evaluate(() => {
       const game = window.__game.getState()
       const before = { day: game.day, hour: window.__balance.sun.hour }
@@ -2826,7 +2835,7 @@ if (section('low-preset-levers')) {
         return sun?.angles.elevation < -2 && sun.angles.elevation > -8 &&
           sky && Math.abs(sky.y - sun.disc[1]) < 1e-3
       }, null, { timeout: 30000 })
-      await lowShot('rosetta-dusk', { world: { lat: 31.42, lon: 30.43 }, label: 'Low Mediterranean shore at Rosetta at civil twilight' })
+      await rosettaPair('rosetta-h1715-dusk', 'Mediterranean shore at Rosetta at civil twilight, hour 17.25')
     } finally {
       await page.evaluate(({ day, hour }) => {
         window.__balance.sun.hour = hour
