@@ -1,3 +1,5 @@
+import { BoxGeometry, Group, InstancedMesh, MeshBasicMaterial, Scene } from 'three/webgpu'
+import { readTriggers } from './diagnosisRouteSetup'
 import { describe, expect, it } from 'vitest'
 import { diagnosisPhasePlan } from './presetDiagnosis'
 import { DIAGNOSIS_ROUTE_NAMES, diagnosisRoute, diagnosisRoutePlan, missingTriggers, routeDay, secondRoute } from './diagnosisRoutes'
@@ -37,4 +39,18 @@ describe('diagnosis route plan', () => {
     expect(secondRoute('savanna-driving')).toBe('streaming-traversal')
     expect(secondRoute('heavy-rain')).toBe('savanna-standing')
   })
+})
+
+it('reads visible grass fire from mesh metadata without changing its name', () => {
+  const scene = new Scene()
+  const parent = new Group()
+  const flames = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial(), 1)
+  flames.userData.diagnosisTrigger = 'grass-fire-flames'
+  parent.add(flames)
+  scene.add(parent)
+  const route = diagnosisRoute('grass-fire')!
+  expect(flames.name).toBe('')
+  expect(missingTriggers(route.triggers, readTriggers(scene, route, false))).toEqual([])
+  parent.visible = false
+  expect(missingTriggers(route.triggers, readTriggers(scene, route, false))).toEqual(['grass fire not burning'])
 })

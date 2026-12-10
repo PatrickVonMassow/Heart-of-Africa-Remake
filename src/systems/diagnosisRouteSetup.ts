@@ -52,7 +52,9 @@ export function readTriggers(scene: Object3D, route: DiagnosisRoute, firstPerson
   for (const trigger of route.triggers) {
     const name = trigger.kind === 'node' ? trigger.name : trigger.kind === 'grass-fire' ? trigger.node : null
     if (!name || nodes.has(name)) continue
-    const node = scene.getObjectByName(name)
+    const node = trigger.kind === 'grass-fire'
+      ? scene.getObjectsByProperty('isInstancedMesh', true).find((mesh) => mesh.userData.diagnosisTrigger === name)
+      : scene.getObjectByName(name)
     let instances = 0
     node?.traverseVisible((child) => {
       const mesh = child as Object3D & { isInstancedMesh?: boolean; count?: number }

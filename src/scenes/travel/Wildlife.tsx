@@ -6782,7 +6782,7 @@ function Herds() {
       ))}
       <primitive object={pool.crocStrike} dispose={null} />
       <mesh ref={raptorMesh} material={material} visible={false} frustumCulled={false} dispose={null} />
-      <instancedMesh ref={fireFlames} name="grass-fire-flames" args={[fireFlameGeo, fireFlameMat, FIRE_FLAME_MAX]} visible={false} frustumCulled={false} renderOrder={3} />
+      <instancedMesh ref={fireFlames} userData={{ diagnosisTrigger: 'grass-fire-flames' }} args={[fireFlameGeo, fireFlameMat, FIRE_FLAME_MAX]} visible={false} frustumCulled={false} renderOrder={3} />
       <instancedMesh ref={fireSmoke} args={[fireSmokeGeo, fireSmokeMat, FIRE_SMOKE_MAX]} visible={false} frustumCulled={false} renderOrder={4} />
       {scavengers.current.map((_, si) => (
         <group
