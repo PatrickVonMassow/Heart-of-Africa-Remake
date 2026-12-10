@@ -1,4 +1,5 @@
-import { Info, InstancedMesh, Mesh } from 'three/webgpu'
+import { InstancedMesh, Mesh } from 'three/webgpu'
+import Info from 'three/src/renderers/common/Info.js'
 import { expect, it } from 'vitest'
 import { captureDiagnosisWork, recordDiagnosisTerrain } from './diagnosisWork'
 
