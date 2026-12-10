@@ -4,8 +4,8 @@
 // the rest of the village is drawn with. Its contexts and hooks are in
 // `placeFigureContext.ts`.
 
+import { usePlaceFrame } from '../../systems/placeFrame'
 import { useContext, useEffect, useId, useMemo, useRef, type ReactNode, type RefObject } from 'react'
-import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three/webgpu'
 import { gaitBodyLift, legSwingAngle } from '../../render/fauna'
 import { FIGURE_LIMBS, TESSELLATION } from '../../render/figures'
@@ -269,7 +269,7 @@ function PrimitiveFigure({
     if (actor) actor.height = n.labelHeight
   }
 
-  useFrame((_, rawDt) => {
+  usePlaceFrame('place-figures', (_, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
     const wanted = kneel || !!kneeling?.current
     // The dev life freeze holds a transition where it is, for the camera.

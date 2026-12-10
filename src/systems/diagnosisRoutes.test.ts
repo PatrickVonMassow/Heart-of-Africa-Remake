@@ -2,7 +2,7 @@ import { BoxGeometry, Group, InstancedMesh, MeshBasicMaterial, Scene } from 'thr
 import { readTriggers } from './diagnosisRouteSetup'
 import { describe, expect, it } from 'vitest'
 import { diagnosisPhasePlan } from './presetDiagnosis'
-import { DIAGNOSIS_ROUTE_NAMES, diagnosisRoute, diagnosisRoutePlan, missingTriggers, routeDay, secondRoute } from './diagnosisRoutes'
+import { DIAGNOSIS_ROUTE_NAMES, diagnosisRoute, diagnosisRoutePlan, missingTriggers, routeDay, secondRoute, walkSteering } from './diagnosisRoutes'
 
 describe('diagnosis route plan', () => {
   it('runs the four phases and every trigger route, each with its own seed', () => {
@@ -30,6 +30,18 @@ describe('diagnosis route plan', () => {
     expect(missingTriggers(diagnosisRoute('grass-fire')!.triggers, reading)).toEqual(['grass fire not burning'])
     expect(missingTriggers(diagnosisRoute('first-person-glare')!.triggers, { ...reading, firstPerson: true,
       nodes: new Map([['ground-disc', { visible: true, instances: 0 }]]) })).toEqual([])
+  })
+
+  it('walks Cairo on a seeded path that every probe repeats', () => {
+    const walk = diagnosisRoute('settlement-walking')!
+    expect(walk).toMatchObject({ placeId: 'cairo', drive: true, walk: true })
+    expect(diagnosisRoutePlan(true).map(({ name }) => name)).toContain('settlement-walking')
+    const path = walkSteering(walk.seed, 400)
+    expect(path).toHaveLength(400)
+    expect(walkSteering(walk.seed, 400)).toEqual(path)
+    expect(path.slice(0, 40).every((turn) => turn === 0)).toBe(true)
+    expect(path.some((turn) => turn !== 0)).toBe(true)
+    expect(walkSteering(walk.seed + 1, 400)).not.toEqual(path)
   })
 
   it('chooses the wettest or driest day deterministically and pairs second routes', () => {

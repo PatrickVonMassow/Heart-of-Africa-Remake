@@ -4795,5 +4795,8 @@ export const DIAGNOSIS_ANALYSIS = {
     traversalSpeedFactor: 3,
     /** Instanced herd animals that must draw for the dense-herd trigger. */
     denseHerdMin: 12,
+    /** The seeded Cairo walk: straight stretches of this many frames (min, max)
+     *  between turns of `turnFrames` frames. */
+    walk: { straightFrames: [40, 90] as const, turnFrames: 20 },
   },
 } as const

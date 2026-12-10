@@ -34,6 +34,7 @@ function phaseLabel(t: Strings, phase: string): string {
     'grass-fire': t.benchmark.phases.grassFire,
     giza: t.benchmark.phases.giza,
     spring: t.benchmark.phases.spring,
+    'settlement-walking': t.benchmark.phases.settlementWalking,
   }
   return map[phase as BenchPhaseName] ?? phase
 }

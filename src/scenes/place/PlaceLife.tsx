@@ -8,12 +8,13 @@
 // Mostly animation: the few game effects it causes (heard words through
 // hearUtterance, the loom's cloth record) go through the store.
 
+import { usePlaceFrame } from '../../systems/placeFrame'
 import { gameRandom } from '../../systems/gameRandom'
 import { usePlaceVisitEffect, usePlaceVisitMemo, usePlaceVisitScope } from './placeVisitScope'
 import { useVisitPresence } from './useVisitPresence'
 import { usePlaceGround } from './PlaceGroundContext'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
 import * as THREE from 'three/webgpu'
 import { mulberry32 } from '../../world/noise'
 import {
@@ -373,7 +374,7 @@ function Loom({
     [childBodies],
   )
 
-  useFrame((_, rawDt) => {
+  usePlaceFrame('place-behaviour', (_, rawDt) => {
     if (isLifeFrozen()) return
     const dt = Math.min(rawDt, 0.1)
     const before = work.errand ? work.errand.at : 0
@@ -1055,7 +1056,7 @@ function Kids({
     beatShot.current = null
   }, [visit])
 
-  useFrame((_, rawDt) => {
+  usePlaceFrame('place-behaviour', (_, rawDt) => {
     if (isLifeFrozen()) return
     if (import.meta.env.DEV && (chargeCapture.current.held || catchCapture.current.held)) return
     const dt = Math.min(rawDt, 0.1)
@@ -1758,7 +1759,7 @@ function Goats({ seed, count, pen, colliders }: { seed: number; count: number; p
       plants: parts.legs.map(() => null),
     }))
   }
-  useFrame(({ clock }, rawDt) => {
+  usePlaceFrame('place-behaviour', ({ clock }, rawDt) => {
     if (isLifeFrozen()) return
     const t = clock.elapsedTime
     const dt = Math.min(rawDt, 0.1)
@@ -2009,7 +2010,7 @@ function Porters({
     [colliders],
   )
   const walkRand = usePlaceVisitMemo(() => mulberry32((seed + 4713) >>> 0), [seed])
-  useFrame((_, rawDt) => {
+  usePlaceFrame('place-behaviour', (_, rawDt) => {
     if (isLifeFrozen()) return
     const dt = Math.min(rawDt, 0.1)
     states.current.forEach((p, i) => {
@@ -2157,7 +2158,7 @@ function Talkers({ x, z, cloth }: { x: number; z: number; cloth: string[] }) {
   // and back to its partner afterwards.
   const pairRefs = useRef<Array<THREE.Group | null>>([null, null])
   const pairYaws = useRef<number[]>(stances.map((st) => st.yaw))
-  useFrame((_, rawDt) => {
+  usePlaceFrame('place-behaviour', (_, rawDt) => {
     if (isLifeFrozen()) return
     const dt = Math.min(rawDt, 0.1)
     stances.forEach((st, k) => {
@@ -2299,7 +2300,7 @@ function Drummer({ x, z, cloth }: { x: number; z: number; cloth: string }) {
     setDrummerVoice(voice?.voice ?? null)
     return () => { setDrummerVoice(null); voice?.dispose() }
   }, [voice])
-  useFrame((_, rawDt) => {
+  usePlaceFrame('place-behaviour', (_, rawDt) => {
     if (isLifeFrozen()) return
     const p = pose.current
     if (!p) return
@@ -2336,7 +2337,7 @@ function FireTender({ x, z, cloth }: { x: number; z: number; cloth: string }) {
   // A body the passers-by go round (point 578).
   useStandingBody(x, z)
   const stick = useRef<THREE.Mesh>(null)
-  useFrame(({ clock }) => {
+  usePlaceFrame('place-behaviour', ({ clock }) => {
     if (isLifeFrozen()) return
     if (stick.current) stick.current.rotation.x = 0.85 + Math.sin(clock.elapsedTime * 1.6) * 0.12
   })
@@ -2582,7 +2583,7 @@ export function TaskWalker({
   )
 
   // Before the figure's own frame, as the walkers' below: its stride reads this step.
-  useFrame((_, rawDt) => {
+  usePlaceFrame('place-behaviour', (_, rawDt) => {
     if (isLifeFrozen()) return
     const dt = Math.min(rawDt, 0.1)
     const s = state.current
@@ -2985,7 +2986,7 @@ export function Walkers({
   // (React subscribes the child figures first), so a stride is solved against
   // this frame's step, not the last one's — a frame late, a planted foot rides
   // forward with the body.
-  useFrame(({ clock }, rawDt) => {
+  usePlaceFrame('place-behaviour', ({ clock }, rawDt) => {
     if (isLifeFrozen()) return
     const dt = Math.min(rawDt, 0.1)
     const t = clock.elapsedTime
@@ -4562,7 +4563,7 @@ function Traders({ seed, cloth }: { seed: number; cloth: string[] }) {
   const refs = useRef<Array<THREE.Group | null>>([])
   // Bodies the passers-by go round (point 578).
   useStandingBodies(spots)
-  useFrame(({ clock }) => {
+  usePlaceFrame('place-behaviour', ({ clock }) => {
     if (isLifeFrozen()) return
     const t = clock.elapsedTime
     refs.current.forEach((g, i) => {
@@ -4604,7 +4605,7 @@ function useUnplacedInhabitantWatch(placeId: string, anchors: readonly PlaceSpot
   const scene = useThree((s) => s.scene)
   const probe = useMemo(() => new THREE.Vector3(), [])
   const nextCheck = useRef(0)
-  useFrame(({ clock }) => {
+  usePlaceFrame('place-behaviour', ({ clock }) => {
     if (!import.meta.env.DEV) return
     if (clock.elapsedTime < nextCheck.current) return
     nextCheck.current = clock.elapsedTime + 1
@@ -4715,7 +4716,7 @@ export function PlaceLife({
   useLayoutEffect(() => {
     speechTime.current = 0
   }, [visit])
-  useFrame((_, dt) => { speechTime.current += Math.min(dt, 0.1) })
+  usePlaceFrame('place-behaviour', (_, dt) => { speechTime.current += Math.min(dt, 0.1) })
   const speechFloor = usePlaceVisitMemo(() => new SpeechFloor(() => placePlayerPosition, () => speechTime.current, placeId, () => !!useUi.getState().drumPerformance), [placeId])
   let hash = 0
   for (const c of placeId) hash = (hash * 31 + c.charCodeAt(0)) | 0

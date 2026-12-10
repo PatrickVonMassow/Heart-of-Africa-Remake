@@ -386,6 +386,7 @@ export const en: Strings = {
       grassFire: 'Grass fire on the savanna',
       giza: 'At the Giza plateau',
       spring: 'At a river spring',
+      settlementWalking: 'Walking through the port city of Cairo',
     },
     diagnosisAnalysis: {
       causes: {

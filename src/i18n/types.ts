@@ -358,6 +358,7 @@ export interface Strings {
       grassFire: string
       giza: string
       spring: string
+      settlementWalking: string
     }
     diagnosisAnalysis: {
       causes: Record<AttributionCause, string>

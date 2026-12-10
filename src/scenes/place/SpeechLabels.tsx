@@ -14,8 +14,9 @@
 // in-scene labels; modals and full-screen overlays sit above it through the
 // z-index constants in index.css.
 
+import { usePlaceFrame } from '../../systems/placeFrame'
 import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import * as THREE from 'three/webgpu'
 import { useGame } from '../../state/store'
@@ -85,7 +86,7 @@ function NoteFollower({
 }) {
   const lastScale = useRef(0)
   const lastGap = useRef('')
-  useFrame(({ camera }) => {
+  usePlaceFrame('labels', ({ camera }) => {
     // The tip follows the top of the speaker's drawn head as this camera sees
     // it, every frame — its lean, its kneel, its step — not a height sampled
     // when the speech began (point 1276). placeSpeechNote also publishes the
@@ -198,7 +199,7 @@ export function SpeechLabels() {
   // speaker is the candidate; E acts on him (point 1139), and only the pad
   // weighs him against every other thing its use button could do in PlaceScene
   // (point 691).
-  useFrame(() => {
+  usePlaceFrame('labels', () => {
     updateSpeechTarget((label) => visibleRef.current(label))
     pruneSpeechLabels()
   })

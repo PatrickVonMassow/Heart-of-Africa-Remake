@@ -4,8 +4,9 @@
 // which buildings exist is fixed per place kind. Visuals: TSL sky dome and
 // noise materials, sun shadows, detailed buildings, palms and scatter props.
 
+import { usePlaceFrame } from '../../systems/placeFrame'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
 import { Html as DreiHtml } from '@react-three/drei'
 import * as THREE from 'three/webgpu'
 import {
@@ -704,7 +705,7 @@ function Chief({
   // here belongs to the message (point 588 holds a targeted note against its
   // own expiry).
   const wasWalking = useRef(false)
-  useFrame(() => {
+  usePlaceFrame('place-settlement', () => {
     const step = chiefTick(chiefWalkState(), speechClock(), timing)
     setChiefWalkState(step.walk)
     if (step.walk.phase === 'at-drummer' && wasWalking.current) forgetSpeechLabel(DRUMMER_SPEAKER_ID)
@@ -1295,7 +1296,7 @@ function FirePit({
   }))
   // The fire's crackle (point 357) rises as the traveller nears the ring; an
   // out fire, or one the traveller is not standing beside, is silent.
-  useFrame(({ clock }) => {
+  usePlaceFrame('place-settlement', ({ clock }) => {
     const t = clock.elapsedTime
     setAmbienceFire(
       !out && placePlayerPosition.active ? Math.hypot(x - placePlayerPosition.x, z - placePlayerPosition.z) : Infinity,
@@ -1385,7 +1386,7 @@ function FirePit({
 function PlayerShadowProxy({ player }: { player: MutableRefObject<{ x: number; z: number; yaw: number }> }) {
   const groundHeight = usePlaceGround()
   const mesh = useRef<THREE.Mesh>(null)
-  useFrame(() => {
+  usePlaceFrame('place-settlement', () => {
     mesh.current?.position.set(player.current.x, groundHeight(player.current.x, player.current.z) + 0.85, player.current.z)
   })
   return (
@@ -1768,7 +1769,7 @@ function PanoramaWildlife({
     }
   }, [items, walks, exclusionSpans])
 
-  useFrame(({ camera }, rawDt) => {
+  usePlaceFrame('place-settlement', ({ camera }, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
     items.forEach((it, i) => {
       const g = refs.current[i]
@@ -2262,7 +2263,7 @@ function PlaceRiver({
     }
   }, [flecks, byKind])
 
-  useFrame(() => {
+  usePlaceFrame('place-settlement', () => {
     // The ONE drift phase the water's shader reads too (advanced once per frame
     // by the place scene), so flotsam and pattern cannot run apart.
     const phase = riverDrift.value
@@ -2475,7 +2476,7 @@ function GizaAmbient({ anchors, placeId }: { placeId: string; anchors: Array<{ x
     expedition: null,
   }
   const limbSegments = useUi(effectiveFigureLimbSegments)
-  useFrame((_, delta) => {
+  usePlaceFrame('place-settlement', (_, delta) => {
     const state = activity
     // The dev life freeze holds them like every inhabitant (lifeFreeze.ts).
     // The routine consumes the elapsed time in fixed substeps, bounded like
@@ -2623,7 +2624,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
   const gl = useThree((s) => s.gl)
   const group = usePlaceRenderGroup()
   const release = useMemo(() => new PlaceReleaseTracker(() => r3fScene), [r3fScene])
-  useFrame(() => release.frame())
+  usePlaceFrame('place-settlement', () => release.frame())
   useLayoutEffect(() => {
     if (active) return release.attach(gl)
     const detached = group?.current
@@ -3230,11 +3231,11 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
   // river places its flotsam (default priority), so instances, shader and the
   // dev hook share this frame's phase. Speed from the wetness published below
   // (it changes per game day, so last frame's value is exact enough).
-  useFrame((_, rawDt) => {
+  usePlaceFrame('place-settlement', (_, rawDt) => {
     if (place) advanceRiverDrift(rawDt, placeWetnessNow.value)
   }, -1)
 
-  useFrame(({ clock, scene }, rawDt) => {
+  usePlaceFrame('place-player', ({ clock, scene }, rawDt) => {
     if (!layout) return
     const dt = Math.min(rawDt, 0.1)
     const p = player.current

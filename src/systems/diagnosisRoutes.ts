@@ -3,7 +3,7 @@ import { BENCH_PHASES, BENCH_SEED, type BenchPhase } from './benchmark'
 
 /** Routes the Shift+F8 diagnosis adds to the four F8 phases (Sol A5, A6). */
 export const DIAGNOSIS_ROUTE_NAMES = ['dense-herd', 'streaming-traversal', 'first-person-glare', 'heavy-rain',
-  'night-campfire', 'grass-fire', 'giza', 'spring'] as const
+  'night-campfire', 'grass-fire', 'giza', 'spring', 'settlement-walking'] as const
 export type DiagnosisRouteName = typeof DIAGNOSIS_ROUTE_NAMES[number]
 
 /** A condition the scene must show before a route's row may be sampled. */
@@ -22,6 +22,8 @@ export interface DiagnosisRoute extends BenchPhase {
   anchor?: 'spring'
   /** Travel speed as a multiple of the bench speed while driving. */
   speedFactor?: number
+  /** A first-person walk: re-entered for every probe, steered by `walkSteering`. */
+  walk?: boolean
   triggers: readonly DiagnosisTrigger[]
   /** 'all' screens every lever; 'scene' only the catalogue levers whose active scene this is. */
   screening: 'all' | 'scene'
@@ -64,10 +66,40 @@ export const DIAGNOSIS_TRIGGER_ROUTES: readonly DiagnosisRoute[] = [
     triggers: [{ kind: 'node', name: 'ground-disc' }] },
   { name: 'spring', lat: 0, lon: 0, drive: false, anchor: 'spring', seed: seeded(7), screening: 'scene',
     triggers: [{ kind: 'node', name: 'river-spring-body' }] },
+  // The seeded walk through Cairo: the hand-measured hitches came while walking.
+  { name: 'settlement-walking', lat: cairo.lat, lon: cairo.lon, drive: true, walk: true, placeId: cairo.placeId,
+    seed: seeded(8), screening: 'scene', triggers: [{ kind: 'node', name: 'ground-disc' }] },
 ]
 
+/** The Cairo routes that screen the Cairo low levers. */
+export const CAIRO_ROUTES: readonly string[] = ['settlement-standing', 'settlement-walking']
+
+/**
+ * The steering of a seeded walk, one entry per frame: -1 turns left, 1 right,
+ * 0 walks straight. Turns last `turnFrames` and are spaced by seeded straight
+ * stretches, so every probe of a route walks the identical path. Pure.
+ */
+export function walkSteering(seed: number, frames: number): Array<-1 | 0 | 1> {
+  const { straightFrames, turnFrames } = routes.walk
+  let state = seed >>> 0 || 1
+  const next = () => {
+    state ^= state << 13
+    state ^= state >>> 17
+    state ^= state << 5
+    return (state >>> 0) / 0x1_0000_0000
+  }
+  const out: Array<-1 | 0 | 1> = []
+  while (out.length < frames) {
+    const straight = straightFrames[0] + Math.floor(next() * (straightFrames[1] - straightFrames[0] + 1))
+    for (let i = 0; i < straight && out.length < frames; i++) out.push(0)
+    const turn: -1 | 1 = next() < 0.5 ? -1 : 1
+    for (let i = 0; i < turnFrames && out.length < frames; i++) out.push(turn)
+  }
+  return out
+}
+
 /** Routes of a short run: the four phases plus two cheap trigger routes. */
-const SHORT_TRIGGER_ROUTES: readonly DiagnosisRouteName[] = ['giza', 'streaming-traversal']
+const SHORT_TRIGGER_ROUTES: readonly DiagnosisRouteName[] = ['giza', 'streaming-traversal', 'settlement-walking']
 
 /** The routes of one run, in run order. An explicit list (verification) overrides the mode. */
 export function diagnosisRoutePlan(short: boolean, only?: readonly string[]): DiagnosisRoute[] {
@@ -128,7 +160,7 @@ export function secondRoute(route: string): string {
     'savanna-standing': 'dense-herd', 'dense-herd': 'savanna-standing',
     'savanna-driving': 'streaming-traversal', 'streaming-traversal': 'savanna-driving',
     'settlement-standing': 'first-person-glare', 'first-person-glare': 'settlement-standing',
-    'desert-standing': 'savanna-standing', giza: 'settlement-standing',
+    'desert-standing': 'savanna-standing', giza: 'settlement-standing', 'settlement-walking': 'settlement-standing',
   }
   return pairs[route] ?? 'savanna-standing'
 }

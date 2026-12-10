@@ -111,7 +111,7 @@ import { analyseRow, planPresetFollowUps } from './diagnosisAnalysis'
 import type { AttributionFrame } from './diagnosisAttribution'
 import { cpuReference, estimateRefreshHz } from './diagnosisDesign'
 import { coldCost, readinessVerdict, rowValidity, trackAssetLoads, type ReadinessVerdict } from './diagnosisReadiness'
-import { diagnosisRoutePlan, diagnosisRunRoutes, missingTriggers, type DiagnosisRoute } from './diagnosisRoutes'
+import { CAIRO_ROUTES, diagnosisRoutePlan, diagnosisRunRoutes, missingTriggers, walkSteering, type DiagnosisRoute } from './diagnosisRoutes'
 import { readTriggers, resolveDiagnosisRoute } from './diagnosisRouteSetup'
 import { triggerWildlifeDrama } from './debugEvents'
 import { setDetailFrameTiming, takeDetailLedger } from './longFrame'
@@ -954,7 +954,8 @@ async function runBenchmark(
     }
     if (timing) timings?.push(timing)
     try {
-      const continuingCairo = diagnosisProbe && phase.placeId !== undefined &&
+      // A walk re-enters for every probe, so each one walks the same path from the spawn.
+      const continuingCairo = diagnosisProbe && phase.placeId !== undefined && !(phase as Partial<DiagnosisRoute>).walk &&
         diagnosisWorldPhase === phase.name &&
         useGame.getState().mode === 'place' && useGame.getState().placeId === phase.placeId
       if (diagnosisProbe && !continuingCairo && useGame.getState().mode === 'place') await leaveSettlement()
@@ -1110,13 +1111,27 @@ async function runBenchmark(
       const work = diagnosisProbe && (diagnosisProbe.cpu || diagnosisProbe.kind === 'baseline')
         ? captureDiagnosisWork(ctx.gl.info) : null
       if (timing) timing.sampleStartedAt = performance.now()
-      const detail = diagnosisProbe?.detail === true
+      // Cairo rows always carry the per-system CPU split (item B2), so every
+      // probe of a Cairo route pays the same timing overhead as its baseline.
+      const detail = diagnosisProbe?.detail === true || (diagnosisProbe !== undefined && CAIRO_ROUTES.includes(phase.name))
+      const steering = diagnosisProbe && route?.walk
+        ? walkSteering(route.seed, counts.sample * (diagnosisProbe.sampleFactor ?? 1)) : null
+      let steered = 0
+      let walkFrame = 0
       if (!diagnosisProbe) benchmarkPosition.stage = 'sample'
       if (detail) setDetailFrameTiming(true)
       try {
         await runFrames(counts.sample * (diagnosisProbe?.sampleFactor ?? 1), samples, () => {
           if (diagnosisProbe && !diagnosisReady(false)) {
             throw new Error('diagnosis: the scene or its pipelines became unready during sampling')
+          }
+          if (steering) {
+            const turn = steering[walkFrame++] ?? 0
+            if (turn !== steered) {
+              if (steered !== 0) pressKey(steered < 0 ? 'ArrowLeft' : 'ArrowRight', false)
+              if (turn !== 0) pressKey(turn < 0 ? 'ArrowLeft' : 'ArrowRight', true)
+              steered = turn
+            }
           }
           tick()
           render = { ...renderInfo() }
@@ -1257,6 +1272,10 @@ async function runBenchmark(
       // The forward key is released whatever happens — an abort must never
       // leave the traveller walking.
       if (phase.drive) pressKey('KeyW', false)
+      if (phase.placeId !== undefined && phase.drive) {
+        pressKey('ArrowLeft', false)
+        pressKey('ArrowRight', false)
+      }
       if (diagnosisRender) {
         const render = diagnosisRender
         diagnosisRender = null

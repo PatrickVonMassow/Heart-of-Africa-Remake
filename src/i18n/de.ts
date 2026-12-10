@@ -385,6 +385,7 @@ export const de: Strings = {
       grassFire: 'Steppenbrand in der Savanne',
       giza: 'Auf dem Plateau von Gizeh',
       spring: 'An einer Flussquelle',
+      settlementWalking: 'Gehend durch die Hafenstadt Kairo',
     },
     diagnosisAnalysis: {
       causes: {
