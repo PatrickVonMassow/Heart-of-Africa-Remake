@@ -586,18 +586,20 @@ if (section('fixed-route')) {
   console.log(report.summary.join('\n'))
 }
 
-// Exercise the real key binding, and put the two faults inside the live route.
-if (section('low-diagnosis')) {
+// Exercise the real key binding and selection window, and put the two faults
+// inside the live route. Low and medium run in ONE diagnosis (point 1653).
+if (section('preset-diagnosis')) {
   const beforeLevel = await page.evaluate(() => window.__ui.getState().detailLevel)
-  const diagnosisBudget = 900000
+  const selected = ['low', 'medium']
+  const diagnosisBudget = 1800000
   const downloaded = page.waitForEvent('download', { timeout: diagnosisBudget })
   void downloaded.catch(() => {})
   await page.evaluate((injectLongFrame) => {
     const url = new URL(location.href)
     url.searchParams.set('lowDiagnosis', 'short')
     history.replaceState(history.state, '', url)
-    if (injectLongFrame) window.__diagnosisFrame = ({ phase, probe, stage }, frame) => {
-      if (phase !== 'savanna-standing' || probe !== 'low-baseline' || stage !== 'sample' || frame !== 1) return
+    if (injectLongFrame) window.__diagnosisFrame = ({ preset, phase, probe, stage }, frame) => {
+      if (preset !== 'low' || phase !== 'savanna-standing' || probe !== 'low-baseline' || stage !== 'sample' || frame !== 1) return
       delete window.__diagnosisFrame
       const end = performance.now() + 25000
       while (performance.now() < end) { /* deliberate 25 s animation frame */ }
@@ -609,8 +611,23 @@ if (section('low-diagnosis')) {
     }
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F8', shiftKey: true }))
   }, isWebGPU)
+  await page.waitForSelector('.bench-picker', { timeout: 10000 })
+  for (const preset of ['low', 'medium', 'high']) {
+    const box = page.locator(`.bench-picker input[name="${preset}"]`)
+    if ((await box.isChecked()) !== selected.includes(preset)) await box.click()
+  }
+  await frameShutter(page, OUT)(`1653-preset-picker-${isWebGPU ? 'webgpu' : 'webgl'}`, {
+    element: '.bench-picker', label: 'the Shift+F8 preset selection window with low and medium checked',
+  })
+  check('Shift+F8 opens the preset selection without starting a run',
+    await page.evaluate(() => window.__ui.getState().benchProgress === null))
+  await page.locator('.bench-picker-start').click()
   await page.waitForFunction(() => window.__ui.getState().benchProgress?.diagnosis === true, null, { timeout: 60000 })
-  check('Shift+F8 shows diagnosis progress', (await page.locator('.bench-progress').count()) === 1)
+  check('starting the selection shows diagnosis progress', (await page.locator('.bench-progress').count()) === 1)
+  await page.waitForFunction(() => window.__ui.getState().benchProgress?.preset === 'medium', null, { timeout: diagnosisBudget })
+  await frameShutter(page, OUT)(`1653-preset-progress-${isWebGPU ? 'webgpu' : 'webgl'}`, {
+    element: '.bench-progress', label: 'the diagnosis progress overlay naming the medium preset',
+  })
   await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null, { timeout: diagnosisBudget })
   const { diagnosis, saved, detailLevel, gpuTimestamps } = await page.evaluate(async () => {
     const state = window.__ui.getState()
@@ -622,43 +639,50 @@ if (section('low-diagnosis')) {
       gpuTimestamps: window.__renderer.backend.isWebGPUBackend === true && window.__renderer.hasFeature('timestamp-query'),
     }
   })
-  check('low diagnosis completes in short mode', diagnosis.kind === 'low-preset-diagnosis' &&
-    diagnosis.status === 'completed' && diagnosis.short === true && diagnosis.preset === 'low',
-  JSON.stringify(diagnosis.abort))
-  if (isWebGPU) check('low diagnosis records the 25 s frame gap as CPU work',
+  check('preset diagnosis completes both selected presets in short mode', diagnosis.kind === 'preset-diagnosis' &&
+    diagnosis.status === 'completed' && diagnosis.short === true &&
+    JSON.stringify(diagnosis.presets) === JSON.stringify(selected) &&
+    JSON.stringify(diagnosis.sections.map((item) => item.preset)) === JSON.stringify(selected),
+  JSON.stringify({ presets: diagnosis.presets, abort: diagnosis.abort }))
+  check('preset diagnosis states every preset section in fps', selected.every((preset) =>
+    diagnosis.summary.some((line) => line.startsWith(`${preset} preset · target`)) &&
+    diagnosis.summary.some((line) => line.includes(`${preset} baseline ·`) && line.includes('fps'))),
+  diagnosis.summary.slice(0, 12).join(' | '))
+  if (isWebGPU) check('preset diagnosis records the 25 s frame gap as CPU work',
     diagnosis.gaps.some((gap) => gap.probe === 'low-baseline' && gap.stage === 'sample' &&
       gap.ms >= 25000 && gap.cpuMs >= 25000 && gap.attribution?.cause === 'cpu'))
-  const errored = diagnosis.phases[0].completeness.find((entry) => entry.probe === 'hide-sea' && entry.pass === 1)
-  check('low diagnosis records the thrown setup error and retries the probe at phase end',
+  const errored = diagnosis.sections[0].phases[0].completeness.find((entry) => entry.probe === 'hide-sea' && entry.pass === 1)
+  check('preset diagnosis records the thrown setup error and retries the probe at phase end',
     errored?.status === 'retried' && errored.attempts.some((attempt) => attempt.stage === 'setup' &&
       attempt.status === 'errored' && attempt.reason === 'injected diagnosis probe failure'),
   JSON.stringify(errored))
-  for (const phase of diagnosis.plan) {
-    const rows = diagnosis.rows.filter((row) => row.phase === phase.phase)
-    const result = diagnosis.phases.find((item) => item.phase === phase.phase)
+  for (const section of diagnosis.sections) for (const phase of section.plan) {
+    const { preset } = section
+    const rows = diagnosis.rows.filter((row) => row.phase === phase.phase && row.diagnosisPreset === preset)
+    const result = section.phases.find((item) => item.phase === phase.phase)
     const unmeasured = result?.completeness.filter((item) => !['measured', 'retried'].includes(item.status)) ?? []
-    check(`low diagnosis measures every planned probe in ${phase.phase}`, unmeasured.length === 0 &&
+    check(`${preset} diagnosis measures every planned probe in ${phase.phase}`, unmeasured.length === 0 &&
       phase.probes.every((probe) => rows.some((row) => row.config === probe.name && row.diagnosisPass === probe.pass)),
     unmeasured.length ? JSON.stringify(unmeasured.slice(0, 3)) : `${rows.length}/${phase.probes.length} rows`)
-    const baseline = rows.find((row) => row.config === 'low-baseline')
+    const baseline = rows.find((row) => row.config === `${preset}-baseline`)
     const empty = rows.find((row) => row.config === 'empty-scene')
     const dpr = rows.find((row) => row.config === 'dpr-0.4')
     const wrongSample = rows.find((row) => row.frame.n !== diagnosis.frames.sample - 1 || row.frame.fps <= 0 ||
       !Number.isFinite(row.cpu.median) || row.place !== phase.place)
-    check(`low diagnosis renders all three baselines, DPR and empty floor in ${phase.phase}`,
-      result?.drift.readings.length === 3 && baseline?.pixelRatio === 0.5 && dpr?.pixelRatio === 0.4 &&
-        empty?.triangles < baseline.triangles && wrongSample === undefined,
+    check(`${preset} diagnosis renders all three baselines, DPR and empty floor in ${phase.phase}`,
+      result?.drift.readings.length === 3 && (preset !== 'low' || baseline?.pixelRatio === 0.5) &&
+        baseline !== undefined && dpr?.pixelRatio === 0.4 && empty?.triangles < baseline.triangles && wrongSample === undefined,
     JSON.stringify({ baselines: result?.drift.readings.length, baselineDpr: baseline?.pixelRatio, dpr: dpr?.pixelRatio,
       baselineTriangles: baseline?.triangles, emptyTriangles: empty?.triangles, wrongSample }))
 
     const plannedStacks = phase.probes.filter((probe) => probe.kind === 'ladder').length
-    check(`low diagnosis measures the positive-saving ladder planned in ${phase.phase}`,
+    check(`${preset} diagnosis measures the positive-saving ladder planned in ${phase.phase}`,
       result?.ladder.length === plannedStacks && result.ladder.every((entry) => entry.fps > 0) &&
       (gpuTimestamps || plannedStacks === 0))
   }
-  check('low diagnosis saves its report and restores the original detail level', saved && detailLevel === beforeLevel)
+  check('preset diagnosis saves its report and restores the original detail level', saved && detailLevel === beforeLevel)
   const download = await downloaded
-  check('low diagnosis downloads the completed JSON automatically', download.suggestedFilename().startsWith('hoa-low-diagnosis-'))
+  check('preset diagnosis downloads the completed JSON automatically', download.suggestedFilename().startsWith('hoa-preset-diagnosis-'))
   const backend = isWebGPU ? 'webgpu' : 'webgl'
   const evidenceDir = new URL('../../local/verify-diagnosis/', import.meta.url)
   await mkdir(evidenceDir, { recursive: true })
@@ -666,14 +690,14 @@ if (section('low-diagnosis')) {
   await download.saveAs(evidence)
   console.log(`DIAGNOSIS REPORT ${evidence}`)
   console.log(diagnosis.summary.join('\n'))
-  await frameShutter(page, OUT)(`1650-low-diagnosis-report-${backend}`, {
-    element: '.bench-report', label: 'the completed low-diagnosis report panel',
+  await frameShutter(page, OUT)(`1653-preset-diagnosis-report-${backend}`, {
+    element: '.bench-report', label: 'the completed two-preset diagnosis report panel',
   })
   const reportUrl = new URL(page.url())
   reportUrl.searchParams.set('lowDiagnosis', 'report')
   await page.goto(reportUrl.href)
   await page.waitForFunction(() => window.__ui?.getState().benchReport?.recovered === true, null, { timeout: 60000 })
-  check('low diagnosis report opens after navigation',
+  check('preset diagnosis report opens after navigation',
     await page.evaluate(() => JSON.parse(window.__ui.getState().benchReport.json).status === 'completed'))
 }
 
