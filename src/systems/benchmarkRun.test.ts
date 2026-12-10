@@ -1067,3 +1067,43 @@ it('invalidates a trigger route whose trigger never appears and keeps its cold c
   expect(analysis.coldCosts[0]).toMatchObject({ phase: 'dense-herd', firstUse: true })
   expect(analysis.followUps.planned.some(({ rule }: { rule: string }) => rule === 'invalid-rerun')).toBe(true)
 })
+
+it('prices the same interval-start frames for budget and attribution', async () => {
+  const pool: BenchTimestampPool = { timestamps: new Map(), frames: [] }
+  const gl = diagnosisContext()
+  Object.assign(gl, {
+    inspector: { beginRender: (_uid: string, _scene: unknown, _camera: unknown, _target: object) => {} },
+    hasFeature: () => true,
+    resolveTimestampsAsync: async () => 1,
+  })
+  const live = gl as typeof gl & {
+    inspector: { beginRender(uid: string, scene: unknown, camera: unknown, target: object): void }
+  }
+  const backend = Object.assign(gl.backend, {
+    isWebGPUBackend: true, trackTimestamp: false, timestampQueryPool: { render: pool },
+    getTimestampUID: (uid: string) => uid, finishRender: (_uid: string) => {},
+  })
+  const hook = window as Window & { __diagnosisFrame?: (position: { probe: string; stage: string }, frame: number) => void }
+  let gpuMs = 1
+  hook.__diagnosisFrame = ({ probe, stage }, frame) => {
+    if (probe !== DIAGNOSIS_BASELINE) useUi.getState().requestBenchAbort()
+    gpuMs = stage === 'sample' ? [10, 20, 30, 90][frame] : 1
+  }
+  onTestFinished(() => { delete hook.__diagnosisFrame })
+  let now = 0
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  onTestFinished(() => clock.mockRestore())
+  await pump(startBenchmark({ diagnosis: true, short: true, routes: ['savanna-standing'] }),
+    () => { now += 100 }, (n) => {
+      gl.info.frame = n
+      const uid = `r:1:1:f${n}`
+      live.inspector.beginRender(uid, null, null, { name: 'scene' })
+      backend.finishRender(uid)
+      pool.frames = [n]
+      pool.timestamps!.set(uid, gpuMs)
+    })
+
+  const [row] = report().rows
+  expect(row.budget).toMatchObject({ basis: 'cpu-gpu', gpuPaired: 3, cost: { n: 3, median: 20, max: 30 } })
+  expect(row.analysis?.attribution.meanMs.gpu).toBe(20)
+})

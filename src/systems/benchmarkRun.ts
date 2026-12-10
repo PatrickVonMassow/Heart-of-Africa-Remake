@@ -1090,30 +1090,31 @@ export async function startBenchmark(options: {
         ? gpuPasses.map((passes) => passes.reduce((total, pass) => total + pass.ms, 0))
         : gpuSamples.totals
       const game = useGame.getState()
+      const measuredFrames = diagnosisProbe ? intervals.map((intervalMs, i): AttributionFrame => {
+        const sample = samples[i]
+        const id = rendererFrames[i]
+        const passes = id === null || !gpu.available ? undefined : gpuSamples.passesByFrame.get(id)
+        const prior = samples[i - 1]?.heapBytes
+        return {
+          intervalMs, cpuMs: sample.cpuMs,
+          updateMs: sample.cpuPhases?.updateMs ?? null,
+          submitMs: sample.cpuPhases ? sample.cpuPhases.sceneMs + sample.cpuPhases.postMs : null,
+          gpuPasses: passes?.map((pass) => ({ name: pass.pass, ms: pass.ms })) ?? null,
+          heapDeltaBytes: sample.heapBytes != null && prior != null ? sample.heapBytes - prior : null,
+          overheadMs: sample.overheadMs ?? 0,
+        }
+      }) : []
       rows.push({
         config: config.name,
         phase: phase.name,
         frame,
         ...(diagnosisProbe ? {
           cadence: diagnosisCadence(intervals),
-          budget: diagnosisBudget(samples.slice(1).map((s) => s.cpuMs), rendererFrames.slice(1).map((id) => {
-            const passes = id === null || !gpu.available ? undefined : gpuSamples.passesByFrame.get(id)
-            return passes === undefined ? null : passes.reduce((total, pass) => total + pass.ms, 0)
-          }), intervals),
+          budget: diagnosisBudget(measuredFrames.map(({ cpuMs }) => cpuMs),
+            measuredFrames.map(({ gpuPasses }) => gpuPasses?.reduce((total, pass) => total + pass.ms, 0) ?? null), intervals),
           diagnosisPreset, diagnosisPass: diagnosisProbe.pass,
-          analysis: analyseRow(diagnosisPreset, samples.slice(0, -1).map((sample, i): AttributionFrame => {
-            const id = rendererFrames[i]
-            const passes = id === null || !gpu.available ? undefined : gpuSamples.passesByFrame.get(id)
-            const prior = samples[i - 1]?.heapBytes
-            return {
-              intervalMs: intervals[i], cpuMs: sample.cpuMs,
-              updateMs: sample.cpuPhases?.updateMs ?? null,
-              submitMs: sample.cpuPhases ? sample.cpuPhases.sceneMs + sample.cpuPhases.postMs : null,
-              gpuPasses: passes?.map((pass) => ({ name: pass.pass, ms: pass.ms })) ?? null,
-              heapDeltaBytes: sample.heapBytes != null && prior != null ? sample.heapBytes - prior : null,
-              overheadMs: sample.overheadMs ?? 0,
-            }
-          }), detail ? samples.flatMap((sample) => sample.systems ? [sample.systems] : []) : undefined),
+          analysis: analyseRow(diagnosisPreset, measuredFrames,
+            detail ? samples.slice(0, -1).flatMap(({ systems }) => systems ? [systems] : []) : undefined),
           ...(work ? { diagnosisWork: work.read(render.drawCalls ?? 0) } : {}),
           ...(diagnosisRender?.verification ? { verification: diagnosisRender.verification } : {}),
         } : {}),
