@@ -78,7 +78,7 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1659. Cairo playable on the low preset on the Intel Gen 8 PC: one-run Shift+F8 coverage, Low retune, F8 acceptance
+- [ ] 1659. Cairo playable on the low preset on the Intel Gen 8 PC: one-run Shift+F8 coverage (part B; part C split to point 1660)
   Goal: Cairo becomes playable on the low preset on the user's Intel Gen 8 PC (WebGPU) with exactly three more user runs: one Shift+F8 run that yields everything needed to tune Low, then a Low retune, then one F8 acceptance run that must pass. No further exploratory benchmarks by the user. Prerequisite: the companion request "F8-Benchmark: Grafikgerät-Ausfall wird nicht erkannt, Abbruchgrund fehlt im Bericht, Spiel bleibt danach ohne Bild" lands first.
   Evidence: local/sehrLangsamerPC6.json (build 3eb75d2, copy from /backup/hoa/local/). Travel phases now GPU 17-29 ms median (was 118-217 ms), savanna standing 30.8 fps, desert standing 16 fps, savanna driving 5.3 fps with a median frame gap of 124 ms not covered by CPU or GPU time (one frame 3.5 s), dressing uploads ~223 KB per frame even when standing. Cairo never measured. Walking in Cairo on Low by hand: single-digit fps with frequent hitches.
   Final state:
@@ -88,13 +88,21 @@ put it is the mistake this line exists to stop.
   3. Cairo-specific low levers run as probes (at least: settlement building detail, figure count/detail, behaviour update interval, label count, settlement draw batching, shadows/lights in town) ranked by frame time saved against the Cairo low baseline.
   4. A device loss or stall in one probe is recorded and the run resumes from its checkpoint (existing reload recovery); the report always downloads or is retrievable via ?lowDiagnosis=report.
   5. The expected run time on the Intel Gen 8 PC is shown in the progress panel up front and stays within the earlier ~2.5 h.
-  C. Low retune and acceptance
-  1. After the user's Shift+F8 run: change the Low preset values only on measured causes from that report, each change named with its measured saving.
-  2. Acceptance = the user's F8 run on the same PC: all four phases complete without abort; Low mostly above 30 fps and rarely below 20 fps in the three travel phases; Cairo mostly above 20 fps without hitches above 500 ms (Cairo target confirmed by the user 10.12.2026 09:25 UTC: "Ja, das passt so. Damit ist die Rückfrage beantwortet und die Entscheidungskarte kann weg.").
+  Part C (Low retune and F8 acceptance) is point 1660: it needs the user's Shift+F8 run on this point's build.
   Overlaps point 1657 (Shift+F8 spike attribution); the user's three-run sequence is binding.
   QUEUE RANK (user order 10.12.2026 09:26 UTC): both requests of session 18d8ca7b go to the FRONT of the queue, directly after point 1657 and any points split off from 1657; the F8 robustness request first, this one second. "Das soll alles vorne in die Queue (nach 1657 und dessen eventuell folgende abgesplittete Tickets)."
   Source: user request of 10.12.2026 09:21 UTC via the findings carrier (session 18d8ca7b).
   Criticality: high — user order, queue front after 1657.
+  Bundle: Steuerung & Performance.
+
+- [ ] 1660. Cairo playable on the low preset on the Intel Gen 8 PC: Low retune and F8 acceptance
+  Split from point 1659 (10.12.2026): part C of the user's three-run sequence; it starts only after point 1659 has landed and the user has delivered the Shift+F8 report from that build.
+  Blocked on: the user's Shift+F8 run on the Intel Gen 8 PC (WebGPU) with point 1659's build.
+  Final state:
+  1. After the user's Shift+F8 run: change the Low preset values only on measured causes from that report, each change named with its measured saving.
+  2. Acceptance = the user's F8 run on the same PC: all four phases complete without abort; Low mostly above 30 fps and rarely below 20 fps in the three travel phases; Cairo mostly above 20 fps without hitches above 500 ms (Cairo target confirmed by the user 10.12.2026 09:25 UTC: "Ja, das passt so. Damit ist die Rückfrage beantwortet und die Entscheidungskarte kann weg.").
+  Source: point 1659 (user request of 10.12.2026 09:21 UTC, session 18d8ca7b).
+  Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
 - [ ] 1062. The position query stops answering after a language switch, and no gamepad
