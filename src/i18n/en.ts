@@ -363,9 +363,10 @@ export const en: Strings = {
     diagnosisNoCheckpoint: 'No saved preset diagnosis report was found.',
     diagnosisProbe: (name, index, count) => `Probe ${index}/${count}: ${name}`,
     diagnosisPreset: (preset) => `Preset: ${preset}`,
+    diagnosisExpected: (time) => `Expected run time on a slow PC (Intel Gen 8 graphics): about ${time}`,
     diagnosisPicker: {
       title: 'Preset diagnosis',
-      intro: 'Every checked preset runs in this one diagnosis, each against its own baseline and in its own report section. Plan on about 1.5 to 3 hours per preset.',
+      intro: 'Every checked preset runs in this one diagnosis, each against its own baseline and in its own report section.',
       presets: { low: 'Low', medium: 'Medium', high: 'High' },
       start: 'Start diagnosis',
       cancel: 'Cancel',
@@ -391,7 +392,7 @@ export const en: Strings = {
     diagnosisAnalysis: {
       causes: {
         'game-system': 'game systems', 'render-submit': 'render submission', 'gpu-pass': 'GPU pass',
-        'heap-gc': 'garbage collection', 'frame-interval': 'presentation interval', unattributed: 'unattributed',
+        'heap-gc': 'garbage collection', 'pipeline-compile': 'pipeline compile', 'frame-interval': 'presentation interval', unattributed: 'unattributed',
       },
       rules: {
         'invalid-rerun': 'Retry invalid row', 'baseline-drift': 'Baseline drift', 'noisy-repeat': 'Repeat variable result',
@@ -422,6 +423,16 @@ export const en: Strings = {
       routeExcluded: 'Second route is outside this run',
       interaction: (route, pair, ms, additive) => `${route} · ${pair} · interaction ${ms} ms (${additive ? 'additive' : 'non-additive'})`,
       drift: (preset, reference, dimensions) => `${preset} · environment drift: CPU reference ${reference}${dimensions ? ', canvas dimensions changed' : ''}`,
+      groups: (phase, frameMs, groups) => `${phase} · baseline ${frameMs} ms/frame · draws and triangles by group: ${groups}`,
+      cpu: (phase, gameSystems, renderSubmit, systems) => `${phase} · CPU ms/frame: game systems ${gameSystems}, render submission ${renderSubmit} · by system: ${systems}`,
+      gpu: (phase, passes) => `${phase} · GPU ms/frame by pass: ${passes}`,
+      uploads: (phase, groups, sources) => `${phase} · uploads per frame by group: ${groups} · largest sources: ${sources}`,
+      uploadKinds: { 'instance-matrix': 'instance matrices', geometry: 'geometry' },
+      uncovered: (phase, gc, compile, presentation, unattributed, hitches) =>
+        `${phase} · interval not covered by CPU or GPU, ms/frame: GC/heap ${gc}, pipeline compile ${compile}, presentation wait ${presentation}, unattributed ${unattributed} · hitches above 100 ms by cause: ${hitches}`,
+      gapCauses: (preset, causes) => `${preset} · every frame gap above 100 ms by cause: ${causes}`,
+      gapCauseNames: { cpu: 'CPU work', gpu: 'GPU work', 'pipeline-compile': 'pipeline compile', presentation: 'presentation or scheduling', indeterminate: 'indeterminate' },
+      cairoLevers: (route, baselineMs, levers) => `${route} · Cairo levers ranked by time saved against the ${baselineMs} ms baseline: ${levers}`,
     },
     remaining: (time) => `About ${time} left`,
     abortHint: 'Esc aborts the benchmark and restores every setting.',

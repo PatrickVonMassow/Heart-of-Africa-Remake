@@ -757,7 +757,9 @@ it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo
     .toEqual([[0.5, null], [0.5, null], [0.5, null], [0.5, 'cairo']])
   expect(result.rows.every((row: BenchReport['rows'][number]) => row.analysis?.shares.over['16.7'] !== undefined)).toBe(true)
   expect(result.rows.find((row: BenchReport['rows'][number]) => row.config === 'dpr-0.4').pixelRatio).toBe(0.4)
-  expect(localStorage.getItem(DIAGNOSIS_REPORT_KEY)).toBe(useUi.getState().benchReport!.json)
+  // ?lowDiagnosis=report reads this snapshot; the separate report key is a
+  // best-effort copy that a full local store may refuse.
+  expect((await loadDiagnosis())?.report).toBe(useUi.getState().benchReport!.json)
   expect(useUi.getState()).toMatchObject({ detailLevel: 'high', subOneDprEnabled: false, benchProgress: null })
   expect(gl.getPixelRatio()).toBe(1)
 })

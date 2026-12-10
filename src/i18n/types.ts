@@ -329,6 +329,8 @@ export interface Strings {
     diagnosisProbe: (name: string, index: number, count: number) => string
     /** Line naming the preset the running diagnosis probe measures. */
     diagnosisPreset: (preset: string) => string
+    /** Expected wall time of the whole diagnosis on the slow reference PC (item B5). */
+    diagnosisExpected: (time: string) => string
     /** Shift+F8 selection window: which presets one diagnosis run covers. */
     diagnosisPicker: {
       title: string
@@ -376,6 +378,17 @@ export interface Strings {
       routeExcluded: string
       interaction: (route: string, pair: string, ms: string, additive: boolean) => string
       drift: (preset: string, reference: string, dimensionsChanged: boolean) => string
+      /** Per-phase frame attribution lines (Shift+F8 item B2). */
+      groups: (phase: string, frameMs: string, groups: string) => string
+      cpu: (phase: string, gameSystems: string, renderSubmit: string, systems: string) => string
+      gpu: (phase: string, passes: string) => string
+      uploads: (phase: string, groups: string, sources: string) => string
+      uploadKinds: Record<'instance-matrix' | 'geometry', string>
+      uncovered: (phase: string, gc: string, compile: string, presentation: string, unattributed: string, hitches: string) => string
+      gapCauses: (preset: string, causes: string) => string
+      gapCauseNames: Record<'cpu' | 'gpu' | 'pipeline-compile' | 'presentation' | 'indeterminate', string>
+      /** Cairo lever ranking against the route's own baseline (item B3). */
+      cairoLevers: (route: string, baselineMs: string, levers: string) => string
     }
     /** Estimated time left, `m:ss`. */
     remaining: (time: string) => string

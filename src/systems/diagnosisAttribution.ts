@@ -19,9 +19,19 @@ export interface AttributionFrame {
   heapDeltaBytes: number | null
   /** Time the diagnosis spent in its own hooks during this frame. */
   overheadMs: number
+  /** A pipeline or shader program was built during this frame. */
+  compiled?: boolean
 }
 
-export type AttributionCause = 'game-system' | 'render-submit' | 'gpu-pass' | 'frame-interval' | 'heap-gc' | 'unattributed'
+/** Frame-interval time not covered by CPU or GPU work, split by its evidence (item B2). */
+export interface UncoveredSplit {
+  gcHeapMs: number
+  pipelineCompileMs: number
+  presentationWaitMs: number
+  unattributedMs: number
+}
+
+export type AttributionCause = 'game-system' | 'render-submit' | 'gpu-pass' | 'frame-interval' | 'heap-gc' | 'pipeline-compile' | 'unattributed'
 
 export interface FrameAttribution {
   costMs: number
@@ -37,6 +47,18 @@ export interface FrameAttribution {
   /** CPU time outside the renderer boundaries and the diagnosis hooks. */
   unattributedMs: number
   overheadMs: number
+  uncovered: UncoveredSplit
+}
+
+/** GC evidence takes the whole uncovered time, then a compile; otherwise up to
+ *  one refresh is presentation wait and the remainder stays unattributed. */
+export function splitUncovered(frameIntervalMs: number, gc: boolean, compiled: boolean): UncoveredSplit {
+  const none = { gcHeapMs: 0, pipelineCompileMs: 0, presentationWaitMs: 0, unattributedMs: 0 }
+  if (frameIntervalMs <= 0) return none
+  if (gc) return { ...none, gcHeapMs: frameIntervalMs }
+  if (compiled) return { ...none, pipelineCompileMs: frameIntervalMs }
+  const presentationWaitMs = Math.min(frameIntervalMs, DIAGNOSIS_ANALYSIS.presentationWaitMaxMs)
+  return { ...none, presentationWaitMs, unattributedMs: frameIntervalMs - presentationWaitMs }
 }
 
 const pos = (ms: number) => Math.max(0, ms)
@@ -63,10 +85,12 @@ export function attributeFrame(frame: AttributionFrame): FrameAttribution {
   let cause: AttributionCause = top
   // A collection shows up as unexplained CPU or interval time; with GC evidence it is named.
   if (gc && (cause === 'unattributed' || cause === 'frame-interval')) cause = 'heap-gc'
+  else if (frame.compiled && (cause === 'unattributed' || cause === 'frame-interval')) cause = 'pipeline-compile'
   if (topMs <= 0) cause = 'unattributed'
   return {
     costMs, cause, gameSystemMs: frame.updateMs, renderSubmitMs: frame.submitMs, gpuMs, gpuPass,
     frameIntervalMs, gc, heapDeltaBytes: frame.heapDeltaBytes, unattributedMs, overheadMs: frame.overheadMs,
+    uncovered: splitUncovered(frameIntervalMs, gc, frame.compiled === true),
   }
 }
 
@@ -83,8 +107,13 @@ export interface AttributionSummary {
   unattributedShare: number
   /** Median diagnosis hook time per frame over all frames. */
   overheadMedianMs: number
+  /** Mean uncovered interval ms per frame over ALL frames, split by evidence. */
+  uncoveredMeanMs: UncoveredSplit
+  /** Frames on which a pipeline or shader program was built. */
+  compileFrames: number
 }
 
+const microMean = (values: readonly number[]) => Math.round((meanOf(values) ?? 0) * 1000) / 1000
 const meanOf = (values: readonly number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
 
 export function summarizeAttribution(frames: readonly AttributionFrame[], thresholdMs: number): AttributionSummary {
@@ -115,6 +144,13 @@ export function summarizeAttribution(frames: readonly AttributionFrame[], thresh
     gcFrames: slow.filter((frame) => frame.gc).length,
     unattributedShare: totalInterval > 0 ? unattributed / totalInterval : 0,
     overheadMedianMs: sortedOverhead.length ? sortedOverhead[Math.floor(sortedOverhead.length / 2)] : 0,
+    uncoveredMeanMs: {
+      gcHeapMs: microMean(attributed.map((frame) => frame.uncovered.gcHeapMs)),
+      pipelineCompileMs: microMean(attributed.map((frame) => frame.uncovered.pipelineCompileMs)),
+      presentationWaitMs: microMean(attributed.map((frame) => frame.uncovered.presentationWaitMs)),
+      unattributedMs: microMean(attributed.map((frame) => frame.uncovered.unattributedMs)),
+    },
+    compileFrames: frames.filter((frame) => frame.compiled).length,
   }
 }
 

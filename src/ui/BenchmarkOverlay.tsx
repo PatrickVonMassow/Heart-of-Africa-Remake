@@ -16,7 +16,7 @@ import { useState } from 'react'
 import { diagnosisMediaArchive, type DiagnosisMedia } from '../systems/diagnosisMedia'
 import { downloadBenchmarkBlob, downloadBenchmarkFile } from '../systems/diagnosisStartup'
 import { startBenchmarkSafely } from '../systems/startBenchmark'
-import { DIAGNOSIS_PRESETS, type DiagnosisPreset } from '../systems/presetDiagnosis'
+import { DIAGNOSIS_PRESETS, diagnosisExpectedMs, type DiagnosisPreset } from '../systems/presetDiagnosis'
 import { diagnosisAnalysisLines, type DiagnosisDigestSection } from '../systems/diagnosisDigest'
 import type { Strings } from '../i18n/types'
 
@@ -97,6 +97,9 @@ function DiagnosisPicker() {
       <div className="dialog bench-picker">
         <h3>{t.benchmark.diagnosisPicker.title}</h3>
         <p className="flavor">{t.benchmark.diagnosisPicker.intro}</p>
+        <p className="bench-expected">
+          {t.benchmark.diagnosisExpected(formatDuration(diagnosisExpectedMs(DIAGNOSIS_PRESETS.filter((preset) => checked.has(preset)), false)))}
+        </p>
         {DIAGNOSIS_PRESETS.map((preset) => (
           <label className="row bench-picker-preset" key={preset}>
             <input type="checkbox" name={preset} checked={checked.has(preset)} onChange={() => toggle(preset)} />
@@ -218,6 +221,9 @@ export function BenchmarkOverlay() {
         <div className="bench-bar">
           <div className="bench-bar-fill" style={{ width: `${pct}%` }} />
         </div>
+        {progress.diagnosis && progress.expectedMs !== undefined && (
+          <p className="bench-expected">{t.benchmark.diagnosisExpected(formatDuration(progress.expectedMs))}</p>
+        )}
         <p className="bench-remaining">{t.benchmark.remaining(formatDuration(progress.remainingMs))}</p>
         <p className="bench-abort-hint">{t.benchmark.abortHint}</p>
       </div>

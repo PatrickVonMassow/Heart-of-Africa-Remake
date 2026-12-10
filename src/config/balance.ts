@@ -4760,6 +4760,9 @@ export const DIAGNOSIS_ANALYSIS = {
   slowFrameMs: { low: 1000 / 30, medium: 1000 / 100, high: 1000 / 60 },
   /** A heap drop of at least this many bytes in one frame is read as a GC. */
   gcDropBytes: 1_000_000,
+  /** Uncovered interval time up to this many ms counts as presentation wait
+   *  (one 60 Hz refresh); the rest without GC or compile evidence is unattributed. */
+  presentationWaitMaxMs: 1000 / 60,
   /** Screening inserts one interleaved baseline after this many lever probes. */
   baselineEvery: 8,
   /** Readiness waits at most this many frames for a route's trigger. */
@@ -4784,6 +4787,18 @@ export const DIAGNOSIS_ANALYSIS = {
     budgetMs: { short: 120_000, full: 45 * 60_000 },
     /** Estimated wall time per follow-up probe until the run has measured one, ms. */
     probeEstimateMs: { short: 1000, full: 18_000 },
+  },
+  /** Wall-time budget per preset: the follow-up stage gets what screening
+   *  leaves of it, so one Low run stays within the earlier ~2.5 h (item B5). */
+  runBudgetMs: { short: 4 * 60_000, full: 150 * 60_000 },
+  /** The Cairo low levers (item B3). */
+  cairoLevers: {
+    /** A building mesh outside the batches with at most this many vertices is detail. */
+    detailVertexMax: 600,
+    /** The share of inhabitants the figure-count probe draws. */
+    figureShare: 0.5,
+    /** The behaviour probe steps settlement behaviour every this many frames. */
+    behaviourInterval: 2,
   },
   /** Scenes the routes visit; a calibratable choice of anchor. */
   routes: {

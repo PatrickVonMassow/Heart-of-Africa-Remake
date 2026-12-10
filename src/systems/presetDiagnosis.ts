@@ -1,11 +1,12 @@
 import { DIAGNOSIS_ANALYSIS, DIAGNOSIS_FPS_LEVELS, DIAGNOSIS_FPS_TARGETS } from '../config/balance'
 import { hashSeed, interleave, seededShuffle } from './diagnosisDesign'
-import { diagnosisRunRoutes, isTriggerRoute } from './diagnosisRoutes'
+import { diagnosisRoutePlan, diagnosisRunRoutes, isTriggerRoute } from './diagnosisRoutes'
 import { diagnosisAnalysisSection } from './diagnosisAnalysis'
 import { diagnosisAnalysisLines } from './diagnosisDigest'
 import { en } from '../i18n/en'
 import { QUALITY_PRESETS, type DetailLevel, type QualityPreset } from '../config/quality'
-import { benchFilename, benchRemainingMs, frameStats, type BenchPhase, type BenchReport, type BenchRow } from './benchmark'
+import { BENCH_SETTLEMENT_PLACE, benchFilename, benchRemainingMs, frameStats, type BenchPhase, type BenchReport, type BenchRow } from './benchmark'
+import { cairoLeverCoverage } from './diagnosisCairo'
 
 import type { DiagnosisLoaf } from './diagnosisHitches'
 import { diagnosisPhaseResults } from './diagnosisResults'
@@ -14,7 +15,8 @@ import type { DiagnosisRecovery } from './diagnosisRecovery'
 
 /** The saved-report key keeps its historic name; the checkpoint version gates resume. */
 export const DIAGNOSIS_REPORT_KEY = 'hoa:low-diagnosis:latest'
-export const DIAGNOSIS_GAP_MS = 500
+/** Every interval above the hitch line is a recorded and attributed gap (item B2). */
+export const DIAGNOSIS_GAP_MS = DIAGNOSIS_ANALYSIS.hitchMs
 
 export type DiagnosisPreset = DetailLevel
 /** Run order of the selectable presets: the cheapest first. */
@@ -110,6 +112,12 @@ function catalogueProbes(phase: BenchPhase, preset: DiagnosisPreset): DiagnosisP
 /** The probes one preset measures in one phase, and the ones it omits as no-ops. */
 export function diagnosisProbeCoverage(phase: BenchPhase, preset: DiagnosisPreset) {
   const omitted: DiagnosisOmission[] = []
+  if (phase.placeId === BENCH_SETTLEMENT_PLACE && phase.drive) {
+    // The Cairo walk screens the Cairo levers and the settlement catalogue levers (item B3).
+    const cairo = cairoLeverCoverage(preset)
+    return { omitted: cairo.omitted, probes: [{ name: diagnosisBaseline(preset), kind: 'baseline' as const },
+      ...catalogueProbes({ ...phase, name: 'settlement-standing' }, preset), ...cairo.probes] }
+  }
   if (isTriggerRoute(phase)) {
     // A trigger route screens only the catalogue levers whose active scene it is.
     return { omitted, probes: [{ name: diagnosisBaseline(preset), kind: 'baseline' as const },
@@ -148,7 +156,12 @@ export function diagnosisProbeCoverage(phase: BenchPhase, preset: DiagnosisPrese
     { name: 'dpr-0.6-fog-canvas', pixelRatio: Math.min(0.6, dprCap ?? 1), fogOff: true, canvasPostOff: true },
     { name: 'dpr-0.5-flat-terrain-lighting', pixelRatio: Math.min(0.5, dprCap ?? 1), flat: 'terrain', reducedLighting: true },
   ]
-  return { probes, omitted: phase.placeId ? omitted.filter(({ probe }) => probe.startsWith('dpr-')) : omitted }
+  if (!phase.placeId) return { probes, omitted }
+  const cairo = cairoLeverCoverage(preset)
+  return {
+    probes: [...probes, ...cairo.probes.filter((probe) => !probes.some(({ name }) => name === probe.name))],
+    omitted: [...omitted.filter(({ probe }) => probe.startsWith('dpr-')), ...cairo.omitted],
+  }
 }
 
 export function diagnosisProbes(phase: BenchPhase, preset: DiagnosisPreset): DiagnosisProbe[] {
@@ -242,6 +255,32 @@ export function diagnosisProgress(
   return { framesDone, framesTotal, configIndex: attempts.size, configCount, remainingMs }
 }
 
+/** Screening probes of one preset over a run's routes, ladders included. */
+function screeningProbes(preset: DiagnosisPreset, routes: readonly BenchPhase[]): number {
+  return routes.reduce((total, phase) => total + diagnosisPhasePlan(phase, preset).length + 1 +
+    diagnosisLadderRatios(preset).length * diagnosisProbes(phase, preset).filter((probe) => probe.levers).length, 0)
+}
+
+/** The follow-up stage of a preset: its fixed budget, cut to what the run
+ *  budget leaves after the active time so far (item B5). */
+export function diagnosisFollowUpBudgetMs(short: boolean, presetIndex: number, activeMs: number): number {
+  const mode = short ? 'short' : 'full'
+  const left = DIAGNOSIS_ANALYSIS.runBudgetMs[mode] * (presetIndex + 1) - activeMs
+  return Math.max(0, Math.min(DIAGNOSIS_ANALYSIS.followUp.budgetMs[mode], left))
+}
+
+/** The expected wall time of a run before it starts (item B5): every screening
+ *  probe at the per-probe estimate plus the follow-ups the run budget leaves. */
+export function diagnosisExpectedMs(presets: readonly DiagnosisPreset[], short: boolean): number {
+  const mode = short ? 'short' : 'full'
+  const routes = diagnosisRoutePlan(short)
+  return presets.reduce((total, preset) => {
+    const screening = screeningProbes(preset, routes) * DIAGNOSIS_ANALYSIS.followUp.probeEstimateMs[mode]
+    const followUps = Math.max(0, Math.min(DIAGNOSIS_ANALYSIS.followUp.budgetMs[mode], DIAGNOSIS_ANALYSIS.runBudgetMs[mode] - screening))
+    return total + screening + followUps
+  }, 0)
+}
+
 export type DiagnosisStage = 'setup' | 'readiness' | 'settle' | 'sample' | 'pipeline-compile' | 'gpu-readback' | 'capture' | 'restore'
 export interface DiagnosisPosition {
   preset: DiagnosisPreset
@@ -263,7 +302,7 @@ export interface DiagnosisGap extends DiagnosisPosition {
   loafScriptsOmitted?: boolean
   resized?: boolean
   compiled?: boolean
-  attribution?: { cause: 'cpu' | 'gpu' | 'presentation' | 'indeterminate'; reason: string }
+  attribution?: { cause: 'cpu' | 'gpu' | 'pipeline-compile' | 'presentation' | 'indeterminate'; reason: string }
 }
 
 export function recordDiagnosisGap(gaps: DiagnosisGap[], position: DiagnosisPosition, frame: number, ms: number): void {

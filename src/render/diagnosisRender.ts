@@ -3,8 +3,11 @@ import {
   PlaneGeometry, SphereGeometry, type Material, type Object3D, type Scene,
 } from 'three/webgpu'
 import type { DiagnosisGroup, DiagnosisLever, DiagnosisProbe } from '../systems/presetDiagnosis'
+import type { DiagnosisRenderOverrides } from '../systems/diagnosisCatalogue'
 import { diagnosisBatches } from './diagnosisBatches'
 import { SEA_PLANE_SEGMENTS, SEA_PLANE_SIZE } from './seaPlaneLattice'
+import { setPlaceFrameOverrides } from '../systems/placeFrame'
+import { DIAGNOSIS_ANALYSIS } from '../config/balance'
 
 type Variant = (levers: ReadonlySet<DiagnosisLever>) => Material | null
 const materialVariants = new WeakMap<Material, Variant>()
@@ -74,6 +77,10 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
     lever === 'water-octaves-1' || lever === 'river-detail-off')
   const hasRiverLever = levers.has('river-detail-off') || levers.has('water-octaves-1')
   const group = probe.hide ?? probe.flat
+  const town = probe.render
+  if (town?.behaviourInterval !== undefined || town?.labelsOff) {
+    setPlaceFrameOverrides({ behaviourInterval: town.behaviourInterval, labelsOff: town.labelsOff })
+  }
 
   const cheapMaterials = new Map<Mesh['material'], MeshBasicNodeMaterial>()
   const materialFor = (original: Mesh['material']): MeshBasicNodeMaterial => {
@@ -224,6 +231,13 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
           materials.set(object, object.material)
           object.material = materialFor(object.material)
         })
+        if (town?.buildingDetailOff || town?.buildingsFlat || town?.figureShare !== undefined) {
+          applyTownOverrides(scene, town, hide, (mesh) => {
+            if (materials.has(mesh) || Array.isArray(mesh.material)) return
+            materials.set(mesh, mesh.material)
+            mesh.material = materialFor(mesh.material)
+          })
+        }
         if (probe.canvasPostOff) rawCanvas()
         else normal()
       } catch (error) {
@@ -240,6 +254,7 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
       }
     },
     dispose() {
+      if (town?.behaviourInterval !== undefined || town?.labelsOff) setPlaceFrameOverrides(null)
       batches?.dispose()
       if (active === state) active = null
       for (const material of cheapMaterials.values()) material.dispose()
@@ -249,6 +264,39 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
   }
   active = state
   return state
+}
+
+/**
+ * The render-side Cairo levers (item B3), applied to this draw only: building
+ * detail hides the small building pieces that stay outside the settlement
+ * batches, flat buildings shade every building mesh with one unlit material,
+ * and a figure share draws only that share of the inhabitants.
+ */
+function applyTownOverrides(scene: Scene, town: DiagnosisRenderOverrides, hide: (object: Object3D) => void,
+  flatten: (mesh: Mesh) => void): void {
+  const { detailVertexMax } = DIAGNOSIS_ANALYSIS.cairoLevers
+  let actors = 0
+  scene.traverseVisible((root) => {
+    const kind = root.userData.diagnosisGroup
+    if (kind === 'buildings' && (town.buildingDetailOff || town.buildingsFlat)) {
+      root.traverseVisible((object) => {
+        if (!(object instanceof Mesh)) return
+        if (town.buildingsFlat) flatten(object)
+        if (town.buildingDetailOff && !object.userData.buildingBatch &&
+          (object.geometry.getAttribute('position')?.count ?? 0) <= detailVertexMax) hide(object)
+      })
+    }
+    if (kind === 'figures' && town.figureShare !== undefined) {
+      const share = town.figureShare
+      root.traverseVisible((object) => {
+        if (!object.userData.actor || object === root) return
+        // Keep `share` of the actors, spread evenly through the scene order.
+        const keep = Math.floor((actors + 1) * share) > Math.floor(actors * share)
+        actors++
+        if (!keep) hide(object)
+      })
+    }
+  })
 }
 
 export function renderWithDiagnosis(normal: (delta: number) => void, rawCanvas: () => void, delta: number): void {

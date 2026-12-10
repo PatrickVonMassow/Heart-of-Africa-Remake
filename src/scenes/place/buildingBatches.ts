@@ -35,6 +35,8 @@ export function batchBuildingMeshes(root: Group, materials: ReadonlySet<Material
     if (!geometry) continue
     const first = pieces[0]
     const mesh = new Mesh(geometry, first.material)
+    // The Shift+F8 building-detail probe keeps the batches and hides the rest.
+    mesh.userData.buildingBatch = true
     mesh.castShadow = first.castShadow
     mesh.receiveShadow = first.receiveShadow
     mesh.layers.mask = first.layers.mask

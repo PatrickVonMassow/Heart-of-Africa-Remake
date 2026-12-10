@@ -498,6 +498,12 @@ export interface BenchRow {
   diagnosisPreset?: DetailLevel
   diagnosisPass?: number
   diagnosisWork?: import('../render/diagnosisWork').DiagnosisWork
+  /** Shift+F8: geometry uploads per sampled frame by scene group, and the
+   *  largest sources with their kind (item B2). */
+  uploads?: {
+    bytesPerFrame: Record<string, number>
+    causes: Array<import('./benchmarkUploads').UploadCause & { bytesPerFrame: number }>
+  }
   verification?: { status: 'already-in-effect' | 'different-state'; reason: string }
   /** Per-pass split of the measured GPU frames, in pass order (point 1549).
    *  null where the breakdown is unavailable; absent in older reports. */

@@ -16,6 +16,8 @@ it('records live instance submissions and peak queued builds across the sample',
   recordDiagnosisTerrain(1, true)
   capture.endFrame()
   capture.stop()
-  expect(capture.read(info.render.drawCalls)).toEqual({ draws: 2, instances: 3, buildBacklog: 6, buildFrames: 2 })
+  // Groups describe the last sampled frame; unparented meshes fold into '(unnamed)'.
+  expect(capture.read(info.render.drawCalls)).toEqual({ draws: 2, instances: 3, buildBacklog: 6, buildFrames: 2,
+    groups: { '(unnamed)': { draws: 2, triangles: 4 + 12 } } })
   expect(info.update).toBe(original)
 })

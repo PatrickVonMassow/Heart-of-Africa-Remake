@@ -362,9 +362,10 @@ export const de: Strings = {
     diagnosisNoCheckpoint: 'Es wurde kein gespeicherter Diagnosebericht zu den Grafikstufen gefunden.',
     diagnosisProbe: (name, index, count) => `Messung ${index}/${count}: ${name}`,
     diagnosisPreset: (preset) => `Grafikstufe: ${preset}`,
+    diagnosisExpected: (time) => `Erwartete Laufzeit auf einem langsamen PC (Intel-Grafik der 8. Generation): etwa ${time}`,
     diagnosisPicker: {
       title: 'Diagnose der Grafikstufen',
-      intro: 'Jede angehakte Grafikstufe läuft in dieser einen Diagnose mit, jede gegen ihre eigene Vergleichsmessung und in einem eigenen Berichtsabschnitt. Rechne mit etwa 1,5 bis 3 Stunden je Stufe.',
+      intro: 'Jede angehakte Grafikstufe läuft in dieser einen Diagnose mit, jede gegen ihre eigene Vergleichsmessung und in einem eigenen Berichtsabschnitt.',
       presets: { low: 'Niedrig', medium: 'Mittel', high: 'Hoch' },
       start: 'Diagnose starten',
       cancel: 'Abbrechen',
@@ -390,7 +391,7 @@ export const de: Strings = {
     diagnosisAnalysis: {
       causes: {
         'game-system': 'Spielsysteme', 'render-submit': 'Renderbefehle', 'gpu-pass': 'GPU-Durchlauf',
-        'heap-gc': 'Speicherbereinigung', 'frame-interval': 'Bildausgabe', unattributed: 'ohne Zuordnung',
+        'heap-gc': 'Speicherbereinigung', 'pipeline-compile': 'Pipeline-Übersetzung', 'frame-interval': 'Bildausgabe', unattributed: 'ohne Zuordnung',
       },
       rules: {
         'invalid-rerun': 'Ungültige Messung wiederholen', 'baseline-drift': 'Abweichung der Referenzmessungen',
@@ -422,6 +423,16 @@ export const de: Strings = {
       routeExcluded: 'Die zweite Strecke gehört nicht zu diesem Lauf',
       interaction: (route, pair, ms, additive) => `${route} · ${pair} · Wechselwirkung ${ms} ms (${additive ? 'additiv' : 'nicht additiv'})`,
       drift: (preset, reference, dimensions) => `${preset} · Messumgebung verändert: CPU-Referenz ${reference}${dimensions ? ', Größe der Zeichenfläche geändert' : ''}`,
+      groups: (phase, frameMs, groups) => `${phase} · Basis ${frameMs} ms/Bild · Zeichenaufrufe und Dreiecke je Gruppe: ${groups}`,
+      cpu: (phase, gameSystems, renderSubmit, systems) => `${phase} · CPU ms/Bild: Spielsysteme ${gameSystems}, Render-Übergabe ${renderSubmit} · je System: ${systems}`,
+      gpu: (phase, passes) => `${phase} · GPU ms/Bild je Durchgang: ${passes}`,
+      uploads: (phase, groups, sources) => `${phase} · Uploads je Bild nach Gruppe: ${groups} · größte Quellen: ${sources}`,
+      uploadKinds: { 'instance-matrix': 'Instanzmatrizen', geometry: 'Geometrie' },
+      uncovered: (phase, gc, compile, presentation, unattributed, hitches) =>
+        `${phase} · Bildabstand ohne CPU- oder GPU-Arbeit, ms/Bild: Speicherbereinigung ${gc}, Pipeline-Übersetzung ${compile}, Warten auf Ausgabe ${presentation}, ohne Zuordnung ${unattributed} · Ruckler über 100 ms nach Ursache: ${hitches}`,
+      gapCauses: (preset, causes) => `${preset} · jede Bildlücke über 100 ms nach Ursache: ${causes}`,
+      gapCauseNames: { cpu: 'CPU-Arbeit', gpu: 'GPU-Arbeit', 'pipeline-compile': 'Pipeline-Übersetzung', presentation: 'Ausgabe oder Zeitplanung', indeterminate: 'unbestimmt' },
+      cairoLevers: (route, baselineMs, levers) => `${route} · Kairo-Hebel nach gesparter Zeit gegen die Basis von ${baselineMs} ms: ${levers}`,
     },
     remaining: (time) => `Noch etwa ${time}`,
     abortHint: 'Esc bricht den Benchmark ab und stellt alle Einstellungen wieder her.',

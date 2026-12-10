@@ -87,10 +87,11 @@ import {
   type BenchPassTarget,
   type BenchTimestampPool,
 } from './benchmarkPasses'
-import { captureBenchmarkUploads } from './benchmarkUploads'
+import { uploadSummary } from './diagnosisUploads'
+import { captureBenchmarkUploads, type UploadCause } from './benchmarkUploads'
 import {
   diagnosisBaseline, diagnosisBudget, diagnosisCadence, diagnosisFilename, diagnosisFrameCounts, diagnosisLadderKey,
-  diagnosisProgress, diagnosisPhasePlan, diagnosisEndBaseline, diagnosisPresetOrder, diagnosisReadinessFrames, diagnosisReportJson,
+  diagnosisProgress, diagnosisPhasePlan, diagnosisExpectedMs, diagnosisFollowUpBudgetMs, diagnosisEndBaseline, diagnosisPresetOrder, diagnosisReadinessFrames, diagnosisReportJson,
   type DiagnosisAbort, type DiagnosisPosition, type DiagnosisPreset, type DiagnosisProbe,
   type DiagnosisStage,
 } from './presetDiagnosis'
@@ -103,7 +104,7 @@ import {
 } from './diagnosisRecovery'
 
 import { captureDiagnosisGpuErrors } from './diagnosisGpuErrors'
-import { capDiagnosisGaps, captureDiagnosisHitches, DIAGNOSIS_SCRIPT_GAP_LIMIT, retainDiagnosisGap } from './diagnosisHitches'
+import { capDiagnosisGaps, captureDiagnosisHitches, diagnosisPipelineBuilds, DIAGNOSIS_SCRIPT_GAP_LIMIT, retainDiagnosisGap } from './diagnosisHitches'
 import { captureDiagnosisWork, prepareDiagnosisTerrain } from '../render/diagnosisWork'
 import { beginDiagnosisMedia, clearDiagnosisMedia, diagnosisMediaName, saveDiagnosisMedia, type DiagnosisMedia } from './diagnosisMedia'
 import { diagnosisLadder, diagnosisPhaseResults } from './diagnosisResults'
@@ -111,7 +112,7 @@ import { analyseRow, planPresetFollowUps } from './diagnosisAnalysis'
 import type { AttributionFrame } from './diagnosisAttribution'
 import { cpuReference, estimateRefreshHz } from './diagnosisDesign'
 import { coldCost, readinessVerdict, rowValidity, trackAssetLoads, type ReadinessVerdict } from './diagnosisReadiness'
-import { CAIRO_ROUTES, diagnosisRoutePlan, diagnosisRunRoutes, missingTriggers, walkSteering, type DiagnosisRoute } from './diagnosisRoutes'
+import { diagnosisRoutePlan, diagnosisRunRoutes, missingTriggers, walkSteering, type DiagnosisRoute } from './diagnosisRoutes'
 import { readTriggers, resolveDiagnosisRoute } from './diagnosisRouteSetup'
 import { triggerWildlifeDrama } from './debugEvents'
 import { setDetailFrameTiming, takeDetailLedger } from './longFrame'
@@ -138,6 +139,8 @@ interface FrameSample {
   heapBytes?: number | null
   overheadMs?: number
   systems?: Partial<Record<string, number>>
+  /** Pipeline builds counted up to the end of this frame (diagnosisPipelineBuilds). */
+  pipelineBuilds?: number
 }
 
 const heapBytes = (): number | null =>
@@ -490,7 +493,8 @@ function runFrames(
             cpuMs: now - cpuStart,
             cpuPhases: cpuPhases(cpuStart + hookMs, now, boundaries),
             uploadBytes,
-            ...(control ? { heapBytes: heapBytes(), systems: diagnostics?.detail ? takeDetailLedger() : undefined } : {}),
+            ...(control ? { heapBytes: heapBytes(), systems: diagnostics?.detail ? takeDetailLedger() : undefined,
+              pipelineBuilds: diagnosisPipelineBuilds() } : {}),
           }
           collect.push(sample)
         }
@@ -787,7 +791,8 @@ async function runBenchmark(
   }
   if (diagnosis) capDiagnosisGaps(recovery)
   const hitches = diagnosis ? captureDiagnosisHitches(ctx.gl, (gap) => retainDiagnosisGap(recovery, gap),
-    () => (recovery.gapCount ?? 0) < DIAGNOSIS_SCRIPT_GAP_LIMIT) : null
+    () => (recovery.gapCount ?? 0) < DIAGNOSIS_SCRIPT_GAP_LIMIT,
+    (cause) => { (recovery.gapCauses ??= {})[cause] = (recovery.gapCauses[cause] ?? 0) + 1 }) : null
   const visibility = diagnosisVisibility(document, () => performance.now(), (ms) => {
     if (diagnosis) recovery.pauses.push({ at: new Date().toISOString(), ms, position })
   })
@@ -879,6 +884,7 @@ async function runBenchmark(
     }
   }
 
+  const diagnosisExpected = diagnosis ? diagnosisExpectedMs(recovery.presets, short) : 0
   const publish = (config: string | null, configIndex: number, phase: string): void => {
     const progress = diagnosis ? diagnosisProgress(short, recovery, diagnosisActiveMs(), probeFrames) : null
     useUi.getState().setBenchProgress({
@@ -887,6 +893,7 @@ async function runBenchmark(
       ...(progress ? {
         diagnosis: true,
         preset: diagnosisPreset,
+        expectedMs: diagnosisExpected,
         ...progress,
         configIndex: progress.configIndex + 1,
       } : {
@@ -1103,7 +1110,8 @@ async function runBenchmark(
       let render: { drawCalls?: number; triangles?: number } = {}
       const rendererFrames: Array<number | null> = []
       const diagnoseFrames = measured && config.name === LOW_CONFIG_NAME && phase.placeId === undefined
-      const uploads = diagnoseFrames && captureMode === 'full' ? captureBenchmarkUploads(ctx.gl) : null
+      // Shift+F8 prices uploads on every probe, so no row carries a hook cost the others lack.
+      const uploads = (diagnoseFrames && captureMode === 'full') || diagnosisProbe ? captureBenchmarkUploads(ctx.gl) : null
       if (streamComparison) {
         prepareDiagnosisTerrain()
         pressKey('KeyW', true)
@@ -1111,15 +1119,16 @@ async function runBenchmark(
       const work = diagnosisProbe && (diagnosisProbe.cpu || diagnosisProbe.kind === 'baseline')
         ? captureDiagnosisWork(ctx.gl.info) : null
       if (timing) timing.sampleStartedAt = performance.now()
-      // Cairo rows always carry the per-system CPU split (item B2), so every
-      // probe of a Cairo route pays the same timing overhead as its baseline.
-      const detail = diagnosisProbe?.detail === true || (diagnosisProbe !== undefined && CAIRO_ROUTES.includes(phase.name))
+      // Every Shift+F8 row carries the per-system CPU split (item B2), so every
+      // probe pays the same clock-read overhead as the baseline it is priced against.
+      const detail = diagnosisProbe !== undefined
       const steering = diagnosisProbe && route?.walk
         ? walkSteering(route.seed, counts.sample * (diagnosisProbe.sampleFactor ?? 1)) : null
       let steered = 0
       let walkFrame = 0
       if (!diagnosisProbe) benchmarkPosition.stage = 'sample'
       if (detail) setDetailFrameTiming(true)
+      let uploadCauses: UploadCause[] | null = null
       try {
         await runFrames(counts.sample * (diagnosisProbe?.sampleFactor ?? 1), samples, () => {
           if (diagnosisProbe && !diagnosisReady(false)) {
@@ -1143,6 +1152,7 @@ async function runBenchmark(
         diagnosisProbe ? controls('sample') : undefined)
       } finally {
         if (detail) setDetailFrameTiming(false)
+        uploadCauses = diagnosisProbe ? uploads?.causes() ?? null : null
         uploads?.restore()
         work?.stop()
       }
@@ -1211,6 +1221,8 @@ async function runBenchmark(
           gpuPasses: passes?.map((pass) => ({ name: pass.pass, ms: pass.ms })) ?? null,
           heapDeltaBytes: sample.heapBytes != null && prior != null ? sample.heapBytes - prior : null,
           overheadMs: sample.overheadMs ?? 0,
+          compiled: sample.pipelineBuilds !== undefined && samples[i - 1]?.pipelineBuilds !== undefined &&
+            sample.pipelineBuilds > (samples[i - 1].pipelineBuilds ?? 0),
         }
       }) : []
       rows.push({
@@ -1225,6 +1237,7 @@ async function runBenchmark(
           analysis: analyseRow(diagnosisPreset, measuredFrames,
             detail ? samples.slice(0, -1).flatMap(({ systems }) => systems ? [systems] : []) : undefined),
           ...(work ? { diagnosisWork: work.read(render.drawCalls ?? 0) } : {}),
+          ...(uploadCauses ? { uploads: uploadSummary(uploadCauses, samples.length) } : {}),
           ...(diagnosisRender?.verification ? { verification: diagnosisRender.verification } : {}),
         } : {}),
         cpu: frameStats(samples.slice(1).map((s) => s.cpuMs)),
@@ -1524,7 +1537,8 @@ async function runBenchmark(
       const followUps = (recovery.followUps ??= {})[preset] ??= planPresetFollowUps(rows, recovery, preset, routes,
         new Map(diagnosisPhaseResults(rows, recovery, preset).map((result) => [result.phase, result.recommended
           ? { probe: result.recommended.probe, levers: result.recommended.levers, pixelRatio: result.recommended.pixelRatio }
-          : null])), short)
+          : null])), short, undefined,
+        diagnosisFollowUpBudgetMs(short, recovery.presets.indexOf(preset), diagnosisActiveMs()))
       for (const retry of [false, true]) for (const item of followUps.planned) {
         const phase = routes.find((route) => route.name === item.route)
         if (phase && !await measure(preset, phase, item.probe, retry)) return
