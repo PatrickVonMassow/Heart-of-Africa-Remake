@@ -833,8 +833,14 @@ if (section('diagnosis-attribution')) {
     JSON.stringify(report.recovery.routes) === JSON.stringify(['savanna-standing', 'giza']), JSON.stringify(report.abort))
   const analysis = report.sections[0].analysis
   const giza = report.rows.filter((row) => row.phase === 'giza')
-  check('the Giza route samples the monument place after its trigger', giza.length > 0 && giza.every((row) => row.place === 'giza'),
+  check('the Giza route samples the monument place after its trigger', giza.length > 0 &&
+    giza.every((row) => row.place === 'giza' && row.readyTimeout === false),
     JSON.stringify(analysis.invalidRows.slice(0, 3)))
+  const sampledBeforeReady = report.rows.filter((row) => row.readyTimeout !== false ||
+    report.recovery.attempts.findLast((attempt) => attempt.preset === row.diagnosisPreset && attempt.phase === row.phase &&
+      attempt.probe === row.config && attempt.pass === row.diagnosisPass)?.status !== 'measured')
+  check('every sampled row passed route readiness', report.rows.length > 0 && sampledBeforeReady.length === 0,
+    JSON.stringify(sampledBeforeReady.map(({ phase, config, diagnosisPass }) => ({ phase, config, diagnosisPass }))))
   check('every sampled row carries attribution and budget shares', report.rows.length > 0 &&
     report.rows.every(({ analysis: a }) => a && ['10', '16.7', '33.3', '50'].every((line) => Number.isFinite(a.shares.over[line])) &&
       Number.isFinite(a.shares.hitchesPerMinute) && a.attribution.frames >= report.frames.sample - 2 &&
