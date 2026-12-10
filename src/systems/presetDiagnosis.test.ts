@@ -87,6 +87,25 @@ describe('preset diagnosis plan', () => {
     expect(resumed.framesDone).toBe(67)
     expect(resumed.remainingMs).toBe((resumed.configCount - 1) * 12_000)
   })
+  it('includes extra follow-up samples in the total, in-flight estimate and completed attempts', () => {
+    const recovery = newDiagnosisRecovery()
+    const before = diagnosisProgress(true, recovery, 0)
+    recovery.followUps = { low: { budgetMs: 120_000, estimateMsPerProbe: 1000, unmeasured: [], planned: [{
+      rule: 'promising-repeat', route: 'savanna-standing', reason: 'savings',
+      probe: { name: 'sky-last-long', pass: 3, sampleFactor: 3 },
+    }] } }
+    const { settle, sample } = diagnosisFrameCounts(true)
+    const length = settle + sample * 3
+    expect(diagnosisProgress(true, recovery, 0, length - 1)).toMatchObject({
+      framesTotal: before.framesTotal + length, framesDone: length - 1, remainingMs: before.remainingMs + 167,
+    })
+    recovery.attempts.push({ preset: 'low', phase: 'savanna-standing', probe: 'sky-last-long',
+      pass: 3, retry: false, stage: 'sample', status: 'errored' })
+    expect(diagnosisProgress(true, recovery, 1000)).toMatchObject({ framesTotal: before.framesTotal + length * 2, framesDone: length })
+    recovery.attempts.push({ ...recovery.attempts[0], retry: true, status: 'measured' })
+    expect(diagnosisProgress(true, recovery, 2000)).toMatchObject({ framesTotal: before.framesTotal + length * 2, framesDone: length * 2 })
+  })
+
 })
 
 it('plans no detailed-terrain lever on the Low travel route with its simple terrain', () => {

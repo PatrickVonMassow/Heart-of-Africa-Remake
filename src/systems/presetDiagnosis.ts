@@ -208,24 +208,31 @@ export function diagnosisProgress(
 ) {
   const { settle, sample } = diagnosisFrameCounts(short)
   const framesPerProbe = settle + sample
-  const attempts = new Set<string>()
+  const followUpFrames = new Map<string, number>()
+  for (const preset of recovery.presets) {
+    for (const { route, probe } of recovery.followUps?.[preset]?.planned ?? []) {
+      followUpFrames.set(`${preset}/${route}/${probe.name}/${probe.pass ?? 3}`, settle + sample * (probe.sampleFactor ?? 1))
+    }
+  }
+  const attempts = new Map<string, number>()
   const retries = new Set<string>()
   for (const attempt of recovery.attempts) {
     const { preset, phase, probe, pass, retry, status } = attempt
     const key = `${preset}/${phase}/${probe}/${pass}`
-    if (status !== 'page-died') attempts.add(`${key}/${retry}`)
+    if (status !== 'page-died') attempts.set(`${key}/${retry}`, followUpFrames.get(key) ?? framesPerProbe)
     if (retry || status === 'errored' || status === 'stalled' || status === 'device-loss') retries.add(key)
     if (!retry && (status === 'measured' || status === 'skipped')) retries.delete(key)
   }
   const routes = diagnosisRunRoutes(recovery)
-  const followUps = recovery.presets.reduce((total, preset) => total + (recovery.followUps?.[preset]?.planned.length ?? 0), 0)
-  const configCount = followUps + recovery.presets.reduce((sum, preset) => sum + routes.reduce((total, phase) =>
+  const configCount = followUpFrames.size + recovery.presets.reduce((sum, preset) => sum + routes.reduce((total, phase) =>
     total + diagnosisPhasePlan(phase, preset).length + 1 +
     (recovery.ladder[diagnosisLadderKey(preset, phase.name)]?.length ??
       diagnosisLadderRatios(preset).length * diagnosisProbes(phase, preset).filter((probe) => probe.levers).length), 0),
   retries.size)
-  const framesTotal = configCount * framesPerProbe
-  const framesDone = Math.min(framesTotal, attempts.size * framesPerProbe + probeFrames)
+  const totalExtra = [...followUpFrames.values(), ...Array.from(retries, (key) => followUpFrames.get(key) ?? framesPerProbe)]
+    .reduce((extra, frames) => extra + frames - framesPerProbe, 0)
+  const framesTotal = configCount * framesPerProbe + totalExtra
+  const framesDone = Math.min(framesTotal, [...attempts.values()].reduce((total, frames) => total + frames, probeFrames))
   // Seed the estimate from the observed route until this run has a completed probe.
   const remainingMs = attempts.size === 0 || activeMs <= 0
     ? Math.round((framesTotal - framesDone) / framesPerProbe * (short ? 1000 : 18_000))
