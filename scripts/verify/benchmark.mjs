@@ -696,12 +696,13 @@ if (section('preset-diagnosis')) {
   }
   const media = diagnosis.recovery.media ?? []
   const medium = diagnosis.sections.find(({ preset }) => preset === 'medium')
-  const savannaPlan = medium.plan.find(({ phase }) => phase === 'savanna-standing')
-  const baselineCount = savannaPlan.probes.filter(({ kind }) => kind === 'baseline').length
-  const cpu = medium.phases.flatMap(({ rankedSingleLevers }) => rankedSingleLevers)
   for (const name of ['figure-instancing', 'dressing-instancing', 'floraDensity', 'offscreenBehaviourInterval',
     'terrainBuildBudgetMs', 'terrainBuildSliced', 'sun-shadows-every-other-frame', 'batchSettlementBuildings']) {
-    const comparison = cpu.find(({ probe }) => probe === name)?.cpuComparison
+    const phase = medium.phases.find(({ rankedSingleLevers }) =>
+      rankedSingleLevers.some(({ probe }) => probe === name))
+    const plan = medium.plan.find(({ phase: route }) => route === phase?.phase)
+    const baselineCount = plan?.probes.filter(({ kind }) => kind === 'baseline').length
+    const comparison = phase?.rankedSingleLevers.find(({ probe }) => probe === name)?.cpuComparison
     check(`medium CPU A/B records both arms for ${name}`, comparison?.baseline?.length === baselineCount &&
       comparison.variant.length === 2 && [...comparison.baseline, ...comparison.variant].every(
         ({ draws, instances, buildBacklog }) => draws > 0 && Number.isInteger(instances) &&
