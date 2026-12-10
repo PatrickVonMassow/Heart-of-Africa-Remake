@@ -63,9 +63,13 @@ export function createWaterMaterial(simple = false): WaterMaterialHandle {
     const wp = positionLocal.xy.mul(planeScale).add(offset).div(UNITS_PER_DEGREE)
     const land = terrainLandFraction(wp.x, wp.y)
     const coast = smoothstep(float(0), float(0.55), land)
-    material.colorNode = mix(color('#1c5c86'), color('#3f9aa8'), coast)
-    // Keep the vector shoreline mask even where rivers run below sea level.
-    material.opacityNode = seaSheetCover(wp.x, wp.y).mul(mix(float(1), float(0.8), coast))
+    // One mid tone (no pale coast tint: it glowed along the mask steps at dusk).
+    material.colorNode = color('#2a6f97') // calibratable
+    // Like the detailed sea, shallow water near the coast turns see-through
+    // (0.92 -> 0.55), so the terrain's own smooth shoreline shows under the
+    // coarse sheet-cover steps. Keep the vector shoreline mask even where rivers
+    // run below sea level.
+    material.opacityNode = seaSheetCover(wp.x, wp.y).mul(mix(float(0.92), float(0.55), coast)) // calibratable
     return { material, offset, calm, planeScale }
   }
   const build = (levers: ReadonlySet<DiagnosisLever>): THREE.MeshStandardNodeMaterial => {
