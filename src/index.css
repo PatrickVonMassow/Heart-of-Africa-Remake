@@ -1197,6 +1197,12 @@ textarea {
   font-size: 15px;
 }
 
+/* Preset picker: the label sits next to its checkbox, not across the row. */
+.dialog .bench-picker-preset {
+  justify-content: flex-start;
+  cursor: pointer;
+}
+
 .dialog .row .price {
   color: var(--hud-accent);
   font-variant-numeric: tabular-nums;

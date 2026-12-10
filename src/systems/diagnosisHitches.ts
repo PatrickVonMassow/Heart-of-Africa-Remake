@@ -1,7 +1,7 @@
 import { RenderTarget } from 'three/webgpu'
 import { watchProgramBuilds } from '../render/programBuildWatch'
 import type { DiagnosisRecovery } from './diagnosisRecovery'
-import { DIAGNOSIS_GAP_MS, type DiagnosisGap, type DiagnosisPosition } from './lowDiagnosis'
+import { DIAGNOSIS_GAP_MS, type DiagnosisGap, type DiagnosisPosition } from './presetDiagnosis'
 
 const MAX_DIAGNOSIS_GAPS = 128
 export const DIAGNOSIS_SCRIPT_GAP_LIMIT = 32

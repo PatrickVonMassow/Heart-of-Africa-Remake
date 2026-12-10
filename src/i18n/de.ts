@@ -354,11 +354,19 @@ export const de: Strings = {
 
   benchmark: {
     title: 'Grafik-Benchmark',
-    diagnosisTitle: 'Diagnose der niedrigen Grafikstufe',
-    diagnosisResult: 'Diagnosebericht zur niedrigen Grafikstufe',
-    diagnosisCheckpoint: 'Gespeicherter Diagnosebericht zur niedrigen Grafikstufe',
-    diagnosisNoCheckpoint: 'Es wurde kein gespeicherter Diagnosebericht zur niedrigen Grafikstufe gefunden.',
+    diagnosisTitle: 'Diagnose der Grafikstufen',
+    diagnosisResult: 'Diagnosebericht zu den Grafikstufen',
+    diagnosisCheckpoint: 'Gespeicherter Diagnosebericht zu den Grafikstufen',
+    diagnosisNoCheckpoint: 'Es wurde kein gespeicherter Diagnosebericht zu den Grafikstufen gefunden.',
     diagnosisProbe: (name, index, count) => `Messung ${index}/${count}: ${name}`,
+    diagnosisPreset: (preset) => `Grafikstufe: ${preset}`,
+    diagnosisPicker: {
+      title: 'Diagnose der Grafikstufen',
+      intro: 'Jede angehakte Grafikstufe läuft in dieser einen Diagnose mit, jede gegen ihre eigene Vergleichsmessung und in einem eigenen Berichtsabschnitt. Rechne mit etwa 1,5 bis 3 Stunden je Stufe.',
+      presets: { low: 'Niedrig', medium: 'Mittel', high: 'Hoch' },
+      start: 'Diagnose starten',
+      cancel: 'Abbrechen',
+    },
     config: (name, index, count) => `Einstellung ${index}/${count}: ${name}`,
     warmup: 'Aufwärmdurchlauf (wird nicht gemessen)',
     phase: (name) => `Abschnitt: ${name}`,

@@ -28,6 +28,8 @@ export const LABEL_MODIFIERS: readonly LabelModifier[] = ['ctrl', 'shift', 'alt'
 /** Progress of the running in-game benchmark (design.md §21.1, F8). */
 interface BenchProgress {
   diagnosis?: boolean
+  /** Shift+F8: the graphics preset of the running probe. */
+  preset?: DetailLevel
   /** Config name, or null while the discarded warm-up pass runs. */
   config: string | null
   configIndex: number
@@ -222,6 +224,8 @@ interface UiState {
   benchProgress: BenchProgress | null
   /** Finished benchmark report awaiting download/copy; null when none. */
   benchReport: BenchReportFile | null
+  /** Shift+F8: the preset selection window ahead of a diagnosis run is open. */
+  diagnosisPicker: boolean
   /** Esc during a run raises this; the runner polls it and unwinds. */
   benchAbort: boolean
   /**
@@ -289,6 +293,7 @@ interface UiState {
   toggleStateDump: () => void
   setBenchProgress: (progress: BenchProgress | null) => void
   setBenchReport: (report: BenchReportFile | null) => void
+  setDiagnosisPicker: (open: boolean) => void
   requestBenchAbort: () => void
   clearBenchAbort: () => void
 }
@@ -340,6 +345,7 @@ export const useUi = create<UiState>()((set) => ({
   stateDumpOpen: false,
   benchProgress: null,
   benchReport: null,
+  diagnosisPicker: false,
   benchAbort: false,
   bazaarBid: null,
   drumPerformance: null,
@@ -430,6 +436,7 @@ export const useUi = create<UiState>()((set) => ({
   toggleStateDump: () => set((s) => ({ stateDumpOpen: !s.stateDumpOpen })),
   setBenchProgress: (benchProgress) => set({ benchProgress }),
   setBenchReport: (benchReport) => set({ benchReport }),
+  setDiagnosisPicker: (diagnosisPicker) => set({ diagnosisPicker }),
   requestBenchAbort: () => set({ benchAbort: true }),
   clearBenchAbort: () => set({ benchAbort: false }),
 }))

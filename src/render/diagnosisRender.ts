@@ -2,7 +2,7 @@ import {
   Fog, FrontSide, Light, Mesh, MeshBasicNodeMaterial, MeshLambertNodeMaterial, NodeMaterial, type MeshStandardNodeMaterial,
   PlaneGeometry, SphereGeometry, type Material, type Object3D, type Scene,
 } from 'three/webgpu'
-import type { DiagnosisGroup, DiagnosisLever, DiagnosisProbe } from '../systems/lowDiagnosis'
+import type { DiagnosisGroup, DiagnosisLever, DiagnosisProbe } from '../systems/presetDiagnosis'
 import { SEA_PLANE_SEGMENTS, SEA_PLANE_SIZE } from './seaPlaneLattice'
 
 type Variant = (levers: ReadonlySet<DiagnosisLever>) => Material | null

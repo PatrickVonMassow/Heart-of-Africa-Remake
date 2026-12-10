@@ -2,7 +2,7 @@
 // clouds. TSL keeps it renderer-agnostic (WebGPU / WebGL 2, CLAUDE.md §3).
 
 import { registerDiagnosisVariant } from './diagnosisRender'
-import type { DiagnosisLever } from '../systems/lowDiagnosis'
+import type { DiagnosisLever } from '../systems/presetDiagnosis'
 
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useTimedFrame } from './useTimedFrame'

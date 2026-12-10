@@ -14,7 +14,7 @@ vi.mock('./diagnosisCheckpoint', () => ({
 
 function running(): DiagnosisCheckpoint {
   return {
-    version: 1, savedAt: Date.now(), status: 'running', recovery: newDiagnosisRecovery(), metrics: {
+    version: 2, savedAt: Date.now(), status: 'running', recovery: newDiagnosisRecovery(), metrics: {
       app: 'HOA', short: true, env: {
         backend: 'webgpu', adapter: '', startedAt: '2026-12-09', build: '', commit: '', userAgent: '',
         viewport: { width: 800, height: 600 }, devicePixelRatio: 1,
@@ -105,6 +105,6 @@ describe('diagnosis startup recovery', () => {
     expect(report).toMatchObject({
       status: 'completed', recovery: { finishReason: 'No webgpu device available after ten minutes of retries' },
     })
-    expect(report.phases[0].completeness.every(({ status }: { status: string }) => status === 'skipped')).toBe(true)
+    expect(report.sections[0].phases[0].completeness.every(({ status }: { status: string }) => status === 'skipped')).toBe(true)
   })
 })

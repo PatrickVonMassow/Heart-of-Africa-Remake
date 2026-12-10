@@ -57,12 +57,12 @@ beforeEach(() => {
   freshGame()
   useLocale.getState().setLang('en')
   useGame.setState({ hasCheckpoint: false })
-  useUi.setState({ benchProgress: null, benchReport: null, benchAbort: false, dialog: null, stateDumpOpen: false })
+  useUi.setState({ benchProgress: null, benchReport: null, benchAbort: false, diagnosisPicker: false, dialog: null, stateDumpOpen: false })
   startBenchmark.mockClear()
 })
 afterEach(() => {
   useLocale.getState().setLang('en')
-  useUi.setState({ benchProgress: null, benchReport: null, benchAbort: false })
+  useUi.setState({ benchProgress: null, benchReport: null, benchAbort: false, diagnosisPicker: false })
 })
 
 const keyDown = (code: string, shiftKey = false) => {
@@ -85,14 +85,53 @@ describe('F8 benchmark shortcut (design.md §21.1)', () => {
     expect(startBenchmark).toHaveBeenCalledExactlyOnceWith({})
   })
 
-  it('uses Shift+F8 for diagnosis without starting the regular sweep', async () => {
+  it('uses Shift+F8 to open the preset selection without starting any sweep', async () => {
     render(<Hud />)
     const event = keyDown('F8', true)
     expect(event.defaultPrevented).toBe(true)
     await act(async () => {
       await Promise.resolve()
     })
-    expect(startBenchmark).toHaveBeenCalledExactlyOnceWith({ diagnosis: true })
+    expect(useUi.getState().diagnosisPicker).toBe(true)
+    expect(startBenchmark).not.toHaveBeenCalled()
+  })
+
+  it('starts one diagnosis over every checked preset in run order', async () => {
+    useUi.setState({ detailLevel: 'medium' })
+    render(<><Hud /><BenchmarkOverlay /></>)
+    keyDown('F8', true)
+    const box = (name: string) => document.querySelector<HTMLInputElement>(`.bench-picker input[name="${name}"]`)!
+    expect(box('medium').checked).toBe(true)
+    expect(box('low').checked).toBe(false)
+    act(() => box('high').click())
+    act(() => document.querySelector<HTMLButtonElement>('.bench-picker-start')!.click())
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(startBenchmark).toHaveBeenCalledExactlyOnceWith({ diagnosis: true, presets: ['medium', 'high'] })
+    expect(useUi.getState().diagnosisPicker).toBe(false)
+  })
+
+  it('refuses to start with no preset checked, and Esc or cancel closes the selection', () => {
+    useUi.setState({ detailLevel: 'low' })
+    render(<><Hud /><BenchmarkOverlay /></>)
+    keyDown('F8', true)
+    act(() => document.querySelector<HTMLInputElement>('.bench-picker input[name="low"]')!.click())
+    expect(document.querySelector<HTMLButtonElement>('.bench-picker-start')!.disabled).toBe(true)
+    keyDown('Escape')
+    expect(document.querySelector('.bench-picker')).toBeNull()
+    keyDown('F8', true)
+    act(() => document.querySelector<HTMLButtonElement>('.bench-picker-cancel')!.click())
+    expect(useUi.getState().diagnosisPicker).toBe(false)
+    expect(startBenchmark).not.toHaveBeenCalled()
+  })
+
+  it('labels the selection in German', () => {
+    useLocale.getState().setLang('de')
+    useUi.setState({ diagnosisPicker: true })
+    render(<BenchmarkOverlay />)
+    expect(document.querySelector('.bench-picker h3')!.textContent).toBe(de.benchmark.diagnosisPicker.title)
+    expect(document.querySelector('.bench-picker')!.textContent).toContain('Mittel')
   })
 
   it('does not start a second run while one is in progress or its report is up', async () => {
