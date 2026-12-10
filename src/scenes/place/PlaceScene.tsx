@@ -3040,7 +3040,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
       // A modal dialog freezes looking as it cuts walking input (design.md §16.1):
       // without the lock there is no look anyway, but under automation the raw
       // movement below would still turn the head.
-      if (useUi.getState().dialog) return
+      if (useUi.getState().dialog || lowSceneWarming(r3fScene)) return
       if (settling) {
         settling = false
         return
@@ -3073,7 +3073,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
       lock.dispose()
       if (document.pointerLockElement === el) document.exitPointerLock()
     }
-  }, [gl])
+  }, [gl, r3fScene])
 
   // Functional buildings are entered with the Space use key while standing at
   // their door (design.md §2.3).

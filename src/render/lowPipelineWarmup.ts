@@ -6,7 +6,6 @@ import { asyncPipelineHandle, type PipelineBackend } from './asyncPipelines'
 
 interface Warmup {
   key: string
-  elapsed: number
   stable: number
   ready: boolean
   offscreen?: Mesh[]
@@ -32,7 +31,7 @@ export function lowSceneWarming(scene: Scene): boolean {
  * Offscreen meshes enter the pass with zero instances, so they cannot paint the
  * picture during warmup. Streaming continues while locomotion waits. */
 export function renderWithLowPipelineWarmup(
-  scene: Scene, camera: Camera, backend: PipelineBackend, delta: number, draw: () => void,
+  scene: Scene, camera: Camera, backend: PipelineBackend, draw: () => void,
 ): void {
   const key = warmupKey()
   if (key === null) {
@@ -42,15 +41,14 @@ export function renderWithLowPipelineWarmup(
   }
   let state = warmups.get(scene)
   if (state?.key !== key) {
-    state = { key, elapsed: 0, stable: 0, ready: false }
+    state = { key, stable: 0, ready: false }
     warmups.set(scene, state)
   }
   if (state.ready) {
     draw()
     return
   }
-  const { pipelineWarmupMeshesPerFrame, pipelineWarmupStableFrames, pipelineWarmupMaxSeconds } = QUALITY_PRESETS.low
-  state.elapsed += delta
+  const { pipelineWarmupMeshesPerFrame, pipelineWarmupStableFrames } = QUALITY_PRESETS.low
   const ground = scene.getObjectByName(useGame.getState().mode === 'place' ? 'ground-disc' : 'travel-terrain')
   if (ground && !state.offscreen && (ground instanceof Mesh || ground.children.length > 0)) {
     const offscreen: Mesh[] = []
@@ -82,7 +80,7 @@ export function renderWithLowPipelineWarmup(
   const pipelines = asyncPipelineHandle(backend)?.state()
   const warm = !pipelines || (pipelines.pending === 0 && pipelines.queued === 0)
   state.stable = warm && state.offscreen?.length === 0 ? state.stable + 1 : 0
-  if (state.stable >= pipelineWarmupStableFrames || state.elapsed >= pipelineWarmupMaxSeconds) {
+  if (state.stable >= pipelineWarmupStableFrames) {
     state.ready = true
     state.offscreen = undefined
   }

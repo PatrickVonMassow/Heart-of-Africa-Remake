@@ -328,7 +328,7 @@ export function Effects() {
   // Priority render: replaces R3F's default render with the post pipeline.
   useTimedFrame('render-submit', (_, delta) => {
     markBenchmarkSceneStart()
-    renderWithLowPipelineWarmup(scene, camera, gl.backend as unknown as PipelineBackend, delta, () => {
+    renderWithLowPipelineWarmup(scene, camera, gl.backend as unknown as PipelineBackend, () => {
       renderWithDiagnosis(post.render, post.renderRawCanvas, delta)
     })
   }, POST_RENDER_PRIORITY)

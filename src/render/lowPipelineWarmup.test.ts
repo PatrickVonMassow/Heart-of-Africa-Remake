@@ -29,7 +29,7 @@ it('stages offscreen meshes in the live draw and holds movement until pipelines 
   const draw = vi.fn()
   try {
     expect(lowSceneWarming(scene)).toBe(true)
-    renderWithLowPipelineWarmup(scene, camera, backend, 0.016, () => {
+    renderWithLowPipelineWarmup(scene, camera, backend, () => {
       expect(mesh.frustumCulled).toBe(false)
       expect(mesh.count).toBe(0)
       backend.createRenderPipeline(mesh, null)
@@ -37,11 +37,11 @@ it('stages offscreen meshes in the live draw and holds movement until pipelines 
     expect(mesh.frustumCulled).toBe(true)
     expect(mesh.count).toBe(1)
     const frames = QUALITY_PRESETS.low.pipelineWarmupStableFrames
-    for (let i = 0; i < frames; i++) renderWithLowPipelineWarmup(scene, camera, backend, 0.016, draw)
+    for (let i = 0; i < frames; i++) renderWithLowPipelineWarmup(scene, camera, backend, draw)
     expect(lowSceneWarming(scene)).toBe(true)
     complete()
     await Promise.resolve()
-    for (let i = 0; i < frames; i++) renderWithLowPipelineWarmup(scene, camera, backend, 0.016, draw)
+    for (let i = 0; i < frames; i++) renderWithLowPipelineWarmup(scene, camera, backend, draw)
     expect(lowSceneWarming(scene)).toBe(false)
     useGame.setState({ mode: 'place', placeId: 'cairo' })
     expect(lowSceneWarming(scene)).toBe(true)
