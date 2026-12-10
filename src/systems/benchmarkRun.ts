@@ -1151,7 +1151,8 @@ export async function startBenchmark(options: {
       if (diagnosisProbe?.kind === 'baseline') {
         const canvas = ctx.gl.domElement as HTMLCanvasElement | undefined
         ;(recovery.environment ??= []).push({
-          at: Date.now(), probe: diagnosisProbe.name, canvas: { width: canvas?.width ?? 0, height: canvas?.height ?? 0 },
+          at: Date.now(), probe: diagnosisProbe.name, phase: phase.name, pass: diagnosisProbe.pass ?? 1,
+          canvas: { width: canvas?.width ?? 0, height: canvas?.height ?? 0 },
           devicePixelRatio: window.devicePixelRatio, pixelRatio: ctx.gl.getPixelRatio(), refreshHz: estimateRefreshHz(intervals),
           visibility: typeof document === 'undefined' ? 'unknown' : document.visibilityState, cpuReferenceMs: cpuReference(),
         })

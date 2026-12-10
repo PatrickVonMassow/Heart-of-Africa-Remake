@@ -84,6 +84,8 @@ export function interactionEffect(cost: { base: number; a: number; b: number; ab
 export interface EnvironmentSample {
   at: number
   probe: string
+  phase?: string
+  pass?: number
   canvas: { width: number; height: number }
   devicePixelRatio: number
   pixelRatio: number

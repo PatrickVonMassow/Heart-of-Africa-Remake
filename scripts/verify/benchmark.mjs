@@ -854,9 +854,13 @@ if (section('diagnosis-attribution')) {
     report.rows.every(({ analysis: a }) => a.attribution.slowFrames === 0 || a.attribution.meanMs.gpu !== null))
   check('cold costs are recorded apart, first use per route', analysis.coldCosts.some((c) => c.phase === 'giza' && c.firstUse) &&
     analysis.coldCosts.every((c) => c.readinessMs >= 0 && Number.isInteger(c.pipelineBuilds)), JSON.stringify(analysis.coldCosts.slice(0, 2)))
-  check('the environment is logged at every baseline', analysis.environment.samples.length >= 4 &&
+  const baselineKeys = report.rows.filter(({ config, diagnosisPreset }) => config.startsWith(`${diagnosisPreset}-baseline`))
+    .map(({ phase, config, diagnosisPass }) => `${phase}/${config}/${diagnosisPass}`)
+  const environmentKeys = analysis.environment.samples.map(({ phase, probe, pass }) => `${phase}/${probe}/${pass}`)
+  check('the environment is logged at every baseline', baselineKeys.length > 0 &&
+    JSON.stringify(baselineKeys.sort()) === JSON.stringify(environmentKeys.sort()) &&
     analysis.environment.samples.every((e) => e.canvas.width > 0 && e.cpuReferenceMs > 0),
-  JSON.stringify(analysis.environment.samples[0]))
+  JSON.stringify({ baselineKeys, environmentKeys }))
   check('every follow-up names its rule and reason, the remainder is listed', analysis.followUps !== null &&
     [...analysis.followUps.planned, ...analysis.followUps.unmeasured].every(({ rule, reason }) => rule && reason) &&
     analysis.followUps.unmeasured.every(({ why }) => why), JSON.stringify(analysis.followUps).slice(0, 400))
