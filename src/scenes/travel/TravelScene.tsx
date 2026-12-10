@@ -590,6 +590,7 @@ const LANDMARK_MATERIAL = new THREE.MeshStandardMaterial({ vertexColors: true, r
 // The water plane's geometry, shared across mounts (point 96): larger than
 // the fog far distance so its edge is never visible.
 const WATER_PLANE_GEOMETRY = new THREE.PlaneGeometry(SEA_PLANE_SIZE, SEA_PLANE_SIZE, SEA_PLANE_SEGMENTS, SEA_PLANE_SEGMENTS)
+const FLAT_WATER_PLANE_GEOMETRY = new THREE.PlaneGeometry(SEA_PLANE_SIZE, SEA_PLANE_SIZE)
 
 // Elephant-graveyard remains (point 96: built once per seed, not per mount;
 // point 1498: bones and ivory, never whole bodies).
@@ -1040,7 +1041,7 @@ function WaterPlane() {
   return (
     // Geometry and material are module singletons; the whole element opts out
     // of auto-dispose (point 96).
-    <mesh ref={ref} rotation={[-Math.PI / 2, 0, 0]} geometry={WATER_PLANE_GEOMETRY} material={material} dispose={null} />
+    <mesh ref={ref} rotation={[-Math.PI / 2, 0, 0]} geometry={simple ? FLAT_WATER_PLANE_GEOMETRY : WATER_PLANE_GEOMETRY} material={material} dispose={null} />
   )
 }
 

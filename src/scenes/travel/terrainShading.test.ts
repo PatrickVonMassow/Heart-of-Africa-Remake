@@ -49,6 +49,11 @@ it('keeps terrain colour and fire cues on a Lambert material without a detail no
 })
 
 describe('travel terrain shading (source witness on the unexported chunk builder)', () => {
+  it('uses a single quad for the sea without vertex waves', () => {
+    expect(src).toContain('FLAT_WATER_PLANE_GEOMETRY = new THREE.PlaneGeometry(SEA_PLANE_SIZE, SEA_PLANE_SIZE)')
+    expect(src).toContain('geometry={simple ? FLAT_WATER_PLANE_GEOMETRY : WATER_PLANE_GEOMETRY}')
+  })
+
   it('no travel-scene material ever opts into flat shading', () => {
     // three.js defaults to smooth (interpolated per-vertex) shading; the pure
     // guard is that the scene never turns flatShading on — which would
