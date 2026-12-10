@@ -863,12 +863,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1653": {
-      "at": "2026-12-09T23:05:44.789Z",
-      "why": "User 09.12.2026: directly after 1632, ahead of the release",
-      "origin": "user",
-      "place": "ahead"
-    },
     "1654": {
       "at": "2026-12-09T23:05:45.384Z",
       "why": "Agent finding, appended at the end; not a player blockade",
@@ -894,8 +888,15 @@
       "place": "ahead"
     }
   },
+  "boundary": {
+    "at": "2026-08-21T00:55:14.962Z",
+    "points": [
+      733
+    ],
+    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
+  },
   "settled": {
-    "at": "2026-12-10T04:33:08.074Z",
+    "at": "2026-12-10T07:44:54.605Z",
     "points": [
       184,
       200,
@@ -1080,18 +1081,10 @@
       1649,
       1651,
       1652,
-      1653,
       1654,
       1655,
       1656,
       1657
     ]
-  },
-  "boundary": {
-    "at": "2026-08-21T00:55:14.962Z",
-    "points": [
-      733
-    ],
-    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   }
 }
