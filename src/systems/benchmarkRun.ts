@@ -63,6 +63,7 @@ import {
   benchReportJson,
   benchShortMode,
   benchTotalFrames,
+  benchStandingReady,
   benchTrisStable,
   buildLowProfile,
   frameStats,
@@ -973,7 +974,7 @@ export async function startBenchmark(options: {
           // stable geometry: one streamed mesh per group is not a full scene.
           if (!phase.drive) {
             tris = benchReadinessPush(tris, renderInfo().triangles ?? 0, warm)
-            ready = benchTrisStable(tris, budget.stableFrames, budget.tolerance)
+            ready = benchStandingReady(tris, warmFrames, diagnosisProbe.empty === true, budget.stableFrames, budget.tolerance)
           } else ready = warmFrames >= 2
           verdict = readinessVerdict({
             sceneMounted: warm || (placePhase ? settlementMounted() : sceneNodes.getObjectByName('travel-terrain') !== undefined),

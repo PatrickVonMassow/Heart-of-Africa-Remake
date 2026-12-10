@@ -213,6 +213,14 @@ export function benchTrisStable(history: readonly number[], stableFrames: number
   return min > 0 && max - min <= max * tolerance
 }
 
+/** Standing-probe readiness. An empty probe draws no geometry, so it is
+ *  ready after `stableFrames` consecutive warm frames rather than on a
+ *  non-zero triangle count (which it may never reach). Pure. */
+export function benchStandingReady(history: readonly number[], warmFrames: number, empty: boolean,
+  stableFrames: number, tolerance: number): boolean {
+  return empty ? warmFrames >= stableFrames : benchTrisStable(history, stableFrames, tolerance)
+}
+
 /** One readiness reading: while shader pipelines still compile, the renderer
  *  SKIPS their objects (src/render/asyncPipelines.ts) and the triangle count
  *  holds flat at a half-built value (WebGL 2 first Cairo entry: 6031 triangles
