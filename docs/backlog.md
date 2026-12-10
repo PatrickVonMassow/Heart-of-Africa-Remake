@@ -2689,3 +2689,17 @@ Remaining offenders (findings carrier, focus reconcile) are backlog candidates.
   carrier): the section listing of the collision suite throws rather than
   printing the available slugs. Tooling only, no player impact; a plain
   `--section=<slug>` still works.
+- Low diagnosis review residuals (10.12.2026, point 1632 review round 3,
+  passes 1-6): (a) hide/flat/reduced-lighting probes traverse the scene in
+  the timed render-submit every frame, the baseline does not, so their CPU
+  savings read slightly low (`diagnosisRender.ts` render()); (b) Use/Guess/U
+  keys and touch-look are not gated while the Low pipeline warmup runs;
+  (c) Low building batches are frozen copies and release sets every piece
+  visible again (`buildingBatches.ts`), safe only while settlement buildings
+  stay static; (d) the warmup's offscreen list is taken once, so meshes that
+  stream in later still compile on first view (`lowPipelineWarmup.ts`);
+  (e) a drive probe that streams in a new pipeline errors without reload
+  (`benchmarkRun.ts` sampling check), untested; (f) `quality.test.ts` does
+  not pin `batchSettlementBuildings`/`pipelineWarmup*` for medium/high.
+  None makes a false approval or a player-visible defect; re-check (d) if
+  the user's Gen-8 rerun still shows multi-second gaps.
