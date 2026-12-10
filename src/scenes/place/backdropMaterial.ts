@@ -209,7 +209,7 @@ export function createBackdropMaterial(waterOctaves: number, ground: GroundSurfa
     const fade = detailFade(70, 200)
     // The biome factor three used to apply through `vertexColors` (see above).
     const relief = col.mul(rock.mul(0.22).add(0.89)).mul(fine.sub(0.5).mul(0.12).mul(fade).add(1.0)).mul(biome)
-    const land = mix(ground.simple ? biome : relief, groundOpenColor(ground) as unknown as typeof relief, seam)
+    const land = mix(ground.simple ? biome.mul(biome) : relief, groundOpenColor(ground) as unknown as typeof relief, seam)
 
     // The river the settlement stands on, carried on out to the horizon.
     const mask = float(attribute('waterMask', 'float') as never).clamp(0, 1)
