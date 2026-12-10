@@ -39,6 +39,7 @@ import { useGame } from '../state/store'
 import { benchEnterPlace } from './benchmarkEntry'
 import { effectiveDprCap, useUi } from '../state/ui'
 import { mulberry32 } from '../world/noise'
+import { setGameRandomSeed } from './gameRandom'
 import {
   BENCH_APP,
   BENCH_CONFIGS,
@@ -540,7 +541,7 @@ function resetWorld(phase: BenchPhase): { journal: number; money: number } | und
   balance.deadline.enabled = false
   balance.travelSpeed = BENCH_TRAVEL_SPEED * (route?.speedFactor ?? 1)
   // Each route replays its own random stream; the world seed stays the F8 one.
-  if (route) Math.random = mulberry32(route.seed)
+  if (route) setGameRandomSeed(route.seed)
   useGame.setState({
     seed: BENCH_SEED,
     day: BENCH_DAY,
@@ -677,7 +678,7 @@ export async function startBenchmark(options: {
   const gpu = createGpuTimer(ctx.gl, captureMode !== 'off')
   const renderInfo = (): { drawCalls?: number; triangles?: number } =>
     (ctx.gl.info as { render?: { drawCalls?: number; triangles?: number } }).render ?? {}
-  Math.random = mulberry32(BENCH_SEED)
+  if (!diagnosis) Math.random = mulberry32(BENCH_SEED)
 
   if (!options.resume) ui.clearBenchAbort()
   ui.setBenchReport(null)
@@ -1461,7 +1462,8 @@ export async function startBenchmark(options: {
     hitches?.stop()
     restoreClock()
     gpu.restore()
-    Math.random = originalRandom
+    if (diagnosis) setGameRandomSeed(null)
+    else Math.random = originalRandom
     resetTerrainRefine()
     setTerrainRefine(terrainSnapshot)
     setClimateHazeEnabled(true)

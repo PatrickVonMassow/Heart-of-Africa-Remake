@@ -16,6 +16,7 @@
 // crocodile attacks the player (§14, §19.3), and drawn animal bodies block the
 // traveller's movement.
 
+import { gameRandom } from '../../systems/gameRandom'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useTimedFrame } from '../../render/useTimedFrame'
 import * as THREE from 'three/webgpu'
@@ -3119,7 +3120,7 @@ function Herds() {
                   slayPredator(LION_STATE.predator, LION_STATE.lx, LION_STATE.lz, Math.atan2(LION_STATE.px - LION_STATE.lx, LION_STATE.pz - LION_STATE.lz), a)
                   LION_STATE.victimHunt = false
                   LION_STATE.mode = 'idle'
-                  LION_STATE.timer = 30 + Math.random() * 30
+                  LION_STATE.timer = 30 + gameRandom() * 30
                 } else {
                   LION_STATE.mode = 'leave'
                   LION_STATE.heading = leaveHeading(LION_STATE.lx, LION_STATE.lz, pos.x, pos.z)
@@ -3228,7 +3229,7 @@ function Herds() {
                 slayPredator(LION_STATE.predator, LION_STATE.lx, LION_STATE.lz, LION_STATE.lionHeading, a)
                 LION_STATE.victimHunt = false
                 LION_STATE.mode = 'idle'
-                LION_STATE.timer = 30 + Math.random() * 30
+                LION_STATE.timer = 30 + gameRandom() * 30
               } else {
                 LION_STATE.mode = 'leave'
                 LION_STATE.heading = leaveHeading(LION_STATE.lx, LION_STATE.lz, pos.x, pos.z)
@@ -3806,7 +3807,7 @@ function Herds() {
             // An elder always loses to a younger adult (design.md §19.18).
             const res = fightResolveAged(
               sp, { size: a.scale, elderly: a.elderly }, { size: foe.scale, elderly: foe.elderly },
-              Math.random(), Math.random(), fb,
+              gameRandom(), gameRandom(), fb,
             )
             const loser = res.loser === 'a' ? a : foe
             const winner = loser === a ? foe : a
@@ -3894,7 +3895,7 @@ function Herds() {
           a.fightRollAt = fb.dispositionInterval
           if (!fightEligible(a)) continue
           // An elder never starts a fight (design.md §19.18).
-          if (!fightInitiates(sp, a.elderly, Math.random(), fb.dispositionRate)) continue
+          if (!fightInitiates(sp, a.elderly, gameRandom(), fb.dispositionRate)) continue
           const foe = pickFightOpponent(
             a.x, a.z,
             list.filter((c) => c !== a && fightEligible(c)),
@@ -3905,7 +3906,7 @@ function Herds() {
           // whether the two run AT each other or one chases the other.
           // An elder opponent never wants it: the bout becomes a HUNT and the
           // elder flees the impending conflict (design.md §19.18).
-          const mode = fightApproach(true, fightInitiates(sp, foe.elderly, Math.random(), fb.dispositionRate))
+          const mode = fightApproach(true, fightInitiates(sp, foe.elderly, gameRandom(), fb.dispositionRate))
           const bout = { ox: a.x, oz: a.z, time: 0, clash: 0 }
           a.fight = { foe, mode, aggressor: true, ...bout }
           foe.fight = { foe: a, mode, aggressor: false, ...bout }
@@ -3938,7 +3939,7 @@ function Herds() {
             // Only an idle elder begins: one a drama holds keeps that drama, and
             // a guardian of a living (adopted) young keeps its charge.
             if (isInDrama(dramaStateOf(a, false)) || (a.child !== undefined && a.child.dead !== true)) continue
-            if (!naturalDeathStarts(Math.random(), be.deathRatePerMinute, dt)) continue
+            if (!naturalDeathStarts(gameRandom(), be.deathRatePerMinute, dt)) continue
             a.dying = { elapsed: 0 }
             a.drink = undefined
             a.bathe = undefined
@@ -5323,7 +5324,7 @@ function Herds() {
       const R = RAPTOR_STATE
       const bf = balance.birdFlight
       const cfg = aerialHuntCfg()
-      if (R.hunt === null && (R.force !== undefined || Math.random() < (bf.aerialHuntRatePerMinute / 60) * dt)) {
+      if (R.hunt === null && (R.force !== undefined || gameRandom() < (bf.aerialHuntRatePerMinute / 60) * dt)) {
         const forced = R.force
         R.force = undefined
         // The prey: the nearest on-screen flamingo or homing plover, airborne
@@ -5348,7 +5349,7 @@ function Herds() {
           const large = herds.flamingo.includes(best)
           const id = forced !== undefined && forced !== true
             ? forced
-            : pickAerialPredator(regionAt(bll.lat, bll.lon), Math.random(), large, bf.rareRaptorWeight)
+            : pickAerialPredator(regionAt(bll.lat, bll.lon), gameRandom(), large, bf.rareRaptorWeight)
           if (id && aerialCanTake(AERIAL_PREDATORS[id].guild, isAirborne(best.air))) {
             // Enter from beyond the frame on the prey's far side from the
             // traveller, never popping into view (the point-178 discipline).
@@ -5379,7 +5380,7 @@ function Herds() {
           live ? { x: prey.x, z: prey.z, y: birdFlightY(prey), airborne: isAirborne(prey.air) } : null,
           dt,
           cfg,
-          forcedRoll ?? Math.random(),
+          forcedRoll ?? gameRandom(),
         )
         if (R.phases[R.phases.length - 1] !== h.phase) R.phases.push(h.phase)
         if (h.outcome) R.outcome = h.outcome
@@ -6975,7 +6976,7 @@ function LionHunt() {
       }
       if (
         !vigilKeeper && !calf && herds &&
-        (force ? force.kind === 'calf' : prefersJuvenilePrey(Math.random(), balance.family.juvenilePreyBias))
+        (force ? force.kind === 'calf' : prefersJuvenilePrey(gameRandom(), balance.family.juvenilePreyBias))
       ) {
         let bd = CALF_HUNT_SEEK
         for (const csp of CALF_HUNT_SPECIES) {
@@ -6999,7 +7000,7 @@ function LionHunt() {
       // when no grazer calf was — the drama is a rare apex-family scene.
       if (
         !vigilKeeper && !calf && herds &&
-        (force ? force.kind === 'cub' : prefersJuvenilePrey(Math.random(), balance.family.juvenilePreyBias))
+        (force ? force.kind === 'cub' : prefersJuvenilePrey(gameRandom(), balance.family.juvenilePreyBias))
       ) {
         let bd = CALF_HUNT_SEEK
         for (const c of herds.lion) {
@@ -7039,8 +7040,8 @@ function LionHunt() {
         // spot must be OFF the rendered frame so the scripted prey mesh is never
         // seen popping into existence — the chase then enters view as the camera
         // moves, the way you come across a real hunt.
-        const ang = Math.random() * Math.PI * 2
-        const dist = 25 + Math.random() * 20
+        const ang = gameRandom() * Math.PI * 2
+        const dist = 25 + gameRandom() * 20
         px = pos.x + Math.cos(ang) * dist
         pz = pos.z + Math.sin(ang) * dist
         ll = worldToLatLon(px, pz)
@@ -7056,7 +7057,7 @@ function LionHunt() {
       // The cast belongs to the region where the hunt BEGINS (point 1063): the
       // chase may carry it across a border, so the start region is kept.
       s.startRegion = regionAt(ll.lat, ll.lon)
-      const cast = pickHuntSpecies(s.startRegion, victimSpecies, Math.random)
+      const cast = pickHuntSpecies(s.startRegion, victimSpecies, gameRandom)
       s.predator = cast.predator
       s.prey = cast.prey
       // The lion-cub hunt is always a hyena's (point 145c): the lioness would
@@ -7068,7 +7069,7 @@ function LionHunt() {
       // roll it on the elderly share; a forced hunt is old only when asked.
       s.elderly = force
         ? force.elderly === true && huntPredatorElderly(s.predator, cubHunt, 0, 1)
-        : huntPredatorElderly(s.predator, cubHunt, Math.random(), balance.elderly.fraction)
+        : huntPredatorElderly(s.predator, cubHunt, gameRandom(), balance.elderly.fraction)
       if (predatorMesh.current) {
         const p = s.predator
         predatorMesh.current.geometry = s.elderly && p !== 'hyena' ? elderPredatorGeo[p] : predatorGeo[p]
@@ -7085,7 +7086,7 @@ function LionHunt() {
         // into sight or finding the carcass already claimed.
         const spawn = offscreenRingSpawn(
           px, pz,
-          VIEW_AT_ZOOM1 * useUi.getState().travelZoom + 2, offstageR - 2, Math.random(),
+          VIEW_AT_ZOOM1 * useUi.getState().travelZoom + 2, offstageR - 2, gameRandom(),
           (x, z) => !isOnScreen(x, z),
         )
         s.lx = spawn.x
@@ -7097,12 +7098,12 @@ function LionHunt() {
         // Nearest off-screen point on a ring out to the abort radius, so the
         // chase still starts as close as the frustum allows.
         const spawn = offscreenRingSpawn(
-          px, pz, HUNT_LION_APPROACH, offstageR - 2, Math.random(), (x, z) => !isOnScreen(x, z),
+          px, pz, HUNT_LION_APPROACH, offstageR - 2, gameRandom(), (x, z) => !isOnScreen(x, z),
         )
         s.lx = spawn.x
         s.lz = spawn.z
       }
-      s.heading = Math.random() * Math.PI * 2 // per-hunt weave phase
+      s.heading = gameRandom() * Math.PI * 2 // per-hunt weave phase
       s.lionHeading = Math.atan2(s.px - s.lx, s.pz - s.lz)
       s.preyHeading = s.lionHeading
       s.mode = 'chase'
@@ -7315,7 +7316,7 @@ function LionHunt() {
       const leaveOvertime = s.leaveT > balance.hunt.leaveOvertimeSeconds && !isOnScreen(s.lx, s.lz)
       if (Math.hypot(s.lx - pos.x, s.lz - pos.z) > offstageR || leaveOvertime) {
         s.mode = 'idle'
-        s.timer = 30 + Math.random() * 30
+        s.timer = 30 + gameRandom() * 30
         s.elderly = false // the stage is empty: no old hunter lingers into the next
         s.leaveHeading = undefined
         s.leaveT = 0

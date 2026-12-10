@@ -8,6 +8,7 @@
 // Mostly animation: the few game effects it causes (heard words through
 // hearUtterance, the loom's cloth record) go through the store.
 
+import { gameRandom } from '../../systems/gameRandom'
 import { usePlaceVisitEffect, usePlaceVisitMemo, usePlaceVisitScope } from './placeVisitScope'
 import { useVisitPresence } from './useVisitPresence'
 import { usePlaceGround } from './PlaceGroundContext'
@@ -2650,11 +2651,11 @@ export function TaskWalker({
     if (!tgt) {
       if (s.mode === 'go') {
         s.mode = 'take'
-        s.span = workSpan(5 + Math.random() * 5)
+        s.span = workSpan(5 + gameRandom() * 5)
         s.timer = TASK_LOAD_HANDLING.takeSeconds
       } else {
         s.mode = 'inside'
-        s.timer = 10 + Math.random() * 16
+        s.timer = 10 + gameRandom() * 16
       }
       return
     }
@@ -3018,7 +3019,7 @@ export function Walkers({
         s.mode === 'walk' && s.pause <= 0 && s.seg >= 1 && s.seg <= s.route.length - 3 &&
         !(import.meta.env.DEV && heldWalker.current === i),
     }))
-    for (const e of stepEncounters(board.current, view, loads.current, encounterWorld, tuning, dt, Math.random)) {
+    for (const e of stepEncounters(board.current, view, loads.current, encounterWorld, tuning, dt, gameRandom)) {
       encounterLog.current.push({ ...e, t, sim: lifeClock.current })
       if (encounterLog.current.length > 64) encounterLog.current.shift()
     }
@@ -3045,9 +3046,9 @@ export function Walkers({
         g.position.set(s.x, groundHeight(s.x, s.z), s.z)
         s.timer -= dt
         if (s.timer <= 0) {
-          const e = errands.length > 0 ? errands[Math.floor(Math.random() * errands.length)] : ([0, 2] as [number, number])
+          const e = errands.length > 0 ? errands[Math.floor(gameRandom() * errands.length)] : ([0, 2] as [number, number])
           // Route via a plaza-side midpoint, so walkers follow the lanes.
-          const mid: [number, number] = [e[0] * 0.4 + (Math.random() - 0.5) * 2.5, e[1] * 0.4 + 1 + (Math.random() - 0.5) * 2.5]
+          const mid: [number, number] = [e[0] * 0.4 + (gameRandom() - 0.5) * 2.5, e[1] * 0.4 + 1 + (gameRandom() - 0.5) * 2.5]
           // Start and end inside the dwelling: out through the door, back
           // in through the door (design.md §2).
           const inside: [number, number] = [def.home.x, def.home.z]
@@ -3095,7 +3096,7 @@ export function Walkers({
       if (!target) {
         // Fully inside the dwelling: disappear until the next outing.
         s.mode = 'inside'
-        s.timer = 7 + Math.random() * 14
+        s.timer = 7 + gameRandom() * 14
         return
       }
       const oldX = s.x
@@ -3116,7 +3117,7 @@ export function Walkers({
         s.seg++
         s.stuck = 0
         if (s.seg === 3) {
-          s.pause = 2.5 + Math.random() * 4 // linger at the errand
+          s.pause = 2.5 + gameRandom() * 4 // linger at the errand
           s.arrivals++
         }
       } else if (throughDoor) {
