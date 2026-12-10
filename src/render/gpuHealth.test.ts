@@ -44,7 +44,8 @@ afterEach(() => {
 
 describe('gpu health (device loss and uncaptured errors)', () => {
   it('records loss from the device promise even without the renderer callback', async () => {
-    const { promise, resolve } = Promise.withResolvers<{ reason: string; message: string }>()
+    let resolve!: (info: { reason: string; message: string }) => void
+    const promise = new Promise<{ reason: string; message: string }>((settle) => { resolve = settle })
     const check = checkGpuLossAfterStall({ backend: { device: { lost: promise } } })
     expect(isDeviceLost()).toBe(false)
     resolve({ reason: 'unknown', message: 'Instance dropped' })
@@ -56,7 +57,7 @@ describe('gpu health (device loss and uncaptured errors)', () => {
   it('bounds the wait for a live WebGPU device and checks WebGL context loss directly', async () => {
     vi.useFakeTimers()
     try {
-      const { promise } = Promise.withResolvers()
+      const promise = new Promise(() => {})
       const check = checkGpuLossAfterStall({ backend: { device: { lost: promise } } })
       await vi.advanceTimersByTimeAsync(1000)
       await check
