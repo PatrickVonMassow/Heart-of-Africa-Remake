@@ -78,12 +78,6 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1657. Shift+F8 diagnosis: spike attribution, seeded routes, readiness proof and the two-stage follow-up plan
-  Source: split from point 1653 on 10.12.2026 (owner decision under the standing split rule). Prerequisite: points 1653 and 1656. Scope = point 1653 scope items 4-8 and its high-hitch addendum, verbatim there: ordinary slow frames attributed (game-system, render-submit, GPU-pass, frame-interval, heap/GC, unattributed time, instrumentation overhead); seeded routes with triggers; readiness proof, cold costs separate, timeout invalidates the row; budget shares, shuffled order with interleaved baselines, 2x2 interaction blocks, environment logging; screening pass then rule-fixed dynamic follow-ups with a named reason each and the unmeasured remainder listed; every high hitch attributed, invisible hitch fixes marked.
-  Verifiable: Vitest for attribution, route plan, readiness rules, follow-up rules and report; Playwright run of a shortened diagnosis on WebGPU. Evidence: the user's run on the main PC with medium and high checked.
-  Criticality: high — split from priority point 1653, inherits its place.
-  Bundle: Steuerung & Performance.
-
 - [ ] 1658. F8 benchmark survives stalls and device loss, reports every abort, and leaves a drawing game
   Goal: the F8 benchmark runs through safely on the user's Intel Gen 8 PC (WebGPU, low preset). It is the user's final acceptance instrument after the Low retune of the companion request "Kairo auf dem Low-Preset unspielbar langsam auf dem Intel-Gen-8-PC"; this request lands first.
   Evidence: local/sehrLangsamerPC6.json (build 3eb75d2, copy from /backup/hoa/local/). The 4th phase settlement-standing (Cairo) never delivered a row; the JSON says only `aborted: true`, the reason went to a toast only. Afterwards the game showed no 3D picture, only the HTML building labels (dead canvas, presumably a GPU device loss not detected because the 20 s no-frames watchdog fired first). The user's first run the same morning ended INVALID ("no measurements").
