@@ -10,7 +10,7 @@
 // Math.random included (the run installs a seeded PRNG over it, and a leaked
 // one would silently derandomise every later session).
 import { launchVerifyBrowser, assertBackend } from './_browser.mjs'
-import { frameShutter } from './frameSubject.mjs'
+import { frameShutter, waitForSceneReady } from './frameSubject.mjs'
 import { fileURLToPath } from 'node:url'
 import { mkdir } from 'node:fs/promises'
 import { isWallCap, unmeasuredLine } from './load-proof-core.mjs'
@@ -826,7 +826,8 @@ if (section('diagnosis-attribution')) {
   // Start inside Cairo: the run must restore a place scene, not only the map.
   await page.evaluate(() => { const g = window.__game.getState(); if (g.mode !== 'place') g.enterPlace('cairo') })
   await page.waitForFunction(() => window.__game.getState().placeId === 'cairo', null, { timeout: 30000 })
-  await page.waitForTimeout(3000)
+  const cairoReady = await waitForSceneReady(page)
+  check('Cairo finished drawing before the diagnosis', !cairoReady.timedOut, cairoReady.reason ?? '')
   await page.evaluate(async () => {
     const { startBenchmark } = await import('/src/systems/benchmarkRun.ts')
     window.__diagnosisFrame = ({ phase, probe, stage }, frame) => {
@@ -900,9 +901,9 @@ if (section('diagnosis-attribution')) {
   })
   // The run restores the starting place; its ground must draw again after the report closes.
   await page.locator('.bench-report button', { hasText: /^Close$/ }).click()
-  await page.waitForTimeout(4000)
+  // The frame shutter waits for the restored scene to finish drawing.
   await frameShutter(page, OUT)(`1657-diagnosis-restored-place-${backend}`, {
-    element: 'canvas', label: 'Cairo with its ground after the diagnosis report closes',
+    element: 'canvas', sceneReady: true, label: 'Cairo with its ground after the diagnosis report closes',
   })
 }
 
