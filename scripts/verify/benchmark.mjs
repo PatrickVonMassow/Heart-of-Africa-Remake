@@ -696,11 +696,13 @@ if (section('preset-diagnosis')) {
   }
   const media = diagnosis.recovery.media ?? []
   const medium = diagnosis.sections.find(({ preset }) => preset === 'medium')
+  const savannaPlan = medium.plan.find(({ phase }) => phase === 'savanna-standing')
+  const baselineCount = savannaPlan.probes.filter(({ kind }) => kind === 'baseline').length
   const cpu = medium.phases.flatMap(({ rankedSingleLevers }) => rankedSingleLevers)
   for (const name of ['figure-instancing', 'dressing-instancing', 'floraDensity', 'offscreenBehaviourInterval',
     'terrainBuildBudgetMs', 'terrainBuildSliced', 'sun-shadows-every-other-frame', 'batchSettlementBuildings']) {
     const comparison = cpu.find(({ probe }) => probe === name)?.cpuComparison
-    check(`medium CPU A/B records both arms for ${name}`, comparison?.baseline?.length === 3 &&
+    check(`medium CPU A/B records both arms for ${name}`, comparison?.baseline?.length === baselineCount &&
       comparison.variant.length === 2 && [...comparison.baseline, ...comparison.variant].every(
         ({ draws, instances, buildBacklog }) => draws > 0 && Number.isInteger(instances) &&
           (name.startsWith('terrainBuild') ? Number.isInteger(buildBacklog) : true),
@@ -822,6 +824,15 @@ if (section('diagnosis-attribution')) {
   const backend = isWebGPU ? 'webgpu' : 'webgl'
   await page.evaluate(async () => {
     const { startBenchmark } = await import('/src/systems/benchmarkRun.ts')
+    window.__diagnosisFrame = ({ phase, probe, stage }, frame) => {
+      if (stage !== 'sample' || phase !== 'savanna-standing' ||
+        !/^medium-baseline(?:-i\d+|-middle|-end)?$/.test(probe)) return
+      // Make savings qualify even on a vsync-capped adapter. One distinctly
+      // longer interval also exercises the live hitch recorder.
+      const duration = probe === 'medium-baseline' && frame === 2 ? 850 : 65
+      const end = performance.now() + duration
+      while (performance.now() < end) { /* deliberate baseline CPU workload */ }
+    }
     void startBenchmark({ diagnosis: true, short: true, presets: ['medium'], routes: ['savanna-standing', 'giza'] })
   })
   await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null,
@@ -861,11 +872,17 @@ if (section('diagnosis-attribution')) {
     JSON.stringify(baselineKeys.sort()) === JSON.stringify(environmentKeys.sort()) &&
     analysis.environment.samples.every((e) => e.canvas.width > 0 && e.cpuReferenceMs > 0),
   JSON.stringify({ baselineKeys, environmentKeys }))
-  check('every follow-up names its rule and reason, the remainder is listed', analysis.followUps !== null &&
-    [...analysis.followUps.planned, ...analysis.followUps.unmeasured].every(({ rule, reason }) => rule && reason) &&
-    analysis.followUps.unmeasured.every(({ why }) => why), JSON.stringify(analysis.followUps).slice(0, 400))
-  check('every hitch carries a cause and a fix class', analysis.hitches.every(({ cause, fix }) => cause && fix),
-    JSON.stringify(analysis.hitches.slice(0, 2)))
+  const followUps = analysis.followUps
+  check('qualifying savings produce a measured longer repeat', followUps?.planned.some(({ rule, route, reason, measured }) =>
+    rule === 'promising-repeat' && route === 'savanna-standing' && reason && measured),
+  JSON.stringify(followUps?.planned.slice(0, 3)))
+  check('the selected winning stack reports its missing second route', followUps?.unmeasured.some(({ rule, route, probe, reason, why }) =>
+    rule === 'winner-second-route' && route === 'dense-herd' && probe === 'winner-savanna-standing' && reason &&
+    why === 'Second route is outside this run'), JSON.stringify(followUps?.unmeasured.slice(-3)))
+  check('the injected baseline hitch identifies CPU work and its fix class', analysis.hitches.some((hitch) =>
+    hitch.source === 'frame-gap' && hitch.phase === 'savanna-standing' && hitch.probe === 'medium-baseline' &&
+    hitch.ms >= 850 && hitch.cause === 'CPU work' && hitch.fix === 'spread-frame-work' && hitch.invisibleFix === true),
+  JSON.stringify(analysis.hitches.filter(({ probe }) => probe === 'medium-baseline').slice(0, 6)))
   const { writeFile } = await import('node:fs/promises')
   const output = new URL('../../local/verify-diagnosis/', import.meta.url)
   await mkdir(output, { recursive: true })
