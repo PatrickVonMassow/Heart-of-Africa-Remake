@@ -13,6 +13,9 @@ import type { FormId } from '../world/forms'
 import type { FindId } from '../world/finds'
 import type { ActorKind } from '../systems/actorLabels'
 
+import type { AttributionCause } from '../systems/diagnosisAttribution'
+import type { FollowUpRule } from '../systems/diagnosisFollowUps'
+
 /**
  * Grammatical gender of a noun. German inflects the hold-key layer's qualifier by
  * it — "Toter Elefant", "Tote Giraffe", "Totes Zebra" — which is why every
@@ -347,6 +350,31 @@ export interface Strings {
       desertStanding: string
       savannaDriving: string
       settlementStanding: string
+      denseHerd: string
+      streamingTraversal: string
+      firstPersonGlare: string
+      heavyRain: string
+      nightCampfire: string
+      grassFire: string
+      giza: string
+      spring: string
+    }
+    diagnosisAnalysis: {
+      causes: Record<AttributionCause, string>
+      rules: Record<FollowUpRule, string>
+      reasons: Record<FollowUpRule, (args: readonly string[]) => string>
+      none: string
+      over: (share: string, line: number) => string
+      budget: (phase: string, shares: string, hitches: string, causes: string, unattributed: string, overhead: string) => string
+      hitches: (preset: string, count: number, unknown: number, neutral: number, visible: number) => string
+      readiness: (preset: string, firstUse: number, invalid: number) => string
+      followUps: (preset: string, planned: number, measured: number, unmeasured: number) => string
+      followUp: (rule: string, route: string, probe: string, detail: string) => string
+      unmeasured: (rule: string, route: string, probe: string, detail: string) => string
+      budgetSpent: (minutes: number) => string
+      routeExcluded: string
+      interaction: (route: string, pair: string, ms: string, additive: boolean) => string
+      drift: (preset: string, reference: string, dimensionsChanged: boolean) => string
     }
     /** Estimated time left, `m:ss`. */
     remaining: (time: string) => string

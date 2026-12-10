@@ -1,3 +1,4 @@
+import { gameRandom } from '../../systems/gameRandom'
 // The predator's give-up out of a calf chase (design.md §19, §19.5, §19.16):
 // the shared walk-off start of a swim escape and a crocodile steal.
 
@@ -6,7 +7,7 @@
 export function leaveHeading(x: number, z: number, px: number, pz: number): number {
   const dx = x - px
   const dz = z - pz
-  if (Math.hypot(dx, dz) < 1e-3) return Math.random() * Math.PI * 2
+  if (Math.hypot(dx, dz) < 1e-3) return gameRandom() * Math.PI * 2
   return Math.atan2(dx, dz)
 }
 

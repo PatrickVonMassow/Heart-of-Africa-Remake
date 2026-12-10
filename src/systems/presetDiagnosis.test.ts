@@ -1,3 +1,4 @@
+import { analyseRow } from './diagnosisAnalysis'
 import { newDiagnosisRecovery } from './diagnosisRecovery'
 import { describe, expect, it } from 'vitest'
 import { BENCH_PHASES, frameStats, type BenchRow } from './benchmark'
@@ -50,8 +51,10 @@ describe('preset diagnosis plan', () => {
   it('gives every preset its own baselines and measures the detailed levers only where they exist', () => {
     for (const preset of ['medium', 'high'] as const) {
       const plan = diagnosisPhasePlan(savanna, preset)
-      expect(plan.filter((probe) => probe.kind === 'baseline').map((probe) => probe.name))
-        .toEqual([`${preset}-baseline`, `${preset}-baseline-middle`])
+      const baselines = plan.filter((probe) => probe.kind === 'baseline').map((probe) => probe.name)
+      expect(baselines.slice(0, 2)).toEqual([`${preset}-baseline`, `${preset}-baseline-i1`])
+      expect(baselines).toContain(`${preset}-baseline-middle`)
+      expect(new Set(baselines).size).toBe(baselines.length)
       expect(diagnosisEndBaseline(preset).name).toBe(`${preset}-baseline-end`)
       expect(plan.map((probe) => probe.name)).toEqual(expect.arrayContaining([
         'terrain-biplanar-off', 'terrain-lambert', 'sea-swell-off', 'sea-bathymetry-constant', 'dpr-0.5',
@@ -85,6 +88,25 @@ describe('preset diagnosis plan', () => {
     expect(resumed.framesDone).toBe(67)
     expect(resumed.remainingMs).toBe((resumed.configCount - 1) * 12_000)
   })
+  it('includes extra follow-up samples in the total, in-flight estimate and completed attempts', () => {
+    const recovery = newDiagnosisRecovery()
+    const before = diagnosisProgress(true, recovery, 0)
+    recovery.followUps = { low: { budgetMs: 120_000, estimateMsPerProbe: 1000, unmeasured: [], planned: [{
+      rule: 'promising-repeat', route: 'savanna-standing', reason: 'savings',
+      probe: { name: 'sky-last-long', pass: 3, sampleFactor: 3 },
+    }] } }
+    const { settle, sample } = diagnosisFrameCounts(true)
+    const length = settle + sample * 3
+    expect(diagnosisProgress(true, recovery, 0, length - 1)).toMatchObject({
+      framesTotal: before.framesTotal + length, framesDone: length - 1, remainingMs: before.remainingMs + 167,
+    })
+    recovery.attempts.push({ preset: 'low', phase: 'savanna-standing', probe: 'sky-last-long',
+      pass: 3, retry: false, stage: 'sample', status: 'errored' })
+    expect(diagnosisProgress(true, recovery, 1000)).toMatchObject({ framesTotal: before.framesTotal + length * 2, framesDone: length })
+    recovery.attempts.push({ ...recovery.attempts[0], retry: true, status: 'measured' })
+    expect(diagnosisProgress(true, recovery, 2000)).toMatchObject({ framesTotal: before.framesTotal + length * 2, framesDone: length * 2 })
+  })
+
 })
 
 it('plans no detailed-terrain lever on the Low travel route with its simple terrain', () => {
@@ -180,6 +202,9 @@ describe('preset diagnosis report', () => {
     expect(parsed.summary).toContain('savanna-standing · target missed at the baseline · 0.0 % above 30 fps · ' +
       '0.0 % below 20 fps · 0 drops below 10 fps · 0 drops below 5 fps')
     expect(parsed.summary).toContain('desert-standing · medium baseline not measured')
+    expect(parsed.summary).toContain('medium · 0 hitches attributed (0 without a known fix class) · 0 picture-neutral hitch fixes · 0 visible ones need the user\'s OK')
+    expect(parsed.sections[0].analysis).toMatchObject({ routes: ['savanna-standing', 'desert-standing', 'savanna-driving', 'settlement-standing'],
+      followUps: null, invalidRows: [], budgetLinesMs: [10, 16.7, 33.3, 50] })
   })
 
   it.each(['escape', 'device-loss', 'error'] as const)('keeps completed rows in the %s checkpoint', (reason) => {
@@ -230,4 +255,17 @@ it('allows the WebGL 2 program release queue to drain for split batches', () => 
   expect(diagnosisReadinessFrames(180, true, probe)).toBe(720)
   expect(diagnosisReadinessFrames(180, false, probe)).toBe(180)
   expect(diagnosisReadinessFrames(180, true, { name: 'medium-baseline' })).toBe(180)
+})
+
+it('prints the route budget and attribution from a valid alternate baseline', () => {
+  const opening = { ...row('low-baseline', savanna.name, 16), readyTimeout: true }
+  const middle = { ...row('low-baseline-middle', savanna.name, 18),
+    analysis: analyseRow('low', [{ intervalMs: 50, cpuMs: 40, updateMs: 35, submitMs: 5,
+      gpuPasses: null, heapDeltaBytes: null, overheadMs: 0.1 }]) }
+  const recovery = newDiagnosisRecovery(['low'])
+  const detail = { ...row('low-baseline-detail', savanna.name, 50), diagnosisPass: 3 }
+  const { summary, sections } = JSON.parse(diagnosisReportJson({ ...metrics, rows: [opening, middle, detail] },
+    'completed', null, [], null, recovery))
+  expect(sections[0].phases[0].drift.readings.map(({ config }: BenchRow) => config)).toEqual(['low-baseline-middle'])
+  expect(summary.find((line: string) => line.startsWith('savanna-standing · budget'))).toContain('game systems 1')
 })

@@ -135,7 +135,8 @@ export function benchNativePixelRatio(devicePixelRatio: number | undefined): num
 /** Preset order: low before the lever sweep, high and medium afterwards. */
 export const BENCH_PRESET_LEVELS = ['low', 'high', 'medium'] as const satisfies readonly DetailLevel[]
 
-export type BenchPhaseName = 'savanna-standing' | 'desert-standing' | 'savanna-driving' | 'settlement-standing'
+export type BenchPhaseName = 'savanna-standing' | 'desert-standing' | 'savanna-driving' | 'settlement-standing' |
+  import('./diagnosisRoutes').DiagnosisRouteName
 
 export interface BenchPhase {
   name: BenchPhaseName
@@ -210,6 +211,14 @@ export function benchTrisStable(history: readonly number[], stableFrames: number
   const max = Math.max(...tail)
   const min = Math.min(...tail)
   return min > 0 && max - min <= max * tolerance
+}
+
+/** Standing-probe readiness. An empty probe draws no geometry, so it is
+ *  ready after `stableFrames` consecutive warm frames rather than on a
+ *  non-zero triangle count (which it may never reach). Pure. */
+export function benchStandingReady(history: readonly number[], warmFrames: number, empty: boolean,
+  stableFrames: number, tolerance: number): boolean {
+  return empty ? warmFrames >= stableFrames : benchTrisStable(history, stableFrames, tolerance)
 }
 
 /** One readiness reading: while shader pipelines still compile, the renderer
@@ -509,6 +518,8 @@ export interface BenchRow {
   /** Settlement rows: true when the readiness wait hit its cap and the sample
    *  may still show a half-built scene (point 1561). */
   readyTimeout?: boolean
+  /** Shift+F8: slow-frame attribution, budget shares and attributed hitches of the sampled frames. */
+  analysis?: import('./diagnosisAnalysis').DiagnosisRowAnalysis
   /** Settlement rows: journal entries added and money gained by the entry
    *  itself — 0/0 is the proof of the later-entry path (point 1561). */
   entryCost?: { journal: number; money: number }

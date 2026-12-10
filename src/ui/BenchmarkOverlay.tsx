@@ -17,6 +17,7 @@ import { diagnosisMediaArchive, type DiagnosisMedia } from '../systems/diagnosis
 import { downloadBenchmarkBlob, downloadBenchmarkFile } from '../systems/diagnosisStartup'
 import { startBenchmarkSafely } from '../systems/startBenchmark'
 import { DIAGNOSIS_PRESETS, type DiagnosisPreset } from '../systems/presetDiagnosis'
+import { diagnosisAnalysisLines, type DiagnosisDigestSection } from '../systems/diagnosisDigest'
 import type { Strings } from '../i18n/types'
 
 function phaseLabel(t: Strings, phase: string): string {
@@ -25,13 +26,21 @@ function phaseLabel(t: Strings, phase: string): string {
     'desert-standing': t.benchmark.phases.desertStanding,
     'savanna-driving': t.benchmark.phases.savannaDriving,
     'settlement-standing': t.benchmark.phases.settlementStanding,
+    'dense-herd': t.benchmark.phases.denseHerd,
+    'streaming-traversal': t.benchmark.phases.streamingTraversal,
+    'first-person-glare': t.benchmark.phases.firstPersonGlare,
+    'heavy-rain': t.benchmark.phases.heavyRain,
+    'night-campfire': t.benchmark.phases.nightCampfire,
+    'grass-fire': t.benchmark.phases.grassFire,
+    giza: t.benchmark.phases.giza,
+    spring: t.benchmark.phases.spring,
   }
   return map[phase as BenchPhaseName] ?? phase
 }
 
 /** The digest the report file carries as its first key — shown for a glance
  *  check before the file is sent on, together with the series to read. */
-function reportDigest(json: string): {
+function reportDigest(json: string, t: Strings): {
   summary: string
   headline: BenchHeadline | null
   gpuReason: string
@@ -41,13 +50,20 @@ function reportDigest(json: string): {
   try {
     const parsed = JSON.parse(json) as {
       summary?: string[]
+      sections?: DiagnosisDigestSection[]
       headline?: BenchHeadline
       gpuTiming?: { reason?: string }
       lowProfile?: BenchLowProfile | null
       recovery?: { media?: DiagnosisMedia[] }
     }
+    const summary = parsed.summary ?? []
+    for (const { preset, analysis, analysisSummary } of [...parsed.sections ?? []].reverse()) {
+      if (!analysisSummary) continue
+      summary.splice(analysisSummary.start, analysisSummary.count, ...diagnosisAnalysisLines(analysis, preset,
+        t.benchmark.diagnosisAnalysis, (phase) => phaseLabel(t, phase), t.benchmark.diagnosisPicker.presets[preset]))
+    }
     return {
-      summary: (parsed.summary ?? []).join('\n'),
+      summary: summary.join('\n'),
       headline: parsed.headline ?? null,
       gpuReason: parsed.gpuTiming?.reason ?? '',
       lowProfile: parsed.lowProfile ?? null,
@@ -107,7 +123,7 @@ export function BenchmarkOverlay() {
   const [exportingMedia, setExportingMedia] = useState(false)
 
   if (report) {
-    const digest = reportDigest(report.json)
+    const digest = reportDigest(report.json, t)
     // Which of the three measured series actually answers the question — said
     // outright, so nobody reads a vsync-capped wall clock as a verdict.
     const headlineNote =
@@ -181,7 +197,8 @@ export function BenchmarkOverlay() {
   }
 
   if (!progress) return picker ? <DiagnosisPicker /> : null
-  const pct = progress.framesTotal > 0 ? Math.round((progress.framesDone / progress.framesTotal) * 100) : 0
+  const percent = progress.framesTotal > 0 ? progress.framesDone / progress.framesTotal * 100 : 0
+  const pct = progress.diagnosis ? Math.floor(percent) : Math.round(percent)
   return (
     <div className="dialog-backdrop bench-backdrop">
       <div className="dialog bench-progress">

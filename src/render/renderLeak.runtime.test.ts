@@ -47,7 +47,7 @@ async function harness(webgpu = true, initialMode: 'travel' | 'place' = 'travel'
   const state = () =>
     (window as unknown as { __renderLeak: { state: () => Record<string, { history: unknown[] }> } }).__renderLeak.state()
   tick()
-  return { gl, go, tick, asserts, state, useUi }
+  return { gl, go, tick, asserts, state, useGame, useUi }
 }
 
 beforeEach(() => {
@@ -108,6 +108,53 @@ describe('render leak watch, live', () => {
     h.tick()
     h.go('travel')
     h.gl.info.memory.textures = 105 + 10 // the pending uploads landed; nothing left behind
+    h.tick()
+    expect(h.state().textureReturn.history).toHaveLength(0)
+    expect(h.asserts()).not.toContain('render-texture-return-leak')
+  })
+
+  it('does not use the old travel view when a route jumps straight into Giza', async () => {
+    const h = await harness()
+    h.useGame.getState().debugJumpTo(-2.5, 34)
+    h.tick()
+    h.useGame.getState().debugJumpTo(29.98, 30.59)
+    h.go('place', 'giza')
+    h.tick()
+    h.go('travel')
+    h.gl.info.memory.textures = 120
+    h.tick()
+    expect(h.state().textureReturn.history).toHaveLength(0)
+    expect(h.asserts()).not.toContain('render-texture-return-leak')
+
+    h.go('place', 'giza')
+    h.tick()
+    h.go('travel')
+    h.gl.info.memory.textures = 130
+    h.tick()
+    expect(h.state().textureReturn.history).toEqual([expect.objectContaining({ entry: 120, back: 130, verdict: 'leak' })])
+  })
+
+  it('does not charge new travel scenery that streams in after leaving Giza to the visit', async () => {
+    const h = await harness()
+    h.useGame.getState().debugJumpTo(29.98, 30.59)
+    h.tick()
+    h.go('place', 'giza')
+    h.tick()
+    h.go('travel')
+    h.tick(2)
+    h.useGame.getState().debugJumpTo(-2.5, 34)
+    h.gl.info.memory.textures = 120
+    h.tick()
+    expect(h.state().textureReturn.history).toHaveLength(0)
+    expect(h.asserts()).not.toContain('render-texture-return-leak')
+  })
+
+  it('discards the pending return when diagnosis restores the player world', async () => {
+    const h = await harness()
+    h.go('place', 'giza')
+    h.tick()
+    h.useGame.setState(({ seed }) => ({ mode: 'travel', placeId: null, seed: seed + 1 }))
+    h.gl.info.memory.textures = 120
     h.tick()
     expect(h.state().textureReturn.history).toHaveLength(0)
     expect(h.asserts()).not.toContain('render-texture-return-leak')

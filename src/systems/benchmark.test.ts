@@ -23,6 +23,7 @@ import {
   benchNativePixelRatio,
   benchFrameCounts,
   benchReadyBudget,
+  benchStandingReady,
   benchTrisStable,
   benchFrameReady,
   benchReadinessPush,
@@ -705,5 +706,16 @@ describe('settlement readiness and the later-entry path (point 1561)', () => {
     g().enterPlace(BENCH_SETTLEMENT_PLACE)
     expect(localStorage.length).toBeGreaterThan(0)
     balance.randomEventsEnabled = true
+  })
+})
+
+describe('benchStandingReady', () => {
+  it('readies an empty probe on warm frames although it draws no triangles', () => {
+    expect(benchStandingReady([0, 0, 0, 0, 0, 0], 6, true, 6, 0.02)).toBe(true)
+    expect(benchStandingReady([0, 0, 0], 3, true, 6, 0.02)).toBe(false)
+  })
+  it('keeps the triangle-stability rule for a probe that draws geometry', () => {
+    expect(benchStandingReady([0, 0, 0, 0, 0, 0], 6, false, 6, 0.02)).toBe(false)
+    expect(benchStandingReady([500, 500, 500, 500, 500, 500], 6, false, 6, 0.02)).toBe(true)
   })
 })

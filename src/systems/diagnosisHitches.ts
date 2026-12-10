@@ -108,24 +108,34 @@ export function captureDiagnosisHitches(
     return targetSetSize.call(this, width, height, depth)
   }
   const hooks: Array<() => void> = []
-  const watch = (owner: object | undefined, name: string, mark: () => void) => {
+  const watch = (owner: object | undefined, name: string, mark: () => void, canvas?: { width: number; height: number }) => {
     const target = owner as Record<string, unknown> | undefined
     const original = target?.[name]
     if (!target || typeof original !== 'function') return
     const own = Object.hasOwn(target, name)
     target[name] = function (this: unknown, ...args: unknown[]) {
-      mark()
-      return original.apply(this, args)
+      const width = canvas?.width
+      const height = canvas?.height
+      if (!canvas) mark()
+      const result = original.apply(this, args)
+      if (canvas && (canvas.width !== width || canvas.height !== height)) mark()
+      return result
     }
     hooks.push(() => {
       if (own) target[name] = original
       else delete target[name]
     })
   }
-  watch(renderer as object, 'setSize', () => { resized = true })
-  watch(renderer as object, 'setPixelRatio', () => { resized = true })
-  watch((renderer as { backend?: object }).backend, 'createRenderPipeline', () => { compiled = true })
-  watch((renderer as { backend?: object }).backend, 'createComputePipeline', () => { compiled = true })
+  const { domElement: canvas, backend } = renderer as { domElement?: { width: number; height: number }; backend?: object }
+  // Shadow and post passes restore the same pixel ratio every frame. Only
+  // a changed drawing buffer is evidence of a canvas resize.
+  if (canvas) {
+    const markResize = () => { resized = true }
+    watch(renderer as object, 'setSize', markResize, canvas)
+    watch(renderer as object, 'setPixelRatio', markResize, canvas)
+  }
+  watch(backend, 'createRenderPipeline', () => { compiled = true })
+  watch(backend, 'createComputePipeline', () => { compiled = true })
   const unwatchNodes = watchProgramBuilds(renderer, () => { compiled = true })
 
   const reconcile = (gpu: (frame: number) => number | null) => {

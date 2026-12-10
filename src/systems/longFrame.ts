@@ -64,9 +64,26 @@ const LOG_CAP = 100
 
 /** Add `ms` of main-thread work by `system` to the current frame window. */
 export function markFrameWork(system: FrameSystem, ms: number): void {
+  if (detailTiming) detailLedger[system] = (detailLedger[system] ?? 0) + ms
   if (!import.meta.env.DEV) return
   work[system] = (work[system] ?? 0) + ms
   ledger[system] = (ledger[system] ?? 0) + ms
+}
+
+/** Shift+F8 follow-ups switch per-system timing on in production too, only
+ *  for the probes of routes with spikes; its own ledger leaves the DEV one alone. */
+let detailTiming = false
+const detailLedger: Partial<Record<FrameSystem, number>> = {}
+
+export function setDetailFrameTiming(on: boolean): void {
+  detailTiming = on
+  for (const k of Object.keys(detailLedger) as FrameSystem[]) delete detailLedger[k]
+}
+
+export function takeDetailLedger(): Partial<Record<FrameSystem, number>> {
+  const out = { ...detailLedger }
+  for (const k of Object.keys(detailLedger) as FrameSystem[]) delete detailLedger[k]
+  return out
 }
 
 /** Return and clear the per-system milliseconds booked since the last call. */
@@ -77,9 +94,19 @@ export function takeFrameLedger(): Partial<Record<FrameSystem, number>> {
 }
 
 /** Wrap a frame callback so its main-thread time is booked as `system` work.
- *  Production gets the callback itself — no wrapper, no clock reads. */
+ *  Production reads no clock unless diagnosis detail timing is on. */
 export function timedFrame<A extends unknown[]>(system: FrameSystem, fn: (...args: A) => void): (...args: A) => void {
-  if (!import.meta.env.DEV) return fn
+  if (!import.meta.env.DEV) {
+    return (...args: A) => {
+      if (!detailTiming) return fn(...args)
+      const t0 = performance.now()
+      try {
+        fn(...args)
+      } finally {
+        markFrameWork(system, performance.now() - t0)
+      }
+    }
+  }
   return (...args: A) => {
     const t0 = performance.now()
     try {

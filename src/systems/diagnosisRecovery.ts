@@ -36,6 +36,13 @@ export interface DiagnosisRecovery {
   restoreFailures?: Array<DiagnosisJob & { reason: string }>
   setupFailures?: Array<DiagnosisPosition & { reason: string }>
   finishReason?: string
+  /** The routes this run measures, in run order; fixed at the start (absent: the four F8 phases). */
+  routes?: string[]
+  /** Frozen follow-up plans per preset, decided once its screening finished. */
+  followUps?: Partial<Record<DiagnosisPreset, import('./diagnosisFollowUps').FollowUpPlan>>
+  coldCosts?: import('./diagnosisReadiness').ColdCost[]
+  invalidRows?: import('./diagnosisAnalysis').DiagnosisInvalidRow[]
+  environment?: import('./diagnosisDesign').EnvironmentSample[]
 }
 
 export function newDiagnosisRecovery(presets: DiagnosisPreset[] = ['low']): DiagnosisRecovery {

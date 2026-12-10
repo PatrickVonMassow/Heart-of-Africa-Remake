@@ -1,6 +1,11 @@
-import { DIAGNOSIS_FPS_LEVELS, DIAGNOSIS_FPS_TARGETS } from '../config/balance'
+import { DIAGNOSIS_ANALYSIS, DIAGNOSIS_FPS_LEVELS, DIAGNOSIS_FPS_TARGETS } from '../config/balance'
+import { hashSeed, interleave, seededShuffle } from './diagnosisDesign'
+import { diagnosisRunRoutes, isTriggerRoute } from './diagnosisRoutes'
+import { diagnosisAnalysisSection } from './diagnosisAnalysis'
+import { diagnosisAnalysisLines } from './diagnosisDigest'
+import { en } from '../i18n/en'
 import { QUALITY_PRESETS, type DetailLevel, type QualityPreset } from '../config/quality'
-import { BENCH_PHASES, benchFilename, benchRemainingMs, frameStats, type BenchPhase, type BenchReport, type BenchRow } from './benchmark'
+import { benchFilename, benchRemainingMs, frameStats, type BenchPhase, type BenchReport, type BenchRow } from './benchmark'
 
 import type { DiagnosisLoaf } from './diagnosisHitches'
 import { diagnosisPhaseResults } from './diagnosisResults'
@@ -15,7 +20,7 @@ export type DiagnosisPreset = DetailLevel
 /** Run order of the selectable presets: the cheapest first. */
 export const DIAGNOSIS_PRESETS = ['low', 'medium', 'high'] as const satisfies readonly DiagnosisPreset[]
 
-export function diagnosisBaseline(preset: DiagnosisPreset, at?: 'middle' | 'end'): string {
+export function diagnosisBaseline(preset: DiagnosisPreset, at?: 'middle' | 'end' | `i${number}` | 'drift' | 'detail'): string {
   return `${preset}-baseline${at ? `-${at}` : ''}`
 }
 
@@ -61,6 +66,10 @@ export interface DiagnosisProbe {
   visualOnly?: boolean
   clip?: boolean
   cpu?: boolean
+  /** Follow-up stage: sample this many times the usual frames. */
+  sampleFactor?: number
+  /** Follow-up stage: per-system timing and per-frame detail switched on. */
+  detail?: boolean
 }
 
 /** A probe left out of a preset's plan because it would sample that preset's
@@ -91,9 +100,21 @@ export function simpleMaterialNoOp(preset: DiagnosisPreset, lever: string): bool
     (QUALITY_PRESETS[preset].simpleSea && DETAILED_SEA_LEVERS.has(lever))
 }
 
+function catalogueProbes(phase: BenchPhase, preset: DiagnosisPreset): DiagnosisProbe[] {
+  return [...diagnosisQualityCoverage(preset), ...diagnosisPassCoverage(preset), ...diagnosisBatchCoverage].flatMap((entry): DiagnosisProbe[] => {
+    if (entry.scene !== phase.name || (entry.status !== 'measured' && entry.status !== 'visual-only') || entry.probe === 'dprCap') return []
+    return [{ name: entry.probe, quality: entry.quality, render: entry.render, clip: entry.clip, cpu: entry.cpu, visualOnly: entry.status === 'visual-only' || undefined }]
+  })
+}
+
 /** The probes one preset measures in one phase, and the ones it omits as no-ops. */
 export function diagnosisProbeCoverage(phase: BenchPhase, preset: DiagnosisPreset) {
   const omitted: DiagnosisOmission[] = []
+  if (isTriggerRoute(phase)) {
+    // A trigger route screens only the catalogue levers whose active scene it is.
+    return { omitted, probes: [{ name: diagnosisBaseline(preset), kind: 'baseline' as const },
+      ...catalogueProbes(phase, preset)] }
+  }
   const { dprCap } = QUALITY_PRESETS[preset]
   const dpr = DPR_PROBES.filter((pixelRatio) => {
     if (pixelRatio < (dprCap ?? 1)) return true
@@ -115,10 +136,7 @@ export function diagnosisProbeCoverage(phase: BenchPhase, preset: DiagnosisPrese
     { name: 'flat-terrain', flat: 'terrain' },
     ...(phase.placeId ? [] : [{ name: 'flat-sea', flat: 'sea' as const }]),
     ...dpr.map((pixelRatio) => ({ name: `dpr-${pixelRatio}`, pixelRatio })),
-    ...[...diagnosisQualityCoverage(preset), ...diagnosisPassCoverage(preset), ...diagnosisBatchCoverage].flatMap((entry): DiagnosisProbe[] => {
-      if (entry.scene !== phase.name || (entry.status !== 'measured' && entry.status !== 'visual-only') || entry.probe === 'dprCap') return []
-      return [{ name: entry.probe, quality: entry.quality, render: entry.render, clip: entry.clip, cpu: entry.cpu, visualOnly: entry.status === 'visual-only' || undefined }]
-    }),
+    ...catalogueProbes(phase, preset),
     ...([
       ...SKY_LEVERS,
       ...(phase.placeId ? ['terrain-front-side', 'terrain-lambert', 'water-octaves-1', 'river-detail-off'] as const : travelLevers),
@@ -156,11 +174,18 @@ export function diagnosisPhasePlan(phase: BenchPhase, preset: DiagnosisPreset): 
   const controls = probes.filter(({ name }) => name === 'dpr-0.6-fog-canvas' || name === 'dpr-0.5-flat-terrain-lighting')
   const single = probes.filter((probe) => !controls.includes(probe) && !probe.visualOnly)
   const visual = probes.filter((probe) => probe.visualOnly)
+  // Screening order is shuffled per preset, phase and pass with a fixed seed,
+  // and interleaved baselines bracket drift (Sol A7, A8).
+  let interleaved = 0
+  const pass = (n: 1 | 2) => interleave(
+    seededShuffle(single, hashSeed(preset, phase.name, n)).map((probe) => ({ ...probe, kind: 'single' as const, pass: n })),
+    DIAGNOSIS_ANALYSIS.baselineEvery,
+    (): DiagnosisProbe => ({ name: diagnosisBaseline(preset, `i${++interleaved}`), kind: 'baseline', pass: 1 }))
   return [
     { ...baseline, pass: 1 },
-    ...single.map((probe) => ({ ...probe, kind: 'single' as const, pass: 1 })),
+    ...pass(1),
     { name: diagnosisBaseline(preset, 'middle'), kind: 'baseline', pass: 1 },
-    ...single.map((probe) => ({ ...probe, kind: 'single' as const, pass: 2 })),
+    ...pass(2),
     ...controls.map((probe) => ({ ...probe, pass: 1 })),
     ...visual.map((probe) => ({ ...probe, pass: 1 })),
   ]
@@ -185,22 +210,31 @@ export function diagnosisProgress(
 ) {
   const { settle, sample } = diagnosisFrameCounts(short)
   const framesPerProbe = settle + sample
-  const attempts = new Set<string>()
+  const followUpFrames = new Map<string, number>()
+  for (const preset of recovery.presets) {
+    for (const { route, probe } of recovery.followUps?.[preset]?.planned ?? []) {
+      followUpFrames.set(`${preset}/${route}/${probe.name}/${probe.pass ?? 3}`, settle + sample * (probe.sampleFactor ?? 1))
+    }
+  }
+  const attempts = new Map<string, number>()
   const retries = new Set<string>()
   for (const attempt of recovery.attempts) {
     const { preset, phase, probe, pass, retry, status } = attempt
     const key = `${preset}/${phase}/${probe}/${pass}`
-    if (status !== 'page-died') attempts.add(`${key}/${retry}`)
+    if (status !== 'page-died') attempts.set(`${key}/${retry}`, followUpFrames.get(key) ?? framesPerProbe)
     if (retry || status === 'errored' || status === 'stalled' || status === 'device-loss') retries.add(key)
     if (!retry && (status === 'measured' || status === 'skipped')) retries.delete(key)
   }
-  const configCount = recovery.presets.reduce((sum, preset) => sum + BENCH_PHASES.reduce((total, phase) =>
+  const routes = diagnosisRunRoutes(recovery)
+  const configCount = followUpFrames.size + recovery.presets.reduce((sum, preset) => sum + routes.reduce((total, phase) =>
     total + diagnosisPhasePlan(phase, preset).length + 1 +
     (recovery.ladder[diagnosisLadderKey(preset, phase.name)]?.length ??
       diagnosisLadderRatios(preset).length * diagnosisProbes(phase, preset).filter((probe) => probe.levers).length), 0),
   retries.size)
-  const framesTotal = configCount * framesPerProbe
-  const framesDone = Math.min(framesTotal, attempts.size * framesPerProbe + probeFrames)
+  const totalExtra = [...followUpFrames.values(), ...Array.from(retries, (key) => followUpFrames.get(key) ?? framesPerProbe)]
+    .reduce((extra, frames) => extra + frames - framesPerProbe, 0)
+  const framesTotal = configCount * framesPerProbe + totalExtra
+  const framesDone = Math.min(framesTotal, [...attempts.values()].reduce((total, frames) => total + frames, probeFrames))
   // Seed the estimate from the observed route until this run has a completed probe.
   const remainingMs = attempts.size === 0 || activeMs <= 0
     ? Math.round((framesTotal - framesDone) / framesPerProbe * (short ? 1000 : 18_000))
@@ -379,13 +413,15 @@ export function diagnosisReportJson(
     presetValues: QUALITY_PRESETS[preset],
     coverage: [...diagnosisQualityCoverage(preset), ...diagnosisPassCoverage(preset), ...diagnosisBatchCoverage],
     target: { ...DIAGNOSIS_FPS_TARGETS[preset], text: diagnosisTargetText(preset) },
-    plan: BENCH_PHASES.map((phase) => ({
+    plan: diagnosisRunRoutes(recovery).map((phase) => ({
       phase: phase.name, place: phase.placeId ?? null,
       probes: [...diagnosisPhasePlan(phase, preset), ...(recovery.ladder[diagnosisLadderKey(preset, phase.name)] ?? []),
         diagnosisEndBaseline(preset)],
       omitted: diagnosisProbeCoverage(phase, preset).omitted,
     })),
     phases: diagnosisPhaseResults(metrics.rows, recovery, preset),
+    analysisSummary: { start: 0, count: 0 },
+    analysis: diagnosisAnalysisSection(metrics.rows, recovery, preset, diagnosisRunRoutes(recovery)),
   }))
   const summary = [
     `${metrics.app} — preset diagnosis (${recovery.presets.join(', ')}) — ${status.toUpperCase()}${metrics.short ? ' (short mode)' : ''}`,
@@ -413,6 +449,9 @@ export function diagnosisReportJson(
         ? `${phase.phase} · ${verdict} · ${best.levers.join(', ') || (best.pixelRatio === null ? `${section.preset} baseline` : 'DPR only')}${best.pixelRatio !== null ? ` · DPR ${best.pixelRatio}` : ''} · ${best.fps?.toFixed(1)} fps median · ${pct(best.belowShare ?? 0)} below ${section.target.belowFps} fps`
         : `${phase.phase} · no stack measured`)
     }
+    const lines = diagnosisAnalysisLines(section.analysis, section.preset, en.benchmark.diagnosisAnalysis)
+    section.analysisSummary = { start: summary.length, count: lines.length }
+    summary.push(...lines)
   }
   return JSON.stringify({
     summary,
@@ -442,6 +481,9 @@ export function diagnosisReportJson(
       'Cairo keeps its original group scope. Travel-only sea and splat shader probes are omitted there. River probes cover the Cairo surface, foam and backdrop.',
       'Ladder order is frozen before phase-end retries so a reload cannot change the hardware recipe of an already measured stack.',
       'Each selected preset runs every phase against its own baselines. Pooled p95/p99 take the middle row reading; shares and drops count every sampled frame.',
+      'Screening order is shuffled per preset, route and pass with a fixed seed; interleaved baselines bracket drift. Follow-up rules and budgets are fixed in src/config/balance.ts before the run.',
+      'A route whose trigger never appears, or whose readiness times out, records an invalid row instead of a measurement. First-use costs before readiness are kept apart from the sampled frames.',
+      'The game has no night: the campfire route samples the village fire in daylight. The first-person glare route cannot aim the camera at the sun.',
     ],
   }, null, 2)
 }

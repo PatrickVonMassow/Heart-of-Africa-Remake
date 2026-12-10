@@ -1,8 +1,8 @@
 import { QUALITY_KEYS, QUALITY_PRESETS, type DetailLevel, type QualityPreset } from '../config/quality'
 import type { BenchPhaseName } from './benchmark'
 
-type Scene = BenchPhaseName | 'Giza' | 'heavy rain' | 'night campfire' | 'grass fire' | 'spring'
-type Deferred = 'scene-pending (1657)' | 'unwired' | 'warmup-only'
+type Scene = BenchPhaseName
+type Deferred = 'unwired' | 'warmup-only'
 export type DiagnosisCoverageStatus = 'measured' | 'visual-only' | 'dependency-blocked' | 'no-op' | Deferred
 type Definition<K extends keyof QualityPreset> = {
   scene: Scene
@@ -18,7 +18,6 @@ const savanna = 'savanna-standing'
 const desert = 'desert-standing'
 const driving = 'savanna-driving'
 const cairo = 'settlement-standing'
-const pending = 'scene-pending (1657)'
 const warmup = 'warmup-only'
 const half = (value: number) => value / 2
 const fewer = (value: number) => Math.ceil(value / 2)
@@ -41,9 +40,9 @@ const quality: { [K in keyof QualityPreset]: Definition<K> } = {
   bloom: { scene: cairo, cheaper: false, blocked: (value) => value.sunGlare && 'Disabling bloom would also remove sun glare' },
   sunShadows: { scene: savanna, cheaper: false, clip: true },
   sunShadowResolution: { scene: savanna, cheaper: half, clip: true, blocked: skyShade },
-  fireShadows: { scene: 'night campfire', cheaper: false, status: pending },
-  fireShadowResolution: { scene: 'night campfire', cheaper: half, status: pending, blocked: fireShade },
-  fireShadowSoft: { scene: 'night campfire', cheaper: false, status: pending, blocked: fireShade },
+  fireShadows: { scene: 'night-campfire', cheaper: false },
+  fireShadowResolution: { scene: 'night-campfire', cheaper: half, blocked: fireShade },
+  fireShadowSoft: { scene: 'night-campfire', cheaper: false, blocked: fireShade },
   terrainRefine: { scene: driving, cheaper: false },
   terrainBuildBudgetMs: { scene: driving, cheaper: half, cpu: true, blocked: sliced },
   terrainBuildSliced: { scene: driving, cheaper: false, cpu: true },
@@ -52,7 +51,7 @@ const quality: { [K in keyof QualityPreset]: Definition<K> } = {
   floraDensity: { scene: savanna, cheaper: half, cpu: true },
   floraMeshScale: { scene: savanna, cheaper: (value) => value * 0.75 },
   floraCastShadow: { scene: savanna, cheaper: false, clip: true, blocked: skyShade },
-  weatherIntensity: { scene: 'heavy rain', cheaper: half, status: pending },
+  weatherIntensity: { scene: 'heavy-rain', cheaper: half },
   waterCalm: { scene: desert, cheaper: true, status: 'unwired' },
   wildlifeDensity: { scene: savanna, cheaper: half, cpu: true, status: 'unwired' },
   offscreenBehaviourInterval: { scene: savanna, cheaper: (value) => value * 2, cpu: true },
@@ -64,28 +63,27 @@ const quality: { [K in keyof QualityPreset]: Definition<K> } = {
   herdGait: { scene: savanna, cheaper: false, cpu: true },
   figureBodySegments: { scene: cairo, cheaper: fewer },
   figureGltfBody: { scene: cairo, cheaper: false, blocked: primitive },
-  grassFireFlames: { scene: 'grass fire', cheaper: fewer, status: pending },
-  grassFireSmoke: { scene: 'grass fire', cheaper: fewer, status: pending },
-  fireSmokePuffs: { scene: 'night campfire', cheaper: fewer, status: pending },
+  grassFireFlames: { scene: 'grass-fire', cheaper: fewer },
+  grassFireSmoke: { scene: 'grass-fire', cheaper: fewer },
+  fireSmokePuffs: { scene: 'night-campfire', cheaper: fewer },
   walkerDustPuffs: { scene: cairo, cheaper: fewer },
-  sphinxSiteDetail: { scene: 'Giza', cheaper: 'reduced', status: pending },
-  springSegments: { scene: 'spring', cheaper: fewer, status: pending },
-  springBubbles: { scene: 'spring', cheaper: 0, status: pending },
+  sphinxSiteDetail: { scene: 'giza', cheaper: 'reduced' },
+  springSegments: { scene: 'spring', cheaper: fewer },
+  springBubbles: { scene: 'spring', cheaper: 0 },
   eyeAdaptation: { scene: cairo, cheaper: false },
   sunGlare: { scene: cairo, cheaper: false, blocked: (value) => !value.bloom && 'Sun glare requires bloom' },
   horizonMaps: { scene: savanna, cheaper: false },
   sunDiscGain: { scene: cairo, cheaper: 2, status: 'visual-only', reason: 'Changes the disc brightness only' },
-  rainImpacts: { scene: 'heavy rain', cheaper: fewer, status: pending },
-  rainLitDrops: { scene: 'heavy rain', cheaper: false, status: pending },
-  rainDrops: { scene: 'heavy rain', cheaper: fewer, status: pending },
-  rainLayers: { scene: 'heavy rain', cheaper: 1, status: pending },
-  rainLightDamping: { scene: 'heavy rain', cheaper: false, status: pending },
+  rainImpacts: { scene: 'heavy-rain', cheaper: fewer },
+  rainLitDrops: { scene: 'heavy-rain', cheaper: false },
+  rainDrops: { scene: 'heavy-rain', cheaper: fewer },
+  rainLayers: { scene: 'heavy-rain', cheaper: 1 },
+  rainLightDamping: { scene: 'heavy-rain', cheaper: false },
 }
 
 const deferredReasons = {
-  'scene-pending (1657)': 'The active route arrives with point 1657',
   unwired: 'The quality setting has no runtime consumer',
-  'warmup-only': 'Only affects cold warmup, measured with point 1657',
+  'warmup-only': 'Only affects cold warmup; the cold-cost section records first-use costs',
 }
 
 export interface DiagnosisCoverage {

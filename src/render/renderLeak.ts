@@ -44,6 +44,7 @@
 // dynamically from src/App.tsx, so it is absent from the shipped bundle.
 
 import * as THREE from 'three/webgpu'
+import { balance } from '../config/balance'
 import { devAssert } from '../systems/devAssert'
 import { residentPlaceResources } from './residentPlaceResources'
 import { getRenderContext } from './renderContext'
@@ -994,14 +995,18 @@ export function departureCount(
   return current === settledFor.count ? settledFor.count : null
 }
 
-function onStateChange(): void {
+function onStateChange(travelJump = false): void {
   // Read at the store change itself, before React unmounts the bird's-eye view.
   const mode = useGame.getState().mode
   const sig = currentRenderSignature()
   // A visit only counts on a mode or place change (state/placeVisit.ts), which
   // always changes the signature, so the signature alone tells a new watch.
-  const changed = sig !== currentSignature
-  if (changed) judgeStreamingWatch()
+  const changed = sig !== currentSignature || travelJump
+  // A route jump can happen before entry draws a frame, or after travel
+  // remounts but before the return settles. The scenery on the other side
+  // belongs to a different view even when its graphics settings match.
+  if (travelJump) pendingVisit = null
+  else if (changed) judgeStreamingWatch()
   if (lastMode === 'travel' && mode === 'place' && pendingVisit === null) {
     // Pending travel builds or uploads would count as place growth on return.
     const signature = currentRenderSignature('travel')
@@ -1084,8 +1089,12 @@ export function armRenderLeakWatch(): void {
   currentSignature = currentRenderSignature()
   lastMode = useGame.getState().mode
   startWatch(currentSignature)
-  useGame.subscribe(onStateChange)
-  useUi.subscribe(onStateChange)
+  useGame.subscribe((next, prev) => {
+    const jumped = next.pos !== prev.pos &&
+      Math.hypot(next.pos.x - prev.pos.x, next.pos.z - prev.pos.z) > balance.travelCameraFollow.snapDistance
+    onStateChange(next.mode === 'travel' && (jumped || next.seed !== prev.seed))
+  })
+  useUi.subscribe(() => onStateChange())
   w.__renderLeak = {
     state: () => ({
       armed: true,

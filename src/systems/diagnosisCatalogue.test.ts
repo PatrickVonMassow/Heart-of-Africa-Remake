@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DETAIL_LEVELS, QUALITY_KEYS, QUALITY_PRESETS } from '../config/quality'
-import { BENCH_PHASES } from './benchmark'
+import { diagnosisRoutePlan } from './diagnosisRoutes'
 import { diagnosisQualityCoverage } from './diagnosisCatalogue'
 
 describe('quality lever catalogue', () => {
@@ -10,7 +10,7 @@ describe('quality lever catalogue', () => {
     for (const [index, entry] of coverage.entries()) {
       expect(entry.baseline).toEqual(QUALITY_PRESETS[preset][QUALITY_KEYS[index]])
       if (entry.status === 'measured' || entry.status === 'visual-only') {
-        expect(BENCH_PHASES.some(({ name }) => name === entry.scene)).toBe(true)
+        expect(diagnosisRoutePlan(false).some(({ name }) => name === entry.scene)).toBe(true)
         expect(entry.cheaper).not.toEqual(entry.baseline)
       } else {
         expect(entry.reason).toBeTruthy()
@@ -28,8 +28,8 @@ describe('quality lever catalogue', () => {
     })
     expect(statuses('medium')).toMatchObject({ ssao: 'no-op', herdGait: 'no-op', bloom: 'measured' })
     expect(statuses('high')).toMatchObject({
-      bloom: 'dependency-blocked', sunDiscGain: 'visual-only', springBubbles: 'scene-pending (1657)',
-      rainDrops: 'scene-pending (1657)', pipelineWarmupMaxMs: 'warmup-only',
+      bloom: 'dependency-blocked', sunDiscGain: 'visual-only', springBubbles: 'measured',
+      rainDrops: 'measured', pipelineWarmupMaxMs: 'warmup-only',
     })
   })
 })

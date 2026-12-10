@@ -2071,20 +2071,4 @@ export const RED_CHARGES = [
       'MEASURED 18.11.2026 on a quiet WebGPU host: --section=calf-shield-river 5 of 7 green on main d0a27cfc3 and '
       + '5 of 7 on feat/1063 93502b805, the same checks red on both. The flake is point 1539\'s. The charge dies with it.',
   })),
-  ...[
-    /^short picture run stops at the requested probe\b/i,
-    /^short diagnosis measures and captures \S+/i,
-    /^smaller batches submit more draws for (figure|dressing)-instancing\b/i,
-  ].map((match) => ({
-    point: 1657,
-    suite: 'benchmark',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    kind: 'check',
-    match,
-    why:
-      'MEASURED 10.12.2026 on WebGPU, main 2daa5617a, whole benchmark pass (machine loaded by the 1657 author): seven '
-      + '--section=diagnosis-pictures checks red (picture run returns null, captures, batch draw counts). Point 1657 '
-      + 'rebuilds exactly this diagnosis code and owes this section green on its branch. The charge dies with point 1657.',
-  })),
 ]
