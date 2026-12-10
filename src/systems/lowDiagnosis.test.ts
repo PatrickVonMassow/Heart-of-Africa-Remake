@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { BENCH_PHASES, frameStats, type BenchRow } from './benchmark'
 import {
   DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisCadence, diagnosisFrameCounts, diagnosisProgress,
-  diagnosisProbes, diagnosisReportJson, readDiagnosisCheckpoint, recordDiagnosisGap, saveDiagnosisCheckpoint,
+  diagnosisProbes, diagnosisReportJson, lowSimpleTerrainNoOp, readDiagnosisCheckpoint, recordDiagnosisGap, saveDiagnosisCheckpoint,
   type DiagnosisGap, type DiagnosisPosition,
 } from './lowDiagnosis'
 
@@ -36,7 +36,7 @@ describe('low-preset diagnosis', () => {
       'hide-natural-sites', 'hide-rivers', 'hide-figures', 'flat-terrain', 'flat-sea', 'dpr-0.7', 'dpr-0.6',
       'dpr-0.5', 'dpr-0.45', 'dpr-0.4', 'fog-haze-off', 'lighting-reduced', 'canvas-post-off', 'empty-scene',
       'dpr-0.6-fog-canvas', 'dpr-0.5-flat-terrain-lighting', 'sea-after-opaque', 'terrain-front-to-back',
-      'sky-last', 'water-octaves-1', 'terrain-splat-two', 'river-detail-off',
+      'sky-last', 'water-octaves-1', 'terrain-front-side', 'river-detail-off',
     ]))
     expect(diagnosisProbes(cairo).filter((probe) => probe.hide).map((probe) => probe.hide)).toEqual([
       'terrain', 'dressing', 'sky', 'buildings', 'figures',
@@ -101,4 +101,14 @@ describe('low-preset diagnosis', () => {
     expect(saved.summary).toContain(`Stopped at ${savanna.name} / flat-terrain / settle (${reason}): test interruption`)
     localStorage.removeItem(LOW_DIAGNOSIS_CHECKPOINT)
   })
+})
+
+it('plans no detailed-terrain lever on the Low travel route with its simple terrain', () => {
+  const travel = BENCH_PHASES.find((phase) => !phase.placeId)!
+  const names = diagnosisProbes(travel).map((probe) => probe.name)
+  for (const lever of ['terrain-biplanar-off', 'terrain-detail-normals-off', 'terrain-splat-two', 'terrain-season-off', 'terrain-lambert']) {
+    expect(lowSimpleTerrainNoOp(lever)).toBe(true)
+    expect(names).not.toContain(lever)
+  }
+  expect(names).toContain('terrain-front-side')
 })

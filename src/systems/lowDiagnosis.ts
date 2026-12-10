@@ -37,6 +37,15 @@ export interface DiagnosisProbe {
 const travelGroups = ['terrain', 'dressing', 'sea', 'sky', 'landmarks', 'natural-sites', 'rivers', 'figures'] as const
 const cairoGroups = ['terrain', 'dressing', 'sky', 'buildings', 'figures'] as const
 
+/** Levers that only rewrite the detailed terrain graph: with Low's simple
+ *  Lambert travel terrain they swap nothing and would sample baseline noise. */
+const DETAILED_TERRAIN_LEVERS: ReadonlySet<string> = new Set(['terrain-biplanar-off', 'terrain-detail-normals-off',
+  'terrain-splat-two', 'terrain-season-off', 'terrain-lambert'])
+
+export function lowSimpleTerrainNoOp(lever: string): boolean {
+  return QUALITY_PRESETS.low.simpleTerrain === true && DETAILED_TERRAIN_LEVERS.has(lever)
+}
+
 export function diagnosisProbes(phase: BenchPhase): DiagnosisProbe[] {
   return [
     { name: DIAGNOSIS_BASELINE, kind: 'baseline' },
@@ -46,7 +55,8 @@ export function diagnosisProbes(phase: BenchPhase): DiagnosisProbe[] {
     ...[0.7, 0.6, 0.5, 0.45, 0.4].map((pixelRatio) => ({ name: `dpr-${pixelRatio}`, pixelRatio })),
     ...([
       ...SKY_LEVERS,
-      ...(phase.placeId ? ['terrain-front-side', 'terrain-lambert', 'water-octaves-1', 'river-detail-off'] as const : [...TERRAIN_LEVERS, ...SEA_LEVERS, 'river-detail-off'] as const),
+      ...(phase.placeId ? ['terrain-front-side', 'terrain-lambert', 'water-octaves-1', 'river-detail-off'] as const : ([...TERRAIN_LEVERS, ...SEA_LEVERS, 'river-detail-off'] as const)
+        .filter((lever) => !lowSimpleTerrainNoOp(lever))),
       'fog-haze-off', 'lighting-reduced', 'canvas-post-off',
     ] as const).map((lever) => makeLeverProbe(lever, [lever])),
     { name: 'terrain-front-to-back', verify: 'terrain-front-to-back' },
