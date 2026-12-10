@@ -42,8 +42,14 @@ const cairoGroups = ['terrain', 'dressing', 'sky', 'buildings', 'figures'] as co
 const DETAILED_TERRAIN_LEVERS: ReadonlySet<string> = new Set(['terrain-biplanar-off', 'terrain-detail-normals-off',
   'terrain-splat-two', 'terrain-season-off', 'terrain-lambert'])
 
-export function lowSimpleTerrainNoOp(lever: string): boolean {
-  return QUALITY_PRESETS.low.simpleTerrain === true && DETAILED_TERRAIN_LEVERS.has(lever)
+/** Levers that only rewrite the detailed sea graph (water.ts variant); the
+ *  Low simple sea registers no variant, so they would sample baseline noise. */
+const DETAILED_SEA_LEVERS: ReadonlySet<string> = new Set(['sea-swell-off', 'sea-ripple-off', 'sea-foam-noise-off',
+  'sea-worley-off', 'sea-bathymetry-constant'])
+
+export function lowSimpleMaterialNoOp(lever: string): boolean {
+  return (QUALITY_PRESETS.low.simpleTerrain === true && DETAILED_TERRAIN_LEVERS.has(lever)) ||
+    (QUALITY_PRESETS.low.simpleSea === true && DETAILED_SEA_LEVERS.has(lever))
 }
 
 export function diagnosisProbes(phase: BenchPhase): DiagnosisProbe[] {
@@ -52,11 +58,13 @@ export function diagnosisProbes(phase: BenchPhase): DiagnosisProbe[] {
     ...(phase.placeId ? cairoGroups : travelGroups).map((hide) => ({ name: `hide-${hide}`, hide })),
     { name: 'flat-terrain', flat: 'terrain' },
     ...(phase.placeId ? [] : [{ name: 'flat-sea', flat: 'sea' as const }]),
-    ...[0.7, 0.6, 0.5, 0.45, 0.4].map((pixelRatio) => ({ name: `dpr-${pixelRatio}`, pixelRatio })),
+    // A probe at Low's own dpr cap would sample the baseline under a lever name.
+    ...[0.7, 0.6, 0.5, 0.45, 0.4].filter((pixelRatio) => pixelRatio !== QUALITY_PRESETS.low.dprCap)
+      .map((pixelRatio) => ({ name: `dpr-${pixelRatio}`, pixelRatio })),
     ...([
       ...SKY_LEVERS,
       ...(phase.placeId ? ['terrain-front-side', 'terrain-lambert', 'water-octaves-1', 'river-detail-off'] as const : ([...TERRAIN_LEVERS, ...SEA_LEVERS, 'river-detail-off'] as const)
-        .filter((lever) => !lowSimpleTerrainNoOp(lever))),
+        .filter((lever) => !lowSimpleMaterialNoOp(lever))),
       'fog-haze-off', 'lighting-reduced', 'canvas-post-off',
     ] as const).map((lever) => makeLeverProbe(lever, [lever])),
     { name: 'terrain-front-to-back', verify: 'terrain-front-to-back' },
