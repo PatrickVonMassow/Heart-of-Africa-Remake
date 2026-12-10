@@ -17,17 +17,16 @@ vi.mock('../../render/useTimedFrame', () => ({
   useTimedFrame: (_system: string, callback: (typeof frames)[number]) => { frames.push(callback) },
 }))
 
-// Mount the scene's React components and effects in jsdom, omitting the
-// Three host elements. The simulation still writes its real stain uniforms.
+// Mount the scene's React components and effects in jsdom. Strip the Three
+// host trees, keeping the simulation component inside its named group.
 vi.mock('react/jsx-dev-runtime', async (importOriginal) => {
   const runtime = await importOriginal<typeof import('react/jsx-dev-runtime')>()
   return {
     ...runtime,
     jsxDEV: (...args: Parameters<typeof runtime.jsxDEV>) => {
-      if (typeof args[0] === 'string') {
-        return runtime.jsxDEV(runtime.Fragment, { children: args[1].children }, args[2], false)
-      }
-      return runtime.jsxDEV(...args)
+      if (typeof args[0] !== 'string') return runtime.jsxDEV(...args)
+      const props = args[1] as { name?: string; children?: ReturnType<typeof runtime.jsxDEV> }
+      return props.name === 'travel-herd-batches' ? props.children ?? null : null
     },
   }
 })
