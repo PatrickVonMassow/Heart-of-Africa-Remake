@@ -193,15 +193,16 @@ it('waits for the sea and the selected probe geometry even when their groups are
   expect(diagnosisSceneReady(scene, probe, false)).toBe(false)
   sea.add(new Mesh(new PlaneGeometry()))
   expect(diagnosisSceneReady(scene, probe, false)).toBe(false)
-  const tree = new Mesh(new BoxGeometry())
+  const material = new MeshBasicNodeMaterial()
+  const tree = new Mesh(new BoxGeometry(), material)
   tree.count = 0
   dressing.add(tree)
   expect(diagnosisSceneReady(scene, probe, false)).toBe(false)
   tree.count = 1
   expect(diagnosisSceneReady(scene, probe, false)).toBe(true)
-  tree.material.visible = false
+  material.visible = false
   expect(diagnosisSceneReady(scene, probe, false)).toBe(false)
-  tree.material.visible = true
+  material.visible = true
   tree.visible = false
   expect(diagnosisSceneReady(scene, probe, false)).toBe(false)
 })
