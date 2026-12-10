@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 import { expect, it } from 'vitest'
 import { useUi } from '../../state/ui'
-import { useTravelTerrainMaterial } from './TravelScene'
+import { useTravelTerrainMaterial } from './travelTerrainMaterial'
 
 it('reuses the detailed terrain material on a medium preset re-render', () => {
   const { detailLevel } = useUi.getState()
