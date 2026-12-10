@@ -35,6 +35,8 @@ export interface QualityPreset {
   batchSettlementBuildings: boolean
   pipelineWarmupMeshesPerFrame: number
   pipelineWarmupStableFrames: number
+  /** Elapsed time before gameplay resumes even if pipelines are still pending. */
+  pipelineWarmupMaxMs: number
   /** Screen-space ambient occlusion (design.md §2.7) — high only (user: SSAO
    *  only in high). */
   ssao: boolean
@@ -228,6 +230,7 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     batchSettlementBuildings: true, // calibratable
     pipelineWarmupMeshesPerFrame: 12, // calibratable
     pipelineWarmupStableFrames: 4, // calibratable
+    pipelineWarmupMaxMs: 30_000, // calibratable
     ssao: false,
     traa: false,
     bloom: false,
@@ -284,6 +287,7 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     batchSettlementBuildings: false, // calibratable
     pipelineWarmupMeshesPerFrame: 0,
     pipelineWarmupStableFrames: 0,
+    pipelineWarmupMaxMs: 0,
     ssao: false,
     traa: true,
     bloom: true,
@@ -339,6 +343,7 @@ export const QUALITY_PRESETS: Record<DetailLevel, QualityPreset> = {
     batchSettlementBuildings: false, // calibratable
     pipelineWarmupMeshesPerFrame: 0,
     pipelineWarmupStableFrames: 0,
+    pipelineWarmupMaxMs: 0,
     ssao: true,
     traa: true,
     bloom: true,

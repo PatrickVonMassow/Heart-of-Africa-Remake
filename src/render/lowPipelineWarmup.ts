@@ -7,7 +7,8 @@ import { asyncPipelineHandle, type PipelineBackend } from './asyncPipelines'
 interface Warmup {
   key: string
   stable: number
-  ready: boolean
+  startedAt: number
+  status: 'warming' | 'ready' | 'timed-out'
   offscreen?: Mesh[]
 }
 
@@ -20,11 +21,15 @@ function warmupKey(): string | null {
   return `${seed}/${mode}/${placeId ?? ''}/${ui.benchProgress?.phase ?? ''}`
 }
 
-export function lowSceneWarming(scene: Scene): boolean {
+export function lowSceneWarmupStatus(scene: Scene): Warmup['status'] | 'inactive' {
   const key = warmupKey()
-  if (key === null) return false
+  if (key === null) return 'inactive'
   const state = warmups.get(scene)
-  return state?.key !== key || !state.ready
+  return state?.key === key ? state.status : 'warming'
+}
+
+export function lowSceneWarming(scene: Scene): boolean {
+  return lowSceneWarmupStatus(scene) === 'warming'
 }
 
 /** Use the live scene pass so the prewarmed pipelines match its target and lights.
@@ -41,14 +46,21 @@ export function renderWithLowPipelineWarmup(
   }
   let state = warmups.get(scene)
   if (state?.key !== key) {
-    state = { key, stable: 0, ready: false }
+    state = { key, stable: 0, startedAt: performance.now(), status: 'warming' }
     warmups.set(scene, state)
   }
-  if (state.ready) {
+  const { pipelineWarmupMeshesPerFrame, pipelineWarmupStableFrames, pipelineWarmupMaxMs } = QUALITY_PRESETS.low
+  if (state.status === 'warming' && performance.now() - state.startedAt >= pipelineWarmupMaxMs) {
+    state.status = 'timed-out'
+    state.offscreen = undefined
+    if (import.meta.env.DEV) {
+      console.warn(`Low scene pipeline warmup exceeded ${pipelineWarmupMaxMs} ms (${key}). Resuming movement.`)
+    }
+  }
+  if (state.status !== 'warming') {
     draw()
     return
   }
-  const { pipelineWarmupMeshesPerFrame, pipelineWarmupStableFrames } = QUALITY_PRESETS.low
   const ground = scene.getObjectByName(useGame.getState().mode === 'place' ? 'ground-disc' : 'travel-terrain')
   if (ground && !state.offscreen && (ground instanceof Mesh || ground.children.length > 0)) {
     const offscreen: Mesh[] = []
@@ -81,7 +93,7 @@ export function renderWithLowPipelineWarmup(
   const warm = !pipelines || (pipelines.pending === 0 && pipelines.queued === 0)
   state.stable = warm && state.offscreen?.length === 0 ? state.stable + 1 : 0
   if (state.stable >= pipelineWarmupStableFrames) {
-    state.ready = true
+    state.status = 'ready'
     state.offscreen = undefined
   }
 }

@@ -3279,15 +3279,14 @@ export function TravelScene() {
       // window and reports a long one with its owning system.
       closeFrameWindow(now)
     }
-    if (lowSceneWarming(scene)) return
     const dt = Math.min(rawDt, 0.1)
     const s = useGame.getState()
 
     // Movement: screen up = north (-z). The open journal (even while it is
     // being read aloud) no longer freezes travel (design.md §16); only a modal
-    // dialog blocks movement.
+    // dialog and Low pipeline warmup block locomotion.
     let movingInput = false
-    if (!useUi.getState().dialog) {
+    if (!useUi.getState().dialog && !lowSceneWarming(scene)) {
       const beforeX = s.pos.x // position before this frame's move (s is the pre-move snapshot)
       const beforeZ = s.pos.z
       const a = moveAxes()

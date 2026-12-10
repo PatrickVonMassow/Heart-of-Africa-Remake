@@ -29,7 +29,7 @@ import { asyncPipelineHandle, type PipelineBackend } from '../render/asyncPipeli
 import { describeBackend } from '../render/backendInfo'
 import { observeBenchmarkCpuFrame, type BenchCpuBoundaries } from '../render/benchmarkFrame'
 import { beginDiagnosisRender, diagnosisSceneReady, hasDiagnosisRender } from '../render/diagnosisRender'
-import { lowSceneWarming } from '../render/lowPipelineWarmup'
+import { lowSceneWarmupStatus } from '../render/lowPipelineWarmup'
 import { getRenderContext } from '../render/renderContext'
 import { gpuHealthSnapshot, isDeviceLost } from '../render/gpuHealth'
 import { getTerrainRefine, resetTerrainRefine, setTerrainRefine } from '../scenes/travel/terrainLod'
@@ -825,10 +825,12 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
       // The regular F8 route measures the Low scene after the same preroll as
       // play. Shift+F8 owns its own per-probe readiness and recovery below.
       if (!diagnosisProbe && config.name === LOW_CONFIG_NAME && sceneNodes.isScene) {
-        const warm = () => !lowSceneWarming(sceneNodes)
+        const warm = () => lowSceneWarmupStatus(sceneNodes) !== 'warming'
         await runFrames(budget.maxFrames, null, () => gpu.poll(null), warm,
           undefined, undefined, undefined, DIAGNOSIS_STALL_MS)
-        if (!warm()) throw new Error('benchmark: the low preset scene did not finish warming')
+        if (lowSceneWarmupStatus(sceneNodes) !== 'ready') {
+          throw new Error('benchmark: the low preset scene did not finish warming')
+        }
       }
       if (phase.drive) pressKey('KeyW', true)
       if (timing) timing.settleStartedAt = performance.now()
