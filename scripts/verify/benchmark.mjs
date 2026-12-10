@@ -57,6 +57,9 @@ if (section('fixed-route')) {
   // what the player had — not merely reset to the defaults the benchmark uses.
   const BEFORE = await page.evaluate(() => {
     const ui = window.__ui.getState()
+    // Exercise sun-shadow restoration even on adapters that start at Low.
+    ui.setDetailLevel('medium')
+    ui.setShadowsEnabled(true)
     ui.setSsaoEnabled(false)
     ui.setWheelZoomEnabled(true)
     ui.setTravelZoom(1.5)
@@ -596,9 +599,17 @@ if (section('fixed-route')) {
     issue.phase && issue.stage && Number.isFinite(issue.lastGoodFrameMs) && issue.deviceLost === null,
   ), JSON.stringify(abortedAfter.issues))
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })))
-  await frameShutter(page, OUT)(`1658-benchmark-restored-travel-${report.env.backend}`, {
-    element: 'canvas', sceneReady: true, label: 'the restored travel landscape after closing the aborted F8 report',
+  await frameShutter(page, OUT)(`1659-benchmark-restored-travel-${report.env.backend}`, {
+    world: { lat: 30.05, lon: 31.55 }, scene: 'travel',
+    label: 'Cairo and the Egyptian desert after closing the aborted F8 report',
   })
+  const cascades = await page.evaluate(() => {
+    const sun = window.__sunLight
+    return sun?.shadow.shadowNode.lights.map(({ parent, target }) =>
+      sun.parent !== null && parent === sun.parent && target.parent === sun.parent) ?? []
+  })
+  check('the restored travel scene owns all three sun shadow cascades and their targets',
+    cascades.length === 3 && cascades.every(Boolean), JSON.stringify(cascades))
 
   // Preserve the fixed-route report's numbers in the evidence log.
   console.log(report.summary.join('\n'))

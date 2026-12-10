@@ -140,7 +140,7 @@ import { UNSTUCK_KEY_CODE, UNSTUCK_KEY_LABEL, escapeOutcome, findFreeSpot, newSt
 
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
 import { observeDiagnosisTerrain, recordDiagnosisTerrain } from '../../render/diagnosisWork'
-import { releaseCascadeShadowMaps, type CascadedShadowNode } from '../../render/shadowRelease'
+import { releaseCascadeShadows } from '../../render/shadowRelease'
 
 /** The bird's-eye traveller's own collision radius, in world units. */
 const TRAVEL_PLAYER_RADIUS = 0.5
@@ -1087,17 +1087,11 @@ function Sun() {
   // Live check (enrichments --section=solar-sun): the light that casts the shadows.
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sunLight = light
 
-  // Give the cascade shadow maps back when the bird's-eye view is left (point
-  // 546). The light and its CSM node are singletons, so three never disposes
-  // them and their three render targets stayed resident for the whole session
-  // — every settlement visit after the first bird's-eye frame then read three
-  // render targets above the same settlement seen before it, which is what the
-  // render-resource-leak invariant reported. Only the targets go; the node
-  // graph is untouched, so the point-96 re-link does not come back, and three
-  // re-creates them on the first bird's-eye frame after the settlement.
+  // The cached CSM node survives scene switches to preserve its shader graph.
+  // Release its render targets and detach its lights when travel unmounts.
   useEffect(() => {
     return () => {
-      releaseCascadeShadowMaps(csm as unknown as CascadedShadowNode)
+      releaseCascadeShadows(csm)
     }
   }, [csm])
   // Sun shadow-map resolution follows the graphics level (design.md §21, point
