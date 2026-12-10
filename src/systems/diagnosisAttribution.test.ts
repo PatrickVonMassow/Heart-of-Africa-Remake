@@ -39,7 +39,7 @@ describe('hitch attribution', () => {
     expect(attributeHitch({ ...hitch, attribution: { cause: 'gpu', reason: 'r' } })).toMatchObject({ fix: 'gpu-quality', invisibleFix: false })
     expect(attributeHitch({ ...hitch, attribution: { cause: 'cpu', reason: 'r' },
       loaf: [{ scripts: [{ sourceFunctionName: 'buildChunk' }] }] })).toMatchObject({ fix: 'spread-frame-work', evidence: 'Long scripts: buildChunk' })
-    expect(attributeHitch({ ...hitch, attribution: { cause: 'presentation', reason: 'r' }, heapBytes: 5 }).fix).toBe('gc-allocation')
+    expect(attributeHitch({ ...hitch, attribution: { cause: 'presentation', reason: 'r' }, heapBytes: 5  })).toMatchObject({ cause: 'presentation or scheduling', fix: 'unknown', invisibleFix: false })
     expect(attributeHitch(hitch).cause).toBe('indeterminate')
   })
 

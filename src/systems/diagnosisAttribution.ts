@@ -163,9 +163,7 @@ export function attributeHitch(hitch: HitchEvidence): HitchCause {
     return make('CPU work', 'spread-frame-work', scripts.length ? `Long scripts: ${scripts.slice(0, 3).join(', ')}` : hitch.attribution?.reason ?? 'CPU time dominates')
   }
   if (kind === 'presentation') {
-    return hitch.heapBytes !== null && hitch.heapBytes !== undefined
-      ? make('collection or scheduling', 'gc-allocation', 'Unexplained interval with a live heap reading')
-      : make('presentation or scheduling', 'unknown', hitch.attribution?.reason ?? 'Unexplained interval')
+    return make('presentation or scheduling', 'unknown', hitch.attribution?.reason ?? 'Unexplained interval')
   }
   return make('indeterminate', 'unknown', hitch.attribution?.reason ?? 'No hitch signal was recorded')
 }
