@@ -347,6 +347,14 @@ export interface Strings {
       desertStanding: string
       savannaDriving: string
       settlementStanding: string
+      denseHerd: string
+      streamingTraversal: string
+      firstPersonGlare: string
+      heavyRain: string
+      nightCampfire: string
+      grassFire: string
+      giza: string
+      spring: string
     }
     /** Estimated time left, `m:ss`. */
     remaining: (time: string) => string

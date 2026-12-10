@@ -50,8 +50,10 @@ describe('preset diagnosis plan', () => {
   it('gives every preset its own baselines and measures the detailed levers only where they exist', () => {
     for (const preset of ['medium', 'high'] as const) {
       const plan = diagnosisPhasePlan(savanna, preset)
-      expect(plan.filter((probe) => probe.kind === 'baseline').map((probe) => probe.name))
-        .toEqual([`${preset}-baseline`, `${preset}-baseline-middle`])
+      const baselines = plan.filter((probe) => probe.kind === 'baseline').map((probe) => probe.name)
+      expect(baselines.slice(0, 2)).toEqual([`${preset}-baseline`, `${preset}-baseline-i1`])
+      expect(baselines).toContain(`${preset}-baseline-middle`)
+      expect(new Set(baselines).size).toBe(baselines.length)
       expect(diagnosisEndBaseline(preset).name).toBe(`${preset}-baseline-end`)
       expect(plan.map((probe) => probe.name)).toEqual(expect.arrayContaining([
         'terrain-biplanar-off', 'terrain-lambert', 'sea-swell-off', 'sea-bathymetry-constant', 'dpr-0.5',

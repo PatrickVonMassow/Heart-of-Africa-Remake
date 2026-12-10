@@ -25,6 +25,14 @@ function phaseLabel(t: Strings, phase: string): string {
     'desert-standing': t.benchmark.phases.desertStanding,
     'savanna-driving': t.benchmark.phases.savannaDriving,
     'settlement-standing': t.benchmark.phases.settlementStanding,
+    'dense-herd': t.benchmark.phases.denseHerd,
+    'streaming-traversal': t.benchmark.phases.streamingTraversal,
+    'first-person-glare': t.benchmark.phases.firstPersonGlare,
+    'heavy-rain': t.benchmark.phases.heavyRain,
+    'night-campfire': t.benchmark.phases.nightCampfire,
+    'grass-fire': t.benchmark.phases.grassFire,
+    giza: t.benchmark.phases.giza,
+    spring: t.benchmark.phases.spring,
   }
   return map[phase as BenchPhaseName] ?? phase
 }

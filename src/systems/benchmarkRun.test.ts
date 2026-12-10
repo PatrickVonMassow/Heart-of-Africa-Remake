@@ -23,6 +23,12 @@ import {
   DIAGNOSIS_REPORT_KEY, diagnosisBaseline, diagnosisEndBaseline, diagnosisFrameCounts, diagnosisPhasePlan, diagnosisProgress,
 } from './presetDiagnosis'
 
+// The screening order is seeded-shuffled: the first two lever probes of the low savanna plan.
+const LOW_SAVANNA_PLAN = diagnosisPhasePlan(BENCH_PHASES[0], 'low')
+const [, { name: FIRST_LEVER }, { name: SECOND_LEVER }] = LOW_SAVANNA_PLAN
+// A render failure needs a probe that still draws through the post chain.
+const FIRST_HIDE = LOW_SAVANNA_PLAN.find(({ name }) => name.startsWith('hide-'))!.name
+
 const DIAGNOSIS_BASELINE = diagnosisBaseline('low')
 
 const before = new Set<() => void>()
@@ -634,8 +640,9 @@ it.each(['escape', 'error'] as const)('records %s while preserving prior probe r
   let now = 100
   const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
   const hook = window as Window & { __diagnosisFrame?: (position: { probe: string; stage: string }) => void }
+  const target = reason === 'escape' ? FIRST_LEVER : FIRST_HIDE
   hook.__diagnosisFrame = ({ probe, stage }) => {
-    if (injected || probe !== 'hide-terrain' || stage !== 'sample') return
+    if (injected || probe !== target || stage !== 'sample') return
     injected = true
     if (reason === 'escape') useUi.getState().requestBenchAbort()
     else throwOnDraw = true
@@ -656,16 +663,16 @@ it.each(['escape', 'error'] as const)('records %s while preserving prior probe r
   expect(result.rows[0].config).toBe(DIAGNOSIS_BASELINE)
   if (reason === 'escape') {
     expect(result).toMatchObject({
-      status: 'aborted', abort: { reason, phase: 'savanna-standing', probe: 'hide-terrain', stage: 'sample' },
+      status: 'aborted', abort: { reason, phase: 'savanna-standing', probe: FIRST_LEVER, stage: 'sample' },
     })
     expect(result.rows).toHaveLength(1)
   } else {
     expect(result.status).toBe('completed')
     expect(result.recovery.attempts).toContainEqual(expect.objectContaining({
-      probe: 'hide-terrain', stage: 'sample', status: 'errored', reason: 'test render failure',
+      probe: target, stage: 'sample', status: 'errored', reason: 'test render failure',
     }))
     expect(result.recovery.attempts).toContainEqual(expect.objectContaining({
-      probe: 'hide-terrain', status: 'measured', retry: true,
+      probe: target, status: 'measured', retry: true,
     }))
   }
   expect(result.gaps).toContainEqual(expect.objectContaining({
@@ -685,7 +692,7 @@ it('checkpoints device loss, resumes past the probe and skips it after a second 
   let losses = 0
   const loseAt = (retry: boolean) => () => {
     const progress = useUi.getState().benchProgress
-    if (progress?.phase === 'savanna-standing' && progress.config === 'hide-terrain' &&
+    if (progress?.phase === 'savanna-standing' && progress.config === FIRST_LEVER &&
         losses === Number(retry) && (!retry || progress.configIndex > 30)) {
       losses++
       recordDeviceLost({ api: 'WebGPU', reason: 'unknown', message: 'Instance dropped' })
@@ -694,18 +701,18 @@ it('checkpoints device loss, resumes past the probe and skips it after a second 
   vi.mocked(reloadForDiagnosis).mockClear()
   await pump(startBenchmark({ diagnosis: true, short: true }), loseAt(false))
   const first = (await loadDiagnosis())!.checkpoint
-  expect(first.recovery.attempts.at(-1)).toMatchObject({ probe: 'hide-terrain', status: 'device-loss' })
+  expect(first.recovery.attempts.at(-1)).toMatchObject({ probe: FIRST_LEVER, status: 'device-loss' })
   resetGpuHealth()
   await pump(startBenchmark({ diagnosis: true, resume: first }), loseAt(true))
   const second = (await loadDiagnosis())!.checkpoint
-  expect(second.recovery.attempts.at(-1)).toMatchObject({ probe: 'hide-terrain', status: 'device-loss', pass: 2 })
+  expect(second.recovery.attempts.at(-1)).toMatchObject({ probe: FIRST_LEVER, status: 'device-loss', pass: 2 })
   resetGpuHealth()
   await pump(startBenchmark({ diagnosis: true, resume: second }))
   expect(vi.mocked(reloadForDiagnosis)).toHaveBeenCalledTimes(2)
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.status).toBe('completed')
   expect(result.recovery.attempts).toContainEqual(expect.objectContaining({
-    probe: 'hide-terrain', status: 'skipped', reason: 'Device lost twice during this probe',
+    probe: FIRST_LEVER, status: 'skipped', reason: 'Device lost twice during this probe',
   }))
 })
 
@@ -734,22 +741,22 @@ it('pauses a hidden tab and skips a visible 120-second no-frame interval by relo
       hidden = false
       document.dispatchEvent(new Event('visibilitychange'))
     }
-    if (!stalled && config === 'hide-terrain') {
+    if (!stalled && config === FIRST_LEVER) {
       stalled = true
       await noFrames()
     }
   })
   const snapshot = (await loadDiagnosis())!.checkpoint
   expect(snapshot.status).toBe('running')
-  expect(snapshot.recovery.attempts.at(-1)).toMatchObject({ probe: 'hide-terrain', status: 'stalled' })
+  expect(snapshot.recovery.attempts.at(-1)).toMatchObject({ probe: FIRST_LEVER, status: 'stalled' })
   expect(vi.mocked(reloadForDiagnosis)).toHaveBeenCalledOnce()
   await pump(startBenchmark({ diagnosis: true, resume: snapshot }))
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.status).toBe('completed')
   expect(result.recovery.pauses).toMatchObject([{ ms: 121_000, position: { probe: 'low-baseline' } }])
   const stalls = result.recovery.attempts.filter(({ status }: { status: string }) => status === 'stalled')
-  expect(stalls).toMatchObject([{ phase: 'savanna-standing', probe: 'hide-terrain', stage: 'settle', frame: 0 }])
-  expect(result.sections[0].phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'hide-terrain').status).toBe('retried')
+  expect(stalls).toMatchObject([{ phase: 'savanna-standing', probe: FIRST_LEVER, stage: 'settle', frame: 0 }])
+  expect(result.sections[0].phases[0].completeness.find(({ probe }: { probe: string }) => probe === FIRST_LEVER).status).toBe('retried')
 })
 
 it('reloads past a probe when low-baseline restoration throws, then retries it', { timeout: 15000 }, async () => {
@@ -803,7 +810,7 @@ it('records a prologue restore failure without changing the skipped probe outcom
   expect(restarted.recovery.attempts.at(-1)).toMatchObject({ probe: DIAGNOSIS_BASELINE, status: 'skipped' })
   expect(restarted.recovery.restoreFailures).toMatchObject([{ probe: DIAGNOSIS_BASELINE, reason: expect.stringContaining('prologue rejected') }])
   await pump(startBenchmark({ diagnosis: true, resume: restarted }), () => {
-    if (useUi.getState().benchProgress?.config === 'hide-terrain') useUi.getState().requestBenchAbort()
+    if (useUi.getState().benchProgress?.config === FIRST_LEVER) useUi.getState().requestBenchAbort()
   })
   expect(report().rows).toEqual([])
 })
@@ -817,7 +824,7 @@ it('waits for baseline scene geometry when only the compositor is drawing', asyn
     if (probe === DIAGNOSIS_BASELINE && ++baselineFrames === 22) {
       gl.info.render.triangles = 12_000
     }
-    if (probe === 'hide-terrain') useUi.getState().requestBenchAbort()
+    if (probe === FIRST_LEVER) useUi.getState().requestBenchAbort()
   })
   expect(report().rows).toMatchObject([{ config: DIAGNOSIS_BASELINE, readyTimeout: false, triangles: 12_000 }])
 })
@@ -828,15 +835,15 @@ it('waits for stable geometry before sampling a standing ablation probe', async 
   let probeFrames = 0
   await pump(startBenchmark({ diagnosis: true, short: true }), () => {
     const probe = useUi.getState().benchProgress?.config
-    if (probe === 'hide-terrain') {
+    if (probe === FIRST_LEVER) {
       // Streaming: the count keeps growing for 30 frames, then holds.
       probeFrames++
       gl.info.render.triangles = probeFrames < 30 ? 2_000 + probeFrames * 200 : 9_000
     }
-    if (probe === 'hide-dressing') useUi.getState().requestBenchAbort()
+    if (probe === SECOND_LEVER) useUi.getState().requestBenchAbort()
   })
   expect(report().rows).toEqual(expect.arrayContaining([
-    expect.objectContaining({ config: 'hide-terrain', readyTimeout: false, triangles: 9_000 }),
+    expect.objectContaining({ config: FIRST_LEVER, readyTimeout: false, triangles: 9_000 }),
   ]))
 })
 
@@ -851,7 +858,7 @@ it('records a failed attempt without sampling while pipeline compilation stays p
   onTestFinished(() => pipelines?.restore())
   backend.createRenderPipeline({}, null)
   await pump(startBenchmark({ diagnosis: true, short: true }), () => {
-    if (useUi.getState().benchProgress?.config === 'hide-terrain') useUi.getState().requestBenchAbort()
+    if (useUi.getState().benchProgress?.config === FIRST_LEVER) useUi.getState().requestBenchAbort()
   })
   expect(report().rows).toEqual([])
   expect(JSON.parse(useUi.getState().benchReport!.json).recovery.attempts).toContainEqual(expect.objectContaining({
@@ -977,7 +984,7 @@ it('records an uncaptured GPU error against the active probe and measures its ph
   let injected = false
   const hook = window as Window & { __diagnosisFrame?: (position: { phase: string; probe: string; stage: string }) => void }
   hook.__diagnosisFrame = ({ phase, probe, stage }) => {
-    if (injected || phase !== 'savanna-standing' || probe !== 'hide-terrain' || stage !== 'sample') return
+    if (injected || phase !== 'savanna-standing' || probe !== FIRST_LEVER || stage !== 'sample') return
     injected = true
     recordGpuError({ api: 'WebGPU', type: 'GPUValidationError', message: 'test uncaptured validation error' })
   }
@@ -985,7 +992,7 @@ it('records an uncaptured GPU error against the active probe and measures its ph
   await pump(startBenchmark({ diagnosis: true, short: true }))
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.status).toBe('completed')
-  expect(result.sections[0].phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'hide-terrain')).toMatchObject({
+  expect(result.sections[0].phases[0].completeness.find(({ probe }: { probe: string }) => probe === FIRST_LEVER)).toMatchObject({
     status: 'retried',
     attempts: [
       { status: 'errored', stage: 'sample', reason: 'test uncaptured validation error' },
@@ -1002,11 +1009,11 @@ it('resumes a page-death marker with measured progress and the elapsed estimate'
   let snapshot: NonNullable<Awaited<ReturnType<typeof loadDiagnosis>>>['checkpoint'] | undefined
   await pump(startBenchmark({ diagnosis: true, short: true }), async () => {
     now += 30
-    if (useUi.getState().benchProgress?.config !== 'hide-terrain') return
+    if (useUi.getState().benchProgress?.config !== FIRST_LEVER) return
     snapshot = structuredClone((await loadDiagnosis())!.checkpoint)
     useUi.getState().requestBenchAbort()
   })
-  expect(snapshot?.recovery.current).toMatchObject({ probe: 'hide-terrain', stage: 'settle' })
+  expect(snapshot?.recovery.current).toMatchObject({ probe: FIRST_LEVER, stage: 'settle' })
   expect(snapshot?.metrics.rows.map(({ config }) => config)).toEqual([DIAGNOSIS_BASELINE])
   const prior = diagnosisProgress(true, snapshot!.recovery, snapshot!.recovery.activeMs!)
   expect(prior.framesDone).toBe(6)
@@ -1015,16 +1022,16 @@ it('resumes a page-death marker with measured progress and the elapsed estimate'
   let checked = false
   await pump(startBenchmark({ diagnosis: true, resume: snapshot }), () => {
     const progress = useUi.getState().benchProgress
-    if (!checked && progress?.config === 'hide-terrain') {
+    if (!checked && progress?.config === FIRST_LEVER) {
       checked = true
       expect(progress).toMatchObject({ framesDone: prior.framesDone, remainingMs: prior.remainingMs })
     }
-    if (progress?.config === 'hide-dressing') useUi.getState().requestBenchAbort()
+    if (progress?.config === SECOND_LEVER) useUi.getState().requestBenchAbort()
   })
   expect(checked).toBe(true)
   const result = JSON.parse(useUi.getState().benchReport!.json)
-  expect(result.rows.map(({ config }: { config: string }) => config)).toEqual([DIAGNOSIS_BASELINE, 'hide-terrain'])
-  expect(result.sections[0].phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'hide-terrain')).toMatchObject({
+  expect(result.rows.map(({ config }: { config: string }) => config)).toEqual([DIAGNOSIS_BASELINE, FIRST_LEVER])
+  expect(result.sections[0].phases[0].completeness.find(({ probe }: { probe: string }) => probe === FIRST_LEVER)).toMatchObject({
     status: 'retried',
     attempts: [{ status: 'page-died', stage: 'settle' }, { status: 'measured' }],
   })

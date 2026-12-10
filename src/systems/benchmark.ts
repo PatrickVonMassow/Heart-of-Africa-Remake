@@ -135,7 +135,8 @@ export function benchNativePixelRatio(devicePixelRatio: number | undefined): num
 /** Preset order: low before the lever sweep, high and medium afterwards. */
 export const BENCH_PRESET_LEVELS = ['low', 'high', 'medium'] as const satisfies readonly DetailLevel[]
 
-export type BenchPhaseName = 'savanna-standing' | 'desert-standing' | 'savanna-driving' | 'settlement-standing'
+export type BenchPhaseName = 'savanna-standing' | 'desert-standing' | 'savanna-driving' | 'settlement-standing' |
+  import('./diagnosisRoutes').DiagnosisRouteName
 
 export interface BenchPhase {
   name: BenchPhaseName

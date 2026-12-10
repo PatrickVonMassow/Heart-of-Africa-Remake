@@ -4745,3 +4745,55 @@ export const DIAGNOSIS_FPS_TARGETS = {
 /** The fps levels every diagnosis row and summary line reports its frame
  *  shares against: above / below / drops below these frame rates. */
 export const DIAGNOSIS_FPS_LEVELS = { above: [100, 60, 30], below: [60, 30, 20], drops: [10, 5] } as const
+
+/**
+ * Shift+F8 spike attribution, routes, readiness and the follow-up stage. Every
+ * number here is a CALIBRATABLE educated guess; the rules are fixed before a
+ * run starts, so the follow-ups a run chooses depend on its readings only.
+ */
+export const DIAGNOSIS_ANALYSIS = {
+  /** Frame-cost lines the report gives the share of frames above, in ms. */
+  budgetLinesMs: [10, 16.7, 33.3, 50],
+  /** A frame slower than this many ms is a hitch (a drop below 10 fps). */
+  hitchMs: 100,
+  /** A frame counts as ordinary-slow above the preset's own target frame time. */
+  slowFrameMs: { low: 1000 / 30, medium: 1000 / 100, high: 1000 / 60 },
+  /** A heap drop of at least this many bytes in one frame is read as a GC. */
+  gcDropBytes: 1_000_000,
+  /** Screening inserts one interleaved baseline after this many lever probes. */
+  baselineEvery: 8,
+  /** Readiness waits at most this many frames for a route's trigger. */
+  triggerFrames: { short: 240, full: 1200 },
+  /** Follow-up rules. */
+  followUp: {
+    /** A lever is promising when it saves at least this share of the baseline cost. */
+    promisingShare: 0.05,
+    /** And at least this many ms. */
+    promisingMs: 0.3,
+    /** Longer repeat of a promising lever: this many times the sample frames. */
+    longRepeatFactor: 3,
+    /** Interaction pairs are formed among this many strongest levers. */
+    strongestForPairs: 3,
+    /** Two passes of one probe differing by more than this share are noisy. */
+    noisyShare: 0.15,
+    /** Baselines spread by more than this share of their mean have drifted. */
+    driftShare: 0.1,
+    /** A route has spikes when this share of its frames is ordinary-slow, or any hitch. */
+    spikeShare: 0.05,
+    /** Time budget of the whole follow-up stage per preset, ms (short / full). */
+    budgetMs: { short: 120_000, full: 45 * 60_000 },
+    /** Estimated wall time per follow-up probe until the run has measured one, ms. */
+    probeEstimateMs: { short: 1000, full: 18_000 },
+  },
+  /** Scenes the routes visit; a calibratable choice of anchor. */
+  routes: {
+    rainVillage: 'mongo-village',
+    campfireVillage: 'maasai-village',
+    /** Minimum live wetness that counts as heavy rain. */
+    heavyRainWetness: 0.6,
+    /** Fast traversal crosses streaming boundaries at this multiple of the bench speed. */
+    traversalSpeedFactor: 3,
+    /** Instanced herd animals that must draw for the dense-herd trigger. */
+    denseHerdMin: 12,
+  },
+} as const

@@ -1,4 +1,6 @@
-import { DIAGNOSIS_FPS_LEVELS, DIAGNOSIS_FPS_TARGETS } from '../config/balance'
+import { DIAGNOSIS_ANALYSIS, DIAGNOSIS_FPS_LEVELS, DIAGNOSIS_FPS_TARGETS } from '../config/balance'
+import { hashSeed, interleave, seededShuffle } from './diagnosisDesign'
+import { isTriggerRoute } from './diagnosisRoutes'
 import { QUALITY_PRESETS, type DetailLevel, type QualityPreset } from '../config/quality'
 import { BENCH_PHASES, benchFilename, benchRemainingMs, frameStats, type BenchPhase, type BenchReport, type BenchRow } from './benchmark'
 
@@ -15,7 +17,7 @@ export type DiagnosisPreset = DetailLevel
 /** Run order of the selectable presets: the cheapest first. */
 export const DIAGNOSIS_PRESETS = ['low', 'medium', 'high'] as const satisfies readonly DiagnosisPreset[]
 
-export function diagnosisBaseline(preset: DiagnosisPreset, at?: 'middle' | 'end'): string {
+export function diagnosisBaseline(preset: DiagnosisPreset, at?: 'middle' | 'end' | `i${number}` | 'drift' | 'detail'): string {
   return `${preset}-baseline${at ? `-${at}` : ''}`
 }
 
@@ -61,6 +63,10 @@ export interface DiagnosisProbe {
   visualOnly?: boolean
   clip?: boolean
   cpu?: boolean
+  /** Follow-up stage: sample this many times the usual frames. */
+  sampleFactor?: number
+  /** Follow-up stage: per-system timing and per-frame detail switched on. */
+  detail?: boolean
 }
 
 /** A probe left out of a preset's plan because it would sample that preset's
@@ -91,9 +97,21 @@ export function simpleMaterialNoOp(preset: DiagnosisPreset, lever: string): bool
     (QUALITY_PRESETS[preset].simpleSea && DETAILED_SEA_LEVERS.has(lever))
 }
 
+function catalogueProbes(phase: BenchPhase, preset: DiagnosisPreset): DiagnosisProbe[] {
+  return [...diagnosisQualityCoverage(preset), ...diagnosisPassCoverage(preset), ...diagnosisBatchCoverage].flatMap((entry): DiagnosisProbe[] => {
+    if (entry.scene !== phase.name || (entry.status !== 'measured' && entry.status !== 'visual-only') || entry.probe === 'dprCap') return []
+    return [{ name: entry.probe, quality: entry.quality, render: entry.render, clip: entry.clip, cpu: entry.cpu, visualOnly: entry.status === 'visual-only' || undefined }]
+  })
+}
+
 /** The probes one preset measures in one phase, and the ones it omits as no-ops. */
 export function diagnosisProbeCoverage(phase: BenchPhase, preset: DiagnosisPreset) {
   const omitted: DiagnosisOmission[] = []
+  if (isTriggerRoute(phase)) {
+    // A trigger route screens only the catalogue levers whose active scene it is.
+    return { omitted, probes: [{ name: diagnosisBaseline(preset), kind: 'baseline' as const },
+      ...catalogueProbes(phase, preset)] }
+  }
   const { dprCap } = QUALITY_PRESETS[preset]
   const dpr = DPR_PROBES.filter((pixelRatio) => {
     if (pixelRatio < (dprCap ?? 1)) return true
@@ -115,10 +133,7 @@ export function diagnosisProbeCoverage(phase: BenchPhase, preset: DiagnosisPrese
     { name: 'flat-terrain', flat: 'terrain' },
     ...(phase.placeId ? [] : [{ name: 'flat-sea', flat: 'sea' as const }]),
     ...dpr.map((pixelRatio) => ({ name: `dpr-${pixelRatio}`, pixelRatio })),
-    ...[...diagnosisQualityCoverage(preset), ...diagnosisPassCoverage(preset), ...diagnosisBatchCoverage].flatMap((entry): DiagnosisProbe[] => {
-      if (entry.scene !== phase.name || (entry.status !== 'measured' && entry.status !== 'visual-only') || entry.probe === 'dprCap') return []
-      return [{ name: entry.probe, quality: entry.quality, render: entry.render, clip: entry.clip, cpu: entry.cpu, visualOnly: entry.status === 'visual-only' || undefined }]
-    }),
+    ...catalogueProbes(phase, preset),
     ...([
       ...SKY_LEVERS,
       ...(phase.placeId ? ['terrain-front-side', 'terrain-lambert', 'water-octaves-1', 'river-detail-off'] as const : travelLevers),
@@ -156,11 +171,18 @@ export function diagnosisPhasePlan(phase: BenchPhase, preset: DiagnosisPreset): 
   const controls = probes.filter(({ name }) => name === 'dpr-0.6-fog-canvas' || name === 'dpr-0.5-flat-terrain-lighting')
   const single = probes.filter((probe) => !controls.includes(probe) && !probe.visualOnly)
   const visual = probes.filter((probe) => probe.visualOnly)
+  // Screening order is shuffled per preset, phase and pass with a fixed seed,
+  // and interleaved baselines bracket drift (Sol A7, A8).
+  let interleaved = 0
+  const pass = (n: 1 | 2) => interleave(
+    seededShuffle(single, hashSeed(preset, phase.name, n)).map((probe) => ({ ...probe, kind: 'single' as const, pass: n })),
+    DIAGNOSIS_ANALYSIS.baselineEvery,
+    (): DiagnosisProbe => ({ name: diagnosisBaseline(preset, `i${++interleaved}`), kind: 'baseline', pass: 1 }))
   return [
     { ...baseline, pass: 1 },
-    ...single.map((probe) => ({ ...probe, kind: 'single' as const, pass: 1 })),
+    ...pass(1),
     { name: diagnosisBaseline(preset, 'middle'), kind: 'baseline', pass: 1 },
-    ...single.map((probe) => ({ ...probe, kind: 'single' as const, pass: 2 })),
+    ...pass(2),
     ...controls.map((probe) => ({ ...probe, pass: 1 })),
     ...visual.map((probe) => ({ ...probe, pass: 1 })),
   ]
