@@ -136,7 +136,6 @@ export function createWaterMaterial(simple = false): WaterMaterialHandle {
     // the water sees the same world cut as the terrain (world/redSea.ts). The
     // shared module decodes the two-byte elevation into a filterable
     // half-float texture (render/demElevation.ts).
-    const meta = getDemMeta()
     const lon = wp.x.div(UNITS_PER_DEGREE)
     const lat = wp.y.div(UNITS_PER_DEGREE) // wp.y is stable world -Z → +lat
     const elevation = levers.has('sea-bathymetry-constant') ? float(-60) : demElevation(lon, lat) // meters above sea level
