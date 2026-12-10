@@ -180,7 +180,86 @@ if (section('fixed-route')) {
     check(routeName, route.done, detail)
   }
   if (!route.done) {
-    check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '))
+    // The seeded Cairo walk on the low preset (point 1659 B1-B3): every row is
+// attributed per group, system, pass and upload source, the Cairo levers are
+// ranked against the walk's own baseline, and the run restores Cairo at Low.
+if (section('cairo-low')) {
+  const backend = isWebGPU ? 'webgpu' : 'webgl'
+  await page.evaluate(() => {
+    const ui = window.__ui.getState()
+    ui.setDetailLevel('low')
+    const g = window.__game.getState()
+    if (g.mode !== 'place') g.enterPlace('cairo')
+  })
+  await page.waitForFunction(() => window.__game.getState().placeId === 'cairo', null, { timeout: 30000 })
+  const cairoReady = await waitForSceneReady(page)
+  check('Cairo finished drawing at Low before the diagnosis', !cairoReady.timedOut, cairoReady.reason ?? '')
+  await page.evaluate(async () => {
+    const { placePlayerPosition } = await import('/src/scenes/place/playerPosition.ts')
+    window.__cairoWalk = {}
+    window.__diagnosisFrame = ({ phase, probe, stage }, frame) => {
+      if (phase !== 'settlement-walking' || probe !== 'low-baseline' || stage !== 'sample') return
+      const walk = window.__cairoWalk
+      walk.first ??= { x: placePlayerPosition.x, z: placePlayerPosition.z, frame }
+      walk.last = { x: placePlayerPosition.x, z: placePlayerPosition.z, frame }
+    }
+    const { startBenchmark } = await import('/src/systems/benchmarkRun.ts')
+    void startBenchmark({ diagnosis: true, short: true, presets: ['low'], routes: ['settlement-walking'] })
+  })
+  // The progress panel names the expected run time from the first frame (B5).
+  await page.waitForSelector('.bench-progress .bench-expected', { timeout: 60000 })
+  const expected = await page.locator('.bench-progress .bench-expected').textContent()
+  check('the progress panel shows the expected run time up front', /Expected run time .*about \d+:\d\d/.test(expected ?? ''), expected ?? '')
+  await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null,
+    { timeout: 1500000, polling: 1000 })
+  const raw = await page.evaluate(() => window.__ui.getState().benchReport.json)
+  const report = JSON.parse(raw)
+  check(`the Cairo walk diagnosis completes at Low on ${backend}`, report.status === 'completed' &&
+    report.env.backend === (isWebGPU ? 'webgpu' : 'webgl2') &&
+    JSON.stringify(report.recovery.routes) === JSON.stringify(['settlement-walking']), JSON.stringify(report.abort))
+  const walk = await page.evaluate(() => window.__cairoWalk)
+  check('the walk baseline moves the traveller through Cairo while it samples', walk?.first && walk.last &&
+    Math.hypot(walk.last.x - walk.first.x, walk.last.z - walk.first.z) > 0.05, JSON.stringify(walk))
+  const rows = report.rows.filter((row) => row.phase === 'settlement-walking')
+  check('every walk row samples Cairo after readiness', rows.length > 0 &&
+    rows.every((row) => row.place === 'cairo' && row.readyTimeout === false))
+  const analysis = report.sections[0].analysis
+  const block = analysis.phaseAttribution.find(({ phase }) => phase === 'settlement-walking')
+  check('the walk baseline attributes draws and triangles to the Cairo groups',
+    ['buildings', 'figures'].every((group) => block?.groups.some((g) => g.group === group && g.draws > 0 && g.triangles > 0)),
+    JSON.stringify(block?.groups))
+  check('the walk baseline splits CPU per game system and render submission',
+    ['place-behaviour', 'place-figures', 'place-player'].every((system) => block?.cpu.systems.some((s) => s.system === system)) &&
+    Number.isFinite(block?.cpu.renderSubmitMs), JSON.stringify(block?.cpu))
+  check('the walk baseline names its uploads by group and source', block?.uploads &&
+    Object.values(block.uploads.bytesPerFrame).every(Number.isFinite), JSON.stringify(block?.uploads))
+  check('the uncovered interval is split by its evidence', block &&
+    ['gcHeapMs', 'pipelineCompileMs', 'presentationWaitMs', 'unattributedMs'].every((key) => block.uncovered[key] >= 0),
+    JSON.stringify(block?.uncovered))
+  check('GPU time is split per pass where passes are timed', !report.gpuPassTiming.available || block?.gpuPasses.length > 0)
+  const ranking = analysis.cairoLevers.find(({ route }) => route === 'settlement-walking')
+  check('the Cairo levers are ranked against the walk baseline', ranking && ['cairo-figures-50pct', 'cairo-behaviour-every-2',
+    'cairo-labels-off', 'cairo-building-detail-off', 'cairo-batching-off', 'lighting-reduced']
+    .every((probe) => ranking.levers.some((lever) => lever.probe === probe && Number.isFinite(lever.savedMs))),
+  JSON.stringify(ranking?.levers.map(({ probe, savedMs }) => [probe, savedMs])))
+  check('the report summary carries the Cairo ranking and the attribution lines',
+    report.summary.some((line) => line.includes('Cairo levers ranked')) &&
+    report.summary.some((line) => line.includes('not covered by CPU or GPU')))
+  const output = new URL('../../local/verify-diagnosis/', import.meta.url)
+  await mkdir(output, { recursive: true })
+  const reportPath = fileURLToPath(new URL(`${report.env.commit}-${backend}-cairo-low.json`, output))
+  await writeFile(reportPath, raw)
+  console.log(`DIAGNOSIS CAIRO LOW REPORT ${reportPath}`)
+  console.log(report.summary.join('\n'))
+  await page.locator('.bench-report button', { hasText: /^Close$/ }).click()
+  check('the run restores the player’s Low preset in Cairo', await page.evaluate(() =>
+    window.__ui.getState().detailLevel === 'low' && window.__game.getState().placeId === 'cairo'))
+  await frameShutter(page, OUT)(`1659-cairo-low-${backend}`, {
+    element: 'canvas', sceneReady: true, label: 'Cairo on the low preset after the seeded walk diagnosis',
+  })
+}
+
+check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '))
     await browser.close()
     if (failures > 0) console.log(`${failures} CHECK(S) FAILED`)
     if (route.verdict === 'unmeasured') console.log('unmeasured checks: 1 (report checks did not run; not both-backend coverage)')
