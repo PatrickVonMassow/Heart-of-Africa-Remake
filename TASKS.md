@@ -78,48 +78,6 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1632. Low preset reaches the frame-rate target on the very slow PC USER-ANSWERED(2026-12-09)
-  Source: split from 1631 on 04.12.2026 (originally 1624; user order 03.12.2026 "Ja, als Auftrag
-  einreihen, ganz vorne in der Queue").
-  User target: on low mostly above 30 fps, rarely below 20.
-  Final state: on the user's very slow PC (Intel Gen 8, WebGPU) the low preset reaches that target in
-  savanna-standing, desert-standing and savanna-driving of a full F8 benchmark run.
-  Work (in order; split again if it does not converge):
-  1. Evaluate the user's three same-build F8 runs (`?benchCapture=full`, `timestamps-only`, `off`;
-     protocol in `docs/perf-low-preset-findings.md`): an observer effect of the capture explains the
-     standing GPU rise (savanna 29 -> 165 ms, desert 29 -> 217 ms) or it does not; bisect e503fac..c287381
-     with one capture mode if it is a render regression.
-  2. Low scene GPU cost: complete the low driving row (record the stop reason if F8 aborts) and
-     attribute the `output`-pass cost with same-build probes (terrain, dressing, other scene costs).
-  3. Low standing CPU: name the systems behind the standing update/scene-submit time.
-  4. Multi-second frame gaps: browser performance trace around the desert stall, then check driving.
-  5. Fix the named causes (remove them or move them out of play); preset values stay in
-     src/config/quality.ts, marked calibratable.
-  Verifiable: Vitest for the fixes; Playwright benchmark suite on WebGPU; picture check of low-preset
-  frames on both backends. Evidence: the user's re-run on the very slow PC.
-  Blocked on: nothing — the user's runs are delivered; the extended order below supersedes steps 1-4.
-  Criticality: high - the game is unplayable on the user's weakest machine.
-  Placement: directly after 1631, ahead of every other open point (user order 03.12.2026).
-  Bundle: Steuerung & Performance.
-  EXTENDED ORDER (user 09.12.2026, "Ja, ganz vorne einreihen"; verbatim from the findings carrier):
-  Point 1632 (Low preset reaches the frame-rate target on the very slow PC) - next work, placed at the very front of the queue (user order 09.12.2026).
-
-  Input: /backup/hoa/local/hoa-low-diagnosis-2026-12-09-webgpu.json (extended 1650 run, build 7307dcf, WebGPU, Intel Gen 8, completed, 142 min).
-
-  Build all levers together into the low preset (values in src/config/quality.ts, marked calibratable):
-  1. Simple sea material on low (valid rows: hide-sea desert GPU 102->37 ms, driving 108->29; flat-sea 42 / 35).
-  2. Simple terrain material on low (flat-terrain desert 102->41, driving 108->36).
-  3. Cheaper sky clouds on low (sky-clouds-off saves 15-20 ms).
-  4. Low DPR cap around 0.5 (calibratable; currently 0.8).
-  5. Settlement CPU: cut the ~600 draw calls, mainly buildings (hide-buildings 212 dc, CPU 24 ms vs 35-40 ms).
-  6. Pipeline-compile stalls: precompile/warm the low-preset pipelines before play instead of mid-game (100 of 128 detailed frame gaps were pipeline-compile, up to ~20 s).
-  7. Benchmark readiness fix (allowed under the infra freeze: possible false approval): a probe must never be sampled while its object is missing / its pipelines are still compiling. In this run ~2/3 of rows hit readinessTimeout and were measured with the sea or nearly the whole scene absent (triangle count equal to hide-sea, or 1217), so the summary's "best measured" lines (e.g. savanna 34.8 fps, desert 41.3 fps) are artefacts.
-  8. Update stale text: the 1632 card's "etwa 15 min" and docs/perf-low-preset-findings.md "about 14 minutes" -> the extended run takes about 2-2.5 h.
-
-  Then one more F8 run by the user on the Gen-8 PC. If it lands just below the target, the fallback is a lower DPR (visibly blurrier) - decide with the user then.
-  Target unchanged: low mostly above 30 fps, rarely below 20, in savanna-standing, desert-standing, savanna-driving (and settlement).
-  Source: user request of 09.12.2026 22:18 UTC via the findings carrier (session 42d17f62).
-
 - [ ] 1653. Shift+F8 diagnosis with preset selection, two-stage lever measurement and spike attribution for medium/high on the main PC
   New point: Shift+F8 diagnosis with preset selection, two-stage lever measurement and spike attribution for medium/high on the main PC.
 
