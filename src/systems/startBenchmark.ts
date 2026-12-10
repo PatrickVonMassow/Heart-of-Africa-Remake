@@ -9,9 +9,8 @@
 // come through here.
 //
 // The runner is imported LAZILY so it stays out of the eager startup chunks
-// (like the TTS stack), and a failure to load or start raises the localized
-// toast rather than doing nothing — a silent no-op is indistinguishable from a
-// key that never arrived, which is exactly the confusion this point fixes.
+// (like the TTS stack). A failure before F8 can take a sample still produces
+// a downloadable report.
 
 import { useUi } from '../state/ui'
 import { useGame } from '../state/store'
@@ -19,6 +18,11 @@ import { getStrings } from '../i18n'
 import { loadDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import { publishDiagnosisFile, resumeDiagnosis } from './diagnosisStartup'
 import { readDiagnosisCheckpoint, type DiagnosisPreset } from './presetDiagnosis'
+import { BENCH_APP, BENCH_DAY, BENCH_DT, BENCH_SEED, benchCaptureMode, benchFilename, benchFrameCounts,
+  benchInvalidReason, benchReportJson, benchShortMode } from './benchmark'
+import { describeBackend } from '../render/backendInfo'
+import { gpuHealthSnapshot } from '../render/gpuHealth'
+import { getRenderContext } from '../render/renderContext'
 
 /** Start the benchmark, or explain why it could not start. Never throws. */
 export async function startBenchmarkSafely(options: {
@@ -29,8 +33,36 @@ export async function startBenchmarkSafely(options: {
   try {
     const runner = await import('./benchmarkRun')
     await runner.startBenchmark(options)
-  } catch {
-    useGame.getState().setToast(getStrings().benchmark.unavailable)
+  } catch (error) {
+    if (options.diagnosis) {
+      useGame.getState().setToast(getStrings().benchmark.unavailable)
+      return
+    }
+    const reason = error instanceof Error ? error.message : String(error)
+    const startedAt = new Date()
+    const short = options.short ?? benchShortMode(location.search)
+    const context = getRenderContext()
+    const { backend, adapter } = context ? describeBackend(context.gl) : { backend: 'unknown', adapter: 'unknown' }
+    const { deviceLost } = gpuHealthSnapshot()
+    const invalidReason = benchInvalidReason({ deviceLost }) ?? reason
+    ui.setBenchReport({
+      aborted: true,
+      invalidReason,
+      filename: benchFilename(backend, startedAt),
+      json: benchReportJson({
+        kind: 'render-benchmark', app: BENCH_APP, short, seed: BENCH_SEED, day: BENCH_DAY, dt: BENCH_DT,
+        frames: benchFrameCounts(short), captureMode: benchCaptureMode(location.search),
+        env: {
+          backend, adapter, userAgent: navigator.userAgent,
+          viewport: { width: window.innerWidth, height: window.innerHeight }, devicePixelRatio: window.devicePixelRatio,
+          build: import.meta.env.MODE, commit: import.meta.env.VITE_BUILD_COMMIT ?? 'unknown', startedAt: startedAt.toISOString(),
+        },
+        headline: 'cpu', gpuTiming: { available: false, reason }, rows: [], lowProfile: null, durationMs: 0,
+        aborted: true, invalidReason,
+        issues: [{ status: 'aborted', reason, config: null, phase: null, stage: 'setup',
+          warmupPass: false, lastGoodFrameMs: null, deviceLost }],
+      }),
+    })
   }
 }
 

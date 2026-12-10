@@ -645,12 +645,20 @@ export async function startBenchmark(options: {
 } = {}): Promise<void> {
   if (running) return
   const ctx = getRenderContext()
-  const ui = useUi.getState()
-  if (!ctx) {
-    useGame.getState().setToast(getStrings().benchmark.unavailable)
-    return
-  }
+  if (!ctx) throw new Error(getStrings().benchmark.unavailable)
   running = true
+  try {
+    await runBenchmark(ctx, options)
+  } finally {
+    running = false
+  }
+}
+
+async function runBenchmark(
+  ctx: NonNullable<ReturnType<typeof getRenderContext>>,
+  options: NonNullable<Parameters<typeof startBenchmark>[0]>,
+): Promise<void> {
+  const ui = useUi.getState()
   if (import.meta.env.DEV) (window as unknown as { __f8detail?: unknown[] }).__f8detail = []
   const search = typeof location === 'undefined' ? '' : location.search
   const diagnosis = options.diagnosis === true
@@ -679,13 +687,11 @@ export async function startBenchmark(options: {
   // sweep and the uncapped presets render at the NATIVE ratio instead.
   const defaultPixelRatio = ctx.gl.getPixelRatio()
   const nativePixelRatio = benchNativePixelRatio(window.devicePixelRatio)
-  const restoreClock = installFixedClock(ctx.clock, BENCH_DT)
   // Real GPU milliseconds where the backend can measure them — the only series
   // that answers the geometry question under vsync.
   const gpu = createGpuTimer(ctx.gl, captureMode !== 'off')
   const renderInfo = (): { drawCalls?: number; triangles?: number } =>
     (ctx.gl.info as { render?: { drawCalls?: number; triangles?: number } }).render ?? {}
-  if (!diagnosis) Math.random = mulberry32(BENCH_SEED)
 
   if (!options.resume) ui.clearBenchAbort()
   ui.setBenchReport(null)
@@ -1509,6 +1515,8 @@ export async function startBenchmark(options: {
   const stopBenchmarkFrames = diagnosis ? undefined : addAfterEffect(() => {
     if (!checkingLoss && !isDeviceLost() && (renderInfo().drawCalls ?? 0) > 0) lastGoodFrameMs = performance.now() - t0
   })
+  const restoreClock = installFixedClock(ctx.clock, BENCH_DT)
+  if (!diagnosis) Math.random = mulberry32(BENCH_SEED)
   try {
     if (diagnosis) await runDiagnosis()
     else {
@@ -1606,8 +1614,6 @@ export async function startBenchmark(options: {
       if (diagnosis) throw error
       benchmarkPosition.stage = 'restore'
       recordIssue('failed', error instanceof Error ? error.message : String(error))
-    } finally {
-      running = false
     }
   }
 
