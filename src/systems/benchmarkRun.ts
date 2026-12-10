@@ -485,17 +485,22 @@ function runFrames(
         if (!control) lastFrameAt = now
         else lastAcceptedAt = lastFrameAt
         seen++
-        collect?.push({
-          startedAt,
-          ...(import.meta.env.DEV ? { frameTimestamp } : {}),
-          cpuMs: now - cpuStart,
-          cpuPhases: cpuPhases(cpuStart, now, boundaries),
-          uploadBytes,
-          ...(control ? { heapBytes: heapBytes(), overheadMs: hookMs + (performance.now() - now),
-            systems: diagnostics?.detail ? takeDetailLedger() : undefined } : {}),
-        })
+        let sample: FrameSample | undefined
+        if (collect) {
+          sample = {
+            startedAt,
+            ...(import.meta.env.DEV ? { frameTimestamp } : {}),
+            cpuMs: now - cpuStart,
+            cpuPhases: cpuPhases(cpuStart, now, boundaries),
+            uploadBytes,
+            ...(control ? { heapBytes: heapBytes(), systems: diagnostics?.detail ? takeDetailLedger() : undefined } : {}),
+          }
+          collect.push(sample)
+        }
         onFrame()
-        if (seen >= count || (until !== undefined && until())) finish(null)
+        const finished = seen >= count || (until !== undefined && until())
+        if (finished) finish(null)
+        if (sample && control) sample.overheadMs = hookMs + performance.now() - now
       } catch (error) {
         finish(error instanceof Error ? error : new Error(String(error)))
       }

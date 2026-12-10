@@ -1107,3 +1107,27 @@ it('prices the same interval-start frames for budget and attribution', async () 
   expect(row.budget).toMatchObject({ basis: 'cpu-gpu', gpuPaired: 3, cost: { n: 3, median: 20, max: 30 } })
   expect(row.analysis?.attribution.meanMs.gpu).toBe(20)
 })
+
+it('accounts for diagnosis bookkeeping after the render in measured overhead', async () => {
+  const gl = diagnosisContext()
+  let now = 0
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const hook = window as Window & { __diagnosisFrame?: (position: { probe: string; stage: string }) => void }
+  let sampling = false
+  hook.__diagnosisFrame = ({ probe, stage }) => {
+    if (probe !== DIAGNOSIS_BASELINE) useUi.getState().requestBenchAbort()
+    sampling = stage === 'sample'
+  }
+  const render = gl.info.render
+  Object.defineProperty(gl.info, 'render', { get() {
+    if (sampling) now += 3
+    return render
+  } })
+  onTestFinished(() => {
+    clock.mockRestore()
+    delete hook.__diagnosisFrame
+  })
+  await pump(startBenchmark({ diagnosis: true, short: true, routes: ['savanna-standing'] }),
+    () => { now += 16 }, () => { gl.info.frame++ })
+  expect(report().rows[0].analysis?.attribution.overheadMedianMs).toBeGreaterThanOrEqual(6)
+})
