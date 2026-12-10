@@ -12,7 +12,7 @@
 import { launchVerifyBrowser, assertBackend } from './_browser.mjs'
 import { frameShutter, waitForSceneReady } from './frameSubject.mjs'
 import { fileURLToPath } from 'node:url'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { isWallCap, unmeasuredLine } from './load-proof-core.mjs'
 import { formatBenchmarkTimings, judgeBenchmarkRoute } from './benchmark-route.mjs'
 import { verifiedBase } from './server-stamp.mjs'
@@ -189,6 +189,11 @@ if (section('fixed-route')) {
     return { filename: file.filename, aborted: file.aborted, report: JSON.parse(file.json) }
   })
   const report = result.report
+  const reportDir = new URL('../../local/verify-benchmark/', import.meta.url)
+  await mkdir(reportDir, { recursive: true })
+  const reportPath = fileURLToPath(new URL(`${report.env.commit}-${report.env.backend}.json`, reportDir))
+  await writeFile(reportPath, JSON.stringify(report, null, 2))
+  console.log(`BENCHMARK REPORT ${reportPath}`)
   // The EXPECTED sweep comes from the shipped plan, never from the rows it judges:
   // a config missing from both the rows and the digest must still fail.
   const sweep = await page.evaluate(async () => {
@@ -204,6 +209,11 @@ if (section('fixed-route')) {
   const expectedTimings = (configs.length + 1) * phases.length
   check('the timing trace covers every phase including warm-up', timedPhases === expectedTimings, `${timedPhases}/${expectedTimings} phases timed`)
   check('the run completed without an abort', result.aborted === false)
+  check(
+    'the complete sweep reports no failed phases',
+    Array.isArray(report.issues) && report.issues.every((issue) => issue.status === 'warning'),
+    JSON.stringify(report.issues),
+  )
   check(
     'one report row per config and phase',
     report.rows.length === configs.length * phases.length && configs.length >= 10 && phases.length === 4,
@@ -573,6 +583,7 @@ if (section('fixed-route')) {
   await page.waitForFunction(() => window.__ui.getState().benchReport !== null, null, { timeout: 60000 })
   const abortedAfter = await page.evaluate(() => ({
     aborted: window.__ui.getState().benchReport.aborted,
+    issues: JSON.parse(window.__ui.getState().benchReport.json).issues,
     enabled: window.__climate.hazeEnabled(),
   }))
   check(
@@ -580,7 +591,14 @@ if (section('fixed-route')) {
     abortedAt.config === 'climate-haze-off' && abortedAt.enabled === false && abortedAfter.aborted === true && abortedAfter.enabled === true,
     `during ${JSON.stringify(abortedAt)}, after ${JSON.stringify(abortedAfter)}`,
   )
+  check('the abort reason and position are in the downloadable report', abortedAfter.issues?.some((issue) =>
+    issue.status === 'aborted' && issue.reason === 'Esc pressed' && issue.config === abortedAt.config &&
+    issue.phase && issue.stage && Number.isFinite(issue.lastGoodFrameMs) && issue.deviceLost === null,
+  ), JSON.stringify(abortedAfter.issues))
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })))
+  await frameShutter(page, OUT)(`1658-benchmark-restored-travel-${report.env.backend}`, {
+    element: 'canvas', sceneReady: true, label: 'the restored travel landscape after closing the aborted F8 report',
+  })
 
   // Preserve the fixed-route report's numbers in the evidence log.
   console.log(report.summary.join('\n'))
@@ -889,7 +907,6 @@ if (section('diagnosis-attribution')) {
     hitch.source === 'frame-gap' && hitch.phase === 'savanna-standing' && hitch.probe === 'medium-baseline' &&
     hitch.ms >= 850 && hitch.cause === 'CPU work' && hitch.fix === 'spread-frame-work' && hitch.invisibleFix === true),
   JSON.stringify(analysis.hitches.filter(({ probe }) => probe === 'medium-baseline').slice(0, 6)))
-  const { writeFile } = await import('node:fs/promises')
   const output = new URL('../../local/verify-diagnosis/', import.meta.url)
   await mkdir(output, { recursive: true })
   const reportPath = fileURLToPath(new URL(`${report.env.commit}-${backend}-attribution.json`, output))
