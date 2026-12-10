@@ -841,8 +841,12 @@ if (section('diagnosis-attribution')) {
       attempt.probe === row.config && attempt.pass === row.diagnosisPass)?.status !== 'measured')
   check('every sampled row passed route readiness', report.rows.length > 0 && sampledBeforeReady.length === 0,
     JSON.stringify(sampledBeforeReady.map(({ phase, config, diagnosisPass }) => ({ phase, config, diagnosisPass }))))
+  const budgetLines = ['10', '16.7', '33.3', '50']
   check('every sampled row carries attribution and budget shares', report.rows.length > 0 &&
-    report.rows.every(({ analysis: a }) => a && ['10', '16.7', '33.3', '50'].every((line) => Number.isFinite(a.shares.over[line])) &&
+    report.rows.every(({ analysis: a }) => a && budgetLines.every((line, i) => {
+      const share = a.shares.over[line]
+      return Number.isFinite(share) && share >= 0 && share <= (i === 0 ? 1 : a.shares.over[budgetLines[i - 1]])
+    }) &&
       Number.isFinite(a.shares.hitchesPerMinute) && a.attribution.frames >= report.frames.sample - 2 &&
       a.attribution.overheadMedianMs >= 0 && a.attribution.unattributedShare >= 0),
   JSON.stringify(report.rows[0]?.analysis))
