@@ -450,7 +450,7 @@ export function diagnosisReportJson(
     summary.push(`${section.preset} · ${a.hitches.length} hitches attributed (${a.hitchesUnattributed} without a known fix class) · ${invisible} picture-neutral hitch fixes · ${a.hitchFixes.length - invisible} visible ones need the user's OK`)
     summary.push(`${section.preset} · ${a.coldCosts.filter((c) => c.firstUse).length} first-use cold costs recorded apart · ${a.invalidRows.length} invalid rows`)
     if (a.followUps) {
-      summary.push(`${section.preset} · follow-ups: ${a.followUps.planned.length} planned (${a.followUps.planned.filter((f) => f.measured).length} measured), ${a.followUps.unmeasured.length} left unmeasured by the time budget`)
+      summary.push(`${section.preset} · follow-ups: ${a.followUps.planned.length} planned (${a.followUps.planned.filter((f) => f.measured).length} measured), ${a.followUps.unmeasured.length} left unmeasured`)
       for (const item of a.followUps.planned) summary.push(`  follow-up · ${item.rule} · ${item.route} / ${item.probe} · ${item.reason}`)
       for (const item of a.followUps.unmeasured) summary.push(`  unmeasured · ${item.rule} · ${item.route} / ${item.probe} · ${item.why}`)
     }

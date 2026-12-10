@@ -62,6 +62,16 @@ describe('follow-up rules', () => {
     expect(plan.unmeasured.every(({ why }) => why.startsWith('Time budget'))).toBe(true)
   })
 
+  it('reports the winning stack whose second route is outside the short run', () => {
+    const route = { ...quiet, winner: { probe: 'sky-last', levers: ['sky-last'], pixelRatio: null } }
+    const plan = planFollowUps('high', [route], probeOf, { ...options, short: true, routeNames: ['savanna-standing'] })
+    expect(plan.planned).toEqual([])
+    expect(plan.unmeasured).toEqual([expect.objectContaining({
+      rule: 'winner-second-route', route: 'dense-herd', why: 'Second route is outside this run',
+      probe: expect.objectContaining({ name: 'winner-savanna-standing', levers: ['sky-last'] }),
+    })])
+  })
+
   it('combines probes of different kinds into one stack', () => {
     expect(combineProbes('x', [probes['sky-last'], probes.floraDensity, probes['ssao-half-resolution'], probes['dpr-0.8']])).toMatchObject({
       levers: ['sky-last'], quality: { floraDensity: 0.5 }, render: { ssaoScale: 0.5 }, pixelRatio: 0.8, cpu: true })

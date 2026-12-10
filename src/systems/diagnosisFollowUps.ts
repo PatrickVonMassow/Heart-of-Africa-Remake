@@ -78,6 +78,7 @@ export function planFollowUps(
   const budgetMs = options.short ? rules.budgetMs.short : rules.budgetMs.full
   const estimateMsPerProbe = options.estimateMsPerProbe ?? (options.short ? rules.probeEstimateMs.short : rules.probeEstimateMs.full)
   const all: FollowUp[] = []
+  const outsideRoutes: FollowUpPlan['unmeasured'] = []
   const blocks = new Map<FollowUp, FollowUp[]>()
   const add = (rule: FollowUpRule, route: string, reason: string, probe: DiagnosisProbe) => {
     // One follow-up per route and probe name: the recovery key of a pass must stay unique.
@@ -154,14 +155,15 @@ export function planFollowUps(
     const winner = route.winner
     if (!winner || (winner.levers.length === 0 && winner.pixelRatio === null)) continue
     const second = options.secondRoute(route.route)
-    if (!options.routeNames.includes(second)) continue
     const parts = winner.levers.flatMap((lever) => {
       const probe = probeOf(route.route, lever) ?? probeOf(second, lever)
       return probe ? [probe] : []
     })
     const stack = combineProbes(`winner-${route.route}`, parts)
-    add('winner-second-route', second, `Winning stack of ${route.route} (${winner.probe}) checked on a second route`,
-      winner.pixelRatio === null ? stack : { ...stack, pixelRatio: winner.pixelRatio })
+    const reason = `Winning stack of ${route.route} (${winner.probe}) checked on a second route`
+    const probe = winner.pixelRatio === null ? stack : { ...stack, pixelRatio: winner.pixelRatio }
+    if (options.routeNames.includes(second)) add('winner-second-route', second, reason, probe)
+    else outsideRoutes.push({ rule: 'winner-second-route', route: second, reason, probe, why: 'Second route is outside this run' })
   }
 
   const ordered = FOLLOW_UP_RULES.flatMap((rule) => all.filter((item) => item.rule === rule))
@@ -179,5 +181,5 @@ export function planFollowUps(
       unmeasured.push(...group.map((arm) => ({ ...arm, why: `Time budget of ${Math.round(budgetMs / 60_000)} min spent` })))
     }
   }
-  return { planned, unmeasured, budgetMs, estimateMsPerProbe }
+  return { planned, unmeasured: [...unmeasured, ...outsideRoutes], budgetMs, estimateMsPerProbe }
 }
