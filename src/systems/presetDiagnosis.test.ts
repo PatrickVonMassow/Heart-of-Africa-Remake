@@ -5,7 +5,7 @@ import { DIAGNOSIS_FPS_LEVELS, DIAGNOSIS_FPS_TARGETS } from '../config/balance'
 import { QUALITY_PRESETS } from '../config/quality'
 import {
   DIAGNOSIS_REPORT_KEY, diagnosisBaseline, diagnosisBudget, diagnosisCadence, diagnosisEndBaseline, diagnosisFpsLine,
-  diagnosisFrameCounts, diagnosisPhasePlan, diagnosisPresetOrder, diagnosisProbeCoverage, diagnosisProbes, diagnosisProgress,
+  diagnosisFrameCounts, diagnosisPhasePlan, diagnosisPresetOrder, diagnosisProbeCoverage, diagnosisProbes, diagnosisProgress, diagnosisReadinessFrames,
   diagnosisReportJson, diagnosisTargetCheck, diagnosisTargetText, readDiagnosisCheckpoint, recordDiagnosisGap,
   saveDiagnosisCheckpoint, simpleMaterialNoOp, type DiagnosisGap, type DiagnosisPosition, type DiagnosisPreset,
 } from './presetDiagnosis'
@@ -223,4 +223,11 @@ it('plans reduced post passes and CPU overrides only where active', () => {
 it('plans the high sun disc change exactly once as a visual-only probe', () => {
   const probes = diagnosisPhasePlan(cairo, 'high').filter(({ name }) => name === 'sunDiscGain')
   expect(probes).toEqual([expect.objectContaining({ pass: 1, visualOnly: true, quality: { sunDiscGain: 2 } })])
+})
+
+it('allows the WebGL 2 program release queue to drain for split batches', () => {
+  const probe = diagnosisProbes(savanna, 'medium').find(({ name }) => name === 'dressing-instancing')!
+  expect(diagnosisReadinessFrames(180, true, probe)).toBe(720)
+  expect(diagnosisReadinessFrames(180, false, probe)).toBe(180)
+  expect(diagnosisReadinessFrames(180, true, { name: 'medium-baseline' })).toBe(180)
 })

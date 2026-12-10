@@ -170,6 +170,12 @@ export function diagnosisEndBaseline(preset: DiagnosisPreset): DiagnosisProbe {
   return { name: diagnosisBaseline(preset, 'end'), kind: 'baseline', pass: 1 }
 }
 
+/** The WebGL 2 renderer releases one newly linked draw per animation frame.
+ * Split batches must finish that queue before either arm can be timed. */
+export function diagnosisReadinessFrames(frames: number, webgl: boolean, probe: DiagnosisProbe): number {
+  return webgl && probe.render?.splitBatches ? frames * 4 : frames
+}
+
 export function diagnosisFrameCounts(short: boolean): BenchReport['frames'] {
   return short ? { settle: 2, sample: 4 } : { settle: 7, sample: 60 }
 }

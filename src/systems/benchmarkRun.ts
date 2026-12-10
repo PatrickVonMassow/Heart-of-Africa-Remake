@@ -87,7 +87,7 @@ import {
 import { captureBenchmarkUploads } from './benchmarkUploads'
 import {
   diagnosisBaseline, diagnosisBudget, diagnosisCadence, diagnosisFilename, diagnosisFrameCounts, diagnosisLadderKey,
-  diagnosisProgress, diagnosisPhasePlan, diagnosisEndBaseline, diagnosisPresetOrder, diagnosisReportJson,
+  diagnosisProgress, diagnosisPhasePlan, diagnosisEndBaseline, diagnosisPresetOrder, diagnosisReadinessFrames, diagnosisReportJson,
   type DiagnosisAbort, type DiagnosisPosition, type DiagnosisPreset, type DiagnosisProbe,
   type DiagnosisStage,
 } from './presetDiagnosis'
@@ -892,7 +892,8 @@ export async function startBenchmark(options: {
         let warmFrames = 0
         let tris: number[] = []
         let ready = false
-        await waitReadiness(budget.maxFrames, () => {
+        const maxFrames = diagnosisReadinessFrames(budget.maxFrames, backend === 'webgl2', diagnosisProbe)
+        await waitReadiness(maxFrames, () => {
           gpu.poll(null)
           const warm = diagnosisReady()
           warmFrames = warm ? warmFrames + 1 : 0
@@ -903,7 +904,11 @@ export async function startBenchmark(options: {
             ready = benchTrisStable(tris, budget.stableFrames, budget.tolerance)
           } else ready = warmFrames >= 2
         }, () => ready)
-        if (!ready) throw new DiagnosisWaitTimeout('diagnosis: readiness timed out before the scene and pipelines were ready')
+        if (!ready) {
+          const state = pipelines?.state()
+          const pipelineState = state ? ` (${state.pending} compiling, ${state.queued} awaiting release)` : ''
+          throw new DiagnosisWaitTimeout(`diagnosis: readiness timed out before the scene and pipelines were ready${pipelineState}`)
+        }
         readyTimeout = false
       } else if (placePhase) {
         // Preserve the regular F8 settlement's diagnostic timeout flag.
