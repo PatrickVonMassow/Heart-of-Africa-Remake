@@ -18,9 +18,9 @@ function meanGpu(rows: readonly BenchRow[]): number | null {
 
 const budgets = (rows: readonly BenchRow[]): DiagnosisBudget[] => rows.flatMap((row) => row.budget ? [row.budget] : [])
 
-/** The rows one preset measured in one phase, readiness timeouts excluded. */
+/** Screening comparisons use their own valid rows. Follow-ups are reported separately. */
 function sectionRows(rows: readonly BenchRow[], phase: BenchPhase, preset: DiagnosisPreset): BenchRow[] {
-  return rows.filter((row) => row.phase === phase.name && row.diagnosisPreset === preset && !row.readyTimeout)
+  return rows.filter((row) => row.phase === phase.name && row.diagnosisPreset === preset && !row.readyTimeout && row.diagnosisPass !== 3)
 }
 
 export function diagnosisLeverResults(phase: BenchPhase, rows: readonly BenchRow[], preset: DiagnosisPreset) {

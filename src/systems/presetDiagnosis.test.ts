@@ -263,6 +263,9 @@ it('prints the route budget and attribution from a valid alternate baseline', ()
     analysis: analyseRow('low', [{ intervalMs: 50, cpuMs: 40, updateMs: 35, submitMs: 5,
       gpuPasses: null, heapDeltaBytes: null, overheadMs: 0.1 }]) }
   const recovery = newDiagnosisRecovery(['low'])
-  const { summary } = JSON.parse(diagnosisReportJson({ ...metrics, rows: [opening, middle] }, 'completed', null, [], null, recovery))
+  const detail = { ...row('low-baseline-detail', savanna.name, 50), diagnosisPass: 3 }
+  const { summary, sections } = JSON.parse(diagnosisReportJson({ ...metrics, rows: [opening, middle, detail] },
+    'completed', null, [], null, recovery))
+  expect(sections[0].phases[0].drift.readings.map(({ config }: BenchRow) => config)).toEqual(['low-baseline-middle'])
   expect(summary.find((line: string) => line.startsWith('savanna-standing · budget'))).toContain('game systems 1')
 })
