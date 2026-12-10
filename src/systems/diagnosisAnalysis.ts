@@ -97,7 +97,9 @@ export function screeningRoutes(
         const leverCost = mean(passes.map(cost))
         return { probe, savedMs: base === null || leverCost === null ? null : base - leverCost, passCosts: passes.map(cost) }
       }),
-      invalid: (recovery.invalidRows ?? []).filter((row) => row.preset === preset && row.phase === route.name && row.pass !== FOLLOW_UP_PASS)
+      // A row whose phase-end retry measured it is no longer invalid.
+      invalid: (recovery.invalidRows ?? []).filter((row) => row.preset === preset && row.phase === route.name && row.pass !== FOLLOW_UP_PASS &&
+        !own.some((measured) => measured.config === row.probe && (measured.diagnosisPass ?? 1) === row.pass))
         .map((row) => ({ probe: row.probe, pass: row.pass, reason: row.reason ?? 'invalid' })),
       slowShare: frames ? slow / frames : 0,
       hitches: baselines.reduce((total, row) => total + (row.analysis?.shares.hitches ?? 0), 0),

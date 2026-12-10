@@ -906,12 +906,13 @@ export async function startBenchmark(options: {
       const pipelines = asyncPipelineHandle((ctx.gl as unknown as { backend?: PipelineBackend }).backend)
       const waitReadiness = (count: number, draw: () => void, until?: () => boolean, accept?: () => boolean) =>
         runFrames(count, null, draw, until, accept, undefined, diagnosisProbe ? controls('readiness') : undefined)
-      const diagnosisReady = () => diagnosisProbe !== undefined &&
+      // Triggers gate the start of sampling only: a herd or a fire may leave the view mid-row.
+      const diagnosisReady = (withTriggers = true) => diagnosisProbe !== undefined &&
         (placePhase ? settlementMounted() : sceneNodes.getObjectByName('travel-terrain') !== undefined) &&
         benchFrameReady(placePhase && sceneNodes.getObjectByName('travel-terrain') !== undefined, pipelines?.state() ?? null) &&
         diagnosisSceneReady(sceneNodes, diagnosisProbe, placePhase) &&
         (diagnosisProbe.empty || (renderInfo().triangles ?? 0) > 1) &&
-        assets.pending() === 0 && triggersMissing().length === 0
+        assets.pending() === 0 && (!withTriggers || triggersMissing().length === 0)
       // An empty or hidden-group probe removes what a trigger looks for: only the baseline render proves it.
       const triggersMissing = (): string[] => route && !diagnosisProbe?.empty && !diagnosisProbe?.hide
         ? missingTriggers(route.triggers, readTriggers(sceneNodes as unknown as Object3D, route, useGame.getState().mode === 'place')) : []
@@ -1027,7 +1028,7 @@ export async function startBenchmark(options: {
       if (detail) setDetailFrameTiming(true)
       try {
         await runFrames(counts.sample * (diagnosisProbe?.sampleFactor ?? 1), samples, () => {
-          if (diagnosisProbe && !diagnosisReady()) {
+          if (diagnosisProbe && !diagnosisReady(false)) {
             throw new Error('diagnosis: the scene or its pipelines became unready during sampling')
           }
           tick()
