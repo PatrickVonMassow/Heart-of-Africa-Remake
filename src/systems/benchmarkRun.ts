@@ -77,7 +77,6 @@ import {
   type BenchIssue,
   type BenchPhase,
   type BenchReport,
-  type BenchStage,
   type BenchRow,
   type BenchSceneNode,
 } from './benchmark'
@@ -703,12 +702,18 @@ export async function startBenchmark(options: {
     config: null, phase: null, stage: 'setup', warmupPass: false,
   }
   let lastGoodFrameMs: number | null = null
+  let checkingLoss = false
   const recordIssue = (status: BenchIssue['status'], reason: string): void => {
     issues.push({ ...benchmarkPosition, status, reason, lastGoodFrameMs, deviceLost: gpuHealthSnapshot().deviceLost })
   }
   const classifyBenchmarkError = async (error: unknown): Promise<unknown> => {
     if (error instanceof BenchStall || error instanceof BenchTimeout || error instanceof BenchEmptyPhase) {
-      await checkGpuLossAfterStall(ctx.gl)
+      checkingLoss = true
+      try {
+        await checkGpuLossAfterStall(ctx.gl)
+      } finally {
+        checkingLoss = false
+      }
     }
     const lost = deviceLostReason()
     if (lost !== null) return new BenchInvalid(lost)
@@ -1280,7 +1285,7 @@ export async function startBenchmark(options: {
   const runPass = async (config: BenchConfig, index: number, measured: boolean, apply: () => void): Promise<void> => {
     benchmarkPosition = { config: config.name, phase: BENCH_PHASES[0].name, stage: 'remount', warmupPass: !measured }
     try {
-      if (useGame.getState().mode === 'place') await leaveSettlement()
+      if (index !== 1 && useGame.getState().mode === 'place') await leaveSettlement()
     } catch (error) {
       await recoverPhase(error)
     }
@@ -1502,7 +1507,7 @@ export async function startBenchmark(options: {
   }
 
   const stopBenchmarkFrames = diagnosis ? undefined : addAfterEffect(() => {
-    if (!isDeviceLost() && (renderInfo().drawCalls ?? 0) > 0) lastGoodFrameMs = performance.now() - t0
+    if (!checkingLoss && !isDeviceLost() && (renderInfo().drawCalls ?? 0) > 0) lastGoodFrameMs = performance.now() - t0
   })
   try {
     if (diagnosis) await runDiagnosis()

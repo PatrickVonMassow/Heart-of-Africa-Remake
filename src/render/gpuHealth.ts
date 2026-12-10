@@ -109,15 +109,15 @@ export async function checkGpuLossAfterStall(renderer: unknown): Promise<void> {
   }
   const lost = backend?.device?.lost
   if (!lost) return
-  let deadline: ReturnType<typeof setTimeout> | undefined
+  let deadline: number | undefined
   try {
     const info = await Promise.race([
       lost,
-      new Promise<undefined>((resolve) => { deadline = setTimeout(resolve, 1000) }),
+      new Promise<undefined>((resolve) => { deadline = window.setTimeout(resolve, 1000) }),
     ])
     if (info) recordDeviceLost({ ...info, api: 'WebGPU' })
   } finally {
-    clearTimeout(deadline)
+    window.clearTimeout(deadline)
   }
 }
 
