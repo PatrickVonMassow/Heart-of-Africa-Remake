@@ -669,13 +669,25 @@ if (section('preset-diagnosis')) {
     const baseline = rows.find((row) => row.config === `${preset}-baseline`)
     const empty = rows.find((row) => row.config === 'empty-scene')
     const dpr = rows.find((row) => row.config === 'dpr-0.4')
-    const wrongSample = rows.find((row) => row.frame.n !== diagnosis.frames.sample - 1 || row.frame.fps <= 0 ||
-      !Number.isFinite(row.cpu.median) || row.place !== phase.place)
-    check(`${preset} diagnosis renders all three baselines, DPR and empty floor in ${phase.phase}`,
-      result?.drift.readings.length === 3 && (preset !== 'low' || baseline?.pixelRatio === 0.5) &&
-        baseline !== undefined && dpr?.pixelRatio === 0.4 && empty?.triangles < baseline.triangles && wrongSample === undefined,
-    JSON.stringify({ baselines: result?.drift.readings.length, baselineDpr: baseline?.pixelRatio, dpr: dpr?.pixelRatio,
-      baselineTriangles: baseline?.triangles, emptyTriangles: empty?.triangles, wrongSample }))
+    const followUps = diagnosis.recovery.followUps?.[preset]?.planned ?? []
+    const wrongSample = rows.find((row) => {
+      const probe = row.diagnosisPass === 3
+        ? followUps.find((item) => item.route === phase.phase && item.probe.name === row.config)?.probe
+        : phase.probes.find((probe) => probe.name === row.config && probe.pass === row.diagnosisPass)
+      return !probe || row.frame.n !== diagnosis.frames.sample * (probe.sampleFactor ?? 1) - 1 ||
+        row.frame.fps <= 0 || !Number.isFinite(row.cpu.median) || row.place !== phase.place
+    })
+    const expectedBaselines = phase.probes.filter((probe) => probe.kind === 'baseline')
+    check(`${preset} diagnosis renders the planned baselines and floor controls in ${phase.phase}`,
+      expectedBaselines.length > 0 && result?.drift.readings.length === expectedBaselines.length &&
+        expectedBaselines.every((probe) => result.drift.readings.some((row) => row.config === probe.name)) &&
+        (preset !== 'low' || baseline?.pixelRatio === 0.5) && baseline !== undefined &&
+        (!phase.probes.some((probe) => probe.name === 'dpr-0.4') || dpr?.pixelRatio === 0.4) &&
+        (!phase.probes.some((probe) => probe.name === 'empty-scene') || empty?.triangles < baseline.triangles) &&
+        wrongSample === undefined,
+    JSON.stringify({ baselines: result?.drift.readings.length, plannedBaselines: expectedBaselines.length,
+      baselineDpr: baseline?.pixelRatio, dpr: dpr?.pixelRatio, baselineTriangles: baseline?.triangles,
+      emptyTriangles: empty?.triangles, wrongSample: wrongSample?.config }))
 
     const plannedStacks = phase.probes.filter((probe) => probe.kind === 'ladder').length
     check(`${preset} diagnosis measures the positive-saving ladder planned in ${phase.phase}`,
