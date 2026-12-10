@@ -1,7 +1,5 @@
-// The F8 render benchmark's runner against a lost GPU device (point 507): a
-// loss — or a measured phase that drew nothing — ends the run INVALID with its
-// reason and writes no rows, instead of publishing vsync-paced empty frames as
-// fps. R3F's frame hooks are replaced by a pump this test drives.
+// The F8 runner drops the sweep on confirmed GPU loss and rejects empty phase
+// samples. R3F's frame hooks are replaced by a pump this test drives.
 
 import { BoxGeometry, Group, Mesh, Scene } from 'three/webgpu'
 import { enableAsyncPipelineCompile } from '../render/asyncPipelines'
