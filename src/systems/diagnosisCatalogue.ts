@@ -93,10 +93,11 @@ export interface DiagnosisCoverage {
   scene: Scene
   status: DiagnosisCoverageStatus
   reason?: string
-  baseline: QualityPreset[keyof QualityPreset]
-  cheaper: QualityPreset[keyof QualityPreset]
+  baseline: QualityPreset[keyof QualityPreset] | 'species batch'
+  cheaper: QualityPreset[keyof QualityPreset] | 'species batch'
   cpu?: boolean
   clip?: boolean
+  comparison?: 'smaller-batches'
   quality?: Partial<QualityPreset>
   render?: DiagnosisRenderOverrides
 }
@@ -106,6 +107,7 @@ export interface DiagnosisRenderOverrides {
   bloomScale?: number
   sunShadowInterval?: number
   sunCascades?: number
+  splitBatches?: { group: string; size: number }
 }
 
 function qualityCoverage<K extends keyof QualityPreset>(preset: QualityPreset, key: K): DiagnosisCoverage {
@@ -140,3 +142,14 @@ export function diagnosisPassCoverage(preset: DetailLevel): DiagnosisCoverage[] 
   return passes.map(({ enabled, ...pass }) => enabled ? { ...pass, status: 'measured' }
     : { ...pass, status: 'dependency-blocked', reason: 'The pass is off in this preset' })
 }
+
+/** The preset already batches both paths. Run a second arm with smaller
+ * batches to price the optimization without changing the instances drawn. */
+export const diagnosisBatchCoverage: readonly DiagnosisCoverage[] = [
+  { probe: 'figure-instancing', scene: savanna, status: 'measured', cpu: true,
+    baseline: 'species batch', cheaper: 'species batch', comparison: 'smaller-batches',
+    render: { splitBatches: { group: 'travel-herd-batches', size: 1 } } },
+  { probe: 'dressing-instancing', scene: savanna, status: 'measured', cpu: true,
+    baseline: 'species batch', cheaper: 'species batch', comparison: 'smaller-batches',
+    render: { splitBatches: { group: 'travel-flora-batches', size: 8 } } },
+]

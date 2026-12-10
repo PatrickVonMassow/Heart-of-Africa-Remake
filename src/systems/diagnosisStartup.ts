@@ -20,8 +20,12 @@ export function publishDiagnosisFile(checkpoint: DiagnosisCheckpoint, json: stri
 }
 
 export function downloadBenchmarkFile(filename: string, json: string): void {
+  downloadBenchmarkBlob(filename, new Blob([json], { type: 'application/json' }))
+}
+
+export function downloadBenchmarkBlob(filename: string, blob: Blob): void {
   if (typeof URL.createObjectURL !== 'function') return
-  const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
+  const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
   anchor.download = filename

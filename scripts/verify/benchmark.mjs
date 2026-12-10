@@ -660,9 +660,11 @@ if (section('preset-diagnosis')) {
     const { preset } = section
     const rows = diagnosis.rows.filter((row) => row.phase === phase.phase && row.diagnosisPreset === preset)
     const result = section.phases.find((item) => item.phase === phase.phase)
-    const unmeasured = result?.completeness.filter((item) => !['measured', 'retried'].includes(item.status)) ?? []
+    const unmeasured = result?.completeness.filter((item) => !['measured', 'retried', 'visual-only'].includes(item.status)) ?? []
     check(`${preset} diagnosis measures every planned probe in ${phase.phase}`, unmeasured.length === 0 &&
-      phase.probes.every((probe) => rows.some((row) => row.config === probe.name && row.diagnosisPass === probe.pass)),
+      phase.probes.every((probe) => probe.visualOnly
+        ? rows.every((row) => row.config !== probe.name)
+        : rows.some((row) => row.config === probe.name && row.diagnosisPass === probe.pass)),
     unmeasured.length ? JSON.stringify(unmeasured.slice(0, 3)) : `${rows.length}/${phase.probes.length} rows`)
     const baseline = rows.find((row) => row.config === `${preset}-baseline`)
     const empty = rows.find((row) => row.config === 'empty-scene')
@@ -680,6 +682,30 @@ if (section('preset-diagnosis')) {
       result?.ladder.length === plannedStacks && result.ladder.every((entry) => entry.fps > 0) &&
       (gpuTimestamps || plannedStacks === 0))
   }
+  const media = diagnosis.recovery.media ?? []
+  const medium = diagnosis.sections.find(({ preset }) => preset === 'medium')
+  const cpu = medium.phases.flatMap(({ rankedSingleLevers }) => rankedSingleLevers)
+  for (const name of ['figure-instancing', 'dressing-instancing', 'floraDensity', 'offscreenBehaviourInterval',
+    'terrainBuildBudgetMs', 'terrainBuildSliced', 'sun-shadows-every-other-frame', 'batchSettlementBuildings']) {
+    const comparison = cpu.find(({ probe }) => probe === name)?.cpuComparison
+    check(`medium CPU A/B records both arms for ${name}`, comparison?.baseline?.length === 3 &&
+      comparison.variant.length === 2 && [...comparison.baseline, ...comparison.variant].every(
+        ({ draws, instances, buildBacklog }) => draws > 0 && Number.isInteger(instances) &&
+          (name.startsWith('terrainBuild') ? Number.isInteger(buildBacklog) : true),
+      ), JSON.stringify(comparison))
+  }
+  check('medium coverage shows both measured variants and quality dependencies',
+    medium.coverage.some(({ probe, status }) => probe === 'bloom-half-resolution' && status === 'measured') &&
+    medium.coverage.some(({ probe, status }) => probe === 'ssao' && status === 'no-op') &&
+    medium.coverage.some(({ probe, status }) => probe === 'wildlifeDensity' && status === 'unwired'))
+  for (const section of diagnosis.sections) for (const phase of section.plan) {
+    const pictures = media.filter((entry) => entry.preset === section.preset && entry.phase === phase.phase)
+    const expected = new Map(phase.probes.map(({ name, clip }) => [name, clip ? 'clip' : 'still']))
+    const missing = [...expected].filter(([name, kind]) =>
+      pictures.filter((entry) => entry.probe === name && entry.kind === kind && entry.file).length !== 1)
+    check(`${section.preset} diagnosis captures one picture per probe in ${phase.phase}`, missing.length === 0,
+      missing.length ? JSON.stringify(pictures.filter(({ error }) => error).slice(0, 3)) : `${pictures.length} pictures`)
+  }
   check('preset diagnosis saves its report and restores the original detail level', saved && detailLevel === beforeLevel)
   const download = await downloaded
   check('preset diagnosis downloads the completed JSON automatically', download.suggestedFilename().startsWith('hoa-preset-diagnosis-'))
@@ -689,8 +715,25 @@ if (section('preset-diagnosis')) {
   const evidence = fileURLToPath(new URL(`${diagnosis.env.commit}-${backend}.json`, evidenceDir))
   await download.saveAs(evidence)
   console.log(`DIAGNOSIS REPORT ${evidence}`)
+  if (media.some(({ file }) => file)) {
+    const mediaDownload = page.waitForEvent('download', { timeout: 60000 })
+    await page.locator('.bench-media').click()
+    const archive = await mediaDownload
+    const mediaEvidence = fileURLToPath(new URL(`${diagnosis.env.commit}-${backend}-media.zip`, evidenceDir))
+    await archive.saveAs(mediaEvidence)
+    console.log(`DIAGNOSIS MEDIA ${mediaEvidence}`)
+    const { unzipSync } = await import('three/addons/libs/fflate.module.js')
+    const { readFile } = await import('node:fs/promises')
+    const entries = unzipSync(await readFile(mediaEvidence))
+    const invalid = media.filter(({ file, kind }) => {
+      const bytes = entries[file]
+      return !bytes || (kind === 'still' ? bytes[0] !== 0x89 || bytes[1] !== 0x50 : bytes[0] !== 0x1a || bytes[1] !== 0x45)
+    })
+    check('the exported archive contains a PNG or WebM for each captured probe', invalid.length === 0,
+      invalid.length ? JSON.stringify(invalid.slice(0, 3)) : `${Object.keys(entries).length} files`)
+  }
   console.log(diagnosis.summary.join('\n'))
-  await frameShutter(page, OUT)(`1653-preset-diagnosis-report-${backend}`, {
+  await frameShutter(page, OUT)(`1656-preset-diagnosis-report-${backend}`, {
     element: '.bench-report', label: 'the completed two-preset diagnosis report panel',
   })
   const reportUrl = new URL(page.url())

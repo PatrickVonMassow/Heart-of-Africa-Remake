@@ -219,3 +219,8 @@ it('plans reduced post passes and CPU overrides only where active', () => {
     expect.objectContaining({ name: 'terrainBuildBudgetMs', quality: { terrainBuildBudgetMs: 1.5 }, cpu: true }),
   )
 })
+
+it('plans the high sun disc change exactly once as a visual-only probe', () => {
+  const probes = diagnosisPhasePlan(cairo, 'high').filter(({ name }) => name === 'sunDiscGain')
+  expect(probes).toEqual([expect.objectContaining({ pass: 1, visualOnly: true, quality: { sunDiscGain: 2 } })])
+})

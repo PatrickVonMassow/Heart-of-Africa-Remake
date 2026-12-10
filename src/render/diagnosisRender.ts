@@ -3,6 +3,7 @@ import {
   PlaneGeometry, SphereGeometry, type Material, type Object3D, type Scene,
 } from 'three/webgpu'
 import type { DiagnosisGroup, DiagnosisLever, DiagnosisProbe } from '../systems/presetDiagnosis'
+import { diagnosisBatches } from './diagnosisBatches'
 import { SEA_PLANE_SEGMENTS, SEA_PLANE_SIZE } from './seaPlaneLattice'
 
 type Variant = (levers: ReadonlySet<DiagnosisLever>) => Material | null
@@ -63,6 +64,8 @@ let active: DiagnosisRender | null = null
  * this draw, so visibility, fog and lights remain available to game systems. */
 export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, renderer?: DiagnosisSort): DiagnosisRender {
   const levers = new Set(probe.levers)
+  const split = probe.render?.splitBatches
+  const batches = split && diagnosisBatches(split.group, split.size)
   const replacements = new Map<Material, Material>()
   const geometries = new Map<string, PlaneGeometry | SphereGeometry>()
   const terrainGroups = groupNames.terrain
@@ -134,7 +137,9 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
         visibility.set(object, object.visible)
         object.visible = false
       }
+      let restoreBatches: (() => void) | undefined
       try {
+        restoreBatches = batches?.apply(scene)
         const targets: Object3D[] = []
         const lights: Light[] = []
         if (group || probe.reducedLighting) scene.traverseVisible((object) => {
@@ -224,6 +229,7 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
       } catch (error) {
         state.error = error instanceof Error ? error : new Error(String(error))
       } finally {
+        restoreBatches?.()
         for (const [object, original] of geometry) object.geometry = original
         for (const [object, original] of order) object.renderOrder = original
         for (const [object, wasVisible] of visibility) object.visible = wasVisible
@@ -234,6 +240,7 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
       }
     },
     dispose() {
+      batches?.dispose()
       if (active === state) active = null
       for (const material of cheapMaterials.values()) material.dispose()
       for (const [original, variant] of replacements) if (original !== variant) variant.dispose()

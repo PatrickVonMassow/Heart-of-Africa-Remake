@@ -13,7 +13,8 @@ import { useUi } from '../state/ui'
 import { formatDominance, formatDuration, type BenchHeadline, type BenchLowProfile, type BenchPhaseName } from '../systems/benchmark'
 import { getStrings, useStrings } from '../i18n'
 import { useState } from 'react'
-import { downloadBenchmarkFile } from '../systems/diagnosisStartup'
+import { diagnosisMediaArchive, type DiagnosisMedia } from '../systems/diagnosisMedia'
+import { downloadBenchmarkBlob, downloadBenchmarkFile } from '../systems/diagnosisStartup'
 import { startBenchmarkSafely } from '../systems/startBenchmark'
 import { DIAGNOSIS_PRESETS, type DiagnosisPreset } from '../systems/presetDiagnosis'
 import type { Strings } from '../i18n/types'
@@ -35,6 +36,7 @@ function reportDigest(json: string): {
   headline: BenchHeadline | null
   gpuReason: string
   lowProfile: BenchLowProfile | null
+  media: string[]
 } {
   try {
     const parsed = JSON.parse(json) as {
@@ -42,15 +44,17 @@ function reportDigest(json: string): {
       headline?: BenchHeadline
       gpuTiming?: { reason?: string }
       lowProfile?: BenchLowProfile | null
+      recovery?: { media?: DiagnosisMedia[] }
     }
     return {
       summary: (parsed.summary ?? []).join('\n'),
       headline: parsed.headline ?? null,
       gpuReason: parsed.gpuTiming?.reason ?? '',
       lowProfile: parsed.lowProfile ?? null,
+      media: (parsed.recovery?.media ?? []).flatMap(({ file }) => file ? [file] : []),
     }
   } catch {
-    return { summary: '', headline: null, gpuReason: '', lowProfile: null }
+    return { summary: '', headline: null, gpuReason: '', lowProfile: null, media: [] }
   }
 }
 
@@ -100,6 +104,7 @@ export function BenchmarkOverlay() {
   const progress = useUi((s) => s.benchProgress)
   const report = useUi((s) => s.benchReport)
   const picker = useUi((s) => s.diagnosisPicker)
+  const [exportingMedia, setExportingMedia] = useState(false)
 
   if (report) {
     const digest = reportDigest(report.json)
@@ -114,6 +119,17 @@ export function BenchmarkOverlay() {
             ? t.benchmark.headline.cpu(digest.gpuReason)
             : null
     const download = () => downloadBenchmarkFile(report.filename, report.json)
+    const downloadMedia = async () => {
+      setExportingMedia(true)
+      try {
+        const archive = await diagnosisMediaArchive(digest.media)
+        downloadBenchmarkBlob(report.filename.replace(/\.json$/, '-media.zip'), archive)
+      } catch {
+        useGame.getState().setToast(getStrings().benchmark.diagnosisMediaFailed)
+      } finally {
+        setExportingMedia(false)
+      }
+    }
     const copy = () => {
       void navigator.clipboard
         ?.writeText(report.json)
@@ -147,6 +163,11 @@ export function BenchmarkOverlay() {
             <button className="hud-button bench-download" onClick={download}>
               {t.benchmark.download}
             </button>
+            {digest.media.length > 0 && (
+              <button className="hud-button bench-media" onClick={() => void downloadMedia()} disabled={exportingMedia}>
+                {t.benchmark.diagnosisMedia}
+              </button>
+            )}
             <button className="hud-button bench-copy" onClick={copy}>
               {t.benchmark.copy}
             </button>

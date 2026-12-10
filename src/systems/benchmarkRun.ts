@@ -101,6 +101,8 @@ import {
 
 import { captureDiagnosisGpuErrors } from './diagnosisGpuErrors'
 import { capDiagnosisGaps, captureDiagnosisHitches, DIAGNOSIS_SCRIPT_GAP_LIMIT, retainDiagnosisGap } from './diagnosisHitches'
+import { captureDiagnosisWork, prepareDiagnosisTerrain } from '../render/diagnosisWork'
+import { beginDiagnosisMedia, clearDiagnosisMedia, diagnosisMediaName, saveDiagnosisMedia, type DiagnosisMedia } from './diagnosisMedia'
 import { diagnosisLadder } from './diagnosisResults'
 import { downloadBenchmarkFile } from './diagnosisStartup'
 
@@ -666,6 +668,28 @@ export async function startBenchmark(options: {
   }
   let diagnosisAbort: DiagnosisAbort | null = null
   let diagnosisWorldPhase: BenchPhase['name'] | undefined
+  const captureMedia = async (probe: DiagnosisProbe, phase: BenchPhase): Promise<DiagnosisMedia> => {
+    const kind = probe.clip ? 'clip' : 'still'
+    const entry = { preset: diagnosisPreset, phase: phase.name, probe: probe.name, kind } as const
+    const file = diagnosisMediaName(entry, kind)
+    let capture: ReturnType<typeof beginDiagnosisMedia> | undefined
+    try {
+      capture = beginDiagnosisMedia(ctx.gl.domElement as HTMLCanvasElement, kind)
+      const shutter = capture.frame
+      await runFrames(kind === 'clip' ? 14 : 1, null, () => {
+        gpu.poll(null)
+        shutter()
+      }, undefined, undefined, undefined, controls('capture'))
+      const blob = await waitDiagnosis('capture', capture.finish)
+      await waitDiagnosis('capture', () => saveDiagnosisMedia(file, blob))
+      return { ...entry, file }
+    } catch (error) {
+      if (error instanceof BenchAborted) throw error
+      return { ...entry, error: error instanceof Error ? error.message : String(error) }
+    } finally {
+      capture?.dispose()
+    }
+  }
   if (diagnosis) capDiagnosisGaps(recovery)
   const hitches = diagnosis ? captureDiagnosisHitches(ctx.gl, (gap) => retainDiagnosisGap(recovery, gap),
     () => (recovery.gapCount ?? 0) < DIAGNOSIS_SCRIPT_GAP_LIMIT) : null
@@ -784,7 +808,7 @@ export async function startBenchmark(options: {
     phase: BenchPhase,
     measured: boolean,
     diagnosisProbe?: DiagnosisProbe,
-  ): Promise<void> => {
+  ): Promise<DiagnosisMedia | undefined> => {
     let sinceUpdate = 0
     // GPU durations of the measured frames. During the settle the queries are
     // still resolved but DISCARDED (an unresolved pool overflows at 2048).
@@ -852,7 +876,8 @@ export async function startBenchmark(options: {
           throw new Error('benchmark: the low preset scene did not finish warming')
         }
       }
-      if (phase.drive) pressKey('KeyW', true)
+      const streamComparison = phase.drive && diagnosisProbe !== undefined
+      if (phase.drive && !streamComparison) pressKey('KeyW', true)
       if (timing) timing.settleStartedAt = performance.now()
       await runFrames(counts.settle, null, timing === null ? tick : () => {
         timing.firstSceneFrameAt ??= performance.now()
@@ -892,6 +917,9 @@ export async function startBenchmark(options: {
         }, () => ready)
         readyTimeout = !ready
       }
+      const needsMedia = diagnosisProbe && !recovery.media?.some((image) =>
+        image.preset === diagnosisPreset && image.phase === phase.name && image.probe === diagnosisProbe.name && image.file)
+      if (diagnosisProbe?.visualOnly) return await captureMedia(diagnosisProbe, phase)
       gpuSink = measured ? gpuSamples : null
       const samples: FrameSample[] = []
       // The render counters of the LAST sampled frame: the flush below can let
@@ -900,6 +928,12 @@ export async function startBenchmark(options: {
       const rendererFrames: Array<number | null> = []
       const diagnoseFrames = measured && config.name === LOW_CONFIG_NAME && phase.placeId === undefined
       const uploads = diagnoseFrames && captureMode === 'full' ? captureBenchmarkUploads(ctx.gl) : null
+      if (streamComparison) {
+        prepareDiagnosisTerrain()
+        pressKey('KeyW', true)
+      }
+      const work = diagnosisProbe && (diagnosisProbe.cpu || diagnosisProbe.kind === 'baseline')
+        ? captureDiagnosisWork(ctx.gl.info) : null
       if (timing) timing.sampleStartedAt = performance.now()
       try {
         await runFrames(counts.sample, samples, () => {
@@ -908,6 +942,7 @@ export async function startBenchmark(options: {
           }
           tick()
           render = { ...renderInfo() }
+          work?.endFrame()
           // This is the f<number> field of three’s render-pass timestamp UIDs.
           const frame = ctx.gl.info.frame
           rendererFrames.push(Number.isSafeInteger(frame) ? frame : null)
@@ -915,6 +950,7 @@ export async function startBenchmark(options: {
         diagnosisProbe ? controls('sample') : undefined)
       } finally {
         uploads?.restore()
+        work?.stop()
       }
       const intervals = samples.slice(1).map((sample, i) => sample.startedAt - samples[i].startedAt)
       if (timing) {
@@ -971,6 +1007,7 @@ export async function startBenchmark(options: {
             return passes === undefined ? null : passes.reduce((total, pass) => total + pass.ms, 0)
           }), intervals),
           diagnosisPreset, diagnosisPass: diagnosisProbe.pass,
+          ...(work ? { diagnosisWork: work.read(render.drawCalls ?? 0) } : {}),
           ...(diagnosisRender?.verification ? { verification: diagnosisRender.verification } : {}),
         } : {}),
         cpu: frameStats(samples.slice(1).map((s) => s.cpuMs)),
@@ -1004,6 +1041,7 @@ export async function startBenchmark(options: {
         // graph would describe the baseline inventory for every probe.
         sceneTriangles: diagnosisProbe ? {} : sceneTriangleBreakdown(ctx.scene as unknown as BenchSceneNode),
       })
+      return diagnosisProbe && needsMedia ? await captureMedia(diagnosisProbe, phase) : undefined
     } finally {
       // The forward key is released whatever happens — an abort must never
       // leave the traveller walking.
@@ -1103,6 +1141,13 @@ export async function startBenchmark(options: {
     delete recovery.finishReason
     position = recovery.current ?? position
     recoverDiagnosisJob(recovery)
+    if (!options.resume && typeof indexedDB !== 'undefined') {
+      // The report exposes the latest run's media only. An unavailable store
+      // is reported per capture and does not invalidate frame timings.
+      await waitDiagnosis('capture', clearDiagnosisMedia).catch((error: unknown) => {
+        if (error instanceof BenchAborted) throw error
+      })
+    }
     if (useUi.getState().benchAbort) throw new BenchAborted()
     let index = 0
     const measure = async (
@@ -1138,6 +1183,7 @@ export async function startBenchmark(options: {
       const previousRows = rows.length
       let reload = false
       let measured = false
+      let media: DiagnosisMedia | undefined
       try {
         restorePreset(preset)
         if (!phase.placeId) await leaveSettlement()
@@ -1147,7 +1193,7 @@ export async function startBenchmark(options: {
         const device = (ctx.gl.backend as unknown as { device?: GPUDevice }).device
         const scope = probeGpuErrors = captureDiagnosisGpuErrors(device)
         try {
-          await runPhase({ name: probe.name, flags: {} }, ++index, phase, true, probe)
+          media = await runPhase({ name: probe.name, flags: {} }, ++index, phase, true, probe)
           const scoped = await waitDiagnosis('pipeline-compile', scope.finish)
           if (scoped) throw scoped
         } finally {
@@ -1176,7 +1222,15 @@ export async function startBenchmark(options: {
       }
       try {
         restorePreset(preset)
-        if (measured) finishDiagnosisJob(recovery, 'measured')
+        if (measured) {
+          finishDiagnosisJob(recovery, probe.visualOnly ? 'visual-only' : 'measured')
+          if (media) {
+            const captures = recovery.media ??= []
+            const old = captures.findIndex((entry) => entry.preset === preset && entry.phase === phase.name && entry.probe === probe.name)
+            if (old === -1) captures.push(media)
+            else captures[old] = media
+          }
+        }
       } catch (error) {
         rows.length = previousRows
         if (measured) {

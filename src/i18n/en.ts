@@ -356,6 +356,8 @@ export const en: Strings = {
   benchmark: {
     title: 'Render Benchmark',
     diagnosisTitle: 'Preset diagnosis',
+    diagnosisMedia: 'Download probe images and clips',
+    diagnosisMediaFailed: 'The probe images and clips could not be downloaded.',
     diagnosisResult: 'Preset diagnosis report',
     diagnosisCheckpoint: 'Saved preset diagnosis report',
     diagnosisNoCheckpoint: 'No saved preset diagnosis report was found.',

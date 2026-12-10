@@ -1,7 +1,8 @@
+import type { DiagnosisMedia } from './diagnosisMedia'
 import type { BenchPhaseName } from './benchmark'
 import type { DiagnosisGap, DiagnosisPosition, DiagnosisPreset, DiagnosisProbe } from './presetDiagnosis'
 
-export type DiagnosisOutcome = 'measured' | 'stalled' | 'errored' | 'page-died' | 'device-loss' | 'skipped'
+export type DiagnosisOutcome = 'visual-only' | 'measured' | 'stalled' | 'errored' | 'page-died' | 'device-loss' | 'skipped'
 
 export interface DiagnosisAttempt extends DiagnosisPosition {
   pass: number
@@ -30,6 +31,7 @@ export interface DiagnosisRecovery {
   attempts: DiagnosisAttempt[]
   pauses: Array<{ at: string; ms: number; position: DiagnosisPosition }>
   storageFailures: Array<{ position: (DiagnosisPosition & { pass?: number }) | null; reason: string }>
+  media?: DiagnosisMedia[]
   activeMs?: number
   restoreFailures?: Array<DiagnosisJob & { reason: string }>
   setupFailures?: Array<DiagnosisPosition & { reason: string }>
@@ -63,7 +65,7 @@ export function recoverDiagnosisJob(state: DiagnosisRecovery): void {
 
 export function diagnosisJobPending(state: DiagnosisRecovery, job: DiagnosisJob): boolean {
   const attempts = state.attempts.filter((attempt) => sameJob(attempt, job))
-  if (attempts.some(({ status }) => status === 'measured') && attempts.at(-1)?.status === 'measured') return false
+  if (attempts.at(-1)?.status === 'measured' || attempts.at(-1)?.status === 'visual-only') return false
   const deviceLosses = state.attempts.filter((a) => a.preset === job.preset && a.phase === job.phase &&
     a.probe === job.probe && a.status === 'device-loss')
   const deaths = attempts.filter((attempt) => attempt.status === 'page-died')

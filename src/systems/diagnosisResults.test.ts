@@ -27,7 +27,7 @@ describe('adaptive diagnosis', () => {
 
   it('orders measured cumulative stacks by repeat GPU savings and excludes controls and nonpositive savings', () => {
     const ladder = diagnosisLadder(phase, rows, 'low')
-    // Low's own dpr cap 0.5 would repeat the plain stack, so its ladder stops at 0.6.
+    // Neither alternative DPR is below Low's cap.
     expect(ladder.map(({ levers, pixelRatio }) => [levers, pixelRatio])).toEqual(
       [undefined].flatMap((ratio) => [[['fog-haze-off'], ratio], [['fog-haze-off', 'sky-last'], ratio]]),
     )
@@ -93,5 +93,18 @@ describe('adaptive diagnosis', () => {
     expect(low.completeness.find((x) => x.probe === 'hide-sea' && x.pass === 1)?.status).toBe('measured')
     // Medium judges against its own 100 fps target: both 8 and 9 ms frames clear it.
     expect(mid.baseline.target).toMatchObject({ met: true, aboveShare: 1, n: 2 })
+  })
+})
+
+it('retains the measured workloads of both CPU arms and labels the smaller-batch comparison', () => {
+  const baseline = { draws: 30, instances: 120, buildBacklog: 0, buildFrames: 0 }
+  const smallerBatches = { draws: 50, instances: 120, buildBacklog: 0, buildFrames: 0 }
+  const [result] = diagnosisPhaseResults([
+    { ...row('medium-baseline', 8, 8, 'medium'), diagnosisWork: baseline },
+    { ...row('figure-instancing', 10, 10, 'medium'), diagnosisWork: smallerBatches },
+  ], newDiagnosisRecovery(['medium']), 'medium')
+  expect(result.rankedSingleLevers.find(({ probe }) => probe === 'figure-instancing')).toMatchObject({
+    cpuComparison: { baseline: [baseline], variant: [smallerBatches], variantUsesSmallerBatches: true },
+    cpuSavedMs: -2,
   })
 })

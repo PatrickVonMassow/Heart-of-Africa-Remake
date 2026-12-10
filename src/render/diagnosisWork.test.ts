@@ -1,0 +1,20 @@
+import { Info, InstancedMesh, Mesh } from 'three/webgpu'
+import { expect, it } from 'vitest'
+import { captureDiagnosisWork, recordDiagnosisTerrain } from './diagnosisWork'
+
+it('records live instance submissions and peak queued builds across the sample', () => {
+  const info = new Info()
+  const original = info.update
+  const capture = captureDiagnosisWork(info)
+  info.update(new InstancedMesh(undefined, undefined, 7), 12, 7)
+  recordDiagnosisTerrain(6, true)
+  capture.endFrame()
+  info.reset()
+  info.update(new Mesh(), 12, 1)
+  info.update(new InstancedMesh(undefined, undefined, 3), 12, 3)
+  recordDiagnosisTerrain(1, true)
+  capture.endFrame()
+  capture.stop()
+  expect(capture.read(info.render.drawCalls)).toEqual({ draws: 2, instances: 3, buildBacklog: 6, buildFrames: 2 })
+  expect(info.update).toBe(original)
+})

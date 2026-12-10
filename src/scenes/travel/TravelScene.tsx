@@ -139,6 +139,7 @@ import { collidableAnimalsNear } from './wildlifeCollision'
 import { UNSTUCK_KEY_CODE, UNSTUCK_KEY_LABEL, escapeOutcome, findFreeSpot, newStallState, stuckHintDue, updateStall } from '../../systems/unstuck'
 
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
+import { observeDiagnosisTerrain, recordDiagnosisTerrain } from '../../render/diagnosisWork'
 import { releaseCascadeShadowMaps, type CascadedShadowNode } from '../../render/shadowRelease'
 
 /** The bird's-eye traveller's own collision radius, in world units. */
@@ -643,6 +644,24 @@ function TerrainChunks() {
   const prevPos = useRef<{ x: number; z: number } | null>(null)
   const sliced = useRef(newSlicedDrainState<ChunkJob>())
 
+  useEffect(() => observeDiagnosisTerrain(() => {
+    // All driving CPU arms start with the live window resident. Exclude
+    // prefetched geometry left behind by a previous pass along this route.
+    const keep = new Set(desiredRef.current.map(({ key }) => key))
+    for (const [chunk, key] of chunkLatestKey) {
+      if (keep.has(key)) continue
+      chunkLatestKey.delete(chunk)
+    }
+    for (const [key, geometry] of cache.current) {
+      if (keep.has(key)) continue
+      geometry.dispose()
+      cache.current.delete(key)
+    }
+    prefetchRef.current = null
+    prevPos.current = null
+    sliced.current = newSlicedDrainState<ChunkJob>()
+  }), [])
+
   // Reset the cache when a new run (seed) starts — NOT on remount.
   useEffect(() => {
     if (chunkCacheSeed === seed) return
@@ -789,7 +808,9 @@ function TerrainChunks() {
     // Drain under the frame budget: the current window first (it fills real
     // gaps), then the prefetch queue.
     const q = queueRef.current.length > 0 ? queueRef.current : (prefetchRef.current?.queue ?? [])
-    if (q.length > 0 || sliced.current.current !== null) {
+    const backlog = q.length + Number(sliced.current.current !== null)
+    recordDiagnosisTerrain(backlog, backlog > 0)
+    if (backlog > 0) {
       const completed = drainSlicedQueue(
         q,
         sliced.current,
@@ -3339,7 +3360,7 @@ export function TravelScene() {
           the person-scale horizon — the capture keeps terrain, water,
           mountains and the cultural landmarks. */}
       <group name="travel-dressing">
-        <Vegetation />
+        <group name="travel-flora-batches"><Vegetation /></group>
         <Wildlife />
         <CommunicationRock />
       </group>

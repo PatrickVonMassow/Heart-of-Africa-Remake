@@ -7639,7 +7639,7 @@ function Vultures() {
 export function Wildlife() {
   return (
     <>
-      <Herds />
+      <group name="travel-herd-batches"><Herds /></group>
       <LionHunt />
       <Vultures />
     </>

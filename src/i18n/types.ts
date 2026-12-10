@@ -318,6 +318,8 @@ export interface Strings {
   benchmark: {
     title: string
     diagnosisTitle: string
+    diagnosisMedia: string
+    diagnosisMediaFailed: string
     diagnosisResult: string
     diagnosisCheckpoint: string
     diagnosisNoCheckpoint: string

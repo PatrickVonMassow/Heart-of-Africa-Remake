@@ -4,7 +4,7 @@ import { BENCH_PHASES, benchFilename, benchRemainingMs, frameStats, type BenchPh
 
 import type { DiagnosisLoaf } from './diagnosisHitches'
 import { diagnosisPhaseResults } from './diagnosisResults'
-import { diagnosisPassCoverage, diagnosisQualityCoverage, type DiagnosisCoverageStatus, type DiagnosisRenderOverrides } from './diagnosisCatalogue'
+import { diagnosisBatchCoverage, diagnosisPassCoverage, diagnosisQualityCoverage, type DiagnosisCoverageStatus, type DiagnosisRenderOverrides } from './diagnosisCatalogue'
 import type { DiagnosisRecovery } from './diagnosisRecovery'
 
 /** The saved-report key keeps its historic name; the checkpoint version gates resume. */
@@ -115,9 +115,9 @@ export function diagnosisProbeCoverage(phase: BenchPhase, preset: DiagnosisPrese
     { name: 'flat-terrain', flat: 'terrain' },
     ...(phase.placeId ? [] : [{ name: 'flat-sea', flat: 'sea' as const }]),
     ...dpr.map((pixelRatio) => ({ name: `dpr-${pixelRatio}`, pixelRatio })),
-    ...[...diagnosisQualityCoverage(preset), ...diagnosisPassCoverage(preset)].flatMap((entry): DiagnosisProbe[] => {
-      if (entry.scene !== phase.name || entry.status !== 'measured' || entry.probe === 'dprCap') return []
-      return [{ name: entry.probe, quality: entry.quality, render: entry.render, clip: entry.clip, cpu: entry.cpu }]
+    ...[...diagnosisQualityCoverage(preset), ...diagnosisPassCoverage(preset), ...diagnosisBatchCoverage].flatMap((entry): DiagnosisProbe[] => {
+      if (entry.scene !== phase.name || (entry.status !== 'measured' && entry.status !== 'visual-only') || entry.probe === 'dprCap') return []
+      return [{ name: entry.probe, quality: entry.quality, render: entry.render, clip: entry.clip, cpu: entry.cpu, visualOnly: entry.status === 'visual-only' || undefined }]
     }),
     ...([
       ...SKY_LEVERS,
@@ -154,13 +154,15 @@ export function makeLeverProbe(name: string, levers: readonly DiagnosisLever[], 
 export function diagnosisPhasePlan(phase: BenchPhase, preset: DiagnosisPreset): DiagnosisProbe[] {
   const [baseline, ...probes] = diagnosisProbes(phase, preset)
   const controls = probes.filter(({ name }) => name === 'dpr-0.6-fog-canvas' || name === 'dpr-0.5-flat-terrain-lighting')
-  const single = probes.filter((probe) => !controls.includes(probe))
+  const single = probes.filter((probe) => !controls.includes(probe) && !probe.visualOnly)
+  const visual = probes.filter((probe) => probe.visualOnly)
   return [
     { ...baseline, pass: 1 },
     ...single.map((probe) => ({ ...probe, kind: 'single' as const, pass: 1 })),
     { name: diagnosisBaseline(preset, 'middle'), kind: 'baseline', pass: 1 },
     ...single.map((probe) => ({ ...probe, kind: 'single' as const, pass: 2 })),
     ...controls.map((probe) => ({ ...probe, pass: 1 })),
+    ...visual.map((probe) => ({ ...probe, pass: 1 })),
   ]
 }
 
@@ -200,7 +202,7 @@ export function diagnosisProgress(
   return { framesDone, framesTotal, configIndex: attempts.size, configCount, remainingMs }
 }
 
-export type DiagnosisStage = 'setup' | 'readiness' | 'settle' | 'sample' | 'pipeline-compile' | 'gpu-readback' | 'restore'
+export type DiagnosisStage = 'setup' | 'readiness' | 'settle' | 'sample' | 'pipeline-compile' | 'gpu-readback' | 'capture' | 'restore'
 export interface DiagnosisPosition {
   preset: DiagnosisPreset
   phase: BenchPhase['name']
@@ -369,7 +371,7 @@ export function diagnosisReportJson(
   const sections = recovery.presets.map((preset) => ({
     preset,
     presetValues: QUALITY_PRESETS[preset],
-    coverage: [...diagnosisQualityCoverage(preset), ...diagnosisPassCoverage(preset)],
+    coverage: [...diagnosisQualityCoverage(preset), ...diagnosisPassCoverage(preset), ...diagnosisBatchCoverage],
     target: { ...DIAGNOSIS_FPS_TARGETS[preset], text: diagnosisTargetText(preset) },
     plan: BENCH_PHASES.map((phase) => ({
       phase: phase.name, place: phase.placeId ?? null,
