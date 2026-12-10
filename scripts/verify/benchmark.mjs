@@ -823,6 +823,10 @@ if (section('diagnosis-pictures')) {
 // follow-up stage all land in the report (point 1653 items 4-8).
 if (section('diagnosis-attribution')) {
   const backend = isWebGPU ? 'webgpu' : 'webgl'
+  // Start inside Cairo: the run must restore a place scene, not only the map.
+  await page.evaluate(() => { const g = window.__game.getState(); if (g.mode !== 'place') g.enterPlace('cairo') })
+  await page.waitForFunction(() => window.__game.getState().placeId === 'cairo', null, { timeout: 30000 })
+  await page.waitForTimeout(3000)
   await page.evaluate(async () => {
     const { startBenchmark } = await import('/src/systems/benchmarkRun.ts')
     window.__diagnosisFrame = ({ phase, probe, stage }, frame) => {
@@ -893,6 +897,12 @@ if (section('diagnosis-attribution')) {
   console.log(report.summary.join('\n'))
   await frameShutter(page, OUT)(`1657-diagnosis-attribution-report-${backend}`, {
     element: '.bench-report', label: 'the shortened medium diagnosis report over savanna and Giza with attribution',
+  })
+  // The run restores the starting place; its ground must draw again after the report closes.
+  await page.locator('.bench-report button', { hasText: /^Close$/ }).click()
+  await page.waitForTimeout(4000)
+  await frameShutter(page, OUT)(`1657-diagnosis-restored-place-${backend}`, {
+    element: 'canvas', label: 'Cairo with its ground after the diagnosis report closes',
   })
 }
 
