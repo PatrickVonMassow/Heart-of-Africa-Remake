@@ -7,8 +7,8 @@ const FALLBACK_MARKER = 'hoa-diagnosis-state='
 const DB_TIMEOUT_MS = 5000
 export const DIAGNOSIS_RESTART = 'hoa:diagnosis-restart'
 
-/** Version 2 adds the preset dimension; an older checkpoint is never resumed. */
-export const DIAGNOSIS_CHECKPOINT_VERSION = 2
+/** Version 3 changes the probe plan; an older checkpoint is never resumed. */
+export const DIAGNOSIS_CHECKPOINT_VERSION = 3
 
 export interface DiagnosisCheckpoint {
   version: typeof DIAGNOSIS_CHECKPOINT_VERSION

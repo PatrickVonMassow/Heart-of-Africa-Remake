@@ -100,6 +100,8 @@ export function Effects() {
   const traaEnabled = useUi(effectiveTraa)
   const ssaoEnabled = useUi(effectiveSsao)
   const bloomEnabled = useUi(effectiveBloom)
+  const ssaoScale = useUi((s) => s.diagnosisRender?.ssaoScale)
+  const bloomScale = useUi((s) => s.diagnosisRender?.bloomScale)
   // Eye adaptation (design.md §2.7) is a FIRST-PERSON effect: the bird's-eye
   // travel scene never builds it and keeps the renderer's fixed exposure — a
   // map whose brightness breathes while driving is the readability loss §2.7
@@ -144,6 +146,7 @@ export function Effects() {
     let aoComposed: ReturnType<typeof color.mul> = color
     if (ssaoEnabled) {
       const aoPass = ao(depth, normal, camera)
+      if (ssaoScale !== undefined) aoPass.resolutionScale = ssaoScale
       disposables.push(aoPass)
       // GTAO's dispose() misses its internal noise DataTexture.
       const aoNoise = (aoPass as unknown as { _noiseNode?: { value?: { dispose: () => void } } })
@@ -214,7 +217,10 @@ export function Effects() {
     // (point 276): the pass is skipped entirely so it costs nothing on a weak
     // GPU, and the composite passes the plain image straight through.
     const bloomNode = bloomEnabled ? bloom(composed, 0.25, 0.35, 0.88) : null
-    if (bloomNode) disposables.push(bloomNode)
+    if (bloomNode) {
+      if (bloomScale !== undefined) bloomNode.setResolutionScale(bloomScale)
+      disposables.push(bloomNode)
+    }
     const dispose = () => {
       for (const d of disposables) d.dispose()
       if (temporal) {
@@ -223,7 +229,7 @@ export function Effects() {
       }
     }
     return { color, depth, composed, bloomNode, temporal, dispose }
-  }, [scenePass, sceneFrame, camera, traaEnabled, ssaoEnabled, bloomEnabled])
+  }, [scenePass, sceneFrame, camera, traaEnabled, ssaoEnabled, bloomEnabled, ssaoScale, bloomScale])
 
   useLayoutEffect(() => () => commonPost.dispose(), [commonPost])
 

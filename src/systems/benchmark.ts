@@ -488,6 +488,7 @@ export interface BenchRow {
   /** Diagnosis rows: the graphics preset the probe was measured in. */
   diagnosisPreset?: DetailLevel
   diagnosisPass?: number
+  diagnosisWork?: import('../render/diagnosisWork').DiagnosisWork
   verification?: { status: 'already-in-effect' | 'different-state'; reason: string }
   /** Per-pass split of the measured GPU frames, in pass order (point 1549).
    *  null where the breakdown is unavailable; absent in older reports. */

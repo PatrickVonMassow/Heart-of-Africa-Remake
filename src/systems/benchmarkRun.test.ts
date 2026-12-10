@@ -581,7 +581,8 @@ it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo
   expect(result.kind).toBe('preset-diagnosis')
   expect(result.status, JSON.stringify(result.abort)).toBe('completed')
   expect(result.rows.map((row: BenchReport['rows'][number]) => [row.phase, row.config])).toEqual(BENCH_PHASES.flatMap(
-    (phase) => [...diagnosisPhasePlan(phase, 'low'), diagnosisEndBaseline('low')].map((probe) => [phase.name, probe.name]),
+    (phase) => [...diagnosisPhasePlan(phase, 'low'), diagnosisEndBaseline('low')]
+      .filter(({ visualOnly }) => !visualOnly).map((probe) => [phase.name, probe.name]),
   ))
   expect(result.rows.every((row: BenchReport['rows'][number]) => row.frame.n === diagnosisFrameCounts(true).sample - 1)).toBe(true)
   expect(result.rows.filter((row: BenchReport['rows'][number]) => row.config === DIAGNOSIS_BASELINE)
@@ -610,7 +611,8 @@ it('runs every selected preset against its own baselines in one run', { timeout:
   expect(levels).toEqual([])
   type Row = BenchReport['rows'][number]
   const planned = (preset: 'low' | 'medium') => BENCH_PHASES.flatMap((phase) =>
-    [...diagnosisPhasePlan(phase, preset), diagnosisEndBaseline(preset)].map((probe) => [preset, phase.name, probe.name]))
+    [...diagnosisPhasePlan(phase, preset), diagnosisEndBaseline(preset)]
+      .filter(({ visualOnly }) => !visualOnly).map((probe) => [preset, phase.name, probe.name]))
   expect(result.rows.map((row: Row) => [row.diagnosisPreset, row.phase, row.config]))
     .toEqual([...planned('low'), ...planned('medium')])
   expect(result.rows.filter((row: Row) => row.config === 'medium-baseline').map((row: Row) => row.pixelRatio))
@@ -618,6 +620,9 @@ it('runs every selected preset against its own baselines in one run', { timeout:
   expect(result.rows.every((row: Row) => row.budget?.cost.n === diagnosisFrameCounts(true).sample - 1)).toBe(true)
   expect(result.recovery.attempts.every((attempt: { preset: string }) => ['low', 'medium'].includes(attempt.preset))).toBe(true)
   expect(result.sections.map((section: { preset: string }) => section.preset)).toEqual(['low', 'medium'])
+  expect(result.sections[1].phases.at(-1).completeness.find(({ probe }: { probe: string }) => probe === 'sunDiscGain'))
+    .toMatchObject({ status: 'visual-only' })
+  expect(useUi.getState()).toMatchObject({ diagnosisQuality: null, diagnosisRender: null })
   expect(result.sections[1].phases[0].completeness.every(({ status }: { status: string }) => status === 'measured')).toBe(true)
   expect(result.summary).toContain('medium preset · target ≥ 90.0 % above 100 fps, ≤ 1.0 % below 60 fps, no drop below 10 fps')
 })
@@ -752,7 +757,7 @@ it('reloads past a probe when low-baseline restoration throws, then retries it',
   const original = gl.setPixelRatio
   let threw = false
   gl.setPixelRatio = (ratio) => {
-    if (!threw && gl.getPixelRatio() === 0.7 && ratio === 0.5) {
+    if (!threw && gl.getPixelRatio() === 0.45 && ratio === 0.5) {
       threw = true
       throw new Error('test DPR restore failure')
     }
@@ -762,15 +767,15 @@ it('reloads past a probe when low-baseline restoration throws, then retries it',
   await pump(startBenchmark({ diagnosis: true, short: true }))
   const resume = (await loadDiagnosis())!.checkpoint
   expect(resume.recovery.attempts.at(-1)).toMatchObject({
-    probe: 'dpr-0.7', status: 'errored', stage: 'restore', reason: 'Error: test DPR restore failure',
+    probe: 'dpr-0.45', status: 'errored', stage: 'restore', reason: 'Error: test DPR restore failure',
   })
-  expect(resume.metrics.rows.some((row) => row.config === 'dpr-0.7')).toBe(false)
+  expect(resume.metrics.rows.some((row) => row.config === 'dpr-0.45')).toBe(false)
   expect(vi.mocked(reloadForDiagnosis)).toHaveBeenCalledOnce()
   gl.setPixelRatio = original
   await pump(startBenchmark({ diagnosis: true, resume }))
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.status).toBe('completed')
-  expect(result.sections[0].phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'dpr-0.7').status).toBe('retried')
+  expect(result.sections[0].phases[0].completeness.find(({ probe }: { probe: string }) => probe === 'dpr-0.45').status).toBe('retried')
 })
 
 it('records a prologue restore failure without changing the skipped probe outcome', async () => {

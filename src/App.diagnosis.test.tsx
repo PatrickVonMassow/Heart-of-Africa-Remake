@@ -53,7 +53,7 @@ withWorld()
 
 function runningCheckpoint(): DiagnosisCheckpoint {
   return {
-    version: 2, savedAt: Date.now(), status: 'running', recovery: newDiagnosisRecovery(),
+    version: 3, savedAt: Date.now(), status: 'running', recovery: newDiagnosisRecovery(),
     metrics: {
       app: 'HOA', short: true, seed: 1, day: 1, dt: 1 / 60, frames: { settle: 2, sample: 4 },
       env: { backend: 'webgpu', adapter: '', startedAt: '2026-12-09', build: '', commit: '', userAgent: '',

@@ -1,9 +1,10 @@
 import { DIAGNOSIS_FPS_LEVELS, DIAGNOSIS_FPS_TARGETS } from '../config/balance'
-import { QUALITY_PRESETS, type DetailLevel } from '../config/quality'
+import { QUALITY_PRESETS, type DetailLevel, type QualityPreset } from '../config/quality'
 import { BENCH_PHASES, benchFilename, benchRemainingMs, frameStats, type BenchPhase, type BenchReport, type BenchRow } from './benchmark'
 
 import type { DiagnosisLoaf } from './diagnosisHitches'
 import { diagnosisPhaseResults } from './diagnosisResults'
+import { diagnosisBatchCoverage, diagnosisPassCoverage, diagnosisQualityCoverage, type DiagnosisCoverageStatus, type DiagnosisRenderOverrides } from './diagnosisCatalogue'
 import type { DiagnosisRecovery } from './diagnosisRecovery'
 
 /** The saved-report key keeps its historic name; the checkpoint version gates resume. */
@@ -55,6 +56,11 @@ export interface DiagnosisProbe {
   reducedLighting?: boolean
   canvasPostOff?: boolean
   empty?: boolean
+  quality?: Partial<QualityPreset>
+  render?: DiagnosisRenderOverrides
+  visualOnly?: boolean
+  clip?: boolean
+  cpu?: boolean
 }
 
 /** A probe left out of a preset's plan because it would sample that preset's
@@ -62,11 +68,12 @@ export interface DiagnosisProbe {
 export interface DiagnosisOmission {
   probe: string
   reason: string
+  status: Extract<DiagnosisCoverageStatus, 'no-op' | 'dependency-blocked'>
 }
 
 const travelGroups = ['terrain', 'dressing', 'sea', 'sky', 'landmarks', 'natural-sites', 'rivers', 'figures'] as const
 const cairoGroups = ['terrain', 'dressing', 'sky', 'buildings', 'figures'] as const
-const DPR_PROBES = [0.7, 0.6, 0.5, 0.45, 0.4] as const
+const DPR_PROBES = [0.9, 0.8, 0.7, 0.6, 0.5, 0.45, 0.4] as const
 const LADDER_RATIOS = [undefined, 0.6, 0.5] as const
 
 /** Levers that only rewrite the detailed terrain graph: with a simple Lambert
@@ -89,13 +96,17 @@ export function diagnosisProbeCoverage(phase: BenchPhase, preset: DiagnosisPrese
   const omitted: DiagnosisOmission[] = []
   const { dprCap } = QUALITY_PRESETS[preset]
   const dpr = DPR_PROBES.filter((pixelRatio) => {
-    if (pixelRatio !== dprCap) return true
-    omitted.push({ probe: `dpr-${pixelRatio}`, reason: `equals the ${preset} dpr cap` })
+    if (pixelRatio < (dprCap ?? 1)) return true
+    omitted.push({ probe: `dpr-${pixelRatio}`, status: 'no-op', reason: `At or above the ${preset} DPR cap` })
     return false
   })
   const travelLevers = ([...TERRAIN_LEVERS, ...SEA_LEVERS, 'river-detail-off'] as const).filter((lever) => {
+    if (lever === 'sea-segments-60' && QUALITY_PRESETS[preset].simpleSea) {
+      omitted.push({ probe: lever, status: 'no-op', reason: 'Simple sea already uses a single quad' })
+      return false
+    }
     if (!simpleMaterialNoOp(preset, lever)) return true
-    omitted.push({ probe: lever, reason: `the ${preset} simple terrain and sea register no detailed variant` })
+    omitted.push({ probe: lever, status: 'dependency-blocked', reason: `The ${preset} simple material has no detailed graph` })
     return false
   })
   const probes: DiagnosisProbe[] = [
@@ -104,6 +115,10 @@ export function diagnosisProbeCoverage(phase: BenchPhase, preset: DiagnosisPrese
     { name: 'flat-terrain', flat: 'terrain' },
     ...(phase.placeId ? [] : [{ name: 'flat-sea', flat: 'sea' as const }]),
     ...dpr.map((pixelRatio) => ({ name: `dpr-${pixelRatio}`, pixelRatio })),
+    ...[...diagnosisQualityCoverage(preset), ...diagnosisPassCoverage(preset), ...diagnosisBatchCoverage].flatMap((entry): DiagnosisProbe[] => {
+      if (entry.scene !== phase.name || (entry.status !== 'measured' && entry.status !== 'visual-only') || entry.probe === 'dprCap') return []
+      return [{ name: entry.probe, quality: entry.quality, render: entry.render, clip: entry.clip, cpu: entry.cpu, visualOnly: entry.status === 'visual-only' || undefined }]
+    }),
     ...([
       ...SKY_LEVERS,
       ...(phase.placeId ? ['terrain-front-side', 'terrain-lambert', 'water-octaves-1', 'river-detail-off'] as const : travelLevers),
@@ -112,11 +127,9 @@ export function diagnosisProbeCoverage(phase: BenchPhase, preset: DiagnosisPrese
     { name: 'terrain-front-to-back', verify: 'terrain-front-to-back' },
     ...(phase.placeId ? [] : [{ name: 'sea-after-opaque', verify: 'sea-after-opaque' as const }]),
     { name: 'empty-scene', empty: true },
-    { name: 'dpr-0.6-fog-canvas', pixelRatio: 0.6, fogOff: true, canvasPostOff: true },
-    { name: 'dpr-0.5-flat-terrain-lighting', pixelRatio: 0.5, flat: 'terrain', reducedLighting: true },
+    { name: 'dpr-0.6-fog-canvas', pixelRatio: Math.min(0.6, dprCap ?? 1), fogOff: true, canvasPostOff: true },
+    { name: 'dpr-0.5-flat-terrain-lighting', pixelRatio: Math.min(0.5, dprCap ?? 1), flat: 'terrain', reducedLighting: true },
   ]
-  // OPEN: medium/high reuse the low probe list; their own cheaper variants
-  // (shadow, SSAO, bloom, DPR steps above 0.7) arrive with the lever catalogue.
   return { probes, omitted: phase.placeId ? omitted.filter(({ probe }) => probe.startsWith('dpr-')) : omitted }
 }
 
@@ -126,7 +139,7 @@ export function diagnosisProbes(phase: BenchPhase, preset: DiagnosisPreset): Dia
 
 /** Ladder pixel ratios for a preset: a ratio at its own dpr cap repeats the stack. */
 export function diagnosisLadderRatios(preset: DiagnosisPreset): Array<number | undefined> {
-  return LADDER_RATIOS.filter((ratio) => ratio === undefined || ratio !== QUALITY_PRESETS[preset].dprCap)
+  return LADDER_RATIOS.filter((ratio) => ratio === undefined || ratio < (QUALITY_PRESETS[preset].dprCap ?? 1))
 }
 
 export function makeLeverProbe(name: string, levers: readonly DiagnosisLever[], pixelRatio?: number): DiagnosisProbe {
@@ -141,18 +154,26 @@ export function makeLeverProbe(name: string, levers: readonly DiagnosisLever[], 
 export function diagnosisPhasePlan(phase: BenchPhase, preset: DiagnosisPreset): DiagnosisProbe[] {
   const [baseline, ...probes] = diagnosisProbes(phase, preset)
   const controls = probes.filter(({ name }) => name === 'dpr-0.6-fog-canvas' || name === 'dpr-0.5-flat-terrain-lighting')
-  const single = probes.filter((probe) => !controls.includes(probe))
+  const single = probes.filter((probe) => !controls.includes(probe) && !probe.visualOnly)
+  const visual = probes.filter((probe) => probe.visualOnly)
   return [
     { ...baseline, pass: 1 },
     ...single.map((probe) => ({ ...probe, kind: 'single' as const, pass: 1 })),
     { name: diagnosisBaseline(preset, 'middle'), kind: 'baseline', pass: 1 },
     ...single.map((probe) => ({ ...probe, kind: 'single' as const, pass: 2 })),
     ...controls.map((probe) => ({ ...probe, pass: 1 })),
+    ...visual.map((probe) => ({ ...probe, pass: 1 })),
   ]
 }
 
 export function diagnosisEndBaseline(preset: DiagnosisPreset): DiagnosisProbe {
   return { name: diagnosisBaseline(preset, 'end'), kind: 'baseline', pass: 1 }
+}
+
+/** The WebGL 2 renderer releases one newly linked draw per animation frame.
+ * Split batches must finish that queue before either arm can be timed. */
+export function diagnosisReadinessFrames(frames: number, webgl: boolean, probe: DiagnosisProbe): number {
+  return webgl && probe.render?.splitBatches ? frames * 4 : frames
 }
 
 export function diagnosisFrameCounts(short: boolean): BenchReport['frames'] {
@@ -187,7 +208,7 @@ export function diagnosisProgress(
   return { framesDone, framesTotal, configIndex: attempts.size, configCount, remainingMs }
 }
 
-export type DiagnosisStage = 'setup' | 'readiness' | 'settle' | 'sample' | 'pipeline-compile' | 'gpu-readback' | 'restore'
+export type DiagnosisStage = 'setup' | 'readiness' | 'settle' | 'sample' | 'pipeline-compile' | 'gpu-readback' | 'capture' | 'restore'
 export interface DiagnosisPosition {
   preset: DiagnosisPreset
   phase: BenchPhase['name']
@@ -356,6 +377,7 @@ export function diagnosisReportJson(
   const sections = recovery.presets.map((preset) => ({
     preset,
     presetValues: QUALITY_PRESETS[preset],
+    coverage: [...diagnosisQualityCoverage(preset), ...diagnosisPassCoverage(preset), ...diagnosisBatchCoverage],
     target: { ...DIAGNOSIS_FPS_TARGETS[preset], text: diagnosisTargetText(preset) },
     plan: BENCH_PHASES.map((phase) => ({
       phase: phase.name, place: phase.placeId ?? null,

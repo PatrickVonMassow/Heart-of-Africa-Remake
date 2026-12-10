@@ -3,6 +3,7 @@ import {
   PlaneGeometry, SphereGeometry, type Material, type Object3D, type Scene,
 } from 'three/webgpu'
 import type { DiagnosisGroup, DiagnosisLever, DiagnosisProbe } from '../systems/presetDiagnosis'
+import { diagnosisBatches } from './diagnosisBatches'
 import { SEA_PLANE_SEGMENTS, SEA_PLANE_SIZE } from './seaPlaneLattice'
 
 type Variant = (levers: ReadonlySet<DiagnosisLever>) => Material | null
@@ -63,6 +64,8 @@ let active: DiagnosisRender | null = null
  * this draw, so visibility, fog and lights remain available to game systems. */
 export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, renderer?: DiagnosisSort): DiagnosisRender {
   const levers = new Set(probe.levers)
+  const split = probe.render?.splitBatches
+  const batches = split && diagnosisBatches(split.group, split.size)
   const replacements = new Map<Material, Material>()
   const geometries = new Map<string, PlaneGeometry | SphereGeometry>()
   const terrainGroups = groupNames.terrain
@@ -134,7 +137,9 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
         visibility.set(object, object.visible)
         object.visible = false
       }
+      let restoreBatches: (() => void) | undefined
       try {
+        restoreBatches = batches?.apply(scene)
         const targets: Object3D[] = []
         const lights: Light[] = []
         if (group || probe.reducedLighting) scene.traverseVisible((object) => {
@@ -182,11 +187,13 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
               if (sea && (levers.has('sea-fog-extent') || levers.has('sea-segments-60'))) {
                 const size = levers.has('sea-fog-extent') && fog instanceof Fog
                   ? Math.min(SEA_PLANE_SIZE, (2 * fog.far) / object.scale.x) : SEA_PLANE_SIZE
-                const segments = levers.has('sea-segments-60') ? 60 : SEA_PLANE_SEGMENTS
+                const original = object.geometry
+                const segments = original instanceof PlaneGeometry ? original.parameters.widthSegments : SEA_PLANE_SEGMENTS
+                const cheaperSegments = levers.has('sea-segments-60') ? Math.min(segments, 60) : segments
                 // Fog may ease every frame. Quantise the size to avoid allocating a mesh per frame.
                 const extent = Math.floor(size / 10) * 10
-                const key = `sea:${extent}:${segments}`
-                if (!geometries.has(key)) geometries.set(key, new PlaneGeometry(extent, extent, segments, segments))
+                const key = `sea:${extent}:${cheaperSegments}`
+                if (!geometries.has(key)) geometries.set(key, new PlaneGeometry(extent, extent, cheaperSegments, cheaperSegments))
                 geometry.set(object, object.geometry)
                 object.geometry = geometries.get(key)!
               }
@@ -222,6 +229,7 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
       } catch (error) {
         state.error = error instanceof Error ? error : new Error(String(error))
       } finally {
+        restoreBatches?.()
         for (const [object, original] of geometry) object.geometry = original
         for (const [object, original] of order) object.renderOrder = original
         for (const [object, wasVisible] of visibility) object.visible = wasVisible
@@ -232,6 +240,7 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
       }
     },
     dispose() {
+      batches?.dispose()
       if (active === state) active = null
       for (const material of cheapMaterials.values()) material.dispose()
       for (const [original, variant] of replacements) if (original !== variant) variant.dispose()

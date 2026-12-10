@@ -288,3 +288,13 @@ describe('benchmark overlay (design.md §21.1, §17.4)', () => {
     expect(document.querySelector('.bench-report')).toBeNull()
   })
 })
+
+it('offers one media download for a saved diagnosis with captures', () => {
+  render(<BenchmarkOverlay />)
+  act(() => useUi.getState().setBenchReport({ ...reportFile(), diagnosis: true,
+    json: JSON.stringify({ recovery: { media: [{ file: 'high/settlement-standing/sunDiscGain.png' }] } }),
+  }))
+  expect(document.querySelector('.bench-media')?.textContent).toBe(en.benchmark.diagnosisMedia)
+  act(() => useUi.getState().setBenchReport(reportFile()))
+  expect(document.querySelector('.bench-media')).toBeNull()
+})

@@ -28,7 +28,7 @@ export function diagnosisLeverResults(phase: BenchPhase, rows: readonly BenchRow
   const baselineGpu = meanGpu(baselines)
   const baselineFrame = mean(baselines.map((row) => row.frame.median))
   const baselineCpu = mean(baselines.map((row) => row.cpu.median))
-  return diagnosisProbes(phase, preset).filter((probe) => probe.kind !== 'baseline').map((probe) => {
+  return diagnosisProbes(phase, preset).filter((probe) => probe.kind !== 'baseline' && !probe.visualOnly).map((probe) => {
     const passes = phaseRows.filter((row) => row.config === probe.name)
     const gpu = meanGpu(passes)
     const frame = mean(passes.map((row) => row.frame.median))
@@ -37,6 +37,11 @@ export function diagnosisLeverResults(phase: BenchPhase, rows: readonly BenchRow
       probe: probe.name,
       levers: probe.levers ?? [],
       passes,
+      ...(probe.cpu ? { cpuComparison: {
+        baseline: baselines.flatMap((row) => row.diagnosisWork ? [row.diagnosisWork] : []),
+        variant: passes.flatMap((row) => row.diagnosisWork ? [row.diagnosisWork] : []),
+        variantUsesSmallerBatches: probe.render?.splitBatches !== undefined,
+      } } : {}),
       mean: {
         frame, cpu, gpu, fps: mean(budgets(passes).map((budget) => budget.cost.fps)),
         wallFps: mean(passes.map((row) => row.frame.fps)),

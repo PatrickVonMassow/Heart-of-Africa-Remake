@@ -355,6 +355,8 @@ export const de: Strings = {
   benchmark: {
     title: 'Grafik-Benchmark',
     diagnosisTitle: 'Diagnose der Grafikstufen',
+    diagnosisMedia: 'Testbilder und Clips herunterladen',
+    diagnosisMediaFailed: 'Die Testbilder und Clips konnten nicht heruntergeladen werden.',
     diagnosisResult: 'Diagnosebericht zu den Grafikstufen',
     diagnosisCheckpoint: 'Gespeicherter Diagnosebericht zu den Grafikstufen',
     diagnosisNoCheckpoint: 'Es wurde kein gespeicherter Diagnosebericht zu den Grafikstufen gefunden.',
