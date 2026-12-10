@@ -2,7 +2,7 @@ import { RenderTarget } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 import { capDiagnosisGaps, captureDiagnosisHitches, classifyDiagnosisGap, retainDiagnosisGap } from './diagnosisHitches'
 import { newDiagnosisRecovery } from './diagnosisRecovery'
-import type { DiagnosisGap } from './lowDiagnosis'
+import type { DiagnosisGap } from './presetDiagnosis'
 
 describe('diagnosis hitch attribution', () => {
   it('classifies dominant CPU and GPU work, presentation, and missing signals', () => {

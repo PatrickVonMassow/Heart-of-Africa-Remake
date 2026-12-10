@@ -1,5 +1,5 @@
 import type { BenchPhaseName } from './benchmark'
-import type { DiagnosisGap, DiagnosisPosition, DiagnosisProbe } from './lowDiagnosis'
+import type { DiagnosisGap, DiagnosisPosition, DiagnosisProbe } from './presetDiagnosis'
 
 export type DiagnosisOutcome = 'measured' | 'stalled' | 'errored' | 'page-died' | 'device-loss' | 'skipped'
 

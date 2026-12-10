@@ -18,7 +18,7 @@ import { useGame } from '../state/store'
 import { getStrings } from '../i18n'
 import { loadDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import { publishDiagnosisFile, resumeDiagnosis } from './diagnosisStartup'
-import { readDiagnosisCheckpoint } from './lowDiagnosis'
+import { readDiagnosisCheckpoint } from './presetDiagnosis'
 
 /** Start the benchmark, or explain why it could not start. Never throws. */
 export async function startBenchmarkSafely(options: { short?: boolean; diagnosis?: boolean; resume?: DiagnosisCheckpoint } = {}): Promise<void> {

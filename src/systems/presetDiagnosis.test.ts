@@ -6,7 +6,7 @@ import {
   DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisCadence, diagnosisFrameCounts, diagnosisProgress,
   diagnosisProbes, diagnosisReportJson, lowSimpleMaterialNoOp, readDiagnosisCheckpoint, recordDiagnosisGap, saveDiagnosisCheckpoint,
   type DiagnosisGap, type DiagnosisPosition,
-} from './lowDiagnosis'
+} from './presetDiagnosis'
 
 const [savanna, desert, driving, cairo] = BENCH_PHASES
 

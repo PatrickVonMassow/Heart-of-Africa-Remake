@@ -21,7 +21,7 @@ import { BENCH_CONFIGS, BENCH_PHASES, LOW_CONFIG_NAME, benchFrameCounts, type Be
 
 import {
   DIAGNOSIS_BASELINE, LOW_DIAGNOSIS_CHECKPOINT, diagnosisEndBaseline, diagnosisFrameCounts, diagnosisPhasePlan, diagnosisProgress,
-} from './lowDiagnosis'
+} from './presetDiagnosis'
 
 const before = new Set<() => void>()
 const after = new Set<() => void>()

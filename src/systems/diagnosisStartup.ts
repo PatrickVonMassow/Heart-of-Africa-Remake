@@ -4,7 +4,7 @@ import { getRenderContext } from '../render/renderContext'
 import { useUi } from '../state/ui'
 import { diagnosisAtStartup, persistDiagnosis, reloadForDiagnosis, replaceInMemoryDiagnosisReport, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import { diagnosisVisibility, recoverDiagnosisJob } from './diagnosisRecovery'
-import { diagnosisFilename, diagnosisProgress, diagnosisReportJson, DIAGNOSIS_BASELINE } from './lowDiagnosis'
+import { diagnosisFilename, diagnosisProgress, diagnosisReportJson, DIAGNOSIS_BASELINE } from './presetDiagnosis'
 
 export const DEVICE_RETRY_MS = 10 * 60_000
 

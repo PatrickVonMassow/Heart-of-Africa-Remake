@@ -1,7 +1,7 @@
 import { BENCH_PHASES, type BenchPhase, type BenchRow } from './benchmark'
 import {
   diagnosisEndBaseline, diagnosisPhasePlan, diagnosisProbes, makeLeverProbe, type DiagnosisProbe,
-} from './lowDiagnosis'
+} from './presetDiagnosis'
 import type { DiagnosisRecovery } from './diagnosisRecovery'
 
 function mean(values: readonly number[]): number | null {

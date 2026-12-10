@@ -21,7 +21,7 @@ import { seasonFieldTintNode } from '../../render/seasonField'
 import { seasonTintNode, wetGroundColor, wetGroundRoughness } from '../../render/seasonTint'
 import { seasonalSnowNode } from '../../render/seasonalSnow'
 import { effectiveSimpleTerrain, useUi } from '../../state/ui'
-import type { DiagnosisLever } from '../../systems/lowDiagnosis'
+import type { DiagnosisLever } from '../../systems/presetDiagnosis'
 import { burnEmberEmissive, burnScarColor, burnScarMask } from './burnScarNode'
 import { createSimpleTravelTerrainMaterial } from './simpleTerrainMaterial'
 

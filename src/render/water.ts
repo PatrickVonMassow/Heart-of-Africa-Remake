@@ -12,7 +12,7 @@
 // reflections were tried and removed — see render/Effects.tsx.)
 
 import { registerDiagnosisVariant } from './diagnosisRender'
-import type { DiagnosisLever } from '../systems/lowDiagnosis'
+import type { DiagnosisLever } from '../systems/presetDiagnosis'
 
 import * as THREE from 'three/webgpu'
 import {

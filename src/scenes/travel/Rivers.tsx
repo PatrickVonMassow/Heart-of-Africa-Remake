@@ -9,7 +9,7 @@
 // Lakes are flat polygon surfaces just above their highest interior bed sample.
 
 import { registerDiagnosisVariant } from '../../render/diagnosisRender'
-import type { DiagnosisLever } from '../../systems/lowDiagnosis'
+import type { DiagnosisLever } from '../../systems/presetDiagnosis'
 
 import { useEffect, useMemo, useRef } from 'react'
 import { useTimedFrame } from '../../render/useTimedFrame'

@@ -1,4 +1,4 @@
-import { LOW_DIAGNOSIS_CHECKPOINT, type DiagnosisMetrics } from './lowDiagnosis'
+import { LOW_DIAGNOSIS_CHECKPOINT, type DiagnosisMetrics } from './presetDiagnosis'
 import type { DiagnosisRecovery } from './diagnosisRecovery'
 
 const RESUME_KEY = LOW_DIAGNOSIS_CHECKPOINT + ':resume'

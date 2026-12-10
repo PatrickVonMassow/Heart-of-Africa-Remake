@@ -90,7 +90,7 @@ import {
   diagnosisReportJson,
   type DiagnosisAbort, type DiagnosisPosition, type DiagnosisProbe,
   type DiagnosisStage,
-} from './lowDiagnosis'
+} from './presetDiagnosis'
 
 import { persistDiagnosis, reloadForDiagnosis, replaceInMemoryDiagnosisReport, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import {
