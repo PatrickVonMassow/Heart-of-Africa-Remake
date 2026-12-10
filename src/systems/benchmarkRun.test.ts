@@ -786,6 +786,24 @@ it('waits for baseline scene geometry when only the compositor is drawing', asyn
   expect(report().rows).toMatchObject([{ config: DIAGNOSIS_BASELINE, readyTimeout: false, triangles: 12_000 }])
 })
 
+it('waits for stable geometry before sampling a standing ablation probe', async () => {
+  const gl = diagnosisContext()
+  gl.info.render.triangles = 12_000
+  let probeFrames = 0
+  await pump(startBenchmark({ diagnosis: true, short: true }), () => {
+    const probe = useUi.getState().benchProgress?.config
+    if (probe === 'hide-terrain') {
+      // Streaming: the count keeps growing for 30 frames, then holds.
+      probeFrames++
+      gl.info.render.triangles = probeFrames < 30 ? 2_000 + probeFrames * 200 : 9_000
+    }
+    if (probe === 'hide-dressing') useUi.getState().requestBenchAbort()
+  })
+  expect(report().rows).toEqual(expect.arrayContaining([
+    expect.objectContaining({ config: 'hide-terrain', readyTimeout: false, triangles: 9_000 }),
+  ]))
+})
+
 it('records a failed attempt without sampling while pipeline compilation stays pending', async () => {
   const gl = diagnosisContext()
   const backend = Object.assign(gl.backend, {

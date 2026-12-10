@@ -857,9 +857,9 @@ export async function startBenchmark(options: { short?: boolean; diagnosis?: boo
           gpu.poll(null)
           const warm = diagnosisReady()
           warmFrames = warm ? warmFrames + 1 : 0
-          // Driving changes the visible chunk set. Standing baselines also
-          // need stable geometry so streaming cannot define the comparison.
-          if (diagnosisProbe.kind === 'baseline' && !phase.drive) {
+          // Driving changes the visible chunk set. Every standing probe needs
+          // stable geometry: one streamed mesh per group is not a full scene.
+          if (!phase.drive) {
             tris = benchReadinessPush(tris, renderInfo().triangles ?? 0, warm)
             ready = benchTrisStable(tris, budget.stableFrames, budget.tolerance)
           } else ready = warmFrames >= 2
