@@ -206,3 +206,15 @@ it('waits for the sea and the selected probe geometry even when their groups are
   tree.visible = false
   expect(diagnosisSceneReady(scene, probe, false)).toBe(false)
 })
+
+it('fails a hide probe whose group is missing instead of sampling the baseline', () => {
+  const scene = new Scene()
+  scene.add(new Group())
+  const probe = beginDiagnosisRender(scene, { name: 'hide-buildings', hide: 'buildings' })
+  try {
+    renderWithDiagnosis(vi.fn(), vi.fn(), 0.016)
+    expect(probe.error?.message).toMatch(/buildings scene group is missing/)
+  } finally {
+    probe.dispose()
+  }
+})

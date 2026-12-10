@@ -141,6 +141,8 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
           if (group && (object.userData.diagnosisGroup === group || groupNames[group].includes(object.name))) targets.push(object)
           if (probe.reducedLighting && object instanceof Light) lights.push(object)
         })
+        // A probe whose group is gone would sample the baseline as a "saving".
+        if (group && targets.length === 0) throw new Error(`diagnosis: the ${group} scene group is missing`)
         if (sceneLever || probe.verify) {
           scene.traverseVisible((root) => {
             const terrain = terrainGroups.includes(root.name)
