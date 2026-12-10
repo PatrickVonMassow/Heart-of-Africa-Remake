@@ -298,3 +298,40 @@ it('offers one media download for a saved diagnosis with captures', () => {
   act(() => useUi.getState().setBenchReport(reportFile()))
   expect(document.querySelector('.bench-media')).toBeNull()
 })
+
+it('renders diagnosis analysis in the current locale even when the saved report is English', () => {
+  const section = {
+    preset: 'medium', analysisSummary: { start: 1, count: 1 },
+    analysis: {
+      attribution: [{
+        phase: 'night-campfire',
+        baselines: [{
+          probe: 'medium-baseline-middle',
+          shares: { over: { 10: 1 }, hitchesPerMinute: 0 },
+          attribution: { byCause: { 'gpu-pass': 1 }, unattributedShare: 0, overheadMedianMs: 0.1 },
+        }],
+      }],
+      hitches: [], hitchesUnattributed: 0, hitchFixes: [], coldCosts: [], invalidRows: [],
+      followUps: {
+        budgetMs: 120_000,
+        planned: [{ rule: 'promising-repeat', route: 'night-campfire', probe: 'sky-last-long',
+          reasonArgs: ['2.00 ms', '10.00 ms', '3'], measured: true }],
+        unmeasured: [{ rule: 'winner-second-route', route: 'dense-herd', probe: 'winner-night-campfire', exclusion: 'route' }],
+      },
+      interactions: [{ route: 'night-campfire', pair: 'pair-a+b', complete: true, interaction: 1, additive: false }],
+      environment: { drifted: false },
+    },
+  }
+  useUi.setState({ benchReport: { ...reportFile(), diagnosis: true,
+    json: JSON.stringify({ summary: ['Header', 'English digest'], sections: [section] }) } })
+  render(<BenchmarkOverlay />)
+  const summary = document.querySelector('.bench-summary')!
+  expect(summary.textContent).toContain('follow-ups: 1 planned (1 measured)')
+  act(() => useLocale.getState().setLang('de'))
+  expect(summary.textContent).toContain('Nächtliches Lagerfeuer im Dorf mit bewegten Figuren · Zeitbudgets')
+  expect(summary.textContent).toContain('Ursachen langsamer Bilder: GPU-Durchlauf 1')
+  expect(summary.textContent).toContain('Nachmessungen: 1 geplant (1 gemessen), 1 offen')
+  expect(summary.textContent).toContain('Spart 2.00 ms von 10.00 ms')
+  expect(summary.textContent).toContain('Die zweite Strecke gehört nicht zu diesem Lauf')
+  expect(summary.textContent).toContain('Wechselwirkung 1.00 ms')
+})

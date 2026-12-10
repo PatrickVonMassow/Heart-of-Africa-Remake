@@ -386,6 +386,42 @@ export const de: Strings = {
       giza: 'Auf dem Plateau von Gizeh',
       spring: 'An einer Flussquelle',
     },
+    diagnosisAnalysis: {
+      causes: {
+        'game-system': 'Spielsysteme', 'render-submit': 'Renderbefehle', 'gpu-pass': 'GPU-Durchlauf',
+        'heap-gc': 'Speicherbereinigung', 'frame-interval': 'Bildausgabe', unattributed: 'ohne Zuordnung',
+      },
+      rules: {
+        'invalid-rerun': 'Ungültige Messung wiederholen', 'baseline-drift': 'Abweichung der Referenzmessungen',
+        'noisy-repeat': 'Schwankendes Ergebnis wiederholen', 'promising-repeat': 'Zeiteinsparung bestätigen',
+        'interaction-pair': 'Wechselwirkung prüfen', 'spike-detail': 'Langsame Bilder im Detail messen',
+        'winner-second-route': 'Auf zweiter Strecke prüfen',
+      },
+      reasons: {
+        'invalid-rerun': ([reason]) => reason === 'trigger-missed'
+          ? 'Die Streckenbedingung wurde nicht erfüllt' : 'Die Messung war beim ersten Durchlauf ungültig',
+        'baseline-drift': ([spread, share, base]) => `Referenzmessungen streuen um ${spread} (${share} % von ${base})`,
+        'noisy-repeat': ([spread, share]) => `Die Durchläufe weichen um ${spread} (${share} %) ab`,
+        'promising-repeat': ([saved, base, factor]) => `Spart ${saved} von ${base} · ${factor}× so viele Messbilder`,
+        'interaction-pair': ([a, b]) => `2×2-Versuch mit den wirksamsten Einstellungen ${a} und ${b}`,
+        'spike-detail': ([count, slow]) => `${count} Ruckler, ${slow} % langsame Bilder · Zeitmessung je System aktiv`,
+        'winner-second-route': ([route, probe]) => `Beste Kombination aus ${route} (${probe})`,
+      },
+      none: 'keine',
+      over: (share, line) => `${share} über ${line} ms`,
+      budget: (phase, shares, hitches, causes, unattributed, overhead) =>
+        `${phase} · Zeitbudgets · ${shares} · ${hitches} Ruckler/min · Ursachen langsamer Bilder: ${causes} · ${unattributed} ohne Zuordnung · Messaufwand ${overhead} ms/Bild`,
+      hitches: (preset, count, unknown, neutral, visible) =>
+        `${preset} · ${count} Ruckler untersucht (${unknown} ohne bekannte Abhilfe) · ${neutral} Abhilfen ohne Bildänderung · ${visible} sichtbare Änderungen brauchen Zustimmung`,
+      readiness: (preset, firstUse, invalid) => `${preset} · ${firstUse} Erstaufwände separat erfasst · ${invalid} ungültige Messungen`,
+      followUps: (preset, planned, measured, unmeasured) => `${preset} · Nachmessungen: ${planned} geplant (${measured} gemessen), ${unmeasured} offen`,
+      followUp: (rule, route, probe, detail) => `  Nachmessung · ${rule} · ${route} / ${probe}${detail ? ` · ${detail}` : ''}`,
+      unmeasured: (rule, route, probe, detail) => `  Ausstehend · ${rule} · ${route} / ${probe}${detail ? ` · ${detail}` : ''}`,
+      budgetSpent: (minutes) => `Zeitbudget von ${minutes} min ausgeschöpft`,
+      routeExcluded: 'Die zweite Strecke gehört nicht zu diesem Lauf',
+      interaction: (route, pair, ms, additive) => `${route} · ${pair} · Wechselwirkung ${ms} ms (${additive ? 'additiv' : 'nicht additiv'})`,
+      drift: (preset, reference, dimensions) => `${preset} · Messumgebung verändert: CPU-Referenz ${reference}${dimensions ? ', Größe der Zeichenfläche geändert' : ''}`,
+    },
     remaining: (time) => `Noch etwa ${time}`,
     abortHint: 'Esc bricht den Benchmark ab und stellt alle Einstellungen wieder her.',
     doneTitle: 'Benchmark abgeschlossen',

@@ -264,5 +264,5 @@ it('prints the route budget and attribution from a valid alternate baseline', ()
       gpuPasses: null, heapDeltaBytes: null, overheadMs: 0.1 }]) }
   const recovery = newDiagnosisRecovery(['low'])
   const { summary } = JSON.parse(diagnosisReportJson({ ...metrics, rows: [opening, middle] }, 'completed', null, [], null, recovery))
-  expect(summary.find((line: string) => line.startsWith('savanna-standing · budget'))).toContain('game-system 1')
+  expect(summary.find((line: string) => line.startsWith('savanna-standing · budget'))).toContain('game systems 1')
 })

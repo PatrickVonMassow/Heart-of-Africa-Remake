@@ -31,12 +31,13 @@ export interface FollowUp {
   rule: FollowUpRule
   route: string
   reason: string
+  reasonArgs?: readonly string[]
   probe: DiagnosisProbe
 }
 
 export interface FollowUpPlan {
   planned: FollowUp[]
-  unmeasured: Array<FollowUp & { why: string }>
+  unmeasured: Array<FollowUp & { why: string; exclusion?: 'budget' | 'route' }>
   budgetMs: number
   estimateMsPerProbe: number
 }
@@ -80,17 +81,17 @@ export function planFollowUps(
   const all: FollowUp[] = []
   const outsideRoutes: FollowUpPlan['unmeasured'] = []
   const blocks = new Map<FollowUp, FollowUp[]>()
-  const add = (rule: FollowUpRule, route: string, reason: string, probe: DiagnosisProbe) => {
+  const add = (rule: FollowUpRule, route: string, reason: string, probe: DiagnosisProbe, reasonArgs: readonly string[]) => {
     // One follow-up per route and probe name: the recovery key of a pass must stay unique.
     if (all.some((item) => item.route === route && item.probe.name === probe.name)) return
-    all.push({ rule, route, reason, probe: { ...probe, pass: FOLLOW_UP_PASS } })
+    all.push({ rule, route, reason, reasonArgs, probe: { ...probe, pass: FOLLOW_UP_PASS } })
   }
   const baselineOf = (route: ScreeningRoute) => median(route.baselineCosts)
 
   for (const route of routes) {
     for (const row of route.invalid) {
       const probe = probeOf(route.route, row.probe)
-      if (probe) add('invalid-rerun', route.route, `Screening row was invalid (${row.reason})`, { ...probe, pass: FOLLOW_UP_PASS })
+      if (probe) add('invalid-rerun', route.route, `Screening row was invalid (${row.reason})`, { ...probe, pass: FOLLOW_UP_PASS }, [row.reason])
     }
   }
   for (const route of routes) {
@@ -98,7 +99,8 @@ export function planFollowUps(
     const spread = route.baselineCosts.length > 1 ? Math.max(...route.baselineCosts) - Math.min(...route.baselineCosts) : 0
     if (base > 0 && spread / base > rules.driftShare) {
       add('baseline-drift', route.route, `Baselines spread ${ms(spread)} (${(spread / base * 100).toFixed(0)} % of ${ms(base)})`,
-        { name: `${preset}-baseline-drift`, kind: 'baseline', pass: FOLLOW_UP_PASS })
+        { name: `${preset}-baseline-drift`, kind: 'baseline', pass: FOLLOW_UP_PASS },
+        [ms(spread), (spread / base * 100).toFixed(0), ms(base)])
     }
   }
   for (const route of routes) {
@@ -108,7 +110,8 @@ export function planFollowUps(
       const spread = Math.max(...lever.passCosts) - Math.min(...lever.passCosts)
       const probe = probeOf(route.route, lever.probe)
       if (probe && m > 0 && spread / m > rules.noisyShare) {
-        add('noisy-repeat', route.route, `Passes differ by ${ms(spread)} (${(spread / m * 100).toFixed(0)} %)`, { ...probe, pass: FOLLOW_UP_PASS })
+        add('noisy-repeat', route.route, `Passes differ by ${ms(spread)} (${(spread / m * 100).toFixed(0)} %)`, { ...probe, pass: FOLLOW_UP_PASS },
+          [ms(spread), (spread / m * 100).toFixed(0)])
       }
     }
   }
@@ -123,7 +126,8 @@ export function planFollowUps(
       const probe = probeOf(route.route, lever.probe)
       if (probe) {
         add('promising-repeat', route.route, `Saves ${ms(lever.savedMs)} of ${ms(base)}: repeated ${rules.longRepeatFactor}x longer`,
-          { ...probe, name: `${probe.name}-long`, pass: FOLLOW_UP_PASS, sampleFactor: rules.longRepeatFactor })
+          { ...probe, name: `${probe.name}-long`, pass: FOLLOW_UP_PASS, sampleFactor: rules.longRepeatFactor },
+          [ms(lever.savedMs), ms(base), String(rules.longRepeatFactor)])
       }
     }
   }
@@ -135,11 +139,12 @@ export function planFollowUps(
       if (!a || !b) continue
       const block = interactionBlock(a.name, b.name)
       const reason = `2x2 block of the strongest levers ${a.name} and ${b.name}`
+      const reasonArgs = [a.name, b.name]
       const firstArm = all.length
-      add('interaction-pair', route.route, reason, { name: `${block.pair}-none`, pass: FOLLOW_UP_PASS })
-      add('interaction-pair', route.route, reason, combineProbes(block.arms[0].name, [a]))
-      add('interaction-pair', route.route, reason, combineProbes(block.arms[1].name, [b]))
-      add('interaction-pair', route.route, reason, combineProbes(block.arms[2].name, [a, b]))
+      add('interaction-pair', route.route, reason, { name: `${block.pair}-none`, pass: FOLLOW_UP_PASS }, reasonArgs)
+      add('interaction-pair', route.route, reason, combineProbes(block.arms[0].name, [a]), reasonArgs)
+      add('interaction-pair', route.route, reason, combineProbes(block.arms[1].name, [b]), reasonArgs)
+      add('interaction-pair', route.route, reason, combineProbes(block.arms[2].name, [a, b]), reasonArgs)
       const arms = all.slice(firstArm)
       blocks.set(arms[0], arms)
     }
@@ -148,7 +153,8 @@ export function planFollowUps(
     if (route.hitches > 0 || route.slowShare > rules.spikeShare) {
       add('spike-detail', route.route,
         `${route.hitches} hitches, ${(route.slowShare * 100).toFixed(1)} % slow frames: per-system timing switched on`,
-        { name: `${preset}-baseline-detail`, kind: 'baseline', pass: FOLLOW_UP_PASS, detail: true })
+        { name: `${preset}-baseline-detail`, kind: 'baseline', pass: FOLLOW_UP_PASS, detail: true },
+        [String(route.hitches), (route.slowShare * 100).toFixed(1)])
     }
   }
   for (const route of routes) {
@@ -162,8 +168,9 @@ export function planFollowUps(
     const stack = combineProbes(`winner-${route.route}`, parts)
     const reason = `Winning stack of ${route.route} (${winner.probe}) checked on a second route`
     const probe = winner.pixelRatio === null ? stack : { ...stack, pixelRatio: winner.pixelRatio }
-    if (options.routeNames.includes(second)) add('winner-second-route', second, reason, probe)
-    else outsideRoutes.push({ rule: 'winner-second-route', route: second, reason, probe, why: 'Second route is outside this run' })
+    const reasonArgs = [route.route, winner.probe]
+    if (options.routeNames.includes(second)) add('winner-second-route', second, reason, probe, reasonArgs)
+    else outsideRoutes.push({ rule: 'winner-second-route', route: second, reason, reasonArgs, probe, why: 'Second route is outside this run', exclusion: 'route' })
   }
 
   const ordered = FOLLOW_UP_RULES.flatMap((rule) => all.filter((item) => item.rule === rule))
@@ -178,7 +185,7 @@ export function planFollowUps(
       planned.push(...group)
       spent += cost
     } else {
-      unmeasured.push(...group.map((arm) => ({ ...arm, why: `Time budget of ${Math.round(budgetMs / 60_000)} min spent` })))
+      unmeasured.push(...group.map((arm) => ({ ...arm, exclusion: 'budget' as const, why: `Time budget of ${Math.round(budgetMs / 60_000)} min spent` })))
     }
   }
   return { planned, unmeasured: [...unmeasured, ...outsideRoutes], budgetMs, estimateMsPerProbe }

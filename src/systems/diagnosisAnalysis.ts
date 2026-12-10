@@ -175,9 +175,10 @@ export function diagnosisAnalysisSection(
     followUps: plan ? {
       rules: 'Fixed before the run (src/config/balance.ts DIAGNOSIS_ANALYSIS.followUp)',
       budgetMs: plan.budgetMs,
-      planned: plan.planned.map((item) => ({ rule: item.rule, route: item.route, probe: item.probe.name, reason: item.reason,
+      planned: plan.planned.map((item) => ({ rule: item.rule, route: item.route, probe: item.probe.name, reason: item.reason, reasonArgs: item.reasonArgs,
         measured: measured(item.route, item.probe.name) })),
-      unmeasured: plan.unmeasured.map((item) => ({ rule: item.rule, route: item.route, probe: item.probe.name, reason: item.reason, why: item.why })),
+      unmeasured: plan.unmeasured.map((item) => ({ rule: item.rule, route: item.route, probe: item.probe.name, reason: item.reason, reasonArgs: item.reasonArgs,
+        why: item.why, exclusion: item.exclusion })),
     } : null,
     interactions,
     hitches,

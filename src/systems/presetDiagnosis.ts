@@ -2,6 +2,8 @@ import { DIAGNOSIS_ANALYSIS, DIAGNOSIS_FPS_LEVELS, DIAGNOSIS_FPS_TARGETS } from 
 import { hashSeed, interleave, seededShuffle } from './diagnosisDesign'
 import { diagnosisRunRoutes, isTriggerRoute } from './diagnosisRoutes'
 import { diagnosisAnalysisSection } from './diagnosisAnalysis'
+import { diagnosisAnalysisLines } from './diagnosisDigest'
+import { en } from '../i18n/en'
 import { QUALITY_PRESETS, type DetailLevel, type QualityPreset } from '../config/quality'
 import { benchFilename, benchRemainingMs, frameStats, type BenchPhase, type BenchReport, type BenchRow } from './benchmark'
 
@@ -418,6 +420,7 @@ export function diagnosisReportJson(
       omitted: diagnosisProbeCoverage(phase, preset).omitted,
     })),
     phases: diagnosisPhaseResults(metrics.rows, recovery, preset),
+    analysisSummary: { start: 0, count: 0 },
     analysis: diagnosisAnalysisSection(metrics.rows, recovery, preset, diagnosisRunRoutes(recovery)),
   }))
   const summary = [
@@ -446,26 +449,9 @@ export function diagnosisReportJson(
         ? `${phase.phase} · ${verdict} · ${best.levers.join(', ') || (best.pixelRatio === null ? `${section.preset} baseline` : 'DPR only')}${best.pixelRatio !== null ? ` · DPR ${best.pixelRatio}` : ''} · ${best.fps?.toFixed(1)} fps median · ${pct(best.belowShare ?? 0)} below ${section.target.belowFps} fps`
         : `${phase.phase} · no stack measured`)
     }
-    const a = section.analysis
-    for (const { phase, baselines } of a.attribution) {
-      const row = baselines.find((entry) => entry.probe === diagnosisBaseline(section.preset)) ?? baselines[0]
-      if (!row) continue
-      const over = DIAGNOSIS_ANALYSIS.budgetLinesMs.map((line) => `${pct(row.shares.over[String(line)] ?? 0)} over ${line} ms`)
-      const causes = Object.entries(row.attribution.byCause).map(([cause, n]) => `${cause} ${n}`).join(', ') || 'none'
-      summary.push(`${phase} · budget · ${over.join(' · ')} · ${row.shares.hitchesPerMinute.toFixed(1)} hitches/min · slow frames by cause: ${causes} · ${pct(row.attribution.unattributedShare)} unattributed · overhead ${row.attribution.overheadMedianMs.toFixed(2)} ms/frame`)
-    }
-    const invisible = a.hitchFixes.filter((fix) => fix.invisibleFix).length
-    summary.push(`${section.preset} · ${a.hitches.length} hitches attributed (${a.hitchesUnattributed} without a known fix class) · ${invisible} picture-neutral hitch fixes · ${a.hitchFixes.length - invisible} visible ones need the user's OK`)
-    summary.push(`${section.preset} · ${a.coldCosts.filter((c) => c.firstUse).length} first-use cold costs recorded apart · ${a.invalidRows.length} invalid rows`)
-    if (a.followUps) {
-      summary.push(`${section.preset} · follow-ups: ${a.followUps.planned.length} planned (${a.followUps.planned.filter((f) => f.measured).length} measured), ${a.followUps.unmeasured.length} left unmeasured`)
-      for (const item of a.followUps.planned) summary.push(`  follow-up · ${item.rule} · ${item.route} / ${item.probe} · ${item.reason}`)
-      for (const item of a.followUps.unmeasured) summary.push(`  unmeasured · ${item.rule} · ${item.route} / ${item.probe} · ${item.why}`)
-    }
-    for (const pair of a.interactions.filter((entry) => entry.complete)) {
-      summary.push(`${pair.route} · ${pair.pair} · interaction ${pair.interaction?.toFixed(2)} ms (${pair.additive ? 'additive' : 'not additive'})`)
-    }
-    if (a.environment.drifted) summary.push(`${section.preset} · environment drift: CPU reference ${pct(a.environment.cpuReferenceDrift)}${a.environment.dimensionsChanged ? ', canvas dimensions changed' : ''}`)
+    const lines = diagnosisAnalysisLines(section.analysis, section.preset, en.benchmark.diagnosisAnalysis)
+    section.analysisSummary = { start: summary.length, count: lines.length }
+    summary.push(...lines)
   }
   return JSON.stringify({
     summary,
