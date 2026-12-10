@@ -1,11 +1,12 @@
 import { DIAGNOSIS_FPS_TARGETS } from '../config/balance'
-import { BENCH_PHASES, type BenchPhase, type BenchRow } from './benchmark'
+import { type BenchPhase, type BenchRow } from './benchmark'
 import {
   diagnosisBaseline, diagnosisEndBaseline, diagnosisLadderKey, diagnosisLadderRatios, diagnosisPhasePlan, diagnosisProbes,
   diagnosisTargetCheck, isDiagnosisBaseline, makeLeverProbe, poolDiagnosisBudgets,
   type DiagnosisBudget, type DiagnosisPreset, type DiagnosisProbe,
 } from './presetDiagnosis'
 import type { DiagnosisRecovery } from './diagnosisRecovery'
+import { diagnosisRunRoutes } from './diagnosisRoutes'
 
 function mean(values: readonly number[]): number | null {
   return values.length ? values.reduce((total, x) => total + x, 0) / values.length : null
@@ -77,7 +78,7 @@ function candidate(preset: DiagnosisPreset, passes: readonly BenchRow[]) {
 
 export function diagnosisPhaseResults(rows: readonly BenchRow[], recovery: DiagnosisRecovery, preset: DiagnosisPreset) {
   const target = DIAGNOSIS_FPS_TARGETS[preset]
-  return BENCH_PHASES.map((phase) => {
+  return diagnosisRunRoutes(recovery).map((phase) => {
     const phaseRows = sectionRows(rows, phase, preset)
     const plannedLadder = recovery.ladder[diagnosisLadderKey(preset, phase.name)]
     const plan = [...diagnosisPhasePlan(phase, preset), ...(plannedLadder ?? []), diagnosisEndBaseline(preset)]

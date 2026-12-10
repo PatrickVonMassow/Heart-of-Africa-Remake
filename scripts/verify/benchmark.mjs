@@ -745,13 +745,13 @@ if (section('preset-diagnosis')) {
 }
 
 // Exercise the real render and export path before the longer regression's
-// multi-preset route. Escape at the first legacy shader probe, after the new
-// savanna quality and CPU probes and their pictures have been captured.
+// multi-preset route. Escape at the middle baseline: the screening order is
+// shuffled, so only then are all savanna pass-1 probes and pictures captured.
 if (section('diagnosis-pictures')) {
   const backend = isWebGPU ? 'webgpu' : 'webgl'
   await page.evaluate(async () => {
     window.__diagnosisFrame = ({ phase, probe, stage }) => {
-      if (phase !== 'savanna-standing' || probe !== 'sky-last' || stage !== 'settle') return
+      if (phase !== 'savanna-standing' || probe !== 'medium-baseline-middle' || stage !== 'settle') return
       delete window.__diagnosisFrame
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }))
     }
@@ -763,7 +763,7 @@ if (section('diagnosis-pictures')) {
   const raw = await page.evaluate(() => window.__ui.getState().benchReport.json)
   const report = JSON.parse(raw)
   check('short picture run stops at the requested probe', report.abort?.reason === 'escape' &&
-    report.abort.probe === 'sky-last', JSON.stringify(report.abort))
+    report.abort.probe === 'medium-baseline-middle', JSON.stringify(report.abort))
   const media = report.recovery.media ?? []
   for (const [probe, kind] of [['medium-baseline', 'still'], ['floraDensity', 'still'],
     ['sunShadows', 'clip'], ['sunShadowResolution', 'clip'], ['figure-instancing', 'still'], ['dressing-instancing', 'still']]) {
@@ -800,6 +800,55 @@ if (section('diagnosis-pictures')) {
   }
   await frameShutter(page, OUT)(`1656-diagnosis-picture-sample-${backend}`, {
     element: '.bench-report', label: 'the medium diagnosis report stopped after the savanna picture sample',
+  })
+}
+
+// A shortened diagnosis over one F8 phase and one trigger route: attribution,
+// budget shares, readiness and cold costs, environment log and the rule-fixed
+// follow-up stage all land in the report (point 1653 items 4-8).
+if (section('diagnosis-attribution')) {
+  const backend = isWebGPU ? 'webgpu' : 'webgl'
+  await page.evaluate(async () => {
+    const { startBenchmark } = await import('/src/systems/benchmarkRun.ts')
+    void startBenchmark({ diagnosis: true, short: true, presets: ['medium'], routes: ['savanna-standing', 'giza'] })
+  })
+  await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null,
+    { timeout: 900000, polling: 1000 })
+  const raw = await page.evaluate(() => window.__ui.getState().benchReport.json)
+  const report = JSON.parse(raw)
+  check(`shortened diagnosis completes over the F8 phase and the Giza route on ${backend}`, report.status === 'completed' &&
+    report.env.backend === (isWebGPU ? 'webgpu' : 'webgl2') &&
+    JSON.stringify(report.recovery.routes) === JSON.stringify(['savanna-standing', 'giza']), JSON.stringify(report.abort))
+  const analysis = report.sections[0].analysis
+  const giza = report.rows.filter((row) => row.phase === 'giza')
+  check('the Giza route samples the monument place after its trigger', giza.length > 0 && giza.every((row) => row.place === 'giza'),
+    JSON.stringify(analysis.invalidRows.slice(0, 3)))
+  check('every sampled row carries attribution and budget shares', report.rows.length > 0 &&
+    report.rows.every(({ analysis: a }) => a && ['10', '16.7', '33.3', '50'].every((line) => Number.isFinite(a.shares.over[line])) &&
+      Number.isFinite(a.shares.hitchesPerMinute) && a.attribution.frames >= report.frames.sample - 2 &&
+      a.attribution.overheadMedianMs >= 0 && a.attribution.unattributedShare >= 0),
+  JSON.stringify(report.rows[0]?.analysis))
+  check('slow frames name their GPU time where passes are timed', !report.gpuPassTiming.available ||
+    report.rows.every(({ analysis: a }) => a.attribution.slowFrames === 0 || a.attribution.meanMs.gpu !== null))
+  check('cold costs are recorded apart, first use per route', analysis.coldCosts.some((c) => c.phase === 'giza' && c.firstUse) &&
+    analysis.coldCosts.every((c) => c.readinessMs >= 0 && Number.isInteger(c.pipelineBuilds)), JSON.stringify(analysis.coldCosts.slice(0, 2)))
+  check('the environment is logged at every baseline', analysis.environment.samples.length >= 4 &&
+    analysis.environment.samples.every((e) => e.canvas.width > 0 && e.cpuReferenceMs > 0),
+  JSON.stringify(analysis.environment.samples[0]))
+  check('every follow-up names its rule and reason, the remainder is listed', analysis.followUps !== null &&
+    [...analysis.followUps.planned, ...analysis.followUps.unmeasured].every(({ rule, reason }) => rule && reason) &&
+    analysis.followUps.unmeasured.every(({ why }) => why), JSON.stringify(analysis.followUps).slice(0, 400))
+  check('every hitch carries a cause and a fix class', analysis.hitches.every(({ cause, fix }) => cause && fix),
+    JSON.stringify(analysis.hitches.slice(0, 2)))
+  const { writeFile } = await import('node:fs/promises')
+  const output = new URL('../../local/verify-diagnosis/', import.meta.url)
+  await mkdir(output, { recursive: true })
+  const reportPath = fileURLToPath(new URL(`${report.env.commit}-${backend}-attribution.json`, output))
+  await writeFile(reportPath, raw)
+  console.log(`DIAGNOSIS ATTRIBUTION REPORT ${reportPath}`)
+  console.log(report.summary.join('\n'))
+  await frameShutter(page, OUT)(`1657-diagnosis-attribution-report-${backend}`, {
+    element: '.bench-report', label: 'the shortened medium diagnosis report over savanna and Giza with attribution',
   })
 }
 

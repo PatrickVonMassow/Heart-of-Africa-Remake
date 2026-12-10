@@ -1,8 +1,9 @@
 import { DIAGNOSIS_ANALYSIS, DIAGNOSIS_FPS_LEVELS, DIAGNOSIS_FPS_TARGETS } from '../config/balance'
 import { hashSeed, interleave, seededShuffle } from './diagnosisDesign'
-import { isTriggerRoute } from './diagnosisRoutes'
+import { diagnosisRunRoutes, isTriggerRoute } from './diagnosisRoutes'
+import { diagnosisAnalysisSection } from './diagnosisAnalysis'
 import { QUALITY_PRESETS, type DetailLevel, type QualityPreset } from '../config/quality'
-import { BENCH_PHASES, benchFilename, benchRemainingMs, frameStats, type BenchPhase, type BenchReport, type BenchRow } from './benchmark'
+import { benchFilename, benchRemainingMs, frameStats, type BenchPhase, type BenchReport, type BenchRow } from './benchmark'
 
 import type { DiagnosisLoaf } from './diagnosisHitches'
 import { diagnosisPhaseResults } from './diagnosisResults'
@@ -216,7 +217,9 @@ export function diagnosisProgress(
     if (retry || status === 'errored' || status === 'stalled' || status === 'device-loss') retries.add(key)
     if (!retry && (status === 'measured' || status === 'skipped')) retries.delete(key)
   }
-  const configCount = recovery.presets.reduce((sum, preset) => sum + BENCH_PHASES.reduce((total, phase) =>
+  const routes = diagnosisRunRoutes(recovery)
+  const followUps = recovery.presets.reduce((total, preset) => total + (recovery.followUps?.[preset]?.planned.length ?? 0), 0)
+  const configCount = followUps + recovery.presets.reduce((sum, preset) => sum + routes.reduce((total, phase) =>
     total + diagnosisPhasePlan(phase, preset).length + 1 +
     (recovery.ladder[diagnosisLadderKey(preset, phase.name)]?.length ??
       diagnosisLadderRatios(preset).length * diagnosisProbes(phase, preset).filter((probe) => probe.levers).length), 0),
@@ -401,13 +404,14 @@ export function diagnosisReportJson(
     presetValues: QUALITY_PRESETS[preset],
     coverage: [...diagnosisQualityCoverage(preset), ...diagnosisPassCoverage(preset), ...diagnosisBatchCoverage],
     target: { ...DIAGNOSIS_FPS_TARGETS[preset], text: diagnosisTargetText(preset) },
-    plan: BENCH_PHASES.map((phase) => ({
+    plan: diagnosisRunRoutes(recovery).map((phase) => ({
       phase: phase.name, place: phase.placeId ?? null,
       probes: [...diagnosisPhasePlan(phase, preset), ...(recovery.ladder[diagnosisLadderKey(preset, phase.name)] ?? []),
         diagnosisEndBaseline(preset)],
       omitted: diagnosisProbeCoverage(phase, preset).omitted,
     })),
     phases: diagnosisPhaseResults(metrics.rows, recovery, preset),
+    analysis: diagnosisAnalysisSection(metrics.rows, recovery, preset, diagnosisRunRoutes(recovery)),
   }))
   const summary = [
     `${metrics.app} — preset diagnosis (${recovery.presets.join(', ')}) — ${status.toUpperCase()}${metrics.short ? ' (short mode)' : ''}`,
@@ -435,6 +439,25 @@ export function diagnosisReportJson(
         ? `${phase.phase} · ${verdict} · ${best.levers.join(', ') || (best.pixelRatio === null ? `${section.preset} baseline` : 'DPR only')}${best.pixelRatio !== null ? ` · DPR ${best.pixelRatio}` : ''} · ${best.fps?.toFixed(1)} fps median · ${pct(best.belowShare ?? 0)} below ${section.target.belowFps} fps`
         : `${phase.phase} · no stack measured`)
     }
+    const a = section.analysis
+    const baselineShares = a.attribution.flatMap((route) => route.baselines.map((row) => ({ phase: route.phase, ...row })))
+    for (const row of baselineShares.filter((entry) => entry.probe === diagnosisBaseline(section.preset))) {
+      const over = DIAGNOSIS_ANALYSIS.budgetLinesMs.map((line) => `${pct(row.shares.over[String(line)] ?? 0)} over ${line} ms`)
+      const causes = Object.entries(row.attribution.byCause).map(([cause, n]) => `${cause} ${n}`).join(', ') || 'none'
+      summary.push(`${row.phase} · budget · ${over.join(' · ')} · ${row.shares.hitchesPerMinute.toFixed(1)} hitches/min · slow frames by cause: ${causes} · ${pct(row.attribution.unattributedShare)} unattributed · overhead ${row.attribution.overheadMedianMs.toFixed(2)} ms/frame`)
+    }
+    const invisible = a.hitchFixes.filter((fix) => fix.invisibleFix).length
+    summary.push(`${section.preset} · ${a.hitches.length} hitches attributed (${a.hitchesUnattributed} without a known fix class) · ${invisible} picture-neutral hitch fixes · ${a.hitchFixes.length - invisible} visible ones need the user's OK`)
+    summary.push(`${section.preset} · ${a.coldCosts.filter((c) => c.firstUse).length} first-use cold costs recorded apart · ${a.invalidRows.length} invalid rows`)
+    if (a.followUps) {
+      summary.push(`${section.preset} · follow-ups: ${a.followUps.planned.length} planned (${a.followUps.planned.filter((f) => f.measured).length} measured), ${a.followUps.unmeasured.length} left unmeasured by the time budget`)
+      for (const item of a.followUps.planned) summary.push(`  follow-up · ${item.rule} · ${item.route} / ${item.probe} · ${item.reason}`)
+      for (const item of a.followUps.unmeasured) summary.push(`  unmeasured · ${item.rule} · ${item.route} / ${item.probe} · ${item.why}`)
+    }
+    for (const pair of a.interactions.filter((entry) => entry.complete)) {
+      summary.push(`${pair.route} · ${pair.pair} · interaction ${pair.interaction?.toFixed(2)} ms (${pair.additive ? 'additive' : 'not additive'})`)
+    }
+    if (a.environment.drifted) summary.push(`${section.preset} · environment drift: CPU reference ${pct(a.environment.cpuReferenceDrift)}${a.environment.dimensionsChanged ? ', canvas dimensions changed' : ''}`)
   }
   return JSON.stringify({
     summary,
@@ -464,6 +487,9 @@ export function diagnosisReportJson(
       'Cairo keeps its original group scope. Travel-only sea and splat shader probes are omitted there. River probes cover the Cairo surface, foam and backdrop.',
       'Ladder order is frozen before phase-end retries so a reload cannot change the hardware recipe of an already measured stack.',
       'Each selected preset runs every phase against its own baselines. Pooled p95/p99 take the middle row reading; shares and drops count every sampled frame.',
+      'Screening order is shuffled per preset, route and pass with a fixed seed; interleaved baselines bracket drift. Follow-up rules and budgets are fixed in src/config/balance.ts before the run.',
+      'A route whose trigger never appears, or whose readiness times out, records an invalid row instead of a measurement. First-use costs before readiness are kept apart from the sampled frames.',
+      'The game has no night: the campfire route samples the village fire in daylight. The first-person glare route cannot aim the camera at the sun.',
     ],
   }, null, 2)
 }

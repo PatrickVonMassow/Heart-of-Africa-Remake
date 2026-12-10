@@ -182,6 +182,9 @@ describe('preset diagnosis report', () => {
     expect(parsed.summary).toContain('savanna-standing · target missed at the baseline · 0.0 % above 30 fps · ' +
       '0.0 % below 20 fps · 0 drops below 10 fps · 0 drops below 5 fps')
     expect(parsed.summary).toContain('desert-standing · medium baseline not measured')
+    expect(parsed.summary).toContain('medium · 0 hitches attributed (0 without a known fix class) · 0 picture-neutral hitch fixes · 0 visible ones need the user\'s OK')
+    expect(parsed.sections[0].analysis).toMatchObject({ routes: ['savanna-standing', 'desert-standing', 'savanna-driving', 'settlement-standing'],
+      followUps: null, invalidRows: [], budgetLinesMs: [10, 16.7, 33.3, 50] })
   })
 
   it.each(['escape', 'device-loss', 'error'] as const)('keeps completed rows in the %s checkpoint', (reason) => {

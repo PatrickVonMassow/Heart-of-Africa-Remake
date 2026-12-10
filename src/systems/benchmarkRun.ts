@@ -103,7 +103,18 @@ import { captureDiagnosisGpuErrors } from './diagnosisGpuErrors'
 import { capDiagnosisGaps, captureDiagnosisHitches, DIAGNOSIS_SCRIPT_GAP_LIMIT, retainDiagnosisGap } from './diagnosisHitches'
 import { captureDiagnosisWork, prepareDiagnosisTerrain } from '../render/diagnosisWork'
 import { beginDiagnosisMedia, clearDiagnosisMedia, diagnosisMediaName, saveDiagnosisMedia, type DiagnosisMedia } from './diagnosisMedia'
-import { diagnosisLadder } from './diagnosisResults'
+import { diagnosisLadder, diagnosisPhaseResults } from './diagnosisResults'
+import { analyseRow, planPresetFollowUps } from './diagnosisAnalysis'
+import type { AttributionFrame } from './diagnosisAttribution'
+import { cpuReference, estimateRefreshHz } from './diagnosisDesign'
+import { coldCost, readinessVerdict, rowValidity, trackAssetLoads, type ReadinessVerdict } from './diagnosisReadiness'
+import { diagnosisRoutePlan, diagnosisRunRoutes, missingTriggers, type DiagnosisRoute } from './diagnosisRoutes'
+import { readTriggers, resolveDiagnosisRoute } from './diagnosisRouteSetup'
+import { triggerWildlifeDrama } from './debugEvents'
+import { setDetailFrameTiming, takeDetailLedger } from './longFrame'
+import { DIAGNOSIS_ANALYSIS } from '../config/balance'
+import { DefaultLoadingManager, type Object3D } from 'three/webgpu'
+import { watchProgramBuilds } from '../render/programBuildWatch'
 import { downloadBenchmarkFile } from './diagnosisStartup'
 
 interface DiagnosisFrameControl {
@@ -120,7 +131,14 @@ interface FrameSample {
   cpuMs: number
   cpuPhases: BenchFrameDiagnostic['cpuPhases']
   uploadBytes: BenchFrameDiagnostic['uploadBytes']
+  /** Shift+F8 attribution inputs: JS heap after the frame, the diagnosis's own hook time, per-system detail. */
+  heapBytes?: number | null
+  overheadMs?: number
+  systems?: Partial<Record<string, number>>
 }
+
+const heapBytes = (): number | null =>
+  (performance as Performance & { memory?: { usedJSHeapSize?: number } }).memory?.usedJSHeapSize ?? null
 
 /** Measure phases at the renderer's boundaries using the same clock as cpuMs. */
 function cpuPhases(start: number, end: number, boundaries: BenchCpuBoundaries | null): FrameSample['cpuPhases'] {
@@ -409,7 +427,7 @@ function runFrames(
   onFrame: () => void,
   until?: () => boolean,
   acceptFrame?: () => boolean,
-  diagnostics?: { uploads: ReturnType<typeof captureBenchmarkUploads> },
+  diagnostics?: { uploads: ReturnType<typeof captureBenchmarkUploads> | null; detail?: boolean },
   control?: DiagnosisFrameControl,
   stallMs = control ? DIAGNOSIS_STALL_MS : FRAME_STALL_MS,
 ): Promise<void> {
@@ -423,8 +441,10 @@ function runFrames(
     let startedAt = lastFrameAt
     let visibilityChanges = control?.visibility.changes()
     let done = false
+    let hookMs = 0
     const offBefore = addEffect(() => {
       cpuStart = performance.now()
+      hookMs = 0
       startedAt = control?.visibility.activeNow() ?? cpuStart
       if (!control?.visibility.hidden()) {
         try {
@@ -438,6 +458,7 @@ function runFrames(
         observeBenchmarkCpuFrame(boundaries)
         diagnostics.uploads?.beginFrame()
       }
+      if (control) hookMs += performance.now() - cpuStart
     })
     const offAfter = addAfterEffect((frameTimestamp) => {
       if (done) return
@@ -468,6 +489,8 @@ function runFrames(
           cpuMs: now - cpuStart,
           cpuPhases: cpuPhases(cpuStart, now, boundaries),
           uploadBytes,
+          ...(control ? { heapBytes: heapBytes(), overheadMs: hookMs + (performance.now() - now),
+            systems: diagnostics?.detail ? takeDetailLedger() : undefined } : {}),
         })
         onFrame()
         if (seen >= count || (until !== undefined && until())) finish(null)
@@ -511,9 +534,12 @@ function runFrames(
 
 /** Reset every state a config must not inherit (determinism rule 2). */
 function resetWorld(phase: BenchPhase): { journal: number; money: number } | undefined {
+  const route = 'seed' in phase ? resolveDiagnosisRoute(phase as DiagnosisRoute) : null
   balance.randomEventsEnabled = false
   balance.deadline.enabled = false
-  balance.travelSpeed = BENCH_TRAVEL_SPEED
+  balance.travelSpeed = BENCH_TRAVEL_SPEED * (route?.speedFactor ?? 1)
+  // Each route replays its own random stream; the world seed stays the F8 one.
+  if (route) Math.random = mulberry32(route.seed)
   useGame.setState({
     seed: BENCH_SEED,
     day: BENCH_DAY,
@@ -535,7 +561,8 @@ function resetWorld(phase: BenchPhase): { journal: number; money: number } | und
     // No journal pop-up or read-aloud may interrupt a measured frame.
     journalDnd: true,
   })
-  useGame.getState().debugJumpTo(phase.lat, phase.lon)
+  if (route?.routeDay !== undefined) useGame.setState({ day: route.routeDay })
+  useGame.getState().debugJumpTo(route?.lat ?? phase.lat, route?.lon ?? phase.lon)
   if (phase.placeId !== undefined) {
     // The settlement phase: every config takes the identical, silent
     // LATER-entry path (benchmarkEntry.ts) into the walkable scene.
@@ -604,6 +631,8 @@ function applyPreset(level: DetailLevel, nativePixelRatio: number, exact = false
  */
 export async function startBenchmark(options: {
   short?: boolean; diagnosis?: boolean; resume?: DiagnosisCheckpoint; presets?: readonly DiagnosisPreset[]
+  /** Shift+F8 route names; absent = the run mode's route plan. */
+  routes?: readonly string[]
 } = {}): Promise<void> {
   if (running) return
   const ctx = getRenderContext()
@@ -661,6 +690,7 @@ export async function startBenchmark(options: {
   let invalidReason: string | null = null
   const selected = diagnosisPresetOrder(options.presets ?? ['low'])
   const recovery = options.resume?.recovery ?? newDiagnosisRecovery(selected.length ? selected : ['low'])
+  if (diagnosis && !options.resume) recovery.routes = diagnosisRoutePlan(short, options.routes).map(({ name }) => name)
   // The preset whose probes run now; every probe restores to its baseline.
   let diagnosisPreset: DiagnosisPreset = recovery.current?.preset ?? recovery.presets[0]
   let position: DiagnosisPosition = {
@@ -801,6 +831,34 @@ export async function startBenchmark(options: {
     })
   }
 
+  // Outstanding glTF/texture loads gate readiness; restored in the finally below.
+  const assets = trackAssetLoads(DefaultLoadingManager)
+  /** First-use costs from a probe's world reset to its readiness, kept apart from the sampled frames. */
+  const beginColdWatch = () => {
+    const began = performance.now()
+    const loadsBefore = assets.completed()
+    let builds = 0
+    let frames = 0
+    let last = began
+    const frameMs: number[] = []
+    const unwatch = watchProgramBuilds(ctx.gl, () => { builds++ })
+    const off = addAfterEffect(() => {
+      const now = performance.now()
+      frameMs.push(now - last)
+      last = now
+      frames++
+    })
+    return {
+      finish(phase: string, probe: string) {
+        off()
+        unwatch?.()
+        const firstUse = !(recovery.coldCosts ?? []).some((entry) => entry.preset === diagnosisPreset && entry.phase === phase)
+        return coldCost({ preset: diagnosisPreset, phase, probe, firstUse, readinessMs: performance.now() - began,
+          readinessFrames: frames, pipelineBuilds: builds, assetLoads: assets.completed() - loadsBefore, uploadBytes: null, frameMs })
+      },
+    }
+  }
+
   /** One phase: reset, settle (discarded), then the measured fixed run. */
   const runPhase = async (
     config: BenchConfig,
@@ -837,6 +895,8 @@ export async function startBenchmark(options: {
       }
       const entryCost = continuingCairo ? undefined : resetWorld(phase)
       if (diagnosisProbe) diagnosisWorldPhase = phase.name
+      const route = diagnosisProbe && 'triggers' in phase ? phase as DiagnosisRoute : null
+      const cold = diagnosisProbe ? beginColdWatch() : null
       if (timing) timing.resetEndedAt = performance.now()
       publish(measured ? config.name : null, configIndex, phase.name)
       const sceneNodes = ctx.scene
@@ -850,7 +910,11 @@ export async function startBenchmark(options: {
         (placePhase ? settlementMounted() : sceneNodes.getObjectByName('travel-terrain') !== undefined) &&
         benchFrameReady(placePhase && sceneNodes.getObjectByName('travel-terrain') !== undefined, pipelines?.state() ?? null) &&
         diagnosisSceneReady(sceneNodes, diagnosisProbe, placePhase) &&
-        (diagnosisProbe.empty || (renderInfo().triangles ?? 0) > 1)
+        (diagnosisProbe.empty || (renderInfo().triangles ?? 0) > 1) &&
+        assets.pending() === 0 && triggersMissing().length === 0
+      // An empty or hidden-group probe removes what a trigger looks for: only the baseline render proves it.
+      const triggersMissing = (): string[] => route && !diagnosisProbe?.empty && !diagnosisProbe?.hide
+        ? missingTriggers(route.triggers, readTriggers(sceneNodes as unknown as Object3D, route, useGame.getState().mode === 'place')) : []
       if (diagnosisProbe && !continuingCairo && (phase.placeId !== undefined || !sceneNodes.getObjectByName('travel-terrain'))) {
         ctx.gl.setPixelRatio(Math.min(nativePixelRatio, QUALITY_PRESETS[diagnosisPreset].dprCap ?? nativePixelRatio))
         const mounted = phase.placeId === undefined
@@ -892,9 +956,16 @@ export async function startBenchmark(options: {
         let warmFrames = 0
         let tris: number[] = []
         let ready = false
-        const maxFrames = diagnosisReadinessFrames(budget.maxFrames, backend === 'webgl2', diagnosisProbe)
+        const triggerFrames = route?.screening === 'scene' ? DIAGNOSIS_ANALYSIS.triggerFrames[short ? 'short' : 'full'] : 0
+        const maxFrames = Math.max(triggerFrames, diagnosisReadinessFrames(budget.maxFrames, backend === 'webgl2', diagnosisProbe))
+        let verdict: ReadinessVerdict | null = null
+        let fireTries = 0
         await waitReadiness(maxFrames, () => {
           gpu.poll(null)
+          const missing = triggersMissing()
+          // The grass-fire route lights the shipped debug fire until it burns.
+          if (missing.includes('grass fire not burning') && fireTries++ % 30 === 0) triggerWildlifeDrama('grassFire')
+          const state = pipelines?.state()
           const warm = diagnosisReady()
           warmFrames = warm ? warmFrames + 1 : 0
           // Driving changes the visible chunk set. Every standing probe needs
@@ -903,11 +974,23 @@ export async function startBenchmark(options: {
             tris = benchReadinessPush(tris, renderInfo().triangles ?? 0, warm)
             ready = benchTrisStable(tris, budget.stableFrames, budget.tolerance)
           } else ready = warmFrames >= 2
+          verdict = readinessVerdict({
+            sceneMounted: warm || (placePhase ? settlementMounted() : sceneNodes.getObjectByName('travel-terrain') !== undefined),
+            pipelinesPending: state ? state.pending + state.queued : 0, assetsPending: assets.pending(), missing, stable: ready,
+          })
         }, () => ready)
+        const coldEntry = cold?.finish(phase.name, diagnosisProbe.name)
+        if (coldEntry) (recovery.coldCosts ??= []).push(coldEntry)
         if (!ready) {
+          // The row is invalid: recorded with its reason, never sampled as if ready.
+          const validity = rowValidity(false, verdict)
+          ;(recovery.invalidRows ??= []).push({ preset: diagnosisPreset, phase: phase.name, probe: diagnosisProbe.name,
+            pass: diagnosisProbe.pass ?? 1, ...validity })
           const state = pipelines?.state()
           const pipelineState = state ? ` (${state.pending} compiling, ${state.queued} awaiting release)` : ''
-          throw new DiagnosisWaitTimeout(`diagnosis: readiness timed out before the scene and pipelines were ready${pipelineState}`)
+          throw new DiagnosisWaitTimeout(validity.reason === 'trigger-missed'
+            ? `diagnosis: route trigger missed (${validity.detail})`
+            : `diagnosis: readiness timed out before the scene and pipelines were ready${pipelineState}`)
         }
         readyTimeout = false
       } else if (placePhase) {
@@ -940,8 +1023,10 @@ export async function startBenchmark(options: {
       const work = diagnosisProbe && (diagnosisProbe.cpu || diagnosisProbe.kind === 'baseline')
         ? captureDiagnosisWork(ctx.gl.info) : null
       if (timing) timing.sampleStartedAt = performance.now()
+      const detail = diagnosisProbe?.detail === true
+      if (detail) setDetailFrameTiming(true)
       try {
-        await runFrames(counts.sample, samples, () => {
+        await runFrames(counts.sample * (diagnosisProbe?.sampleFactor ?? 1), samples, () => {
           if (diagnosisProbe && !diagnosisReady()) {
             throw new Error('diagnosis: the scene or its pipelines became unready during sampling')
           }
@@ -951,9 +1036,10 @@ export async function startBenchmark(options: {
           // This is the f<number> field of three’s render-pass timestamp UIDs.
           const frame = ctx.gl.info.frame
           rendererFrames.push(Number.isSafeInteger(frame) ? frame : null)
-        }, undefined, undefined, diagnoseFrames ? { uploads } : undefined,
+        }, undefined, undefined, diagnoseFrames || diagnosisProbe ? { uploads, detail } : undefined,
         diagnosisProbe ? controls('sample') : undefined)
       } finally {
+        if (detail) setDetailFrameTiming(false)
         uploads?.restore()
         work?.stop()
       }
@@ -1012,6 +1098,19 @@ export async function startBenchmark(options: {
             return passes === undefined ? null : passes.reduce((total, pass) => total + pass.ms, 0)
           }), intervals),
           diagnosisPreset, diagnosisPass: diagnosisProbe.pass,
+          analysis: analyseRow(diagnosisPreset, samples.slice(0, -1).map((sample, i): AttributionFrame => {
+            const id = rendererFrames[i]
+            const passes = id === null || !gpu.available ? undefined : gpuSamples.passesByFrame.get(id)
+            const prior = samples[i - 1]?.heapBytes
+            return {
+              intervalMs: intervals[i], cpuMs: sample.cpuMs,
+              updateMs: sample.cpuPhases?.updateMs ?? null,
+              submitMs: sample.cpuPhases ? sample.cpuPhases.sceneMs + sample.cpuPhases.postMs : null,
+              gpuPasses: passes?.map((pass) => ({ name: pass.pass, ms: pass.ms })) ?? null,
+              heapDeltaBytes: sample.heapBytes != null && prior != null ? sample.heapBytes - prior : null,
+              overheadMs: sample.overheadMs ?? 0,
+            }
+          }), detail ? samples.flatMap((sample) => sample.systems ? [sample.systems] : []) : undefined),
           ...(work ? { diagnosisWork: work.read(render.drawCalls ?? 0) } : {}),
           ...(diagnosisRender?.verification ? { verification: diagnosisRender.verification } : {}),
         } : {}),
@@ -1046,6 +1145,14 @@ export async function startBenchmark(options: {
         // graph would describe the baseline inventory for every probe.
         sceneTriangles: diagnosisProbe ? {} : sceneTriangleBreakdown(ctx.scene as unknown as BenchSceneNode),
       })
+      if (diagnosisProbe?.kind === 'baseline') {
+        const canvas = ctx.gl.domElement as HTMLCanvasElement | undefined
+        ;(recovery.environment ??= []).push({
+          at: Date.now(), probe: diagnosisProbe.name, canvas: { width: canvas?.width ?? 0, height: canvas?.height ?? 0 },
+          devicePixelRatio: window.devicePixelRatio, pixelRatio: ctx.gl.getPixelRatio(), refreshHz: estimateRefreshHz(intervals),
+          visibility: typeof document === 'undefined' ? 'unknown' : document.visibilityState, cpuReferenceMs: cpuReference(),
+        })
+      }
       return diagnosisProbe && needsMedia ? await captureMedia(diagnosisProbe, phase) : undefined
     } finally {
       // The forward key is released whatever happens — an abort must never
@@ -1252,15 +1359,30 @@ export async function startBenchmark(options: {
       reloadForDiagnosis(durable)
       return false
     }
-    for (const preset of recovery.presets) for (const phase of BENCH_PHASES) {
+    const screenRoute = async (preset: DiagnosisPreset, phase: BenchPhase): Promise<boolean> => {
       const initial = diagnosisPhasePlan(phase, preset)
-      for (const probe of initial) if (!await measure(preset, phase, probe, false)) return
+      for (const probe of initial) if (!await measure(preset, phase, probe, false)) return false
       position = { preset, phase: phase.name, probe: 'adaptive-ladder', stage: 'setup' }
       const ladder = recovery.ladder[diagnosisLadderKey(preset, phase.name)] ??= diagnosisLadder(phase, rows, preset)
-      for (const probe of ladder) if (!await measure(preset, phase, probe, false)) return
-      for (const probe of [...initial, ...ladder]) if (!await measure(preset, phase, probe, true)) return
+      for (const probe of ladder) if (!await measure(preset, phase, probe, false)) return false
+      for (const probe of [...initial, ...ladder]) if (!await measure(preset, phase, probe, true)) return false
       const end = diagnosisEndBaseline(preset)
-      if (!await measure(preset, phase, end, false) || !await measure(preset, phase, end, true)) return
+      return await measure(preset, phase, end, false) && await measure(preset, phase, end, true)
+    }
+    const routes = diagnosisRunRoutes(recovery)
+    for (const preset of recovery.presets) {
+      for (const phase of routes) if (!await screenRoute(preset, phase)) return
+      // Second stage: rules fixed in advance pick the follow-ups from the
+      // complete screening; frozen so a reload replays the same plan.
+      position = { preset, phase: routes[0].name, probe: 'follow-ups', stage: 'setup' }
+      const followUps = (recovery.followUps ??= {})[preset] ??= planPresetFollowUps(rows, recovery, preset, routes,
+        new Map(diagnosisPhaseResults(rows, recovery, preset).map((result) => [result.phase, result.recommended
+          ? { probe: result.recommended.probe, levers: result.recommended.levers, pixelRatio: result.recommended.pixelRatio }
+          : null])), short)
+      for (const retry of [false, true]) for (const item of followUps.planned) {
+        const phase = routes.find((route) => route.name === item.route)
+        if (phase && !await measure(preset, phase, item.probe, retry)) return
+      }
     }
   }
 
@@ -1330,6 +1452,8 @@ export async function startBenchmark(options: {
     }
   } finally {
     visibility.stop()
+    assets.stop()
+    setDetailFrameTiming(false)
     stopHitchBefore?.()
     stopHitchAfter?.()
     hitches?.stop()

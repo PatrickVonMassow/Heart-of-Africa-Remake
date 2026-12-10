@@ -510,6 +510,8 @@ export interface BenchRow {
   /** Settlement rows: true when the readiness wait hit its cap and the sample
    *  may still show a half-built scene (point 1561). */
   readyTimeout?: boolean
+  /** Shift+F8: slow-frame attribution, budget shares and attributed hitches of the sampled frames. */
+  analysis?: import('./diagnosisAnalysis').DiagnosisRowAnalysis
   /** Settlement rows: journal entries added and money gained by the entry
    *  itself — 0/0 is the proof of the later-entry path (point 1561). */
   entryCost?: { journal: number; money: number }

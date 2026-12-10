@@ -132,3 +132,8 @@ export function secondRoute(route: string): string {
   }
   return pairs[route] ?? 'savanna-standing'
 }
+
+/** The routes a run measures: those fixed in its recovery, else the four F8 phases. */
+export function diagnosisRunRoutes(recovery: { routes?: readonly string[] }): DiagnosisRoute[] {
+  return recovery.routes ? diagnosisRoutePlan(false, recovery.routes) : basePhases
+}

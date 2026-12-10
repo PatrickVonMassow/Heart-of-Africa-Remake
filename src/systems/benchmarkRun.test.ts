@@ -24,6 +24,7 @@ import {
 } from './presetDiagnosis'
 
 // The screening order is seeded-shuffled: the first two lever probes of the low savanna plan.
+const F8_PHASES = BENCH_PHASES.map(({ name }) => name)
 const LOW_SAVANNA_PLAN = diagnosisPhasePlan(BENCH_PHASES[0], 'low')
 const [, { name: FIRST_LEVER }, { name: SECOND_LEVER }] = LOW_SAVANNA_PLAN
 // A render failure needs a probe that still draws through the post chain.
@@ -581,12 +582,18 @@ it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo
     if (useUi.getState().benchProgress) expect(useUi.getState().detailLevel).toBe('low')
     gl.info.frame++
   }
-  await pump(startBenchmark({ diagnosis: true, short: true }), undefined,
+  await pump(startBenchmark({ diagnosis: true, short: true, routes: F8_PHASES }), undefined,
     () => renderWithDiagnosis(draws, draws, 1 / 60))
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.kind).toBe('preset-diagnosis')
   expect(result.status, JSON.stringify(result.abort)).toBe('completed')
-  expect(result.rows.map((row: BenchReport['rows'][number]) => [row.phase, row.config])).toEqual(BENCH_PHASES.flatMap(
+  // Every follow-up names its rule and reason; the screening rows come first and complete.
+  const followUps = result.sections[0].analysis.followUps
+  expect(followUps.planned.every(({ rule, reason }: { rule: string; reason: string }) => rule && reason)).toBe(true)
+  expect(result.rows.filter((row: BenchReport['rows'][number]) => row.diagnosisPass === 3).length)
+    .toBe(followUps.planned.filter(({ measured }: { measured: boolean }) => measured).length)
+  expect(result.rows.filter((row: BenchReport['rows'][number]) => row.diagnosisPass !== 3)
+    .map((row: BenchReport['rows'][number]) => [row.phase, row.config])).toEqual(BENCH_PHASES.flatMap(
     (phase) => [...diagnosisPhasePlan(phase, 'low'), diagnosisEndBaseline('low')]
       .filter(({ visualOnly }) => !visualOnly).map((probe) => [phase.name, probe.name]),
   ))
@@ -594,6 +601,7 @@ it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo
   expect(result.rows.filter((row: BenchReport['rows'][number]) => row.config === DIAGNOSIS_BASELINE)
     .map((row: BenchReport['rows'][number]) => [row.pixelRatio, row.place]))
     .toEqual([[0.5, null], [0.5, null], [0.5, null], [0.5, 'cairo']])
+  expect(result.rows.every((row: BenchReport['rows'][number]) => row.analysis?.shares.over['16.7'] !== undefined)).toBe(true)
   expect(result.rows.find((row: BenchReport['rows'][number]) => row.config === 'dpr-0.4').pixelRatio).toBe(0.4)
   expect(localStorage.getItem(DIAGNOSIS_REPORT_KEY)).toBe(useUi.getState().benchReport!.json)
   expect(useUi.getState()).toMatchObject({ detailLevel: 'high', subOneDprEnabled: false, benchProgress: null })
@@ -609,7 +617,7 @@ it('runs every selected preset against its own baselines in one run', { timeout:
   }
   onTestFinished(() => { delete hook.__diagnosisFrame })
   const draws = () => { gl.info.frame++ }
-  await pump(startBenchmark({ diagnosis: true, short: true, presets: ['medium', 'low'] }), undefined,
+  await pump(startBenchmark({ diagnosis: true, short: true, presets: ['medium', 'low'], routes: F8_PHASES }), undefined,
     () => renderWithDiagnosis(draws, draws, 1 / 60))
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.status, JSON.stringify(result.abort)).toBe('completed')
@@ -619,7 +627,7 @@ it('runs every selected preset against its own baselines in one run', { timeout:
   const planned = (preset: 'low' | 'medium') => BENCH_PHASES.flatMap((phase) =>
     [...diagnosisPhasePlan(phase, preset), diagnosisEndBaseline(preset)]
       .filter(({ visualOnly }) => !visualOnly).map((probe) => [preset, phase.name, probe.name]))
-  expect(result.rows.map((row: Row) => [row.diagnosisPreset, row.phase, row.config]))
+  expect(result.rows.filter((row: Row) => row.diagnosisPass !== 3).map((row: Row) => [row.diagnosisPreset, row.phase, row.config]))
     .toEqual([...planned('low'), ...planned('medium')])
   expect(result.rows.filter((row: Row) => row.config === 'medium-baseline').map((row: Row) => row.pixelRatio))
     .toEqual([1, 1, 1, 1])
@@ -1041,4 +1049,21 @@ it('measures a timed-out Low warmup like play and aborts only a still-warming on
   expect(lowWarmupAbortsRun('timed-out')).toBe(false)
   expect(lowWarmupAbortsRun('ready')).toBe(false)
   expect(lowWarmupAbortsRun('warming')).toBe(true)
+})
+
+it('invalidates a trigger route whose trigger never appears and keeps its cold costs apart', { timeout: 30000 }, async () => {
+  const gl = diagnosisContext()
+  const draws = () => { gl.info.frame++ }
+  await pump(startBenchmark({ diagnosis: true, short: true, routes: ['dense-herd'] }), undefined,
+    () => renderWithDiagnosis(draws, draws, 1 / 60))
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.recovery.routes).toEqual(['dense-herd'])
+  const { analysis } = result.sections[0]
+  expect(analysis.invalidRows).toContainEqual(expect.objectContaining({
+    phase: 'dense-herd', probe: DIAGNOSIS_BASELINE, valid: false, reason: 'trigger-missed', detail: 'travel-herd-batches not drawn',
+  }))
+  expect(result.rows.filter((row: BenchReport['rows'][number]) => row.phase === 'dense-herd')).toEqual([])
+  expect(analysis.coldCosts.length).toBeGreaterThan(0)
+  expect(analysis.coldCosts[0]).toMatchObject({ phase: 'dense-herd', firstUse: true })
+  expect(analysis.followUps.planned.some(({ rule }: { rule: string }) => rule === 'invalid-rerun')).toBe(true)
 })
