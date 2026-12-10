@@ -50,11 +50,15 @@ describe('follow-up rules', () => {
   it('lists what the time budget leaves unmeasured', () => {
     const route: ScreeningRoute = { ...quiet, levers: [
       { probe: 'sky-last', savedMs: 1.2, passCosts: [8.8, 8.9] }, { probe: 'floraDensity', savedMs: 2, passCosts: [8, 8.1] }] }
-    const plan = planFollowUps('high', [route], probeOf, { ...options, estimateMsPerProbe: 10 * 60_000 })
+    const plan = planFollowUps('high', [route], probeOf, { ...options, estimateMsPerProbe: 5 * 60_000 })
     const spent = plan.planned.reduce((total, { probe }) => total + plan.estimateMsPerProbe * (probe.sampleFactor ?? 1), 0)
     expect(spent).toBeLessThanOrEqual(plan.budgetMs)
     expect(plan.planned[0]).toMatchObject({ rule: 'promising-repeat', probe: { name: 'floraDensity-long' } })
-    expect(plan.unmeasured.length).toBeGreaterThan(0)
+    expect(plan.planned.filter(({ rule }) => rule === 'interaction-pair')).toEqual([])
+    expect(plan.unmeasured.map(({ probe }) => probe.name)).toEqual([
+      'pair-floraDensity+sky-last-none', 'pair-floraDensity+sky-last-a',
+      'pair-floraDensity+sky-last-b', 'pair-floraDensity+sky-last-ab',
+    ])
     expect(plan.unmeasured.every(({ why }) => why.startsWith('Time budget'))).toBe(true)
   })
 

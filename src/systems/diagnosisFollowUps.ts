@@ -78,6 +78,7 @@ export function planFollowUps(
   const budgetMs = options.short ? rules.budgetMs.short : rules.budgetMs.full
   const estimateMsPerProbe = options.estimateMsPerProbe ?? (options.short ? rules.probeEstimateMs.short : rules.probeEstimateMs.full)
   const all: FollowUp[] = []
+  const blocks = new Map<FollowUp, FollowUp[]>()
   const add = (rule: FollowUpRule, route: string, reason: string, probe: DiagnosisProbe) => {
     // One follow-up per route and probe name: the recovery key of a pass must stay unique.
     if (all.some((item) => item.route === route && item.probe.name === probe.name)) return
@@ -133,10 +134,13 @@ export function planFollowUps(
       if (!a || !b) continue
       const block = interactionBlock(a.name, b.name)
       const reason = `2x2 block of the strongest levers ${a.name} and ${b.name}`
+      const firstArm = all.length
       add('interaction-pair', route.route, reason, { name: `${block.pair}-none`, pass: FOLLOW_UP_PASS })
       add('interaction-pair', route.route, reason, combineProbes(block.arms[0].name, [a]))
       add('interaction-pair', route.route, reason, combineProbes(block.arms[1].name, [b]))
       add('interaction-pair', route.route, reason, combineProbes(block.arms[2].name, [a, b]))
+      const arms = all.slice(firstArm)
+      blocks.set(arms[0], arms)
     }
   }
   for (const route of routes) {
@@ -165,11 +169,15 @@ export function planFollowUps(
   const unmeasured: FollowUpPlan['unmeasured'] = []
   let spent = 0
   for (const item of ordered) {
-    const cost = estimateMsPerProbe * (item.probe.sampleFactor ?? 1)
+    const group = item.rule === 'interaction-pair' ? blocks.get(item) : [item]
+    if (!group) continue
+    const cost = group.reduce((sum, arm) => sum + estimateMsPerProbe * (arm.probe.sampleFactor ?? 1), 0)
     if (spent + cost <= budgetMs) {
-      planned.push(item)
+      planned.push(...group)
       spent += cost
-    } else unmeasured.push({ ...item, why: `Time budget of ${Math.round(budgetMs / 60_000)} min spent` })
+    } else {
+      unmeasured.push(...group.map((arm) => ({ ...arm, why: `Time budget of ${Math.round(budgetMs / 60_000)} min spent` })))
+    }
   }
   return { planned, unmeasured, budgetMs, estimateMsPerProbe }
 }
