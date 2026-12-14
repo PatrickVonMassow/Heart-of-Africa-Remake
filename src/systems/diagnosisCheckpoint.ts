@@ -7,8 +7,8 @@ const FALLBACK_MARKER = 'hoa-diagnosis-state='
 const DB_TIMEOUT_MS = 5000
 export const DIAGNOSIS_RESTART = 'hoa:diagnosis-restart'
 
-/** Version 3 changes the probe plan; an older checkpoint is never resumed. */
-export const DIAGNOSIS_CHECKPOINT_VERSION = 3
+/** Version 4 starts each row from a fresh scene lifetime. */
+export const DIAGNOSIS_CHECKPOINT_VERSION = 4
 
 export interface DiagnosisCheckpoint {
   version: typeof DIAGNOSIS_CHECKPOINT_VERSION
@@ -73,7 +73,12 @@ function parseSnapshot(json: string | null): Snapshot | undefined {
 }
 
 function current(snapshot: Snapshot | undefined): Snapshot | undefined {
-  return snapshot?.checkpoint?.version === DIAGNOSIS_CHECKPOINT_VERSION ? snapshot : undefined
+  if (!snapshot?.checkpoint) return undefined
+  if (snapshot.checkpoint.version === DIAGNOSIS_CHECKPOINT_VERSION) return snapshot
+  // Keep the downloadable report from older runs. Old measurements cannot
+  // serve as reference rows for a resumed run with the new scene reset.
+  if (snapshot.checkpoint.status === 'running' || typeof snapshot.report !== 'string') return undefined
+  return { ...snapshot, checkpoint: { ...snapshot.checkpoint, version: DIAGNOSIS_CHECKPOINT_VERSION } }
 }
 
 function readFallbackMarker(): string | undefined {

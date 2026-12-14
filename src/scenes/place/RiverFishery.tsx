@@ -866,6 +866,7 @@ export function RiverFishery({ bank, cloth, seed, fireEnv }: { bank: PlaceRiverB
       ))}
       <group ref={paddlerG} name="village-canoe-paddler" position={born.paddler}>
         <Figure
+          benchmarkId="fishery/paddler"
           cloth={clothOf(0)}
           kneel
           pose={paddlerPose}
@@ -1050,6 +1051,7 @@ export function RiverFishery({ bank, cloth, seed, fireEnv }: { bank: PlaceRiverB
           one body, down and up again on its own transition. */}
       <group ref={carrierWalk} name="fish-carrier" position={born.carrier}>
         <Figure
+          benchmarkId="fishery/carrier"
           cloth={clothOf(2)}
           legs
           pose={carrierWalkPoseRef}
@@ -1063,7 +1065,7 @@ export function RiverFishery({ bank, cloth, seed, fireEnv }: { bank: PlaceRiverB
       </group>
       {/* THE GRILLER, kneeling at the fire. */}
       <group ref={grillerG} name="fish-griller" position={[sites.griller.x, groundHeight(sites.griller.x, sites.griller.z), sites.griller.z]} rotation={[0, sites.griller.yaw, 0]}>
-        <Figure cloth={clothOf(3)} kneel pose={grillerPose} limbs={grillerLimbs} />
+        <Figure benchmarkId="fishery/griller" cloth={clothOf(3)} kneel pose={grillerPose} limbs={grillerLimbs} />
       </group>
       {/* THE POUNDING PAIR at the village's one mortar outside the middle (point 1282). */}
       <Pounder x={sites.duoMortar.x} z={sites.duoMortar.z} yaw={sites.duoYaw} cloth={[clothOf(4), clothOf(0)]} duo={fire.duo} dumpId="fishery-pounders" />

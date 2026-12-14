@@ -204,7 +204,7 @@ export function DressLineup({ cloth }: { cloth: readonly string[] }) {
           position={[f.start[0], groundHeight(f.start[0], f.start[1]), f.start[1]]}
           rotation={[0, at.yaw, 0]}
         >
-          <Figure cloth={f.cloth} sex={f.sex} age={f.age} scale={f.scale} legs dress={f.dress} build={f.build} work={f.work} pose={f.pose} kneel={f.clip === 'kneel'} />
+          <Figure benchmarkId={`lineup/${i}`} cloth={f.cloth} sex={f.sex} age={f.age} scale={f.scale} legs dress={f.dress} build={f.build} work={f.work} pose={f.pose} kneel={f.clip === 'kneel'} />
         </group>
       ))}
     </group>

@@ -6,6 +6,7 @@ import { registerRangedCaster, updateRangedCasters } from '../../render/shadowCa
 import { CASCADE_SELECT_PRIORITY, updateCascadeSkip } from '../../render/cascadeSkip'
 import { monumentGlyph, villageGlyph, type GlyphPart } from '../../render/placeMarkerGlyphs'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { benchmarkSceneRevision, benchmarkTerrainOverride } from '../../state/benchmarkScene'
 import { addAfterEffect, addEffect, useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { TalusSocket } from './TalusSocket'
@@ -662,9 +663,9 @@ function TerrainChunks() {
     sliced.current = newSlicedDrainState<ChunkJob>()
   }), [])
 
-  // Reset the cache when a new run (seed) starts — NOT on remount.
-  useEffect(() => {
-    if (chunkCacheSeed === seed) return
+  // Ordinary remounts retain streamed chunks. F8 starts each row cold.
+  useLayoutEffect(() => {
+    if (chunkCacheSeed === seed && benchmarkSceneRevision() === 0) return
     chunkCacheSeed = seed
     cache.current.forEach((g) => g.dispose())
     cache.current.clear()
@@ -685,7 +686,7 @@ function TerrainChunks() {
   // segment counts rather than waiting for a chunk crossing. Medium/high keep it
   // enabled — the shipped default, picture-identical to today.
   useEffect(() => {
-    setTerrainRefine({ enabled: terrainRefine })
+    setTerrainRefine({ enabled: terrainRefine, ...benchmarkTerrainOverride() })
     lastCenter.current = null
     return () => {
       // On unmount restore the shipped default so a later benchmark/scene is clean.
@@ -1126,9 +1127,11 @@ function Sun() {
   // Only the cascades the view can sample re-render (point 1524), selected on
   // THIS frame's camera: after the follow (priority 0), before the post render.
   // The travel ground never lies below sea level, the plane measured against.
-  useTimedFrame('scene-misc', ({ camera, gl }) => {
+  useTimedFrame('scene-misc', ({ camera, clock, gl }, delta) => {
     const interval = useUi.getState().diagnosisRender?.sunShadowInterval ?? 1
-    const cascadesInUse = updateCascadeSkip(csm, camera as THREE.PerspectiveCamera, 0, (gl as unknown as THREE.WebGPURenderer).info.frame % interval === 0)
+    const frame = benchmarkSceneRevision() === 0 ? (gl as unknown as THREE.WebGPURenderer).info.frame :
+      Math.round(clock.elapsedTime / delta)
+    const cascadesInUse = updateCascadeSkip(csm, camera as THREE.PerspectiveCamera, 0, frame % interval === 0)
     // CSM copies the source shadow into its own lights at initialization.
     // Resolution changes on subsequent probes must reach those copies too.
     for (const cascade of csm.lights) {
@@ -2859,6 +2862,7 @@ function Player() {
         <LimbDetailContext.Provider value={limbSegments}>
           <FigureLookContext.Provider value={look}>
             <Figure
+              benchmarkId="traveller"
               cloth={TRAVELLER_LOOK.khaki}
               skin={TRAVELLER_LOOK.skin}
               sex="male"
@@ -2924,6 +2928,10 @@ export function TravelScene() {
   const travelStall = useRef(newStallState(useGame.getState().pos.x, useGame.getState().pos.z))
   /** The smoothed point the bird's-eye camera hangs from and aims at (point 1286). */
   const follow = useRef<FollowState>(followAt(useGame.getState().pos.x, useGame.getState().pos.z, useUi.getState().travelZoom))
+
+  useLayoutEffect(() => {
+    if (benchmarkSceneRevision() !== 0) floraChunkCache.clear()
+  }, [])
 
   // Snap the camera to the follow pose on mount (no visible flight from the
   // previous first-person pose). On unmount the near plane returns to the

@@ -11,10 +11,14 @@ import { markBenchmarkPostStart } from './benchmarkFrame'
 type TemporalPass = TRAANode & {
   _velocityNode: typeof velocity
   _originalProjectionMatrix: Matrix4
+  _jitterIndex: number
   setSize(width: number, height: number): void
   setViewOffset(width: number, height: number): void
   clearViewOffset(): void
 }
+
+// Three r185 advances the index modulo its 32 Halton offsets minus one.
+const TEMPORAL_JITTER_PERIOD = 31
 
 /** Render the scene at top-level depth, independently of the post graph.
  * Three keys render contexts by nested render-call depth as well as MRT layout.
@@ -37,7 +41,7 @@ export function createSceneFrame(scenePass: ReturnType<typeof createScenePass>, 
       temporal._originalProjectionMatrix = projection
       return temporal
     },
-    render(processing: RenderPipeline, temporal: TemporalPass | null) {
+    render(processing: RenderPipeline, temporal: TemporalPass | null, replayFrame?: number) {
       // The first scene draw precedes the post graph's initial build/setup.
       // Apply the pass's attachment setup (scenePass.ts's single-sampled policy,
       // shared by both backends) before that draw.
@@ -46,6 +50,7 @@ export function createSceneFrame(scenePass: ReturnType<typeof createScenePass>, 
       velocity.setProjectionMatrix(projection)
       try {
         if (temporal) {
+          if (replayFrame !== undefined) temporal._jitterIndex = replayFrame % TEMPORAL_JITTER_PERIOD
           renderer.getDrawingBufferSize(size)
           temporal.setViewOffset(size.width, size.height)
         }

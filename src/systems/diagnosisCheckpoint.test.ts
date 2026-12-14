@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { DIAGNOSIS_RESTART, diagnosisAtStartup, diagnosisMayResume, loadDiagnosis, persistDiagnosis, reloadForDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
+import { DIAGNOSIS_CHECKPOINT_VERSION, DIAGNOSIS_RESTART, diagnosisAtStartup, diagnosisMayResume, loadDiagnosis, persistDiagnosis, reloadForDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import { newDiagnosisRecovery } from './diagnosisRecovery'
 
 function checkpoint(savedAt: number): DiagnosisCheckpoint {
-  return { version: 3, savedAt, status: 'running', recovery: newDiagnosisRecovery(), metrics: {
+  return { version: DIAGNOSIS_CHECKPOINT_VERSION, savedAt, status: 'running', recovery: newDiagnosisRecovery(), metrics: {
     app: 'HOA', short: true, seed: 1, day: 1, dt: 1 / 60, frames: { settle: 4, sample: 8 },
     env: { backend: 'webgpu', adapter: '', build: '', commit: '', startedAt: '2026-12-09',
       userAgent: '', viewport: { width: 800, height: 600 }, devicePixelRatio: 1 },
@@ -12,6 +12,16 @@ function checkpoint(savedAt: number): DiagnosisCheckpoint {
 }
 
 describe('diagnosis checkpoints', () => {
+  it('opens older completed reports and excludes older running checkpoints', async () => {
+    const saved = { ...checkpoint(Date.now()), version: 3 }
+    const store = (snapshot: unknown) => () => ({ getItem: () => JSON.stringify(snapshot) })
+    const noFallback = async () => undefined
+    const done = await loadDiagnosis(store({ checkpoint: { ...saved, status: 'completed' }, report: 'old report' }), noFallback)
+    expect(done?.report).toBe('old report')
+    const running = await loadDiagnosis(store({ checkpoint: saved }), noFallback)
+    expect(running?.checkpoint.savedAt).not.toBe(saved.savedAt)
+  })
+
   it('skips IndexedDB on fresh startup and reads only the marker after completion', async () => {
     const open = vi.fn()
     vi.stubGlobal('indexedDB', { open })

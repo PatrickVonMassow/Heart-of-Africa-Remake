@@ -40,6 +40,7 @@ import { markBenchmarkSceneStart } from './benchmarkFrame'
 import { useUi, effectiveSsao, effectiveTraa, effectiveBloom, effectiveEyeAdaptation, effectiveSunGlare } from '../state/ui'
 import { useGame } from '../state/store'
 import { balance } from '../config/balance'
+import { benchmarkSceneRevision } from '../state/benchmarkScene'
 import { eyeAdaptation, type EyeAdaptationNode } from './eyeAdaptation'
 import { createSunGlare } from './sunGlare'
 
@@ -291,7 +292,7 @@ export function Effects() {
       for (const d of disposables) d.dispose()
     }
     const size = new THREE.Vector2()
-    const render = (dt: number) => {
+    const render = (dt: number, replayFrame?: number) => {
       adaptation?.sync(rainAdaptedExposure(balance.exposure, rainSunDampNow.value), dt, gl.toneMappingExposure)
       if (glare) {
         gl.getDrawingBufferSize(size)
@@ -299,7 +300,7 @@ export function Effects() {
         // Where the glare is centred this frame (live check, pixels measured there).
         if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sunGlare = sun
       }
-      sceneFrame.render(processing, commonPost.temporal)
+      sceneFrame.render(processing, commonPost.temporal, replayFrame)
     }
     return { processing, dispose, render, renderRawCanvas, features: { eyeAdaptation: eyeEnabled, sunGlare: glareEnabled } }
   }, [gl, commonPost, sceneFrame, camera, eyeEnabled, glareEnabled])
@@ -317,6 +318,7 @@ export function Effects() {
     commonPost.temporal?.setSize(1, 1)
   }, [firstPerson, commonPost, post])
 
+  const lastBenchmarkScene = useRef(0)
   useLayoutEffect(() => {
     // A committed rebuild is the condition the browser suite waits on instead
     // of a wall-clock pause: it counts up exactly when the new pipeline is live.
@@ -332,10 +334,16 @@ export function Effects() {
   }, [commonPost, post])
 
   // Priority render: replaces R3F's default render with the post pipeline.
-  useTimedFrame('render-submit', (_, delta) => {
+  useTimedFrame('render-submit', ({ clock }, delta) => {
+    const revision = benchmarkSceneRevision()
+    if (revision !== lastBenchmarkScene.current) {
+      commonPost.temporal?.setSize(1, 1)
+      lastBenchmarkScene.current = revision
+    }
+    const replayFrame = revision === 0 ? undefined : Math.round(clock.elapsedTime / delta)
     markBenchmarkSceneStart()
     renderWithLowPipelineWarmup(scene, camera, gl.backend as unknown as PipelineBackend, () => {
-      renderWithDiagnosis(post.render, post.renderRawCanvas, delta)
+      renderWithDiagnosis((dt) => post.render(dt, replayFrame), post.renderRawCanvas, delta)
     })
   }, POST_RENDER_PRIORITY)
 
