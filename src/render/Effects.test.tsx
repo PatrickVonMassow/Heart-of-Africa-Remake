@@ -10,11 +10,14 @@ import { createScenePass } from './scenePass'
 import { useUi } from '../state/ui'
 import { useGame } from '../state/store'
 import { EyeAdaptationNode } from './eyeAdaptation'
+import { finishBenchmarkScene, resetBenchmarkScene } from '../state/benchmarkScene'
 
 const fiber = vi.hoisted(() => ({ state: {} as Record<string, unknown>, frame: () => {} }))
 vi.mock('@react-three/fiber', () => ({
   useThree: (selector: (state: Record<string, unknown>) => unknown) => selector(fiber.state),
-  useFrame: (callback: () => void) => { fiber.frame = callback },
+  useFrame: (callback: (state: Record<string, unknown>, delta: number) => void) => {
+    fiber.frame = () => callback(fiber.state, 1 / 60)
+  },
 }))
 vi.mock('./environment', () => ({ createEnvironmentTexture: () => new Texture(), updateEnvironmentTexture: () => {} }))
 
@@ -23,6 +26,7 @@ const currentPass = () => (window as unknown as { __scenePass: ReturnType<typeof
 
 const initialMode = useGame.getState().mode
 afterEach(() => {
+  finishBenchmarkScene()
   useUi.setState(initialUi, true)
   useGame.setState({ mode: initialMode })
 })
@@ -30,7 +34,7 @@ afterEach(() => {
 function mountEffects() {
   const gl = new WebGPURenderer({ forceWebGL: true })
   vi.spyOn(gl, 'render').mockImplementation(() => {})
-  fiber.state = { gl, scene: new Scene(), camera: new PerspectiveCamera() }
+  fiber.state = { gl, scene: new Scene(), camera: new PerspectiveCamera(), clock: { elapsedTime: 0 } }
   // All graph construction and disposal is real; jsdom cannot draw a frame.
   const renderPipeline = vi.spyOn(RenderPipeline.prototype, 'render').mockImplementation(() => {})
   const view = render(<Effects />)
@@ -43,6 +47,33 @@ function mountEffects() {
 }
 
 describe('post chain ownership', () => {
+  it('restarts jitter and temporal history on each benchmark scene revision', () => {
+    useUi.setState({ detailLevel: 'medium', traaEnabled: true })
+    const view = mountEffects()
+    const pass = currentPass()
+    const setSize = vi.spyOn(TRAANode.prototype, 'setSize')
+    const jitter = vi.spyOn(TRAANode.prototype, 'setViewOffset')
+    const camera = fiber.state.camera as PerspectiveCamera
+    const offsets: number[] = []
+    vi.mocked(fiber.state.gl as WebGPURenderer).render.mockImplementation(() => {
+      offsets.push(camera.view!.offsetX)
+    })
+    const clock = fiber.state.clock as { elapsedTime: number }
+    for (let i = 0; i < 2; i++) {
+      resetBenchmarkScene(undefined, () => {})
+      clock.elapsedTime = 4 / 60
+      fiber.frame()
+      clock.elapsedTime = 5 / 60
+      fiber.frame()
+    }
+    expect(setSize.mock.calls.filter(([w, h]) => w === 1 && h === 1)).toHaveLength(2)
+    expect(jitter).toHaveBeenCalledTimes(4)
+    expect(offsets[0]).not.toBe(offsets[1])
+    expect(offsets.slice(0, 2)).toEqual(offsets.slice(2, 4))
+    expect(currentPass()).toBe(pass)
+    view.unmount()
+  })
+
   it.each(['low', 'medium', 'high'] as const)('%s: toggles preserve the scene target and fragment outputs', (detailLevel) => {
     useUi.setState({ detailLevel, traaEnabled: true, ssaoEnabled: true })
     const view = mountEffects()
