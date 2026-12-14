@@ -10,16 +10,9 @@
 //
 // DETERMINISM (the reason the benchmark exists at all — two runs are otherwise
 // incomparable, since other animals spawn and other dramas fire):
-//   1. a seeded PRNG replaces Math.random for the run, restored in a finally,
-//      so systems that roll directly are pinned too;
-//   2. every phase resets the world seed, the date, the position, the travel
-//      speed, the zoom, the journal and the event/deadline switches;
-//   3. the frame clock is pinned to a FIXED TIMESTEP and every phase runs a
-//      FIXED FRAME COUNT — the simulation therefore takes the same number of
-//      counted steps in every config, and mainly the measured wall-clock
-//      varies. Not pinned: the clock's elapsed time carries over between
-//      phases and configs (animation phases differ), and frames rendered while
-//      the final GPU-timer flush is awaited can also advance the fixed clock.
+// Each configuration starts a fresh scene lifetime with the same route
+// position, date, seed, random stream and elapsed time. The frame clock
+// advances by a fixed timestep and each sample takes a fixed frame count.
 
 import { addAfterEffect, addEffect } from '@react-three/fiber'
 import { balance } from '../config/balance'
@@ -36,6 +29,7 @@ import { getTerrainRefine, resetTerrainRefine, setTerrainRefine } from '../scene
 import { getClimateHazeEnabled, setClimateHazeEnabled } from '../scenes/travel/Climate'
 import { matchCpuProbeFrames, PERF } from '../scenes/travel/perfProbe'
 import { useGame } from '../state/store'
+import { finishBenchmarkScene, resetBenchmarkScene } from '../state/benchmarkScene'
 import { benchEnterPlace } from './benchmarkEntry'
 import { effectiveDprCap, useUi } from '../state/ui'
 import { mulberry32 } from '../world/noise'
@@ -543,14 +537,21 @@ function runFrames(
 }
 
 /** Reset every state a config must not inherit (determinism rule 2). */
-function resetWorld(phase: BenchPhase): { journal: number; money: number } | undefined {
+function resetWorld(
+  phase: BenchPhase, config: BenchConfig, clock: { elapsedTime: number },
+  snapshot: ReturnType<typeof useGame.getState>, diagnosis: boolean,
+): { journal: number; money: number } | undefined {
   const route = 'seed' in phase ? resolveDiagnosisRoute(phase as DiagnosisRoute) : null
   balance.randomEventsEnabled = false
   balance.deadline.enabled = false
   balance.travelSpeed = BENCH_TRAVEL_SPEED * (route?.speedFactor ?? 1)
   // Each route replays its own random stream; the world seed stays the F8 one.
-  if (route) setGameRandomSeed(route.seed)
+  const seed = route?.seed ?? BENCH_SEED
+  setGameRandomSeed(seed)
+  if (!diagnosis) Math.random = mulberry32(seed)
+  clock.elapsedTime = 0
   useGame.setState({
+    ...snapshot,
     seed: BENCH_SEED,
     day: BENCH_DAY,
     mode: 'travel',
@@ -573,6 +574,7 @@ function resetWorld(phase: BenchPhase): { journal: number; money: number } | und
   })
   if (route?.routeDay !== undefined) useGame.setState({ day: route.routeDay })
   useGame.getState().debugJumpTo(route?.lat ?? phase.lat, route?.lon ?? phase.lon)
+  resetBenchmarkScene(config.terrain)
   if (phase.placeId !== undefined) {
     // The settlement phase: every config takes the identical, silent
     // LATER-entry path (benchmarkEntry.ts) into the walkable scene.
@@ -762,7 +764,6 @@ async function runBenchmark(
     preset: diagnosisPreset, phase: BENCH_PHASES[0].name, probe: diagnosisBaseline(diagnosisPreset), stage: 'setup',
   }
   let diagnosisAbort: DiagnosisAbort | null = null
-  let diagnosisWorldPhase: BenchPhase['name'] | undefined
   const captureMedia = async (probe: DiagnosisProbe, phase: BenchPhase): Promise<DiagnosisMedia> => {
     const kind = probe.clip ? 'clip' : 'still'
     const entry = { preset: diagnosisPreset, phase: phase.name, probe: probe.name, kind } as const
@@ -954,15 +955,10 @@ async function runBenchmark(
     }
     if (timing) timings?.push(timing)
     try {
-      const continuingCairo = diagnosisProbe && phase.placeId !== undefined &&
-        diagnosisWorldPhase === phase.name &&
-        useGame.getState().mode === 'place' && useGame.getState().placeId === phase.placeId
-      if (diagnosisProbe && !continuingCairo && useGame.getState().mode === 'place') await leaveSettlement()
       if (diagnosisProbe?.quality || diagnosisProbe?.render) {
         useUi.setState({ diagnosisQuality: diagnosisProbe.quality ?? null, diagnosisRender: diagnosisProbe.render ?? null })
       }
-      const entryCost = continuingCairo ? undefined : resetWorld(phase)
-      if (diagnosisProbe) diagnosisWorldPhase = phase.name
+      const entryCost = resetWorld(phase, config, ctx.clock, gameSnapshot, diagnosis)
       const route = diagnosisProbe && 'triggers' in phase ? phase as DiagnosisRoute : null
       const cold = diagnosisProbe ? beginColdWatch() : null
       if (timing) timing.resetEndedAt = performance.now()
@@ -990,7 +986,7 @@ async function runBenchmark(
       // An empty or hidden-group probe removes what a trigger looks for: only the baseline render proves it.
       const triggersMissing = (): string[] => route && !diagnosisProbe?.empty && !diagnosisProbe?.hide
         ? missingTriggers(route.triggers, readTriggers(sceneNodes as unknown as Object3D, route, useGame.getState().mode === 'place')) : []
-      if (diagnosisProbe && !continuingCairo && (phase.placeId !== undefined || !sceneNodes.getObjectByName('travel-terrain'))) {
+      if (diagnosisProbe) {
         ctx.gl.setPixelRatio(Math.min(nativePixelRatio, QUALITY_PRESETS[diagnosisPreset].dprCap ?? nativePixelRatio))
         const mounted = phase.placeId === undefined
           ? () => sceneNodes.getObjectByName('travel-terrain') !== undefined
@@ -1423,7 +1419,6 @@ async function runBenchmark(
       let media: DiagnosisMedia | undefined
       try {
         restorePreset(preset)
-        if (!phase.placeId) await leaveSettlement()
         const injected = import.meta.env.DEV
           ? (window as Window & { __diagnosisProbeError?: (position: DiagnosisPosition) => void }).__diagnosisProbeError : null
         injected?.(position)
@@ -1517,7 +1512,6 @@ async function runBenchmark(
     if (!checkingLoss && !isDeviceLost() && (renderInfo().drawCalls ?? 0) > 0) lastGoodFrameMs = performance.now() - t0
   })
   const restoreClock = installFixedClock(ctx.clock, BENCH_DT)
-  if (!diagnosis) Math.random = mulberry32(BENCH_SEED)
   try {
     if (diagnosis) await runDiagnosis()
     else {
@@ -1594,8 +1588,8 @@ async function runBenchmark(
     hitches?.stop()
     restoreClock()
     gpu.restore()
-    if (diagnosis) setGameRandomSeed(null)
-    else Math.random = originalRandom
+    setGameRandomSeed(null)
+    Math.random = originalRandom
     resetTerrainRefine()
     setTerrainRefine(terrainSnapshot)
     setClimateHazeEnabled(true)
@@ -1603,6 +1597,7 @@ async function runBenchmark(
     balance.randomEventsEnabled = balanceSnapshot.randomEventsEnabled
     balance.deadline.enabled = balanceSnapshot.deadlineEnabled
     useGame.setState(gameSnapshot)
+    finishBenchmarkScene()
     // A device lost during the run outlives it: the restore keeps the live
     // loss notice and its dismissal instead of the pre-run values.
     const { deviceLost, deviceLostDismissed } = useUi.getState()

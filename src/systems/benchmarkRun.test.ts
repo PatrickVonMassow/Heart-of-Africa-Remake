@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { freshGame, withWorld } from '../test/store'
 import { useUi } from '../state/ui'
 import { useGame } from '../state/store'
+import { benchmarkSceneRevision } from '../state/benchmarkScene'
 import { markBenchmarkPostStart, markBenchmarkSceneStart } from '../render/benchmarkFrame'
 import { getRenderContext, setRenderContext, type RenderContext } from '../render/renderContext'
 import { recordDeviceLost, recordGpuError, resetGpuHealth } from '../render/gpuHealth'
@@ -15,7 +16,9 @@ import { resetDevAsserts } from './devAssert'
 import { loadDiagnosis, reloadForDiagnosis } from './diagnosisCheckpoint'
 import * as diagnosisResults from './diagnosisResults'
 import type { BenchTimestampPool } from './benchmarkPasses'
-import { BENCH_CONFIGS, BENCH_PHASES, LOW_CONFIG_NAME, benchFrameCounts, type BenchReport } from './benchmark'
+import { BENCH_CONFIGS, BENCH_PHASES, BENCH_SEED, LOW_CONFIG_NAME, benchFrameCounts, type BenchReport } from './benchmark'
+import { gameRandom } from './gameRandom'
+import { mulberry32 } from '../world/noise'
 
 import {
   DIAGNOSIS_REPORT_KEY, diagnosisBaseline, diagnosisEndBaseline, diagnosisFrameCounts, diagnosisPhasePlan, diagnosisProgress,
@@ -97,6 +100,7 @@ async function pump(
     n++
     await onFrame(n)
     for (const cb of [...before]) cb()
+    getRenderContext()?.clock.getDelta()
     render(n)
     for (const cb of [...after]) cb()
     await new Promise((r) => setTimeout(r, 0))
@@ -124,6 +128,28 @@ afterEach(() => {
   errors.mockRestore()
   setRenderContext(null)
   resetGpuHealth()
+})
+
+it('restarts the clock, route RNG and scene lifetime before each Cairo probe', async ({ onTestFinished }) => {
+  fakeContext(42)
+  const { clock } = getRenderContext()!
+  const { debugJumpTo } = useGame.getState()
+  onTestFinished(() => useGame.setState({ debugJumpTo }))
+  const entries: Array<{ time: number; random: number; revision: number; pos: { x: number; z: number } }> = []
+  useGame.setState({
+    debugJumpTo: (lat, lon) => {
+      debugJumpTo(lat, lon)
+      entries.push({ time: clock.elapsedTime, random: gameRandom(), revision: benchmarkSceneRevision(),
+        pos: useGame.getState().pos })
+    },
+  })
+  const run = startBenchmark({ short: true, diagnosis: true, routes: ['settlement-standing'] })
+  await pump(run, () => {
+    if (entries.length >= 3) useUi.getState().requestBenchAbort()
+  })
+  const random = mulberry32(BENCH_SEED)()
+  expect(entries).toEqual([0, 1, 2].map((revision) => ({ time: 0, random, revision, pos: entries[0].pos })))
+  expect(benchmarkSceneRevision()).toBe(0)
 })
 
 it('starts at low and writes all completed rows when Esc interrupts a low phase', async ({ onTestFinished }) => {

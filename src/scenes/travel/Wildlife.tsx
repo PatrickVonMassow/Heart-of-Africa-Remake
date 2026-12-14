@@ -17,6 +17,7 @@
 // traveller's movement.
 
 import { gameRandom } from '../../systems/gameRandom'
+import { benchmarkSceneRevision } from '../../state/benchmarkScene'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useTimedFrame } from '../../render/useTimedFrame'
 import * as THREE from 'three/webgpu'
@@ -764,10 +765,12 @@ interface LionHuntState {
    *  ambient hunt; a forced hunt takes `force.elderly` (default: not old). */
   elderly?: boolean
 }
-const LION_STATE: LionHuntState = {
+const INITIAL_LION_STATE: LionHuntState = {
   mode: 'idle', lx: 0, lz: 0, px: 0, pz: 0, timer: 0, heading: 0, lionHeading: 0, preyHeading: 0,
   predator: 'lion', prey: 'zebra', startRegion: 'east', victim: null, victimHunt: false,
+  leaveHeading: undefined, leaveT: undefined, force: undefined, elderly: undefined,
 }
+const LION_STATE = { ...INITIAL_LION_STATE }
 
 /** The COMPLETE co-active drama/hunt state of one animal (point 252), fed to
  *  the flee arbitration. One builder — never a hand-picked subset at a call
@@ -962,7 +965,7 @@ function drawTransitionBird(bird: THREE.Object3D, pose: BirdLandPose, g: Vec3, g
  *  the parent goes in after it — a SURRENDER of the point-134 family (grief
  *  pace, never the rescue burst, no defence roll). The fire never touches
  *  the traveller (any player effect would be a §14 design decision). */
-const FIRE_STATE = {
+const INITIAL_FIRE_STATE = {
   mode: 'idle' as 'idle' | 'burning' | 'smoulder',
   x: 0,
   z: 0,
@@ -972,6 +975,7 @@ const FIRE_STATE = {
   victim: null as Animal | null,
   keeper: null as Animal | null,
 }
+const FIRE_STATE = { ...INITIAL_FIRE_STATE }
 /** Light the fire line at (x, z) walking along `heading`. Module scope (point
  *  258): the DEV-only `window.__wildlife.igniteFire` hook and the SHIPPED
  *  debug-menu trigger light exactly the same fire — the deployed build has no
@@ -2266,6 +2270,16 @@ function Herds() {
     RAPTOR_STATE.hunt = null
     RAPTOR_STATE.prey = null
     setGroundStains([], 0, 0)
+    if (benchmarkSceneRevision() !== 0) {
+      Object.assign(LION_STATE, INITIAL_LION_STATE)
+      Object.assign(FIRE_STATE, INITIAL_FIRE_STATE)
+      RAPTOR_STATE.force = undefined
+      RAPTOR_STATE.phases = []
+      RAPTOR_STATE.outcome = undefined
+      RAPTOR_STATE.strikeAirborne = undefined
+      shoreSeedClock = 999
+      ACTIVE_DRAW_FRAME = 0
+    }
   }, [seed])
 
   const mtx = useMemo(() => new THREE.Matrix4(), [])

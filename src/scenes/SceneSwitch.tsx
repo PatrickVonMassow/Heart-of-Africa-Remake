@@ -7,6 +7,7 @@ import { PlaceScene } from './place/PlaceScene'
 import { FigureWarmupEnabled } from '../render/figureWarmup'
 import { PlaceRenderScope } from './place/placeRenderScope'
 import { PlaceVisitScope } from './place/placeVisitScope'
+import { benchmarkSceneRevision, subscribeBenchmarkScene } from '../state/benchmarkScene'
 
 interface ResidentPlace {
   placeId: string
@@ -23,6 +24,7 @@ export function SceneSwitch() {
   const seed = useGame((s) => s.seed)
   const detail = useUi((s) => s.detailLevel)
   const visit = useSyncExternalStore(subscribePlaceVisit, currentPlaceVisit)
+  const benchmarkScene = useSyncExternalStore(subscribeBenchmarkScene, benchmarkSceneRevision)
   const run = currentPlaceResidencyRun()
   const [resident, setResident] = useState<ResidentPlace | null>(null)
   const active = mode === 'place' && placeId !== null
@@ -42,8 +44,8 @@ export function SceneSwitch() {
 
   return (
     <>
-      {resident && (
-        <PlaceRenderScope active={active} key={JSON.stringify([resident.placeId, resident.seed, resident.run])}>
+      {resident && (active || benchmarkScene === 0) && (
+        <PlaceRenderScope active={active} key={JSON.stringify([resident.placeId, resident.seed, resident.run, benchmarkScene])}>
           <PlaceVisitScope.Provider value={{ active, visit: resident.visit, day: resident.day }}>
             <FigureWarmupEnabled.Provider value={true}>
               <PlaceScene placeId={resident.placeId} seed={resident.seed} />
@@ -51,7 +53,7 @@ export function SceneSwitch() {
           </PlaceVisitScope.Provider>
         </PlaceRenderScope>
       )}
-      {mode === 'travel' && <TravelScene />}
+      {mode === 'travel' && <TravelScene key={benchmarkScene} />}
     </>
   )
 }
