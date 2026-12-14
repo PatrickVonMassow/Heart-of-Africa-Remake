@@ -21,6 +21,7 @@ import { getStrings } from '../i18n'
 import { asyncPipelineHandle, type PipelineBackend } from '../render/asyncPipelines'
 import { describeBackend } from '../render/backendInfo'
 import { observeBenchmarkCpuFrame, type BenchCpuBoundaries } from '../render/benchmarkFrame'
+import { retainBenchmarkPipelines } from '../render/benchmarkPipelines'
 import { beginDiagnosisRender, diagnosisSceneReady, hasDiagnosisRender } from '../render/diagnosisRender'
 import { lowSceneWarmupStatus } from '../render/lowPipelineWarmup'
 import { getRenderContext } from '../render/renderContext'
@@ -676,6 +677,7 @@ async function runBenchmark(
   const diagnosis = options.diagnosis === true
   const short = options.resume?.metrics.short ?? options.short ?? (diagnosis ? new URLSearchParams(search).get('lowDiagnosis') === 'short' : benchShortMode(search))
   const captureMode = diagnosis ? 'timestamps-only' : benchCaptureMode(search)
+  const retainedPipelines = diagnosis ? null : retainBenchmarkPipelines(ctx.gl)
   const counts = diagnosis ? diagnosisFrameCounts(short) : benchFrameCounts(short)
   // The sweep configs PLUS the preset passes (low/medium/high), so the progress
   // bar and the estimate cover them; every config runs every phase, the
@@ -973,6 +975,7 @@ async function runBenchmark(
     }
     if (timing) timings?.push(timing)
     let cold: ReturnType<typeof beginColdWatch> | null = null
+    const stopRetaining = phase.placeId === undefined ? undefined : retainedPipelines?.capture()
     try {
       if (diagnosisProbe?.quality || diagnosisProbe?.render) {
         useUi.setState({ diagnosisQuality: diagnosisProbe.quality ?? null, diagnosisRender: diagnosisProbe.render ?? null })
@@ -1119,6 +1122,7 @@ async function runBenchmark(
         }
         readyTimeout = !ready
       }
+      stopRetaining?.()
       const needsMedia = diagnosisProbe && !recovery.media?.some((image) =>
         image.preset === diagnosisPreset && image.phase === phase.name && image.probe === diagnosisProbe.name && image.file)
       if (diagnosisProbe?.visualOnly) return await captureMedia(diagnosisProbe, phase)
@@ -1316,6 +1320,7 @@ async function runBenchmark(
       }
       return diagnosisProbe && needsMedia ? await captureMedia(diagnosisProbe, phase) : undefined
     } finally {
+      stopRetaining?.()
       cold?.stop()
       // The forward key is released whatever happens — an abort must never
       // leave the traveller walking.
@@ -1667,6 +1672,7 @@ async function runBenchmark(
     hitches?.stop()
     restoreClock()
     gpu.restore()
+    retainedPipelines?.release()
     setGameRandomSeed(null)
     Math.random = originalRandom
     resetTerrainRefine()
