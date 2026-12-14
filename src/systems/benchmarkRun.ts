@@ -916,10 +916,14 @@ async function runBenchmark(
       last = now
       frames++
     })
+    const stop = () => {
+      off()
+      unwatch?.()
+    }
     return {
+      stop,
       finish(phase: string, probe: string) {
-        off()
-        unwatch?.()
+        stop()
         const firstUse = !(recovery.coldCosts ?? []).some((entry) => entry.preset === diagnosisPreset && entry.phase === phase)
         return coldCost({ preset: diagnosisPreset, phase, probe, firstUse, readinessMs: performance.now() - began,
           readinessFrames: frames, pipelineBuilds: builds, assetLoads: assets.completed() - loadsBefore, uploadBytes: null, frameMs })
@@ -956,13 +960,14 @@ async function runBenchmark(
       config: config.name, phase: phase.name, warmup: !measured, startedAt: performance.now(),
     }
     if (timing) timings?.push(timing)
+    let cold: ReturnType<typeof beginColdWatch> | null = null
     try {
       if (diagnosisProbe?.quality || diagnosisProbe?.render) {
         useUi.setState({ diagnosisQuality: diagnosisProbe.quality ?? null, diagnosisRender: diagnosisProbe.render ?? null })
       }
       const entryCost = resetWorld(phase, config, ctx.clock, gameSnapshot, diagnosis)
       const route = diagnosisProbe && 'triggers' in phase ? phase as DiagnosisRoute : null
-      const cold = diagnosisProbe ? beginColdWatch() : null
+      cold = diagnosisProbe ? beginColdWatch() : null
       if (timing) timing.resetEndedAt = performance.now()
       publish(measured ? config.name : null, configIndex, phase.name)
       const sceneNodes = ctx.scene
@@ -988,7 +993,7 @@ async function runBenchmark(
       // An empty or hidden-group probe removes what a trigger looks for: only the baseline render proves it.
       const triggersMissing = (): string[] => route && !diagnosisProbe?.empty && !diagnosisProbe?.hide
         ? missingTriggers(route.triggers, readTriggers(sceneNodes as unknown as Object3D, route, useGame.getState().mode === 'place')) : []
-      if (diagnosisProbe) {
+      if (diagnosisProbe && (placePhase || !sceneNodes.getObjectByName('travel-terrain'))) {
         ctx.gl.setPixelRatio(Math.min(nativePixelRatio, QUALITY_PRESETS[diagnosisPreset].dprCap ?? nativePixelRatio))
         const mounted = phase.placeId === undefined
           ? () => sceneNodes.getObjectByName('travel-terrain') !== undefined
@@ -1059,6 +1064,7 @@ async function runBenchmark(
           })
         }, () => ready)
         const coldEntry = cold?.finish(phase.name, diagnosisProbe.name)
+        cold = null
         if (coldEntry) (recovery.coldCosts ??= []).push(coldEntry)
         if (!ready) {
           // The row is invalid: recorded with its reason, never sampled as if ready.
@@ -1263,6 +1269,7 @@ async function runBenchmark(
       }
       return diagnosisProbe && needsMedia ? await captureMedia(diagnosisProbe, phase) : undefined
     } finally {
+      cold?.stop()
       // The forward key is released whatever happens — an abort must never
       // leave the traveller walking.
       if (phase.drive) pressKey('KeyW', false)
