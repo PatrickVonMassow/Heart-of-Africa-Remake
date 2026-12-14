@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { benchmarkTimingLines, formatBenchmarkTimings, judgeBenchmarkRoute } from './benchmark-route.mjs'
+import { FIXED_ROUTE_BUDGET_MS, benchmarkTimingLines, formatBenchmarkTimings, judgeBenchmarkRoute } from './benchmark-route.mjs'
 
 const BUDGET = 300_000
 const FRAMES = 1440 // With the route's 20% headroom the lane needs 6 fps.
@@ -85,6 +85,18 @@ describe('fixed-frame benchmark route budget', () => {
     expect(judge({ reportAt: deadline + 1 })).toMatchObject({ verdict: 'unmeasured', done: false })
   })
 
+  it('allows the observed game-faithful workload and still cuts off a late report', () => {
+    const calibrated = trace({ reportAt: 1000 + 431_643 })
+    expect(judgeBenchmarkRoute(calibrated, BUDGET, FRAMES).done).toBe(false)
+    expect(judgeBenchmarkRoute(calibrated, FIXED_ROUTE_BUDGET_MS, FRAMES)).toMatchObject({
+      verdict: 'pass', done: true, elapsedMs: 431_643,
+    })
+    const late = trace({ reportAt: 1000 + FIXED_ROUTE_BUDGET_MS + 1 })
+    expect(judgeBenchmarkRoute(late, FIXED_ROUTE_BUDGET_MS, FRAMES)).toMatchObject({
+      verdict: 'fail', done: false, elapsedMs: FIXED_ROUTE_BUDGET_MS,
+    })
+  })
+
   it('fails an aborted route even when a completed phase ran below the required rate', () => {
     expect(judge({ reportAt: 14_000, aborted: true })).toMatchObject({ verdict: 'fail', done: false })
   })
@@ -97,6 +109,17 @@ describe('fixed-frame benchmark route budget', () => {
     ])
     expect(result.outsidePhasesMs).toBe(3000)
     expect(result.elapsedMs).toBe(13_000)
+  })
+
+  it('records settlement settle costs on a passing route, including the warm-up pass', () => {
+    const warmup = { ...travel, phase: settlement.phase, warmup: true }
+    const result = judge({ reportAt: 14_000, phases: [warmup, settlement] })
+    expect(result.verdict).toBe('pass')
+    const receipt = formatBenchmarkTimings(result, BUDGET).at(-1).slice('benchmark timing route '.length)
+    expect(JSON.parse(receipt)).toMatchObject({
+      elapsedMs: 13_000,
+      settlementSettle: { firstFrameMs: 200, remainingMs: 1400 },
+    })
   })
 
   it('uses the first mounted settlement frame even when an outgoing callback came earlier', () => {
@@ -115,6 +138,7 @@ describe('fixed-frame benchmark route budget', () => {
     expect(judge({ phases: [travel, active] })).toMatchObject({
       verdict: 'fail',
       reason: 'settlement-standing entry first-frame waits took 2.0 s of 300.0 s',
+      settlementSettle: { firstFrameMs: 2000, remainingMs: 0 },
       rows: [
         { complete: true },
         { complete: false, resetWorldMs: 500, setupMs: 500, settleMs: 2000, firstSettleFrameMs: null, settleFrames: null, settleFps: null },
