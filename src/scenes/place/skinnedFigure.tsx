@@ -10,8 +10,9 @@
 // verification reads — `figure-head`, `hand-left`, `hand-right` — sit on the
 // bones, so they report where the drawn body really is.
 
+import { usePlaceFrame } from '../../systems/placeFrame'
 import { Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
 import { ScenePortal } from './scenePortal'
 import * as THREE from 'three/webgpu'
 import { FIGURE_LIMBS } from '../../render/figures'
@@ -964,12 +965,12 @@ export function SkinnedFigure({
 
   // PlaceLife applies the errand pose before the figure's own frame callback.
   // Both retargets need the same clock and previous drawn arm.
-  useFrame((_, dt) => {
+  usePlaceFrame('place-figures', (_, dt) => {
     armFrame.current.n++
     armFrame.current.seconds += Math.min(dt, 0.1)
   }, -1)
 
-  useFrame((_, rawDt) => {
+  usePlaceFrame('place-figures', (_, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
     // the unclamped step: a long gap re-enters the column solve (driver resetDt)
     columnFrame.current.n++

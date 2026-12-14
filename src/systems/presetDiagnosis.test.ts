@@ -64,7 +64,7 @@ describe('preset diagnosis plan', () => {
     const low = diagnosisProbeCoverage(savanna, 'low').omitted
     expect(low).toContainEqual({ probe: 'dpr-0.5', status: 'no-op', reason: 'At or above the low DPR cap' })
     expect(low.map(({ probe }) => probe)).toEqual(expect.arrayContaining(['terrain-biplanar-off', 'sea-swell-off']))
-    expect(diagnosisProbeCoverage(cairo, 'low').omitted.map(({ probe }) => probe)).toEqual(['dpr-0.9', 'dpr-0.8', 'dpr-0.7', 'dpr-0.6', 'dpr-0.5'])
+    expect(diagnosisProbeCoverage(cairo, 'low').omitted.map(({ probe }) => probe)).toEqual(['dpr-0.9', 'dpr-0.8', 'dpr-0.7', 'dpr-0.6', 'dpr-0.5', 'cairo-shadows-off'])
   })
 
   it('runs the selected presets cheapest first and ignores unknown names', () => {
@@ -180,8 +180,9 @@ describe('preset diagnosis report', () => {
   it('writes one section per preset with its fps lines and target check', () => {
     const position: DiagnosisPosition = { preset: 'medium', phase: savanna.name, probe: 'hide-terrain', stage: 'sample' }
     const gaps: DiagnosisGap[] = []
-    recordDiagnosisGap(gaps, position, 2, 500)
-    recordDiagnosisGap(gaps, position, 3, 510)
+    // The gap line is the 100 ms hitch line: 100 ms is no gap, 110 ms is.
+    recordDiagnosisGap(gaps, position, 2, 100)
+    recordDiagnosisGap(gaps, position, 3, 110)
     const rows = [row('low-baseline', savanna.name, 40), row('medium-baseline', savanna.name, 8, 'medium'),
       row('hide-terrain', savanna.name, 6, 'medium')]
     const recovery = newDiagnosisRecovery(['low', 'medium'])
@@ -191,7 +192,7 @@ describe('preset diagnosis report', () => {
     expect(parsed.sections[1]).toMatchObject({ presetValues: QUALITY_PRESETS.medium, target: { aboveFps: 100 } })
     expect(parsed.sections[1].plan[0].probes[0].name).toBe('medium-baseline')
     expect(parsed.sections[1].phases[0].baseline.budget.cost.median).toBe(8)
-    expect(parsed.gaps).toEqual([{ ...position, frame: 3, ms: 510 }])
+    expect(parsed.gaps).toEqual([{ ...position, frame: 3, ms: 110 }])
     expect(parsed.summary).toContain('medium preset · target ≥ 90.0 % above 100 fps, ≤ 1.0 % below 60 fps, no drop below 10 fps')
     expect(parsed.summary).toContain(
       'savanna-standing · medium baseline · 125.0 fps median (8.00 ms) · p95 125.0 fps · p99 125.0 fps · ' +

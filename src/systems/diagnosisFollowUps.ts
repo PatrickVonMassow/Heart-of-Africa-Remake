@@ -73,10 +73,10 @@ export function planFollowUps(
   preset: string,
   routes: readonly ScreeningRoute[],
   probeOf: (route: string, name: string) => DiagnosisProbe | undefined,
-  options: { short: boolean; estimateMsPerProbe?: number; routeNames: readonly string[]; secondRoute: (route: string) => string },
+  options: { short: boolean; estimateMsPerProbe?: number; budgetMs?: number; routeNames: readonly string[]; secondRoute: (route: string) => string },
 ): FollowUpPlan {
   const rules = DIAGNOSIS_ANALYSIS.followUp
-  const budgetMs = options.short ? rules.budgetMs.short : rules.budgetMs.full
+  const budgetMs = options.budgetMs ?? (options.short ? rules.budgetMs.short : rules.budgetMs.full)
   const estimateMsPerProbe = options.estimateMsPerProbe ?? (options.short ? rules.probeEstimateMs.short : rules.probeEstimateMs.full)
   const all: FollowUp[] = []
   const outsideRoutes: FollowUpPlan['unmeasured'] = []

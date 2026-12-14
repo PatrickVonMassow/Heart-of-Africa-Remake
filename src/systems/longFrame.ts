@@ -41,6 +41,14 @@ export type FrameSystem =
   | 'gpu:create-shader'
   | 'gpu:create-bindgroup'
   | 'gpu:create-buffer'
+  // Settlement systems (Shift+F8 Cairo split, src/systems/placeFrame.ts).
+  | 'place-figures'
+  | 'place-behaviour'
+  | 'place-player'
+  | 'place-settlement'
+  | 'labels'
+  // Nested inside 'place-behaviour' and 'place-player': every collision resolve.
+  | 'place-collision'
 
 export interface LongFrameReport {
   /** Length of the closed frame window (ms). */
@@ -84,6 +92,12 @@ export function takeDetailLedger(): Partial<Record<FrameSystem, number>> {
   const out = { ...detailLedger }
   for (const k of Object.keys(detailLedger) as FrameSystem[]) delete detailLedger[k]
   return out
+}
+
+/** True while frame work is booked anywhere: always in DEV, else only during
+ *  diagnosis detail timing. Callers skip their clock reads otherwise. */
+export function frameTimingOn(): boolean {
+  return import.meta.env.DEV || detailTiming
 }
 
 /** Return and clear the per-system milliseconds booked since the last call. */

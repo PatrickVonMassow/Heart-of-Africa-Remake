@@ -8,6 +8,7 @@
 // mover out along the contact normal, which yields natural sliding.
 
 import { balance } from '../../config/balance'
+import { frameTimingOn, markFrameWork } from '../../systems/longFrame'
 import type { PlaceNavGrid } from './routing'
 
 export interface CircleCollider {
@@ -195,6 +196,22 @@ const MAX_SWEEP_SUBSTEPS = 64
  * mover is still pushed out, which is what a spawn or a teleport needs.
  */
 export function resolveMove(
+  colliders: Collider[],
+  x: number,
+  z: number,
+  radius: number,
+  from?: readonly [number, number],
+): [number, number] {
+  if (!frameTimingOn()) return sweepMove(colliders, x, z, radius, from)
+  const t0 = performance.now()
+  try {
+    return sweepMove(colliders, x, z, radius, from)
+  } finally {
+    markFrameWork('place-collision', performance.now() - t0)
+  }
+}
+
+function sweepMove(
   colliders: Collider[],
   x: number,
   z: number,

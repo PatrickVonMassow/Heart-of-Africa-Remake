@@ -25,6 +25,8 @@ export interface DiagnosisRecovery {
   presets: DiagnosisPreset[]
   gaps: DiagnosisGap[]
   gapCount?: number
+  /** Every gap's attributed cause, counted before the detail cap drops any (item B2). */
+  gapCauses?: Partial<Record<NonNullable<DiagnosisGap['attribution']>['cause'], number>>
   /** Frozen ladders keyed by `diagnosisLadderKey(preset, phase)`. */
   ladder: Partial<Record<string, DiagnosisProbe[]>>
   current: (DiagnosisPosition & DiagnosisJob) | null

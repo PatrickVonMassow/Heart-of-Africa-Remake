@@ -21,7 +21,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useThree } from '@react-three/fiber'
-import { useTimedFrame } from '../render/useTimedFrame'
+import { usePlaceFrame } from '../systems/placeFrame'
 import { Html } from '@react-three/drei'
 import { balance } from '../config/balance'
 import { useStrings } from '../i18n'
@@ -98,7 +98,7 @@ function ActorLabelLayer() {
   // rather than a tenth of a second later.
   const since = useRef(REFRESH_SECONDS)
 
-  useTimedFrame('scene-misc', (_, dt) => {
+  usePlaceFrame('labels', (_, dt) => {
     since.current += dt
     if (since.current < REFRESH_SECONDS) return
     since.current = 0

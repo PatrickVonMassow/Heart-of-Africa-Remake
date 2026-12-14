@@ -46,6 +46,32 @@ export function diagnosisAnalysisLines(
   for (const { route, pair, complete, interaction, additive } of analysis.interactions) {
     if (complete && interaction !== undefined) lines.push(t.interaction(phaseLabel(route), pair, interaction.toFixed(2), additive === true))
   }
+  const ms = (value: number | null | undefined) => value === null || value === undefined ? '–' : value.toFixed(2)
+  const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`
+  for (const entry of analysis.phaseAttribution ?? []) {
+    const phase = phaseLabel(entry.phase)
+    lines.push(t.groups(phase, ms(entry.frameMs), entry.groups.slice(0, 6)
+      .map(({ group, draws, triangles }) => `${group} ${draws}/${triangles}`).join(', ') || t.none))
+    lines.push(t.cpu(phase, ms(entry.cpu.gameSystemsMs), ms(entry.cpu.renderSubmitMs), entry.cpu.systems.slice(0, 8)
+      .map(({ system, ms: value }) => `${system} ${value.toFixed(2)}`).join(', ') || t.none))
+    lines.push(t.gpu(phase, entry.gpuPasses.map(({ pass, ms: value }) => `${pass} ${value.toFixed(2)}`).join(', ') || t.none))
+    const uploads = entry.uploads
+    lines.push(t.uploads(phase,
+      uploads ? Object.entries(uploads.bytesPerFrame).sort((a, b) => b[1] - a[1]).map(([group, bytes]) => `${group} ${kb(bytes)}`).join(', ') || t.none : t.none,
+      uploads ? uploads.causes.slice(0, 3).map((cause) => `${cause.group}/${cause.source} ${t.uploadKinds[cause.kind]} ${kb(cause.bytesPerFrame)}`).join(', ') || t.none : t.none))
+    lines.push(t.uncovered(phase, ms(entry.uncovered.gcHeapMs), ms(entry.uncovered.pipelineCompileMs),
+      ms(entry.uncovered.presentationWaitMs), ms(entry.uncovered.unattributedMs),
+      Object.entries(entry.hitchCauses).map(([cause, n]) => `${t.causes[cause as AttributionCause]} ${n}`).join(', ') || t.none))
+  }
+  const gapCauses = Object.entries(analysis.gapCauses ?? {})
+  if (gapCauses.length) {
+    lines.push(t.gapCauses(presetLabel, gapCauses
+      .map(([cause, n]) => `${t.gapCauseNames[cause as keyof typeof t.gapCauseNames]} ${n}`).join(', ')))
+  }
+  for (const { route, baselineMs, levers } of analysis.cairoLevers ?? []) {
+    lines.push(t.cairoLevers(phaseLabel(route), baselineMs.toFixed(2), levers
+      .map(({ probe, savedMs }) => `${probe} ${savedMs >= 0 ? '+' : ''}${savedMs.toFixed(2)} ms`).join(', ') || t.none))
+  }
   if (analysis.environment.drifted) {
     lines.push(t.drift(presetLabel, pct(analysis.environment.cpuReferenceDrift), analysis.environment.dimensionsChanged))
   }

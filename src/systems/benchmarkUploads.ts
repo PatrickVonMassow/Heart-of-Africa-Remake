@@ -1,12 +1,24 @@
+import { diagnosisSceneGroup, diagnosisSource } from './diagnosisGroups'
+
 /** Geometry buffer uploads submitted during a sampled frame, in bytes. */
 export interface BenchUploadBytes {
   terrain: number
   dressing: number
 }
 
+/** One upload source over a capture: its scene group, nearest named node and kind. */
+export interface UploadCause {
+  group: string
+  source: string
+  kind: 'instance-matrix' | 'geometry'
+  bytes: number
+}
+
 interface BenchUploadCapture {
   beginFrame(): void
   endFrame(): BenchUploadBytes | null
+  /** Every group's uploads since the capture began, largest first. */
+  causes(): UploadCause[]
   restore(): void
 }
 
@@ -24,6 +36,11 @@ function uploadGroup(object: SceneObject | null | undefined): keyof BenchUploadB
     if (node.name === 'travel-dressing') return 'dressing'
   }
   return null
+}
+
+interface Scope {
+  legacy: keyof BenchUploadBytes | null
+  key: string
 }
 
 interface BufferSourceSize {
@@ -52,8 +69,9 @@ export function captureBenchmarkUploads(renderer: unknown): BenchUploadCapture |
   }
   const undo: Array<() => void> = []
   let bytes: BenchUploadBytes | null = null
-  let group: keyof BenchUploadBytes | null = null
+  let scope: Scope | null = null
   let matrixSource: ArrayBufferView | null = null
+  const totals = new Map<string, number>()
 
   const restore = (): void => {
     bytes = null
@@ -78,8 +96,10 @@ export function captureBenchmarkUploads(renderer: unknown): BenchUploadCapture |
   ): void => {
     patch(owner, key, (original) => function (...args) {
       const result = original.apply(this, args)
-      if (bytes && group && (matrixSource === null || (sourceIndex !== null && args[sourceIndex] === matrixSource))) {
-        bytes[group] += byteCount(args)
+      if (bytes && scope && (matrixSource === null || (sourceIndex !== null && args[sourceIndex] === matrixSource))) {
+        const n = byteCount(args)
+        if (scope.legacy) bytes[scope.legacy] += n
+        totals.set(scope.key, (totals.get(scope.key) ?? 0) + n)
       }
       return result
     })
@@ -87,14 +107,17 @@ export function captureBenchmarkUploads(renderer: unknown): BenchUploadCapture |
   const scopeObject = (matricesOnly: boolean) => (original: Method): Method => function (...args) {
     if (!bytes) return original.apply(this, args)
     const { object } = args[0] as { object: SceneObject }
-    const previousGroup = group
+    const previousScope = scope
     const previousSource = matrixSource
     matrixSource = matricesOnly ? object.instanceMatrix?.array ?? null : null
-    group = matricesOnly && matrixSource === null ? null : uploadGroup(object)
+    scope = matricesOnly && matrixSource === null ? null : {
+      legacy: uploadGroup(object),
+      key: [diagnosisSceneGroup(object), diagnosisSource(object), matricesOnly ? 'instance-matrix' : 'geometry'].join('\t'),
+    }
     try {
       return original.apply(this, args)
     } finally {
-      group = previousGroup
+      scope = previousScope
       matrixSource = previousSource
     }
   }
@@ -127,6 +150,10 @@ export function captureBenchmarkUploads(renderer: unknown): BenchUploadCapture |
       bytes = null
       return frame
     },
+    causes: () => [...totals].map(([key, total]): UploadCause => {
+      const [group, source, kind] = key.split('\t')
+      return { group, source, kind: kind as UploadCause['kind'], bytes: total }
+    }).sort((a, b) => b.bytes - a.bytes),
     restore,
   }
 }

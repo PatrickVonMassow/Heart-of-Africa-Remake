@@ -31,6 +31,8 @@ interface BenchProgress {
   diagnosis?: boolean
   /** Shift+F8: the graphics preset of the running probe. */
   preset?: DetailLevel
+  /** Shift+F8: the whole run's expected wall time, fixed at its start (item B5). */
+  expectedMs?: number
   /** Config name, or null while the discarded warm-up pass runs. */
   config: string | null
   configIndex: number

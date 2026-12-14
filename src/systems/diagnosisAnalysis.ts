@@ -8,6 +8,7 @@ import { budgetShares, environmentDrift, interactionEffect, type BudgetShares, t
 import { planFollowUps, type FollowUpPlan, type ScreeningRoute } from './diagnosisFollowUps'
 import type { ColdCost, RowValidity } from './diagnosisReadiness'
 import { secondRoute } from './diagnosisRoutes'
+import { cairoLeverRanking, phaseAttribution } from './diagnosisCairo'
 import type { DiagnosisRecovery } from './diagnosisRecovery'
 import { diagnosisPhasePlan, isDiagnosisBaseline, type DiagnosisPreset, type DiagnosisProbe } from './presetDiagnosis'
 
@@ -18,7 +19,7 @@ export const PICTURE_NEUTRAL_LEVERS: ReadonlySet<string> = new Set(['terrainBuil
 
 const CAUSE_FIX: Record<AttributionCause, HitchFixClass> = {
   'game-system': 'spread-frame-work', 'render-submit': 'spread-frame-work', 'gpu-pass': 'gpu-quality',
-  'heap-gc': 'gc-allocation', 'frame-interval': 'unknown', unattributed: 'unknown',
+  'heap-gc': 'gc-allocation', 'pipeline-compile': 'pipeline-precompile', 'frame-interval': 'unknown', unattributed: 'unknown',
 }
 
 export interface HitchFrame {
@@ -36,6 +37,8 @@ export interface DiagnosisRowAnalysis {
   hitchFrames: HitchFrame[]
   /** Mean ms per frame system over the sampled frames; only with detail timing. */
   systems?: Partial<Record<string, number>>
+  /** Mean CPU ms per sampled frame before the scene draw and in render submission. */
+  cpuMeanMs?: { gameSystems: number | null; renderSubmit: number | null }
 }
 
 /** Attribution, budget shares and attributed hitches of one sampled row. */
@@ -54,16 +57,26 @@ export function analyseRow(
     attribution: summarizeAttribution(frames, DIAGNOSIS_ANALYSIS.slowFrameMs[preset]),
     shares: budgetShares(costs, frames.map((frame) => frame.intervalMs)),
     hitchFrames,
+    cpuMeanMs: {
+      gameSystems: micro(mean(frames.flatMap((frame) => frame.updateMs === null ? [] : [frame.updateMs]))),
+      renderSubmit: micro(mean(frames.flatMap((frame) => frame.submitMs === null ? [] : [frame.submitMs]))),
+    },
   }
   if (systems?.length) {
     const totals: Partial<Record<string, number>> = {}
     for (const ledger of systems) for (const [name, ms] of Object.entries(ledger)) totals[name] = (totals[name] ?? 0) + (ms ?? 0)
-    out.systems = Object.fromEntries(Object.entries(totals).map(([name, ms]) => [name, (ms ?? 0) / systems.length]))
+    out.systems = Object.fromEntries(Object.entries(totals).map(([name, ms]) => [name, micro((ms ?? 0) / systems.length)]))
   }
   return out
 }
 
 const FOLLOW_UP_PASS = 3
+/** Millisecond means are kept to the microsecond: the checkpoint must stay small. */
+function micro(ms: number): number
+function micro(ms: number | null): number | null
+function micro(ms: number | null): number | null {
+  return ms === null ? null : Math.round(ms * 1000) / 1000
+}
 const cost = (row: BenchRow) => row.budget?.cost.median ?? row.frame.median
 const mean = (values: readonly number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
 
@@ -110,13 +123,13 @@ export function screeningRoutes(
 
 export function planPresetFollowUps(
   rows: readonly BenchRow[], recovery: DiagnosisRecovery, preset: DiagnosisPreset, routes: readonly BenchPhase[],
-  winners: ReadonlyMap<string, ScreeningRoute['winner']>, short: boolean, estimateMsPerProbe?: number,
+  winners: ReadonlyMap<string, ScreeningRoute['winner']>, short: boolean, estimateMsPerProbe?: number, budgetMs?: number,
 ): FollowUpPlan {
   const byName = new Map<string, BenchPhase>(routes.map((route) => [route.name, route]))
   return planFollowUps(preset, screeningRoutes(rows, recovery, preset, routes, winners), (route, name) => {
     const phase = byName.get(route)
     return phase ? probeInRoute(phase, preset, name, recovery) : undefined
-  }, { short, estimateMsPerProbe, routeNames: routes.map(({ name }) => name), secondRoute })
+  }, { short, estimateMsPerProbe, budgetMs, routeNames: routes.map(({ name }) => name), secondRoute })
 }
 
 /** The analysis block of one preset's report section. */
@@ -167,6 +180,9 @@ export function diagnosisAnalysisSection(
   return {
     routes: routes.map(({ name }) => name),
     budgetLinesMs: DIAGNOSIS_ANALYSIS.budgetLinesMs,
+    phaseAttribution: phaseAttribution(rows, preset, routes),
+    cairoLevers: cairoLeverRanking(rows, preset),
+    gapCauses: recovery.gapCauses ?? {},
     attribution: routes.map((route) => ({
       phase: route.name,
       baselines: routeRows(rows, route.name, preset, true).filter((row) => isDiagnosisBaseline(row.config))

@@ -26,7 +26,7 @@ const deps = {
   ...Object.fromEntries(contexts.map(name => [name, { Provider: name }])),
   useMemo: (fn: () => unknown) => fn(), useRef: (current: unknown) => ({ current }),
   usePlaceVisitScope: () => ({ visit: 0 }), usePlaceVisitMemo: (fn: () => unknown) => fn(), useVisitPresence: () => 1,
-  useLayoutEffect: () => {}, usePlaceVisitEffect: () => {}, useFrame: () => {}, useColdCloaks: () => false,
+  useLayoutEffect: () => {}, usePlaceVisitEffect: () => {}, useFrame: () => {}, usePlaceFrame: () => {}, useColdCloaks: () => false,
   useUi: () => 1, effectiveFigureLimbSegments: () => 1, useFigureLook: () => null,
   useGame: () => 0, placeById: () => null, createInhabitantSet: () => ({}),
   SpeechFloor: class {}, placePlayerPosition: {}, useUnplacedInhabitantWatch: () => {},

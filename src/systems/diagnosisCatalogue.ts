@@ -106,6 +106,16 @@ export interface DiagnosisRenderOverrides {
   sunShadowInterval?: number
   sunCascades?: number
   splitBatches?: { group: string; size: number }
+  /** Cairo levers (item B3): hide the unbatched small building pieces. */
+  buildingDetailOff?: boolean
+  /** Shade every building mesh with one flat unlit material. */
+  buildingsFlat?: boolean
+  /** Draw only this share of the inhabitants. */
+  figureShare?: number
+  /** Step settlement behaviour every Nth frame (src/systems/placeFrame.ts). */
+  behaviourInterval?: number
+  /** Skip the label callbacks. */
+  labelsOff?: boolean
 }
 
 function qualityCoverage<K extends keyof QualityPreset>(preset: QualityPreset, key: K): DiagnosisCoverage {

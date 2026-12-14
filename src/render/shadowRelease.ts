@@ -15,13 +15,12 @@
 // frees their maps — so the fix makes the travel sun behave like every other
 // light: give the maps back when the bird's-eye view is left.
 //
-// WHAT IS RELEASED, AND WHAT IS NOT. Only the render TARGETS are disposed, not
-// the shadow node and not its `shadowMap` reference: three re-creates a render
-// target's backend data the next time it is rendered into, so the cascade maps
-// come back on the first bird's-eye frame after the settlement, while the node
-// graph — and therefore the generated shader source point 96 is about — never
-// changes. It is the same round trip the sun's resolution change already relies
-// on, and the same one the place scene's own shadow maps make on every visit.
+// Three recreates the backend data for each disposed target on its next draw.
+// Keep the shadow map references and graph so travel can reuse its shaders.
+// Detach the cascade lights and targets too: CSMShadowNode only attaches a
+// light without a parent. An old travel group leaves their world matrices frozen.
+
+import type { Object3D } from 'three/webgpu'
 
 /** The disposable part of a render target — all this module needs of one. */
 interface DisposableTarget {
@@ -34,21 +33,20 @@ interface CascadeShadowNode {
   shadowMap?: DisposableTarget | null
 }
 
-/** A CSMShadowNode, narrowed to the cascades it keeps. `_shadowNodes` is
- *  three-internal; it is read defensively so an upstream rename degrades to
- *  "nothing to release" instead of throwing in a scene teardown. */
+/** A CSMShadowNode, narrowed to the objects it keeps between travel mounts.
+ *  `_shadowNodes` is internal to three. */
 export interface CascadedShadowNode {
+  lights?: readonly (Object3D & { target: Object3D })[]
   _shadowNodes?: readonly CascadeShadowNode[]
 }
 
-/**
- * Dispose the render target of every cascade that has one, and report how many
- * dispose calls were made (a map already freed counts again; its dispose is a
- * renderer no-op). Safe on a node that has never rendered (no maps yet), on a
- * missing node, and on a second call — three drops a destroyed target's dispose
- * listener, so disposing an already-freed map is a no-op on the renderer.
- */
-export function releaseCascadeShadowMaps(csm: CascadedShadowNode | null | undefined): number {
+/** Detach the cascade lights and targets and return the number of maps disposed.
+ * Safe before the first render and on repeated cleanup. */
+export function releaseCascadeShadows(csm: CascadedShadowNode | null | undefined): number {
+  for (const light of csm?.lights ?? []) {
+    light.target.removeFromParent()
+    light.removeFromParent()
+  }
   const cascades = csm?._shadowNodes
   if (!Array.isArray(cascades)) return 0
   let released = 0

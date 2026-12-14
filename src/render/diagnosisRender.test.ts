@@ -7,6 +7,44 @@ import { positionLocal } from 'three/tsl'
 import { beginDiagnosisRender, diagnosisSceneReady, registerDiagnosisVariant, renderWithDiagnosis } from './diagnosisRender'
 
 describe('diagnosis render overrides', () => {
+  it('applies the Cairo town levers for one draw and restores the scene and the frame overrides', async () => {
+    const { placeFrameStep } = await import('../systems/placeFrame')
+    const scene = new Scene()
+    const buildings = new Group()
+    buildings.userData.diagnosisGroup = 'buildings'
+    const batch = new Mesh(new BoxGeometry(), new MeshStandardNodeMaterial())
+    batch.userData.buildingBatch = true
+    const door = new Mesh(new BoxGeometry(), new MeshStandardNodeMaterial())
+    buildings.add(batch, door)
+    const figures = new Group()
+    figures.userData.diagnosisGroup = 'figures'
+    const people = Array.from({ length: 4 }, () => {
+      const person = new Group()
+      person.userData.actor = { kind: 'villager' }
+      figures.add(person)
+      return person
+    })
+    scene.add(buildings, figures)
+    const probe = beginDiagnosisRender(scene, { name: 'town', render: {
+      buildingDetailOff: true, buildingsFlat: true, figureShare: 0.5, behaviourInterval: 2, labelsOff: true } })
+    const state = { frames: 0, delta: 0 }
+    try {
+      expect(placeFrameStep('labels', 0.01, state)).toBeNull()
+      expect(placeFrameStep('place-behaviour', 0.01, state)).toBeNull()
+      renderWithDiagnosis(() => {
+        expect([batch.visible, door.visible]).toEqual([true, false])
+        expect(batch.material).toBeInstanceOf(MeshBasicNodeMaterial)
+        expect(people.filter((person) => person.visible)).toHaveLength(2)
+      }, vi.fn(), 0.016)
+      expect(probe.error).toBeNull()
+      expect([door.visible, people.every((person) => person.visible)]).toEqual([true, true])
+      expect(batch.material).toBeInstanceOf(MeshStandardNodeMaterial)
+    } finally {
+      probe.dispose()
+    }
+    expect(placeFrameStep('labels', 0.01, { frames: 0, delta: 0 })).toBe(0.01)
+  })
+
   it('hides only the selected scene group for a draw, preserving existing visibility', () => {
     const scene = new Scene()
     const buildings = new Group()
