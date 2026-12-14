@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { useGame } from '../state/store'
 import { useUi } from '../state/ui'
 import { currentPlaceResidencyRun, currentPlaceVisit, subscribePlaceVisit } from '../state/placeVisit'
@@ -7,7 +7,7 @@ import { PlaceScene } from './place/PlaceScene'
 import { FigureWarmupEnabled } from '../render/figureWarmup'
 import { PlaceRenderScope } from './place/placeRenderScope'
 import { PlaceVisitScope } from './place/placeVisitScope'
-import { benchmarkSceneRevision, subscribeBenchmarkScene } from '../state/benchmarkScene'
+import { benchmarkSceneCommitted, benchmarkSceneRevision, subscribeBenchmarkScene } from '../state/benchmarkScene'
 
 interface ResidentPlace {
   placeId: string
@@ -28,6 +28,7 @@ export function SceneSwitch() {
   const run = currentPlaceResidencyRun()
   const [resident, setResident] = useState<ResidentPlace | null>(null)
   const active = mode === 'place' && placeId !== null
+  useLayoutEffect(() => { benchmarkSceneCommitted(benchmarkScene) }, [benchmarkScene])
 
   if (active) {
     if (!resident || resident.run !== run || resident.placeId !== placeId || resident.seed !== seed ||

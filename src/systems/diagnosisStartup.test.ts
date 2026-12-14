@@ -14,7 +14,7 @@ vi.mock('./diagnosisCheckpoint', () => ({
 
 function running(): DiagnosisCheckpoint {
   return {
-    version: 3, savedAt: Date.now(), status: 'running', recovery: newDiagnosisRecovery(), metrics: {
+    version: 4, savedAt: Date.now(), status: 'running', recovery: newDiagnosisRecovery(), metrics: {
       app: 'HOA', short: true, env: {
         backend: 'webgpu', adapter: '', startedAt: '2026-12-09', build: '', commit: '', userAgent: '',
         viewport: { width: 800, height: 600 }, devicePixelRatio: 1,

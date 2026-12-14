@@ -153,7 +153,7 @@ it('restarts the clock, route RNG and scene lifetime before each Cairo probe', a
 })
 
 it('reports a changed baseline as invalid and excludes it from measurements', async () => {
-  const gl = fakeContext(42)
+  const gl = diagnosisContext()
   const repeated = LOW_SAVANNA_PLAN.find(({ name }) => name.startsWith(`${DIAGNOSIS_BASELINE}-i`))!.name
   const host = window as Window & { __diagnosisFrame?: (position: { probe: string; stage: string }) => void }
   host.__diagnosisFrame = ({ probe, stage }) => {
@@ -164,6 +164,9 @@ it('reports a changed baseline as invalid and excludes it from measurements', as
     if (errors.mock.calls.some(([message]) => String(message).includes('benchmark-scene-mismatch'))) {
       useUi.getState().requestBenchAbort()
     }
+  }, () => {
+    const draws = () => { gl.info.frame++ }
+    renderWithDiagnosis(draws, draws, 1 / 60)
   })
 
   const result = JSON.parse(useUi.getState().benchReport!.json)

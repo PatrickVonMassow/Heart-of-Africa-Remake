@@ -65,6 +65,7 @@ import {
   headlineSeries,
   installFixedClock,
   sceneTriangleBreakdown,
+  sceneTriangleTotals,
   vsyncLikely,
   type BenchConfig,
   type BenchFrameDiagnostic,
@@ -576,13 +577,15 @@ function resetWorld(
   })
   if (route?.routeDay !== undefined) useGame.setState({ day: route.routeDay })
   useGame.getState().debugJumpTo(route?.lat ?? phase.lat, route?.lon ?? phase.lon)
-  resetBenchmarkScene(config.terrain)
-  if (phase.placeId !== undefined) {
-    // The settlement phase: every config takes the identical, silent
-    // LATER-entry path (benchmarkEntry.ts) into the walkable scene.
-    return benchEnterPlace(phase.placeId)
-  }
-  return undefined
+  // Every settlement config takes the same silent later-entry path.
+  const entryCost = phase.placeId === undefined ? undefined : benchEnterPlace(phase.placeId)
+  resetBenchmarkScene(config.terrain, () => {
+    // R3F may render outgoing frames before the new React scene is committed.
+    clock.elapsedTime = 0
+    setGameRandomSeed(seed)
+    if (!diagnosis) Math.random = mulberry32(seed)
+  })
+  return entryCost
 }
 
 /** Apply one config's levers (the flags reset to their defaults first, so no
@@ -1124,9 +1127,13 @@ async function runBenchmark(
             throw new Error('diagnosis: the scene or its pipelines became unready during sampling')
           }
           tick()
+          const counters = { ...renderInfo() }
           if (samples.length === counts.sample) {
-            render = { ...renderInfo() }
-            if (measured) sceneTriangles = sceneTriangleBreakdown(ctx.scene as unknown as BenchSceneNode)
+            render = counters
+            if (measured) {
+              const scene = ctx.scene as unknown as BenchSceneNode
+              sceneTriangles = diagnosisProbe ? { scene: sceneTriangleTotals(scene) } : sceneTriangleBreakdown(scene)
+            }
           }
           work?.endFrame()
           // This is the f<number> field of three’s render-pass timestamp UIDs.
@@ -1531,7 +1538,7 @@ async function runBenchmark(
   const stopBenchmarkFrames = diagnosis ? undefined : addAfterEffect(() => {
     if (!checkingLoss && !isDeviceLost() && (renderInfo().drawCalls ?? 0) > 0) lastGoodFrameMs = performance.now() - t0
   })
-  const restoreClock = installFixedClock(ctx.clock, BENCH_DT)
+  const restoreClock = installFixedClock(ctx.clock, BENCH_DT, ctx.gl.inspector?.nodeFrame)
   try {
     if (diagnosis) await runDiagnosis()
     else {

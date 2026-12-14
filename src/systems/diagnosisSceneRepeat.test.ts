@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { diagnosisSceneMismatch } from './diagnosisSceneRepeat'
 
 const baseline = {
-  config: 'medium-baseline', phase: 'settlement-standing', diagnosisPreset: 'medium' as const,
+  config: 'medium-baseline', phase: 'settlement-standing' as const, diagnosisPreset: 'medium' as const,
   drawCalls: 200, triangles: 900,
   sceneTriangles: { ground: { tris: 400, meshes: 1 }, people: { tris: 500, meshes: 8 } },
 }

@@ -3,7 +3,7 @@
 // the statistics, the scene-graph breakdown and the report shaping. The live
 // half (F8 driving the real scene) is scripts/verify/benchmark.mjs.
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { balance } from '../config/balance'
 import { freshGame, g, useGame, withWorld } from '../test/store'
 import { benchEnterPlace } from './benchmarkEntry'
@@ -42,6 +42,7 @@ import {
   lowProfileSummaryLines,
   rankSystemsByTriangles,
   sceneTriangleBreakdown,
+  sceneTriangleTotals,
   vsyncLikely,
   type BenchReport,
   type BenchRow,
@@ -239,6 +240,23 @@ describe('fixed-timestep clock (the determinism device)', () => {
     expect(clock.getElapsedTime).toBe(originalElapsed)
     expect(clock.elapsedTime).toBe(4.2)
   })
+
+  it('replays shader time alongside the frame clock and restores the renderer timer', () => {
+    const clock = makeClock()
+    const update = vi.fn()
+    const shaderClock = { update, time: 23, deltaTime: 0.1 }
+    const restore = installFixedClock(clock, 1 / 60, shaderClock)
+    clock.getDelta()
+    shaderClock.update()
+    expect(shaderClock.time).toBe(clock.elapsedTime)
+    expect(shaderClock.deltaTime).toBe(1 / 60)
+    clock.elapsedTime = 0
+    shaderClock.update()
+    expect(shaderClock.time).toBe(0)
+    expect(update).toHaveBeenCalledTimes(2)
+    restore()
+    expect(shaderClock).toEqual({ update, time: 23, deltaTime: 0.1 })
+  })
 })
 
 describe('frame statistics', () => {
@@ -310,6 +328,7 @@ describe('scene-graph triangle breakdown', () => {
     const out = sceneTriangleBreakdown(root)
     expect(out.flora).toEqual({ tris: 100, meshes: 1 })
     expect(out.wildlife).toEqual({ tris: 30, meshes: 2 })
+    expect(sceneTriangleTotals(root)).toEqual({ tris: 130, meshes: 3 })
   })
 
   it('prefers the index count and folds per-chunk names into one system row', () => {

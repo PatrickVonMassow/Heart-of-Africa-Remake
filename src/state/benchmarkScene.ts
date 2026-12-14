@@ -4,6 +4,7 @@ import type { BenchConfig } from '../systems/benchmark'
 // consecutive entries into the same place or jumps within the travel view.
 let revision = 0
 let terrain: BenchConfig['terrain']
+let onCommit: (() => void) | undefined
 const listeners = new Set<() => void>()
 
 export const benchmarkSceneRevision = (): number => revision
@@ -14,14 +15,23 @@ export function subscribeBenchmarkScene(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-export function resetBenchmarkScene(override: BenchConfig['terrain']): void {
+export function resetBenchmarkScene(override: BenchConfig['terrain'], ready: () => void): void {
   terrain = override
+  onCommit = ready
   revision++
   for (const listener of listeners) listener()
 }
 
+export function benchmarkSceneCommitted(committed: number): void {
+  if (committed !== revision) return
+  const ready = onCommit
+  onCommit = undefined
+  ready?.()
+}
+
 export function finishBenchmarkScene(): void {
   terrain = undefined
+  onCommit = undefined
   revision = 0
   for (const listener of listeners) listener()
 }
