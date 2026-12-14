@@ -14,7 +14,7 @@ import { frameShutter, waitForSceneReady } from './frameSubject.mjs'
 import { fileURLToPath } from 'node:url'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { isWallCap, unmeasuredLine } from './load-proof-core.mjs'
-import { formatBenchmarkTimings, judgeBenchmarkRoute } from './benchmark-route.mjs'
+import { FIXED_ROUTE_BUDGET_MS, formatBenchmarkTimings, judgeBenchmarkRoute } from './benchmark-route.mjs'
 import { verifiedBase } from './server-stamp.mjs'
 import { sectionGate } from './sections.mjs'
 
@@ -87,7 +87,6 @@ if (section('fixed-route')) {
   })
 
   // --- F8 starts the run, the modal comes up -----------------------------------
-  const ROUTE_BUDGET_MS = 300000
   await page.evaluate(async () => {
     const { captureBenchmarkPhaseTimings } = await import('/src/systems/benchmarkRun.ts')
     const { benchProgress, benchReport } = window.__ui.getState()
@@ -116,7 +115,7 @@ if (section('fixed-route')) {
   })
   // The controller bounds the waits. Publication is judged on the page clock,
   // from F8, even if a Playwright poll observes the report later.
-  const routeDeadline = performance.now() + ROUTE_BUDGET_MS
+  const routeDeadline = performance.now() + FIXED_ROUTE_BUDGET_MS
   const routeLeft = () => Math.max(1, routeDeadline - performance.now())
   await page.waitForFunction(() => window.__ui.getState().benchProgress !== null, null, { timeout: 60000 })
   const modalUp = await page.locator('.bench-progress').count()
@@ -170,12 +169,12 @@ if (section('fixed-route')) {
   }
   await page.waitForFunction(() => window.__ui.getState().benchReport !== null, null, { timeout: routeLeft() }).catch(wallCapToNull)
   const trace = await page.evaluate(() => window.__readBenchRoute())
-  const route = judgeBenchmarkRoute(trace, ROUTE_BUDGET_MS, progressNames.total)
-  for (const line of formatBenchmarkTimings(route, ROUTE_BUDGET_MS)) console.log(line)
+  const route = judgeBenchmarkRoute(trace, FIXED_ROUTE_BUDGET_MS, progressNames.total)
+  for (const line of formatBenchmarkTimings(route, FIXED_ROUTE_BUDGET_MS)) console.log(line)
   const routeName = 'the fixed-frame benchmark route completes and reports'
   if (route.verdict === 'unmeasured') console.log(unmeasuredLine(routeName, route.reason))
   else {
-    const duration = `${route.elapsedMs.toFixed(0)} ms of a ${ROUTE_BUDGET_MS} ms budget`
+    const duration = `${route.elapsedMs.toFixed(0)} ms of a ${FIXED_ROUTE_BUDGET_MS} ms budget`
     const detail = trace.aborted ? 'the run reported an abort' : [duration, route.reason].filter(Boolean).join(' — ')
     check(routeName, route.done, detail)
   }
@@ -574,7 +573,7 @@ if (section('fixed-route')) {
   await page.waitForFunction(
     () => window.__ui.getState().benchProgress?.config === 'climate-haze-off',
     null,
-    { timeout: ROUTE_BUDGET_MS, polling: 50 },
+    { timeout: FIXED_ROUTE_BUDGET_MS, polling: 50 },
   )
   // Config, lever and Esc in one browser call, so the abort lands inside the
   // haze-off pass; the report must then say it was aborted, not completed.

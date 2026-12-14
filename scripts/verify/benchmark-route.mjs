@@ -2,6 +2,12 @@ import { timingVerdict } from './load-proof-core.mjs'
 
 const TIMING_PREFIX = 'benchmark timing '
 
+// Rebuilding Cairo pipelines on each mount is part of the unmodified F8 route.
+// At 300 s, a WebGPU run had already spent 108.8 s on Cairo settle frames after
+// entry. The full WebGPU calibration on the RTX 4070 Ti took 431.6 s under
+// concurrent unit load (14 Dec 2026). Round up with 20% of the budget as spare.
+export const FIXED_ROUTE_BUDGET_MS = 540_000
+
 export function formatBenchmarkTimings({ rows, slowest, elapsedMs, outsidePhasesMs, settlementSettle, needFps, verdict, reason }, budgetMs) {
   return [
     ...rows.map((row) => `${TIMING_PREFIX}phase ${JSON.stringify(row)}`),
