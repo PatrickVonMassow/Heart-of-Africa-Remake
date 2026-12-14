@@ -97,6 +97,15 @@ put it is the mistake this line exists to stop.
   Criticality: high — blocks the benchmark suite's fixed-route coverage and point 1659's restored-travel picture.
   Bundle: Steuerung & Performance.
 
+- [ ] 1664. WebGPU shadows paint dark square patches on the desert ground
+  Observed 14.12.2026 by the cross-lane author of point 1663: on WebGPU, fresh Medium-preset travel (before any F8 run) shows intermittent dark square patches on the desert ground; at the same camera pose they vanish with shadows disabled. WebGL 2 is clean. Evidence: local/1663-evidence/travel-fresh-medium.png vs local/1663-evidence/travel-fresh-shadows-off.png (untracked; re-shoot into verification/ when reproduced).
+  Final state:
+  1. The cause is named (shadow map / cascade / shadow-release path on WebGPU) and fixed; a desert travel frame on WebGPU shows no square patches, judged at the picture, with WebGL 2 unchanged.
+  2. A right-layer test keeps it out (scene-level Playwright frame or a unit check of the named cause).
+  Source: owner review of point 1663 (14.12.2026); split from 1663's final state 2, which assumed an F8 restore cause.
+  Criticality: medium — visible on the everyday backend during ordinary travel.
+  Bundle: Sonne & Himmel.
+
 - [ ] 1062. The position query stops answering after a language switch, and no gamepad
   evidence can be filed while it does.
   WHAT HAPPENS. Measured 06.09.2026 on TWO trees — `main` at 859aec1fd and
