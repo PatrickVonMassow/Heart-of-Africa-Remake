@@ -250,7 +250,7 @@ function Cook({ x, z, cloth }: { x: number; z: number; cloth: string }) {
   useStandingBody(x, z)
   return (
     <group position={[x, groundHeight(x, z), z]} rotation={[0, Math.PI / 3, 0]}>
-      <Figure cloth={cloth} kneel sex="female" age="adult" />
+      <Figure benchmarkId="cook" cloth={cloth} kneel sex="female" age="adult" />
       {/* Tripod with pot over the embers */}
       <group position={[0.85, 0, -0.4]}>
         {[0, 1, 2].map((i) => {
@@ -551,11 +551,11 @@ function Loom({
       ))}
       {/* The weaver, beside the warp at its middle, facing across it. */}
       <group ref={weaverGroup} name="village-weaver-body" position={[-waterSide * WEAVER_SIDE_OFFSET, 0, 0]} rotation={[0, waterSide * Math.PI / 2, 0]}>
-        <Figure cloth={cloth} kneel pose={pose} limbs={weaverLimbs} />
+        <Figure benchmarkId="loom/weaver" cloth={cloth} kneel pose={pose} limbs={weaverLimbs} />
       </group>
       {/* Her helper, on the water side of the threads. */}
       <group ref={helper} name="village-loom-helper" position={[waterSide * HELPER_SIDE_OFFSET, 0, 0]}>
-        <Figure cloth={weave} legs pose={helperPose} limbs={helperLimbs} gait={helperGait} handProp={
+        <Figure benchmarkId="loom/helper" cloth={weave} legs pose={helperPose} limbs={helperLimbs} gait={helperGait} handProp={
           <group ref={carriedBundle} name="village-loom-carried-bundle" visible={false}>
             <LoomYarnBundle color={weave} />
           </group>
@@ -1674,6 +1674,7 @@ function Kids({
           }}
         >
           <Figure
+            benchmarkId={`kids/${i}`}
             cloth={cloth[i % cloth.length]}
             scale={KID_SCALE}
             legs
@@ -2060,6 +2061,7 @@ function Porters({
         >
           {/* The crate rests on a folded-cloth pad on the crown, one hand steadying it. */}
           <Figure
+            benchmarkId={`porters/${i}`}
             cloth={cloth[i % cloth.length]}
             role="porter"
             headSteady={steadiedLoad('crate', { bottom: crate.width / 2, top: crate.width / 2, height: pad.height + crate.height })}
@@ -2205,10 +2207,10 @@ function Talkers({ x, z, cloth }: { x: number; z: number; cloth: string[] }) {
       <group ref={(g) => { pairRefs.current[0] = g }} position={[stances[0].x - x, 0, stances[0].z - z]} rotation={[0, stances[0].yaw, 0]}>
         {/* The conversing pair: the notable elder and a young man (work-order
             "villager dress": the pair the age-readability judgement compares). */}
-        <Figure cloth={cloth[0]} gesture={gestureA} sex="male" age="elder" />
+        <Figure benchmarkId="talkers/elder" cloth={cloth[0]} gesture={gestureA} sex="male" age="elder" />
       </group>
       <group ref={(g) => { pairRefs.current[1] = g }} position={[stances[1].x - x, 0, stances[1].z - z]} rotation={[0, stances[1].yaw, 0]}>
-        <Figure cloth={cloth[1 % cloth.length]} gesture={gestureB} sex="male" age="youth" />
+        <Figure benchmarkId="talkers/youth" cloth={cloth[1 % cloth.length]} gesture={gestureB} sex="male" age="youth" />
       </group>
     </group>
   )
@@ -2321,7 +2323,7 @@ function Drummer({ x, z, cloth }: { x: number; z: number; cloth: string }) {
   })
   return (
     <group ref={group} name={DRUMMER_SPEAKER_ID} position={[x, groundHeight(x, z), z]} rotation={[0, yaw, 0]}>
-      <Figure cloth={cloth} pose={pose} sex="male" age="youth" />
+      <Figure benchmarkId="drummer" cloth={cloth} pose={pose} sex="male" age="youth" />
       {/* The large low drum (`ba`) and the small high one (`BA`) — each on the
           side its own x puts it, which is the side its hand is read from. */}
       <Drum drum={LOW_DRUM} headRef={lowHead} />
@@ -2342,7 +2344,7 @@ function FireTender({ x, z, cloth }: { x: number; z: number; cloth: string }) {
   })
   return (
     <group position={[x, groundHeight(x, z), z]} rotation={[0, Math.atan2(-3.5 - x, 2.5 - z), 0]}>
-      <Figure cloth={cloth} kneel />
+      <Figure benchmarkId="fire/tender" cloth={cloth} kneel />
       <mesh ref={stick} position={[0.2, 0.5, 0.35]} castShadow>
         <cylinderGeometry args={[0.025, 0.03, 1.15, 4]} />
         <meshStandardMaterial color="#4a3018" roughness={0.95} />
@@ -2402,7 +2404,7 @@ function FireGathering({
     <>
       {slots.map((sl, k) => (
         <group key={k} position={[sl.x, groundHeight(sl.x, sl.z), sl.z]} rotation={[0, sl.yaw, 0]}>
-          <Figure cloth={cloth[(k + 3) % cloth.length]} age={k === 1 ? 'elder' : 'adult'} sex={k === 0 ? 'female' : 'male'} />
+          <Figure benchmarkId={`fire/gathering/${k}`} cloth={cloth[(k + 3) % cloth.length]} age={k === 1 ? 'elder' : 'adult'} sex={k === 0 ? 'female' : 'male'} />
         </group>
       ))}
     </>
@@ -2711,6 +2713,7 @@ export function TaskWalker({
   return (
     <group ref={walker} name="village-task-walker" visible={false} position={figureStance(home)}>
       <Figure
+        benchmarkId={`task/${dumpId}`}
         cloth={cloth}
         kneeling={kneels}
         pose={pose}
@@ -3203,6 +3206,7 @@ export function Walkers({
               now, so a handover moves the one basket (design.md §19.10); the
               steadying hand follows the shown load. */}
           <Figure
+            benchmarkId={`${dumpId}/${i}`}
             cloth={def.cloth}
             pose={bows.current[i]}
             headSteady={steadiedLoad('basket', { ...WALKER_BASKET })}
@@ -4229,6 +4233,7 @@ function ErrandVillagers({
               carry a closed one). The EMPTY one hangs in his hand, inside the
               arm pivot, so it goes where the hand goes. */}
           <Figure
+            benchmarkId={`adults/${i}`}
             cloth={cloth[i % cloth.length]}
             pose={poses.current[i]}
             limbs={limbs.current[i]}
@@ -4581,7 +4586,7 @@ function Traders({ seed, cloth }: { seed: number; cloth: string[] }) {
             refs.current[i] = el
           }}
         >
-          <Figure cloth={cloth[(i + 1) % cloth.length]} role="trader" />
+          <Figure benchmarkId={`traders/${i}`} cloth={cloth[(i + 1) % cloth.length]} role="trader" />
         </group>
       ))}
     </>

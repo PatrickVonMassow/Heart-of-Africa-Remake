@@ -2862,6 +2862,7 @@ function Player() {
         <LimbDetailContext.Provider value={limbSegments}>
           <FigureLookContext.Provider value={look}>
             <Figure
+              benchmarkId="traveller"
               cloth={TRAVELLER_LOOK.khaki}
               skin={TRAVELLER_LOOK.skin}
               sex="male"

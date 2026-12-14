@@ -28,7 +28,7 @@ export function FisheryNetMan({
 }) {
   return (
     <group ref={group} name="village-canoe-netman" position={born}>
-      <Figure cloth={cloth} pose={pose} limbs={limbs} kneeling={kneels} squat={squat} />
+      <Figure benchmarkId="fishery/net-man" cloth={cloth} pose={pose} limbs={limbs} kneeling={kneels} squat={squat} />
     </group>
   )
 }
