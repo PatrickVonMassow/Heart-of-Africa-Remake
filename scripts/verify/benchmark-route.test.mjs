@@ -99,6 +99,17 @@ describe('fixed-frame benchmark route budget', () => {
     expect(result.elapsedMs).toBe(13_000)
   })
 
+  it('records settlement settle costs on a passing route, including the warm-up pass', () => {
+    const warmup = { ...travel, phase: settlement.phase, warmup: true }
+    const result = judge({ reportAt: 14_000, phases: [warmup, settlement] })
+    expect(result.verdict).toBe('pass')
+    const receipt = formatBenchmarkTimings(result, BUDGET).at(-1).slice('benchmark timing route '.length)
+    expect(JSON.parse(receipt)).toMatchObject({
+      elapsedMs: 13_000,
+      settlementSettle: { firstFrameMs: 200, remainingMs: 1400 },
+    })
+  })
+
   it('uses the first mounted settlement frame even when an outgoing callback came earlier', () => {
     const active = { ...settlement, firstSettleFrameAt: 6209, firstSceneFrameAt: 6900 }
     expect(judge({ phases: [active] }).rows[0]).toMatchObject({
@@ -115,6 +126,7 @@ describe('fixed-frame benchmark route budget', () => {
     expect(judge({ phases: [travel, active] })).toMatchObject({
       verdict: 'fail',
       reason: 'settlement-standing entry first-frame waits took 2.0 s of 300.0 s',
+      settlementSettle: { firstFrameMs: 2000, remainingMs: 0 },
       rows: [
         { complete: true },
         { complete: false, resetWorldMs: 500, setupMs: 500, settleMs: 2000, firstSettleFrameMs: null, settleFrames: null, settleFps: null },
