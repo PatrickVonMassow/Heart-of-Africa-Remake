@@ -106,6 +106,8 @@ import type { AttributionFrame } from './diagnosisAttribution'
 import { cpuReference, estimateRefreshHz } from './diagnosisDesign'
 import { coldCost, readinessVerdict, rowValidity, trackAssetLoads, type ReadinessVerdict } from './diagnosisReadiness'
 import { diagnosisRoutePlan, diagnosisRunRoutes, missingTriggers, type DiagnosisRoute } from './diagnosisRoutes'
+import { diagnosisSceneMismatch } from './diagnosisSceneRepeat'
+import { devAssert } from './devAssert'
 import { readTriggers, resolveDiagnosisRoute } from './diagnosisRouteSetup'
 import { triggerWildlifeDrama } from './debugEvents'
 import { setDetailFrameTiming, takeDetailLedger } from './longFrame'
@@ -1093,9 +1095,10 @@ async function runBenchmark(
       if (diagnosisProbe?.visualOnly) return await captureMedia(diagnosisProbe, phase)
       gpuSink = measured ? gpuSamples : null
       const samples: FrameSample[] = []
-      // The render counters of the LAST sampled frame: the flush below can let
-      // later frames draw, so the live counters are read before it.
+      // Capture the standard sample's last frame before GPU readback lets the
+      // scene advance. Longer follow-ups use that same frame for scene counts.
       let render: { drawCalls?: number; triangles?: number } = {}
+      let sceneTriangles: BenchRow['sceneTriangles'] = {}
       const rendererFrames: Array<number | null> = []
       const diagnoseFrames = measured && config.name === LOW_CONFIG_NAME && phase.placeId === undefined
       const uploads = diagnoseFrames && captureMode === 'full' ? captureBenchmarkUploads(ctx.gl) : null
@@ -1115,7 +1118,10 @@ async function runBenchmark(
             throw new Error('diagnosis: the scene or its pipelines became unready during sampling')
           }
           tick()
-          render = { ...renderInfo() }
+          if (samples.length === counts.sample) {
+            render = { ...renderInfo() }
+            if (measured) sceneTriangles = sceneTriangleBreakdown(ctx.scene as unknown as BenchSceneNode)
+          }
           work?.endFrame()
           // This is the f<number> field of three’s render-pass timestamp UIDs.
           const frame = ctx.gl.info.frame
@@ -1169,6 +1175,19 @@ async function runBenchmark(
         }
         throw new BenchInvalid(invalid)
       }
+      const sceneReading = {
+        config: config.name, phase: phase.name, diagnosisPreset: diagnosisProbe ? diagnosisPreset : undefined,
+        drawCalls: render.drawCalls ?? 0, triangles: render.triangles ?? 0, sceneTriangles,
+      }
+      if (diagnosisProbe) {
+        const detail = diagnosisSceneMismatch(rows, sceneReading)
+        if (detail !== null) {
+          ;(recovery.invalidRows ??= []).push({ preset: diagnosisPreset, phase: phase.name, probe: diagnosisProbe.name,
+            pass: diagnosisProbe.pass ?? 1, valid: false, reason: 'scene-mismatch', detail })
+          devAssert(false, 'benchmark-scene-mismatch', () => detail)
+          throw new Error(`diagnosis: scene-mismatch (${detail})`)
+        }
+      }
       const frame = frameStats(intervals)
       const gpuPasses = [...new Set(rendererFrames)]
         .flatMap((id) => {
@@ -1195,8 +1214,7 @@ async function runBenchmark(
         }
       }) : []
       rows.push({
-        config: config.name,
-        phase: phase.name,
+        ...sceneReading,
         frame,
         ...(diagnosisProbe ? {
           cadence: diagnosisCadence(intervals),
@@ -1229,15 +1247,10 @@ async function runBenchmark(
           }),
         } : {}),
         vsyncLikely: vsyncLikely(frame),
-        drawCalls: render.drawCalls ?? 0,
         pixelRatio: ctx.gl.getPixelRatio(),
-        triangles: render.triangles ?? 0,
         place: game.mode === 'place' ? game.placeId : null,
         ...(readyTimeout !== undefined ? { readyTimeout } : {}),
         ...(entryCost !== undefined ? { entryCost } : {}),
-        // Diagnosis draw counts describe the ablated render; the restored scene
-        // graph would describe the baseline inventory for every probe.
-        sceneTriangles: diagnosisProbe ? {} : sceneTriangleBreakdown(ctx.scene as unknown as BenchSceneNode),
       })
       if (diagnosisProbe?.kind === 'baseline') {
         const canvas = ctx.gl.domElement as HTMLCanvasElement | undefined

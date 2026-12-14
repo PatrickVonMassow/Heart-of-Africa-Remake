@@ -152,6 +152,28 @@ it('restarts the clock, route RNG and scene lifetime before each Cairo probe', a
   expect(benchmarkSceneRevision()).toBe(0)
 })
 
+it('reports a changed baseline as invalid and excludes it from measurements', async () => {
+  const gl = fakeContext(42)
+  const repeated = LOW_SAVANNA_PLAN.find(({ name }) => name.startsWith(`${DIAGNOSIS_BASELINE}-i`))!.name
+  const host = window as Window & { __diagnosisFrame?: (position: { probe: string; stage: string }) => void }
+  host.__diagnosisFrame = ({ probe, stage }) => {
+    gl.info.render.drawCalls = probe === repeated && stage === 'sample' ? 43 : 42
+  }
+  onTestFinished(() => { delete host.__diagnosisFrame })
+  await pump(startBenchmark({ short: true, diagnosis: true, routes: ['savanna-standing'] }), () => {
+    if (errors.mock.calls.some(([message]) => String(message).includes('benchmark-scene-mismatch'))) {
+      useUi.getState().requestBenchAbort()
+    }
+  })
+
+  const result = JSON.parse(useUi.getState().benchReport!.json)
+  expect(result.rows).toEqual(expect.arrayContaining([expect.objectContaining({ config: DIAGNOSIS_BASELINE })]))
+  expect(result.rows).not.toEqual(expect.arrayContaining([expect.objectContaining({ config: repeated })]))
+  expect(result.recovery.invalidRows).toContainEqual(expect.objectContaining({
+    probe: repeated, valid: false, reason: 'scene-mismatch', detail: expect.stringContaining('42 → 43 draw calls'),
+  }))
+})
+
 it('starts at low and writes all completed rows when Esc interrupts a low phase', async ({ onTestFinished }) => {
   fakeContext(42)
   const { settle, sample } = benchFrameCounts(true)

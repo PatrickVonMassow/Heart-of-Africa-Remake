@@ -50,7 +50,7 @@ export function coldCost(input: Omit<ColdCost, 'longestFrameMs'> & { frameMs: re
   return { ...rest, longestFrameMs: frameMs.length ? Math.max(...frameMs) : 0 }
 }
 
-export type RowInvalidReason = 'readiness-timeout' | 'trigger-missed'
+export type RowInvalidReason = 'readiness-timeout' | 'trigger-missed' | 'scene-mismatch'
 
 export interface RowValidity {
   valid: boolean
