@@ -51,11 +51,11 @@ describe('post chain ownership', () => {
     useUi.setState({ detailLevel: 'medium', traaEnabled: true })
     const view = mountEffects()
     const pass = currentPass()
-    const setSize = vi.spyOn(TRAANode.prototype, 'setSize')
-    const jitter = vi.spyOn(TRAANode.prototype, 'setViewOffset')
+    const temporalPrototype = TRAANode.prototype as TRAANode & { setSize(width: number, height: number): void }
+    const setSize = vi.spyOn(temporalPrototype, 'setSize')
     const camera = fiber.state.camera as PerspectiveCamera
     const offsets: number[] = []
-    vi.mocked(fiber.state.gl as WebGPURenderer).render.mockImplementation(() => {
+    vi.mocked((fiber.state.gl as WebGPURenderer).render).mockImplementation(() => {
       offsets.push(camera.view!.offsetX)
     })
     const clock = fiber.state.clock as { elapsedTime: number }
@@ -67,7 +67,7 @@ describe('post chain ownership', () => {
       fiber.frame()
     }
     expect(setSize.mock.calls.filter(([w, h]) => w === 1 && h === 1)).toHaveLength(2)
-    expect(jitter).toHaveBeenCalledTimes(4)
+    expect(offsets).toHaveLength(4)
     expect(offsets[0]).not.toBe(offsets[1])
     expect(offsets.slice(0, 2)).toEqual(offsets.slice(2, 4))
     expect(currentPass()).toBe(pass)
