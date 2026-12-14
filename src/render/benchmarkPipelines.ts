@@ -19,6 +19,18 @@ interface PipelineCache {
 interface NodeBuilderState {
   vertexShader: string | null
   fragmentShader: string | null
+  bindings?: ShaderBindGroup[]
+}
+
+interface ShaderBindGroup {
+  bindings: ShaderBinding[]
+}
+
+interface ShaderBinding {
+  name: string
+  isNodeUniformBuffer?: boolean
+  groupNode: { shared: boolean }
+  clone(): ShaderBinding
 }
 
 interface NodeManager {
@@ -37,15 +49,42 @@ export function canonicalizeBenchmarkBuffers(shader: string): string {
   })
 }
 
-/** Reuse compatible WebGPU pipelines between F8's freshly mounted settlements.
+/** WebGL resolves uniform block locations by name. Rename fresh per-object
+ * bindings along with the GLSL, preserving their order and the actual buffers. */
+function canonicalizeGlBuffers(state: NodeBuilderState): void {
+  if (!state.vertexShader || !state.fragmentShader || !state.bindings) return
+  const declarations = new Map<string, number>()
+  state.bindings = state.bindings.map((group) => {
+    if (group.bindings[0]?.groupNode.shared) return group
+    const bindings = group.bindings.map((binding) => {
+      if (!binding.isNodeUniformBuffer) return binding
+      const id = /^NodeBuffer_(\d+)$/.exec(binding.name)?.[1]
+      if (id === undefined) return binding
+      if (!declarations.has(id)) declarations.set(id, declarations.size)
+      const renamed = binding.clone()
+      renamed.name = `BenchmarkBufferBlock_${declarations.get(id)}`
+      return renamed
+    })
+    return { ...group, bindings }
+  })
+  const rename = (code: string) => code.replace(/\b(NodeBuffer_|buffer)(\d+)\b/g, (name, prefix: string, id: string) => {
+    const index = declarations.get(id)
+    if (index === undefined) return name
+    return prefix === 'NodeBuffer_' ? `BenchmarkBufferBlock_${index}` : `benchmarkBuffer_${index}`
+  })
+  state.vertexShader = rename(state.vertexShader)
+  state.fragmentShader = rename(state.fragmentShader)
+}
+
+/** Reuse compatible pipelines between F8's freshly mounted settlements.
  * Three still chooses the pipeline by its ordinary shader and render-state key. */
 export function retainBenchmarkPipelines(renderer: unknown) {
   const { backend, _pipelines: pipelines, _nodes: nodes } = renderer as {
-    backend?: { isWebGPUBackend?: boolean }
+    backend?: { isWebGPUBackend?: boolean; isWebGLBackend?: boolean }
     _pipelines?: Partial<PipelineCache>
     _nodes?: Partial<NodeManager>
   }
-  if (!backend?.isWebGPUBackend || !pipelines ||
+  if ((!backend?.isWebGPUBackend && !backend?.isWebGLBackend) || !pipelines ||
     typeof pipelines.getForRender !== 'function' || typeof pipelines.get !== 'function' ||
     typeof pipelines.delete !== 'function' || typeof nodes?._createNodeBuilderState !== 'function') return null
 
@@ -57,8 +96,12 @@ export function retainBenchmarkPipelines(renderer: unknown) {
       const createState = nodeManager._createNodeBuilderState
       const stableState: NodeManager['_createNodeBuilderState'] = function (this: NodeManager, builder) {
         const state = createState.call(this, builder)
-        if (state.vertexShader !== null) state.vertexShader = canonicalizeBenchmarkBuffers(state.vertexShader)
-        if (state.fragmentShader !== null) state.fragmentShader = canonicalizeBenchmarkBuffers(state.fragmentShader)
+        if (backend.isWebGPUBackend) {
+          if (state.vertexShader !== null) state.vertexShader = canonicalizeBenchmarkBuffers(state.vertexShader)
+          if (state.fragmentShader !== null) state.fragmentShader = canonicalizeBenchmarkBuffers(state.fragmentShader)
+        } else {
+          canonicalizeGlBuffers(state)
+        }
         return state
       }
       nodeManager._createNodeBuilderState = stableState

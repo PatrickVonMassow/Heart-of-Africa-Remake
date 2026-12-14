@@ -67,7 +67,38 @@ describe('F8 settlement pipeline retention', () => {
     expect(cache.delete).toHaveBeenCalledTimes(2)
   })
 
-  it('leaves WebGL and renderers without the cache alone', () => {
+  it('matches GLSL block names to local bindings and keeps shared bindings and buffer contents', () => {
+    const { renderer } = fakeRenderer()
+    const buffer = new Float32Array([1, 2, 3])
+    const binding = {
+      name: 'NodeBuffer_67',
+      isNodeUniformBuffer: true,
+      groupNode: { shared: false },
+      buffer,
+      clone() { return { ...this } },
+    }
+    const shared = { ...binding, name: 'NodeBuffer_51', groupNode: { shared: true } }
+    const sharedGroup = { bindings: [shared] }
+    const vertexShader = 'uniform NodeBuffer_67 { vec4 buffer67[2]; };\nvec4 read() { return buffer67[0]; }'
+    const fragmentShader = 'uniform NodeBuffer_51 { vec4 buffer51[2]; };'
+    const nodes = {
+      _createNodeBuilderState: () => ({ vertexShader, fragmentShader, bindings: [sharedGroup, { bindings: [binding] }] }),
+    }
+    const retained = retainBenchmarkPipelines({ ...renderer, backend: { isWebGLBackend: true }, _nodes: nodes })!
+    const stop = retained.capture()
+    const state = nodes._createNodeBuilderState()
+    stop()
+    retained.release()
+
+    expect(state.vertexShader).toBe('uniform BenchmarkBufferBlock_0 { vec4 benchmarkBuffer_0[2]; };\nvec4 read() { return benchmarkBuffer_0[0]; }')
+    expect(state.fragmentShader).toBe(fragmentShader)
+    expect(state.bindings[0]).toBe(sharedGroup)
+    expect(state.bindings[1].bindings[0].name).toBe('BenchmarkBufferBlock_0')
+    expect(state.bindings[1].bindings[0].buffer).toBe(buffer)
+    expect(binding.name).toBe('NodeBuffer_67')
+  })
+
+  it('leaves renderers without the cache alone', () => {
     const { renderer } = fakeRenderer()
     expect(retainBenchmarkPipelines({ ...renderer, backend: { isWebGPUBackend: false } })).toBeNull()
     expect(retainBenchmarkPipelines({ backend: renderer.backend })).toBeNull()
