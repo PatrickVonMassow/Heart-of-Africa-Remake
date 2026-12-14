@@ -78,7 +78,7 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1660. Cairo playable on the low preset on the Intel Gen 8 PC: Low retune and F8 acceptance
+- [ ] 1660. Cairo playable on the low preset on the Intel Gen 8 PC: Low retune and F8 acceptance AWAITING-CONFIRMATION(2026-12-14; user-input: Shift+F8-Diagnoselauf auf dem Intel-Gen-8-PC mit Chrome und WebGPU auf dem aktuellen main-Build mit Punkt 1659, hand back: die gespeicherte Diagnose-Berichtsdatei, where: in den Chat oder nach local/, safe prepared state: Punkt 1659 ist seit 14.12. 19:09 auf main, 1660 ändert Low erst nach dem Bericht)
   Split from point 1659 (10.12.2026): part C of the user's three-run sequence; it starts only after point 1659 has landed and the user has delivered the Shift+F8 report from that build.
   Blocked on: the user's Shift+F8 run on the Intel Gen 8 PC (WebGPU) with point 1659's build.
   Final state:
