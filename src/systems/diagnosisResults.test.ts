@@ -97,8 +97,8 @@ describe('adaptive diagnosis', () => {
 })
 
 it('retains the measured workloads of both CPU arms and labels the smaller-batch comparison', () => {
-  const baseline = { draws: 30, instances: 120, buildBacklog: 0, buildFrames: 0 }
-  const smallerBatches = { draws: 50, instances: 120, buildBacklog: 0, buildFrames: 0 }
+  const baseline = { draws: 30, instances: 120, buildBacklog: 0, buildFrames: 0, groups: null }
+  const smallerBatches = { draws: 50, instances: 120, buildBacklog: 0, buildFrames: 0, groups: null }
   const [result] = diagnosisPhaseResults([
     { ...row('medium-baseline', 8, 8, 'medium'), diagnosisWork: baseline },
     { ...row('figure-instancing', 10, 10, 'medium'), diagnosisWork: smallerBatches },
