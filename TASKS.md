@@ -106,6 +106,15 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
+- [ ] 1663. F8 fixed route overruns its budget at the settlement-standing settle
+  Observed: `npm test -- benchmark --section=fixed-route` (WebGPU) is red on main since the 1661 chain: at bdad64f7c (14.12.2026 14:04, "settlement-standing remaining settle frames took 116.8 s of 300.0 s", slowest traa-off settlement-standing 9.5 fps) and on feat/1659 at 687b2078d (17:08, 111.5 s, route stopped at 300 s). Not in the classified baseline; no point owned it.
+  Final state:
+  1. The fixed-route section completes within its budget on both backends, or the budget is re-derived from a measured cause and recorded; the settlement settle no longer eats a third of the route.
+  2. Carried from point 1659 (finding of 10.12.2026, verification/1658-benchmark-restored-travel-webgpu.png): re-shoot `1659-benchmark-restored-travel-webgpu` once the route completes; if the dark square patches on the desert ground persist, fix the F8 restore path (terrain refine/preset restore) here. The WebGL 2 shot on feat/1659 at e5f40bd03 is clean.
+  Source: owner finding during point 1659 (14.12.2026).
+  Criticality: high — blocks the benchmark suite's fixed-route coverage and point 1659's restored-travel picture.
+  Bundle: Steuerung & Performance.
+
 - [ ] 1062. The position query stops answering after a language switch, and no gamepad
   evidence can be filed while it does.
   WHAT HAPPENS. Measured 06.09.2026 on TWO trees — `main` at 859aec1fd and
