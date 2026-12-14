@@ -432,6 +432,29 @@ it('starts the settlement frame count only when the settlement is mounted', asyn
   expect(phase.settleFrames).toBe(settle)
 })
 
+it.each([true, false])('uses ordinary renderer methods on both Cairo entries (WebGPU: %s)', async (webgpu) => {
+  const getForRender = () => undefined
+  const createNodeBuilderState = () => ({ vertexShader: '', fragmentShader: '' })
+  const pipelines = { getForRender, get: () => ({}), delete: () => {} }
+  const nodes = { _createNodeBuilderState: createNodeBuilderState }
+  const gl = fakeContext(42)
+  Object.assign(gl, { _pipelines: pipelines, _nodes: nodes })
+  Object.assign(gl.backend, { isWebGPUBackend: webgpu, isWebGLBackend: !webgpu })
+
+  const entries = []
+  let wasInCairo = false
+  await pump(startBenchmark({ short: true }), () => {
+    if (entries.length === 2) useUi.getState().requestBenchAbort()
+  }, () => {
+    const inCairo = useGame.getState().placeId === 'cairo'
+    if (inCairo && !wasInCairo) entries.push([pipelines.getForRender, nodes._createNodeBuilderState])
+    wasInCairo = inCairo
+  }, setImmediate)
+
+  const gameplayMethods = [getForRender, createNodeBuilderState]
+  expect(entries).toEqual([gameplayMethods, gameplayMethods])
+})
+
 it('runs the low route, the high warm-up and lever sweep, then the remaining presets', async () => {
   fakeContext(42)
   const originalFireShadows = useUi.getState().fireShadowsEnabled
