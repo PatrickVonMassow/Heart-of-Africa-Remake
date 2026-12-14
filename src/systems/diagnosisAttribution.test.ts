@@ -36,6 +36,7 @@ describe('hitch attribution', () => {
   const hitch = { ms: 240, preset: 'high', phase: 'savanna-driving', probe: 'high-baseline' }
   it('gives every hitch a cause and a fix class, invisible fixes marked', () => {
     expect(attributeHitch({ ...hitch, compiled: true })).toMatchObject({ fix: 'pipeline-precompile', invisibleFix: true })
+    expect(attributeHitch({ ...hitch, attribution: { cause: 'pipeline-compile', reason: 'r' } })).toMatchObject({ fix: 'pipeline-precompile', invisibleFix: true })
     expect(attributeHitch({ ...hitch, attribution: { cause: 'gpu', reason: 'r' } })).toMatchObject({ fix: 'gpu-quality', invisibleFix: false })
     expect(attributeHitch({ ...hitch, attribution: { cause: 'cpu', reason: 'r' },
       loaf: [{ scripts: [{ sourceFunctionName: 'buildChunk' }] }] })).toMatchObject({ fix: 'spread-frame-work', evidence: 'Long scripts: buildChunk' })

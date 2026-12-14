@@ -160,7 +160,7 @@ export interface HitchEvidence {
   preset: string
   phase: string
   probe: string
-  attribution?: { cause: 'cpu' | 'gpu' | 'presentation' | 'indeterminate'; reason: string }
+  attribution?: { cause: 'cpu' | 'gpu' | 'pipeline-compile' | 'presentation' | 'indeterminate'; reason: string }
   compiled?: boolean
   resized?: boolean
   heapBytes?: number | null
@@ -191,7 +191,7 @@ export function attributeHitch(hitch: HitchEvidence): HitchCause {
     .map((script) => script.sourceFunctionName || script.sourceURL || '').filter(Boolean)
   const make = (cause: string, fix: HitchFixClass, evidence: string): HitchCause =>
     ({ ...base, cause, fix, invisibleFix: INVISIBLE_HITCH_FIXES.includes(fix), evidence })
-  if (hitch.compiled) return make('pipeline compile', 'pipeline-precompile', 'A render or compute pipeline was created inside the gap')
+  if (hitch.compiled || hitch.attribution?.cause === 'pipeline-compile') return make('pipeline compile', 'pipeline-precompile', 'A render or compute pipeline was created inside the gap')
   if (hitch.resized) return make('render-target resize', 'streaming-off-frame', 'A render target or the canvas was resized inside the gap')
   const kind = hitch.attribution?.cause
   if (kind === 'gpu') return make('GPU work', 'gpu-quality', hitch.attribution?.reason ?? 'GPU time dominates')
