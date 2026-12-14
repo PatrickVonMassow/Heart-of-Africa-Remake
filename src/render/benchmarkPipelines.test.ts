@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import { retainBenchmarkPipelines } from './benchmarkPipelines'
+import { canonicalizeBenchmarkBuffers, retainBenchmarkPipelines } from './benchmarkPipelines'
+
+const shader = (first: number, second: number) => `
+struct NodeBuffer_${first}Struct { value: array<vec4<f32>, 6> }
+@binding(7) @group(1) var<uniform> NodeBuffer_${first}: NodeBuffer_${first}Struct;
+struct NodeBuffer_${second}Struct { value: array<vec4<f32>, 6> }
+@binding(9) @group(1) var<uniform> NodeBuffer_${second}: NodeBuffer_${second}Struct;
+fn read() -> vec4<f32> { return NodeBuffer_${first}.value[0] - NodeBuffer_${second}.value[2]; }
+`
 
 function fakeRenderer() {
   const pipeline = { usedTimes: 1, vertexProgram: { usedTimes: 1 }, fragmentProgram: { usedTimes: 1 } }
@@ -23,20 +31,31 @@ function fakeRenderer() {
   }
   cache.get(draw).pipeline = pipeline
   const backend = { isWebGPUBackend: true }
-  return { renderer: { backend, _pipelines: cache }, cache, draw, pipeline }
+  const nodes = { _createNodeBuilderState: vi.fn(() => ({ vertexShader: shader(81, 24), fragmentShader: null })) }
+  return { renderer: { backend, _pipelines: cache, _nodes: nodes }, cache, draw, nodes, pipeline }
 }
 
 describe('F8 settlement pipeline retention', () => {
+  it('gives equivalent WGSL buffer declarations the same names without changing their binding layout or use', () => {
+    expect(canonicalizeBenchmarkBuffers(shader(610655, 610736))).toBe(shader(0, 1))
+    expect(canonicalizeBenchmarkBuffers(shader(789628, 789709))).toBe(shader(0, 1))
+    expect(canonicalizeBenchmarkBuffers(shader(789628, 789709).replace('@binding(9)', '@binding(8)')))
+      .toBe(shader(0, 1).replace('@binding(9)', '@binding(8)'))
+  })
+
   it('keeps one cache reference per pipeline across cold scene mounts and releases it after F8', () => {
-    const { renderer, cache, draw, pipeline } = fakeRenderer()
+    const { renderer, cache, draw, nodes, pipeline } = fakeRenderer()
     const original = cache.getForRender
+    const createState = nodes._createNodeBuilderState
     const retained = retainBenchmarkPipelines(renderer)!
     for (let entry = 0; entry < 2; entry++) {
       const stop = retained.capture()
       expect(cache.getForRender()).toBe(pipeline)
       expect(cache.getForRender()).toBe(pipeline)
+      expect(nodes._createNodeBuilderState()).toEqual({ vertexShader: shader(0, 1), fragmentShader: null })
       stop()
       expect(cache.getForRender).toBe(original)
+      expect(nodes._createNodeBuilderState).toBe(createState)
     }
 
     cache.delete(draw)
