@@ -441,7 +441,7 @@ it.each([true, false])('uses ordinary renderer methods on both Cairo entries (We
   Object.assign(gl, { _pipelines: pipelines, _nodes: nodes })
   Object.assign(gl.backend, { isWebGPUBackend: webgpu, isWebGLBackend: !webgpu })
 
-  const entries = []
+  const entries: [typeof getForRender, typeof createNodeBuilderState][] = []
   let wasInCairo = false
   await pump(startBenchmark({ short: true }), () => {
     if (entries.length === 2) useUi.getState().requestBenchAbort()
