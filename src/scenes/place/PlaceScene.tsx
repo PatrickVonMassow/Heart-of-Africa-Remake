@@ -757,7 +757,7 @@ function Chief({
       <LimbDetailContext.Provider value={limbSegments}>
         <ColdCloaksContext.Provider value={dress}>
           <FigureLookContext.Provider value={look}>
-            <Figure cloth={robe} sex="male" age="elder" office="chief" permanentLabel />
+            <Figure benchmarkId="chief" cloth={robe} sex="male" age="elder" office="chief" permanentLabel />
           </FigureLookContext.Provider>
         </ColdCloaksContext.Provider>
       </LimbDetailContext.Provider>
@@ -2506,7 +2506,7 @@ function GizaAmbient({ anchors, placeId }: { placeId: string; anchors: Array<{ x
     // The villagers' own Figure at their stature: named under Ctrl by its role.
     return (
       <FigureLookContext.Provider value={looks[spec.cast]}>
-        <Figure cloth={spec.cloth} skin={spec.skin} sex={spec.sex} age={spec.age} role={a.role} headProp={hat} />
+        <Figure benchmarkId={`giza/${i}`} cloth={spec.cloth} skin={spec.skin} sex={spec.sex} age={spec.age} role={a.role} headProp={hat} />
       </FigureLookContext.Provider>
     )
   }

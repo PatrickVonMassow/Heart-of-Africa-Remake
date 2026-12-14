@@ -98,6 +98,23 @@ describe('scene frame ownership', () => {
     pass.dispose()
   })
 
+  it('uses the same jitter on a replayed frame regardless of the previous sequence', () => {
+    const { camera, scene, pass, owner, post, makeTemporal, draw } = fixture()
+    const temporal = makeTemporal()
+    const offsets: number[] = []
+    draw.mockImplementation((object) => {
+      if (object === scene) offsets.push(camera.view!.offsetX)
+    })
+    owner.render(post, temporal, 45)
+    owner.render(post, temporal, 51)
+    owner.render(post, temporal, 45)
+    expect(offsets[0]).not.toBe(offsets[1])
+    expect(offsets[0]).toBe(offsets[2])
+    temporal.dispose()
+    post.dispose()
+    pass.dispose()
+  })
+
   it.each(['scene', 'post'] as const)('clears jitter and velocity if the %s draw throws', (failsAt) => {
     const { camera, scene, pass, owner, post, makeTemporal, draw } = fixture()
     const temporal = makeTemporal()

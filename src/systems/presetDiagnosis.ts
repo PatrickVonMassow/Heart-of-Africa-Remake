@@ -521,6 +521,7 @@ export function diagnosisReportJson(
       'Ladder order is frozen before phase-end retries so a reload cannot change the hardware recipe of an already measured stack.',
       'Each selected preset runs every phase against its own baselines. Pooled p95/p99 take the middle row reading; shares and drops count every sampled frame.',
       'Screening order is shuffled per preset, route and pass with a fixed seed; interleaved baselines bracket drift. Follow-up rules and budgets are fixed in src/config/balance.ts before the run.',
+      'Re-measure earlier preset comparisons in settlement, night-campfire, Giza and first-person phases, including the Cairo Low retune.',
       'A route whose trigger never appears, or whose readiness times out, records an invalid row instead of a measurement. First-use costs before readiness are kept apart from the sampled frames.',
       'The game has no night: the campfire route samples the village fire in daylight. The first-person glare route cannot aim the camera at the sun.',
     ],

@@ -89,6 +89,7 @@ put it is the mistake this line exists to stop.
   4. A device loss or stall in one probe is recorded and the run resumes from its checkpoint (existing reload recovery); the report always downloads or is retrievable via ?lowDiagnosis=report.
   5. The expected run time on the Intel Gen 8 PC is shown in the progress panel up front and stays within the earlier ~2.5 h.
   Part C (Low retune and F8 acceptance) is point 1660: it needs the user's Shift+F8 run on this point's build.
+  Carried finding (agent, 10.12.2026 19:38 UTC; drained here, restored 14.12.2026): verification/1658-benchmark-restored-travel-webgpu.png at 226ce0052 (benchmark --section=fixed-route, WebGPU) shows coarse dark square patches on the Egyptian desert ground after the aborted F8 run is closed; the shot at 8c5a616 showed smooth ground. Re-shoot the same view a few seconds later; if the patches persist, fix the F8 restore path (terrain refine/preset restore) here.
   Overlaps point 1657 (Shift+F8 spike attribution); the user's three-run sequence is binding.
   QUEUE RANK (user order 10.12.2026 09:26 UTC): both requests of session 18d8ca7b go to the FRONT of the queue, directly after point 1657 and any points split off from 1657; the F8 robustness request first, this one second. "Das soll alles vorne in die Queue (nach 1657 und dessen eventuell folgende abgesplittete Tickets)."
   Source: user request of 10.12.2026 09:21 UTC via the findings carrier (session 18d8ca7b).

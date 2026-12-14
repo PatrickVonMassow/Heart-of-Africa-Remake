@@ -5,7 +5,7 @@ import type { WebGPURenderer } from 'three/webgpu'
 import App from './App'
 import { setRenderContext, type RenderContext } from './render/renderContext'
 import { useUi } from './state/ui'
-import { persistDiagnosis, reloadForDiagnosis, type DiagnosisCheckpoint } from './systems/diagnosisCheckpoint'
+import { DIAGNOSIS_CHECKPOINT_VERSION, persistDiagnosis, reloadForDiagnosis, type DiagnosisCheckpoint } from './systems/diagnosisCheckpoint'
 import { startBenchmark } from './systems/benchmarkRun'
 import { newDiagnosisRecovery } from './systems/diagnosisRecovery'
 import { diagnosisDeviceDelay } from './systems/diagnosisStartup'
@@ -53,7 +53,7 @@ withWorld()
 
 function runningCheckpoint(): DiagnosisCheckpoint {
   return {
-    version: 3, savedAt: Date.now(), status: 'running', recovery: newDiagnosisRecovery(),
+    version: DIAGNOSIS_CHECKPOINT_VERSION, savedAt: Date.now(), status: 'running', recovery: newDiagnosisRecovery(),
     metrics: {
       app: 'HOA', short: true, seed: 1, day: 1, dt: 1 / 60, frames: { settle: 2, sample: 4 },
       env: { backend: 'webgpu', adapter: '', startedAt: '2026-12-09', build: '', commit: '', userAgent: '',

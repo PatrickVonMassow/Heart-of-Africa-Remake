@@ -2709,3 +2709,11 @@ Remaining offenders (findings carrier, focus reconcile) are backlog candidates.
   nowhere on the board, so `attest` stayed red (erledigt-missing) until the
   card was inserted by hand in the Erledigt format. Infrastructure freeze: no
   new mechanism unless it recurs.
+
+- Pre-push unit gate names no failing test and keeps no log (10.12.2026): a red unit step costs a second full run (~12 min) to find the cause. Print the FAIL lines or keep the log.
+- F8 settlement probes rebuild 68 pipelines after each scene reset
+  (14.12.2026, measured on the 1661 short reports): every Cairo diagnosis
+  configuration now remounts the place, 12.1-14.9 s readiness per probe on
+  both backends (savanna 1.7-2.9 s). Simplification candidate: keep compiled
+  pipelines across the benchmark remount while still resetting scene state.
+  Re-open only if a full preset diagnosis becomes impractically long.

@@ -349,7 +349,10 @@ interface FixedClockTarget {
  * `dt` per rendered frame, whatever the frame really took. Returns the restore
  * function; the runner calls it in a `finally`.
  */
-export function installFixedClock(clock: FixedClockTarget, dt: number = BENCH_DT): () => void {
+export function installFixedClock(
+  clock: FixedClockTarget, dt: number = BENCH_DT,
+  shaderClock?: { time: number; deltaTime: number; update(): void },
+): () => void {
   const originalDelta = clock.getDelta
   const originalElapsed = clock.getElapsedTime
   const originalTime = clock.elapsedTime
@@ -364,10 +367,27 @@ export function installFixedClock(clock: FixedClockTarget, dt: number = BENCH_DT
   clock.getElapsedTime = function fixedElapsed(this: FixedClockTarget): number {
     return this.elapsedTime
   }
+  // Three's TSL animation uniforms have their own wall clock. Preserve its
+  // frame bookkeeping while giving water, smoke and fire the simulation time.
+  const updateShaderClock = shaderClock?.update
+  const shaderTime = shaderClock?.time
+  const shaderDelta = shaderClock?.deltaTime
+  if (shaderClock && updateShaderClock) {
+    shaderClock.update = () => {
+      updateShaderClock.call(shaderClock)
+      shaderClock.time = clock.elapsedTime
+      shaderClock.deltaTime = dt
+    }
+  }
   return () => {
     clock.getDelta = originalDelta
     clock.getElapsedTime = originalElapsed
     clock.elapsedTime = originalTime
+    if (shaderClock && updateShaderClock && shaderTime !== undefined && shaderDelta !== undefined) {
+      shaderClock.update = updateShaderClock
+      shaderClock.time = shaderTime
+      shaderClock.deltaTime = shaderDelta
+    }
   }
 }
 
@@ -432,6 +452,21 @@ export function sceneTriangleBreakdown(root: BenchSceneNode): Record<string, Ben
   }
   walk(root, null)
   return out
+}
+
+/** Compact scene inventory for diagnosis, whose report repeats rows in its comparisons. */
+export function sceneTriangleTotals(root: BenchSceneNode): BenchTriGroup {
+  const totals = { tris: 0, meshes: 0 }
+  const walk = (node: BenchSceneNode): void => {
+    if (node.visible === false) return
+    if (node.isMesh) {
+      totals.tris += nodeTriangles(node)
+      totals.meshes++
+    }
+    for (const child of node.children ?? []) walk(child)
+  }
+  walk(root)
+  return totals
 }
 
 // --- Report -----------------------------------------------------------------

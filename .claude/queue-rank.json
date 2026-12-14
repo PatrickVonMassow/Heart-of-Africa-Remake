@@ -874,6 +874,18 @@
       "why": "Sichtbarer Lichtfehler, aber keine Blockade; reiht sich im Bündel Sonne & Himmel hinter die laufende Performance-Arbeit",
       "origin": "machine",
       "place": "last"
+    },
+    "1659": {
+      "at": "2026-12-10T20:47:02.358Z",
+      "why": "Nutzerbefehl 10.12.2026 09:26 UTC: vorne in die Queue nach 1657/1658",
+      "origin": "user",
+      "place": "ahead"
+    },
+    "1660": {
+      "at": "2026-12-10T20:46:39.011Z",
+      "why": "split from 1659 (part C: Low retune and F8 acceptance)",
+      "origin": "machine",
+      "place": "ahead"
     }
   },
   "boundary": {
@@ -884,7 +896,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-10T19:49:40.996Z",
+    "at": "2026-12-14T15:07:25.253Z",
     "points": [
       184,
       200,
@@ -1071,7 +1083,8 @@
       1652,
       1654,
       1655,
-      1659
+      1659,
+      1660
     ]
   }
 }

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, onTestFinished, vi } from 'vitest'
 import { act, render } from '@testing-library/react'
 import { useEffect } from 'react'
 
@@ -32,6 +32,7 @@ import { SceneSwitch } from './SceneSwitch'
 import { freshGame, g } from '../test/store'
 import { useGame } from '../state/store'
 import { useUi } from '../state/ui'
+import { finishBenchmarkScene, resetBenchmarkScene } from '../state/benchmarkScene'
 
 describe('SceneSwitch', () => {
   beforeEach(() => {
@@ -80,6 +81,18 @@ describe('SceneSwitch', () => {
     expect(life.mounts).toEqual(['cairo'])
     expect(life.visits).toHaveLength(2)
     expect(life.visits[1]).toBeGreaterThan(life.visits[0])
+  })
+
+  it('remounts the same settlement for every benchmark row', () => {
+    act(() => g().enterPlace('cairo'))
+    const view = render(<SceneSwitch />)
+    onTestFinished(() => { view.unmount(); finishBenchmarkScene() })
+    const committed = vi.fn()
+    act(() => resetBenchmarkScene(undefined, committed))
+    act(() => resetBenchmarkScene(undefined, committed))
+    expect(life.mounts).toEqual(['cairo', 'cairo', 'cairo'])
+    expect(life.unmounts).toEqual(['cairo', 'cairo'])
+    expect(committed).toHaveBeenCalledTimes(2)
   })
 
   it('detaches during travel and reuses the same settlement on re-entry', () => {

@@ -40,6 +40,10 @@
     "1622": {
       "status": "absorbed",
       "why": "Split in 0a536ec0a (owner decision under the standing split rule, 03.12.2026): 1622 retitled to the low-preset triangle cut; the frame-rate target and the attribution of driving cost, CPU median and stalls moved to point 1623. The carrier tick anchors the pre-split title."
+    },
+    "1659": {
+      "status": "absorbed",
+      "why": "Split in fb11cccab (owner decision under the standing split rule, 10.12.2026): 1659 retitled to the one-run Shift+F8 coverage; the Low retune and F8 acceptance moved to point 1660. The dark-ground-patch finding drained into 1659 anchors its pre-split title; its text is carried in the 1659 body since 14.12.2026."
     }
   }
 }
