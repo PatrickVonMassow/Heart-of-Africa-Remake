@@ -49122,3 +49122,21 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Source: user request of 12.12.2026 10:46 UTC via the findings carrier (session unknown), spec cut from 9eb53c495.
   Criticality: high — user order, queue front.
   Bundle: Steuerung & Performance.
+
+- [x] 1659. Cairo playable on the low preset on the Intel Gen 8 PC: one-run Shift+F8 coverage (part B; part C split to point 1660)
+  Goal: Cairo becomes playable on the low preset on the user's Intel Gen 8 PC (WebGPU) with exactly three more user runs: one Shift+F8 run that yields everything needed to tune Low, then a Low retune, then one F8 acceptance run that must pass. No further exploratory benchmarks by the user. Prerequisite: the companion request "F8-Benchmark: Grafikgerät-Ausfall wird nicht erkannt, Abbruchgrund fehlt im Bericht, Spiel bleibt danach ohne Bild" lands first.
+  Evidence: local/sehrLangsamerPC6.json (build 3eb75d2, copy from /backup/hoa/local/). Travel phases now GPU 17-29 ms median (was 118-217 ms), savanna standing 30.8 fps, desert standing 16 fps, savanna driving 5.3 fps with a median frame gap of 124 ms not covered by CPU or GPU time (one frame 3.5 s), dressing uploads ~223 KB per frame even when standing. Cairo never measured. Walking in Cairo on Low by hand: single-digit fps with frequent hitches.
+  Final state:
+  B. Shift+F8 delivers all information for tuning Low in one run
+  1. Cairo is covered: settlement-standing and a seeded walk through Cairo on the low preset, each with its own low baseline; the travel phases stay covered.
+  2. Per phase the report attributes the frame: draw calls and triangles per scene group; CPU per game system (figures, behaviour, collision, labels, settlement update) and render submit; GPU per pass; upload bytes per group with the cause (explain the ~223 KB per frame of dressing while standing); frame-interval time not covered by CPU or GPU, split into GC/heap, pipeline compile, presentation wait and unattributed; every hitch above 100 ms attributed.
+  3. Cairo-specific low levers run as probes (at least: settlement building detail, figure count/detail, behaviour update interval, label count, settlement draw batching, shadows/lights in town) ranked by frame time saved against the Cairo low baseline.
+  4. A device loss or stall in one probe is recorded and the run resumes from its checkpoint (existing reload recovery); the report always downloads or is retrievable via ?lowDiagnosis=report.
+  5. The expected run time on the Intel Gen 8 PC is shown in the progress panel up front and stays within the earlier ~2.5 h.
+  Part C (Low retune and F8 acceptance) is point 1660: it needs the user's Shift+F8 run on this point's build.
+  Carried finding (agent, 10.12.2026 19:38 UTC; drained here, restored 14.12.2026): verification/1658-benchmark-restored-travel-webgpu.png at 226ce0052 (benchmark --section=fixed-route, WebGPU) shows coarse dark square patches on the Egyptian desert ground after the aborted F8 run is closed; the shot at 8c5a616 showed smooth ground. Re-shoot the same view a few seconds later; if the patches persist, fix the F8 restore path (terrain refine/preset restore) here.
+  Overlaps point 1657 (Shift+F8 spike attribution); the user's three-run sequence is binding.
+  QUEUE RANK (user order 10.12.2026 09:26 UTC): both requests of session 18d8ca7b go to the FRONT of the queue, directly after point 1657 and any points split off from 1657; the F8 robustness request first, this one second. "Das soll alles vorne in die Queue (nach 1657 und dessen eventuell folgende abgesplittete Tickets)."
+  Source: user request of 10.12.2026 09:21 UTC via the findings carrier (session 18d8ca7b).
+  Criticality: high — user order, queue front after 1657.
+  Bundle: Steuerung & Performance.
