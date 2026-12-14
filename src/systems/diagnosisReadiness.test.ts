@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { coldCost, readinessVerdict, rowValidity, trackAssetLoads } from './diagnosisReadiness'
+import { coldCost, diagnosisReplayFrame, readinessVerdict, rowValidity, trackAssetLoads } from './diagnosisReadiness'
 
 const ready = { sceneMounted: true, pipelinesPending: 0, assetsPending: 0, missing: [], stable: true }
 
 describe('readiness proof', () => {
+  it('reserves a fixed longer replay for places with deferred links', () => {
+    expect(diagnosisReplayFrame(true, false)).toBe(16)
+    expect(diagnosisReplayFrame(true, true)).toBe(96)
+    expect(diagnosisReplayFrame(false, true)).toBe(144)
+  })
+
   it('samples only when objects draw, pipelines and assets are ready and triggers are met', () => {
     expect(readinessVerdict(ready)).toEqual({ state: 'ready' })
     expect(readinessVerdict({ ...ready, pipelinesPending: 2, assetsPending: 1, missing: ['grass fire not burning'] })).toEqual({

@@ -18,6 +18,14 @@ export type ReadinessVerdict =
   | { state: 'ready' }
   | { state: 'waiting'; blockers: string[] }
 
+/** WebGL releases linked programs over successive frames. A freshly mounted
+ * Cairo stable baseline took 71 frames, including its initial geometry settle.
+ * Leave room for that queue before sampling any configuration of the phase. */
+export function diagnosisReplayFrame(short: boolean, deferredPlaceLinks: boolean): number {
+  if (deferredPlaceLinks) return short ? 96 : 144
+  return short ? 16 : 45
+}
+
 export function readinessVerdict(reading: ReadinessReading): ReadinessVerdict {
   const blockers = [
     reading.sceneMounted ? '' : 'scene not mounted',

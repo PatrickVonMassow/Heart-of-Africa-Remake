@@ -105,7 +105,7 @@ import { diagnosisLadder, diagnosisPhaseResults } from './diagnosisResults'
 import { analyseRow, planPresetFollowUps } from './diagnosisAnalysis'
 import type { AttributionFrame } from './diagnosisAttribution'
 import { cpuReference, estimateRefreshHz } from './diagnosisDesign'
-import { coldCost, readinessVerdict, rowValidity, trackAssetLoads, type ReadinessVerdict } from './diagnosisReadiness'
+import { coldCost, diagnosisReplayFrame, readinessVerdict, rowValidity, trackAssetLoads, type ReadinessVerdict } from './diagnosisReadiness'
 import { diagnosisRoutePlan, diagnosisRunRoutes, missingTriggers, type DiagnosisRoute } from './diagnosisRoutes'
 import { diagnosisSceneMismatch } from './diagnosisSceneRepeat'
 import { devAssert } from './devAssert'
@@ -1049,7 +1049,7 @@ async function runBenchmark(
         const maxFrames = Math.max(triggerFrames, diagnosisReadinessFrames(budget.maxFrames, backend === 'webgl2', diagnosisProbe))
         // Sample at a fixed point in the replay. A cold pipeline can keep
         // warming beyond it, but the sample must then come from a fresh replay.
-        const preRoll = short ? 16 : 45
+        const preRoll = diagnosisReplayFrame(short, placePhase && backend === 'webgl2' && pipelines !== null)
         const sceneFrame = () => Math.round(ctx.clock.elapsedTime / BENCH_DT)
         let verdict: ReadinessVerdict | null = null
         let fireTries = 0
