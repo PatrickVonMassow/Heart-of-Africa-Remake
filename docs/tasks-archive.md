@@ -49105,3 +49105,20 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Source: user request of 10.12.2026 09:21 UTC via the findings carrier (session 18d8ca7b).
   Criticality: high — user order, queue front after 1657.
   Bundle: Steuerung & Performance.
+
+- [x] 1661. F8-Benchmark: Jede Einstellung misst dieselbe Szene
+  **F8-Benchmark: Jede Einstellung misst dieselbe Szene** — every configuration of the F8 benchmark / preset diagnosis (`src/systems/benchmarkRun.ts`) starts from an identical scene state, so configurations are compared under identical conditions.
+  Observed problem: The user noticed (12.12.2026) a design flaw: switching graphics settings does not reset the scene, so one setting may be measured while much expensive activity happens and another while little does. Measured on the main-PC report: identical settings produce up to 37 % different scene triangle counts in dynamic phases. Cause: the animation clock carries over between configs (documented as "Not pinned"), Cairo probes continue without any reset (continuingCairo), and streaming caches stay warm. All preset/lever comparisons in dynamic phases are therefore confounded.
+  Final state:
+  1. Before EVERY measured configuration (probe, baseline repeat, ladder step, follow-up, preset pass), not only once per phase, the runner resets: the frame clock's elapsed/animation time to a fixed value, the game random seed (route seed or BENCH_SEED), wildlife/herd/inhabitant/agent spawns and their positions, fire/particle state, and the travel terrain/dressing streaming state, so the streamed set is the same every time (no warm-cache drift).
+  2. The settlement continuation shortcut (`continuingCairo`, benchmarkRun.ts ~L957) is removed or replaced by an equivalent full reset: every Cairo/settlement configuration starts from the same entry state.
+  3. The "Not pinned" caveat in the benchmarkRun.ts header comment is resolved and reworded to the new guarantee.
+  4. Invariant: repeated runs of the same configuration within one phase (baseline, baseline-iN, -middle, -end, -drift) must produce identical `sceneTriangles` (and draw calls). A deviation marks the row invalid in the report (reason named) instead of counting it; dev mode asserts loudly.
+  5. The added runtime per full run is measured on a short run and stated in the commit/report; if it grows strongly, report the figure. Do not quietly skip resets to save time.
+  Evidence (main-PC run, local/hauptPC.json, 11.12.2026): same setting, different scene, by triangles: medium settlement-standing 833,755–1,141,877 (+37 %), medium night-campfire 1,280,761–1,602,679 (+25 %), medium first-person-glare 780,191–982,599 (+26 %), medium giza 260,485–315,493 (+21 %), low savanna-standing falling steadily 257,794 → 249,322. Desert-standing (static scene) is constant, which shows the drift comes from scene dynamics, not from measurement noise.
+  Tests: Vitest for the per-probe reset (clock, seed, spawns) and the same-config invariant/invalid marking; a Playwright benchmark run (short) asserting identical sceneTriangles across baseline repeats in a settlement phase and a savanna phase.
+  Follow-up note: conclusions drawn from preset comparisons in settlement, night-campfire, giza and first-person phases (e.g. the Cairo Low retune 1659/1660) should be re-measured after this lands; record this in the report, do not reopen those points automatically.
+  QUEUE RANK (user order 12.12.2026 11:43 "ganz vorne in der Queue"): at the very front, ahead of everything open. Edits src/systems/benchmarkRun.ts and the diagnosis files that 1659/1660 also reach, so it is not worked beside them; it runs before them. Approved: "ja, freigegeben".
+  Source: user request of 12.12.2026 10:46 UTC via the findings carrier (session unknown), spec cut from 9eb53c495.
+  Criticality: high — user order, queue front.
+  Bundle: Steuerung & Performance.
