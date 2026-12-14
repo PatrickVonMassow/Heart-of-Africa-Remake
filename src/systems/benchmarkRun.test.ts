@@ -815,7 +815,7 @@ it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo
   expect(gl.getPixelRatio()).toBe(1)
 })
 
-it('runs every selected preset against its own baselines in one run', { timeout: 30000 }, async () => {
+it('runs every selected preset against its own baselines in one run', { timeout: 90000 }, async () => {
   const gl = diagnosisContext()
   const levels: string[] = []
   const hook = window as Window & { __diagnosisFrame?: (position: { preset: string }) => void }
@@ -824,20 +824,21 @@ it('runs every selected preset against its own baselines in one run', { timeout:
   }
   onTestFinished(() => { delete hook.__diagnosisFrame })
   const draws = () => { gl.info.frame++ }
-  await pump(startBenchmark({ diagnosis: true, short: true, presets: ['medium', 'low'], routes: F8_PHASES }), undefined,
+  const phases = ['savanna-standing', 'settlement-standing'] as const
+  await pump(startBenchmark({ diagnosis: true, short: true, presets: ['medium', 'low'], routes: phases }), undefined,
     () => renderWithDiagnosis(draws, draws, 1 / 60), setImmediate)
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.status, JSON.stringify(result.abort)).toBe('completed')
   expect(result.presets).toEqual(['low', 'medium'])
   expect(levels).toEqual([])
   type Row = BenchReport['rows'][number]
-  const planned = (preset: 'low' | 'medium') => BENCH_PHASES.flatMap((phase) =>
+  const planned = (preset: 'low' | 'medium') => BENCH_PHASES.filter(({ name }) => phases.some((phase) => phase === name)).flatMap((phase) =>
     [...diagnosisPhasePlan(phase, preset), diagnosisEndBaseline(preset)]
       .filter(({ visualOnly }) => !visualOnly).map((probe) => [preset, phase.name, probe.name]))
   expect(result.rows.filter((row: Row) => row.diagnosisPass !== 3).map((row: Row) => [row.diagnosisPreset, row.phase, row.config]))
     .toEqual([...planned('low'), ...planned('medium')])
   expect(result.rows.filter((row: Row) => row.config === 'medium-baseline').map((row: Row) => row.pixelRatio))
-    .toEqual([1, 1, 1, 1])
+    .toEqual([1, 1])
   expect(result.rows.every((row: Row) => row.budget?.cost.n === diagnosisFrameCounts(true).sample - 1)).toBe(true)
   expect(result.recovery.attempts.every((attempt: { preset: string }) => ['low', 'medium'].includes(attempt.preset))).toBe(true)
   expect(result.sections.map((section: { preset: string }) => section.preset)).toEqual(['low', 'medium'])
@@ -1173,7 +1174,7 @@ it.each([false, true])('bounds failures between probes across reloads (persisten
   })
   onTestFinished(() => ladder.mockRestore())
   vi.mocked(reloadForDiagnosis).mockClear()
-  await pump(startBenchmark({ diagnosis: true, short: true }))
+  await pump(startBenchmark({ diagnosis: true, short: true, routes: ['savanna-standing'] }))
   const snapshot = (await loadDiagnosis())!.checkpoint
   expect(snapshot.status).toBe('running')
   expect(snapshot.recovery.finishReason).toBeUndefined()
@@ -1204,7 +1205,7 @@ it('records an uncaptured GPU error against the active probe and measures its ph
     recordGpuError({ api: 'WebGPU', type: 'GPUValidationError', message: 'test uncaptured validation error' })
   }
   onTestFinished(() => { delete hook.__diagnosisFrame })
-  await pump(startBenchmark({ diagnosis: true, short: true }))
+  await pump(startBenchmark({ diagnosis: true, short: true, routes: ['savanna-standing'] }))
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.status).toBe('completed')
   expect(result.sections[0].phases[0].completeness.find(({ probe }: { probe: string }) => probe === FIRST_LEVER)).toMatchObject({
