@@ -777,43 +777,51 @@ if (section('preset-diagnosis')) {
     await page.evaluate(() => JSON.parse(window.__ui.getState().benchReport.json).status === 'completed'))
 }
 
-// Exercise the real render and export path before the longer regression's
-// multi-preset route. Escape at the middle baseline: the screening order is
-// shuffled, so only then are all savanna pass-1 probes and pictures captured.
 if (section('same-scene-repeats')) {
   const backend = isWebGPU ? 'webgpu' : 'webgl'
-  await page.evaluate(async () => {
-    const { startBenchmark } = await import('/src/systems/benchmarkRun.ts')
-    void startBenchmark({ diagnosis: true, short: true, presets: ['medium'], routes: ['savanna-standing', 'settlement-standing'] })
-  })
-  await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null,
-    { timeout: 900000, polling: 500 })
-  const raw = await page.evaluate(() => window.__ui.getState().benchReport.json)
-  const report = JSON.parse(raw)
   const output = new URL('../../local/verify-diagnosis/', import.meta.url)
   await mkdir(output, { recursive: true })
-  const reportPath = fileURLToPath(new URL(`${report.env.commit}-${backend}-same-scene.json`, output))
-  await writeFile(reportPath, raw)
-  console.log(`SAME-SCENE REPORT ${reportPath} (${report.durationMs} ms)`)
-  check('short same-scene diagnosis completes', report.status === 'completed', JSON.stringify(report.abort))
   for (const phase of ['savanna-standing', 'settlement-standing']) {
+    await page.evaluate(async (phase) => {
+      const { startBenchmark } = await import('/src/systems/benchmarkRun.ts')
+      let secondRepeat = false
+      window.__diagnosisProbeError = ({ probe }) => {
+        if (secondRepeat && probe !== 'medium-baseline-i2') {
+          delete window.__diagnosisProbeError
+          window.__ui.getState().requestBenchAbort()
+        }
+        if (probe === 'medium-baseline-i2') secondRepeat = true
+      }
+      void startBenchmark({ diagnosis: true, short: true, presets: ['medium'], routes: [phase] })
+    }, phase)
+    await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null,
+      { timeout: 360000, polling: 500 })
+    const raw = await page.evaluate(() => window.__ui.getState().benchReport.json)
+    const report = JSON.parse(raw)
+    const reportPath = fileURLToPath(new URL(`${report.env.commit}-${backend}-same-scene-${phase}.json`, output))
+    await writeFile(reportPath, raw)
+    console.log(`SAME-SCENE REPORT ${reportPath} (${report.durationMs} ms)`)
     const baselines = report.rows.filter((row) => row.phase === phase && /^medium-baseline(?:$|-)/.test(row.config))
-    const mismatches = (report.recovery.invalidRows ?? []).filter((row) => row.phase === phase && /^medium-baseline(?:$|-)/.test(row.probe))
+    const mismatches = (report.recovery.invalidRows ?? []).filter((row) => /^medium-baseline(?:$|-)/.test(row.probe))
     const first = baselines[0]
     check(`${phase} baseline repeats agree on scene triangles and draw calls`,
-      baselines.some(({ config }) => config === 'medium-baseline-end') &&
-      baselines.some(({ config }) => config === 'medium-baseline-middle') &&
+      report.abort?.reason === 'escape' &&
+      ['medium-baseline', 'medium-baseline-i1', 'medium-baseline-i2'].every((name) =>
+        baselines.some(({ config }) => config === name)) &&
       Object.keys(first?.sceneTriangles ?? {}).length > 0 && mismatches.length === 0 &&
       baselines.every(({ sceneTriangles, triangles, drawCalls }) => triangles === first.triangles &&
         drawCalls === first.drawCalls && JSON.stringify(Object.entries(sceneTriangles).sort()) ===
         JSON.stringify(Object.entries(first.sceneTriangles).sort())),
       JSON.stringify({ counts: baselines.map(({ config, triangles, drawCalls }) => ({ config, triangles, drawCalls })), mismatches }))
+    await frameShutter(page, OUT)(`1661-benchmark-${phase}-${backend}`, {
+      element: '.bench-report', label: `the short diagnosis report for ${phase}`,
+    })
   }
-  await frameShutter(page, OUT)(`1661-benchmark-same-scene-${backend}`, {
-    element: '.bench-report', label: 'the short diagnosis results for savanna and Cairo',
-  })
 }
 
+// Exercise the real render and export path before the longer regression's
+// multi-preset route. Escape at the middle baseline: the screening order is
+// shuffled, so only then are all savanna pass-1 probes and pictures captured.
 if (section('diagnosis-pictures')) {
   const backend = isWebGPU ? 'webgpu' : 'webgl'
   await page.evaluate(async () => {

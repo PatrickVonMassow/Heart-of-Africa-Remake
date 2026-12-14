@@ -2,6 +2,7 @@
 // samples. R3F's frame hooks are replaced by a pump this test drives.
 
 import { BoxGeometry, Group, Mesh, Scene } from 'three/webgpu'
+import { setImmediate } from 'node:timers/promises'
 import { enableAsyncPipelineCompile } from '../render/asyncPipelines'
 import { renderWithDiagnosis } from '../render/diagnosisRender'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -92,18 +93,19 @@ async function pump(
   run: Promise<void>,
   onFrame: (n: number) => void | Promise<void> = () => {},
   render: (n: number) => void = () => {},
+  nextFrame = () => new Promise<unknown>((resolve) => setTimeout(resolve, 0)),
 ): Promise<number> {
   let settled = false
   void run.then(() => (settled = true))
   let n = 0
-  while (!settled && n < 9000) {
+  while (!settled && n < 25000) {
     n++
     await onFrame(n)
     for (const cb of [...before]) cb()
     getRenderContext()?.clock.getDelta()
     render(n)
     for (const cb of [...after]) cb()
-    await new Promise((r) => setTimeout(r, 0))
+    await nextFrame()
   }
   await run
   return n
@@ -783,7 +785,7 @@ it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo
     gl.info.frame++
   }
   await pump(startBenchmark({ diagnosis: true, short: true, routes: F8_PHASES }), () => { now += 16 },
-    () => renderWithDiagnosis(draws, draws, 1 / 60))
+    () => renderWithDiagnosis(draws, draws, 1 / 60), setImmediate)
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.kind).toBe('preset-diagnosis')
   expect(result.status, JSON.stringify(result.abort)).toBe('completed')
@@ -823,7 +825,7 @@ it('runs every selected preset against its own baselines in one run', { timeout:
   onTestFinished(() => { delete hook.__diagnosisFrame })
   const draws = () => { gl.info.frame++ }
   await pump(startBenchmark({ diagnosis: true, short: true, presets: ['medium', 'low'], routes: F8_PHASES }), undefined,
-    () => renderWithDiagnosis(draws, draws, 1 / 60))
+    () => renderWithDiagnosis(draws, draws, 1 / 60), setImmediate)
   const result = JSON.parse(useUi.getState().benchReport!.json)
   expect(result.status, JSON.stringify(result.abort)).toBe('completed')
   expect(result.presets).toEqual(['low', 'medium'])

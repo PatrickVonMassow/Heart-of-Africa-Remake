@@ -196,6 +196,7 @@ function deviceLostReason(): string | null {
  *  hang the overlay forever. */
 const FRAME_STALL_MS = 20000
 const PHASE_WAIT_MS = 120000
+class DiagnosisLateReadiness extends Error {}
 
 /** Guards a second run: the HUD checks the UI store, this catches the rest. */
 let running = false
@@ -941,6 +942,7 @@ async function runBenchmark(
     phase: BenchPhase,
     measured: boolean,
     diagnosisProbe?: DiagnosisProbe,
+    warmed = false,
   ): Promise<DiagnosisMedia | undefined> => {
     if (!diagnosisProbe) benchmarkPosition = {
       config: config.name, phase: phase.name, stage: 'setup', warmupPass: !measured,
@@ -1045,6 +1047,10 @@ async function runBenchmark(
         let ready = false
         const triggerFrames = route?.screening === 'scene' ? DIAGNOSIS_ANALYSIS.triggerFrames[short ? 'short' : 'full'] : 0
         const maxFrames = Math.max(triggerFrames, diagnosisReadinessFrames(budget.maxFrames, backend === 'webgl2', diagnosisProbe))
+        // Sample at a fixed point in the replay. A cold pipeline can keep
+        // warming beyond it, but the sample must then come from a fresh replay.
+        const preRoll = short ? 16 : 45
+        const sceneFrame = () => Math.round(ctx.clock.elapsedTime / BENCH_DT)
         let verdict: ReadinessVerdict | null = null
         let fireTries = 0
         await waitReadiness(maxFrames, () => {
@@ -1065,10 +1071,17 @@ async function runBenchmark(
             sceneMounted: warm || (placePhase ? settlementMounted() : sceneNodes.getObjectByName('travel-terrain') !== undefined),
             pipelinesPending: state ? state.pending + state.queued : 0, assetsPending: assets.pending(), missing, stable: ready,
           })
-        }, () => ready)
+        }, () => ready && sceneFrame() >= preRoll)
         const coldEntry = cold?.finish(phase.name, diagnosisProbe.name)
         cold = null
         if (coldEntry) (recovery.coldCosts ??= []).push(coldEntry)
+        if (ready && sceneFrame() > preRoll) {
+          if (!warmed) throw new DiagnosisLateReadiness()
+          const detail = `The scene was ready at frame ${sceneFrame()}; sampling starts after frame ${preRoll}`
+          ;(recovery.invalidRows ??= []).push({ preset: diagnosisPreset, phase: phase.name, probe: diagnosisProbe.name,
+            pass: diagnosisProbe.pass ?? 1, valid: false, reason: 'readiness-timeout', detail })
+          throw new DiagnosisWaitTimeout(`diagnosis: ${detail}`)
+        }
         if (!ready) {
           // The row is invalid: recorded with its reason, never sampled as if ready.
           const validity = rowValidity(false, verdict)
@@ -1452,7 +1465,14 @@ async function runBenchmark(
         const device = (ctx.gl.backend as unknown as { device?: GPUDevice }).device
         const scope = probeGpuErrors = captureDiagnosisGpuErrors(device)
         try {
-          media = await runPhase({ name: probe.name, flags: {} }, ++index, phase, true, probe)
+          const config = { name: probe.name, flags: {} }
+          const configIndex = ++index
+          try {
+            media = await runPhase(config, configIndex, phase, true, probe)
+          } catch (error) {
+            if (!(error instanceof DiagnosisLateReadiness)) throw error
+            media = await runPhase(config, configIndex, phase, true, probe, true)
+          }
           const scoped = await waitDiagnosis('pipeline-compile', scope.finish)
           if (scoped) throw scoped
         } finally {

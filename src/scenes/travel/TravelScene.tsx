@@ -1127,9 +1127,11 @@ function Sun() {
   // Only the cascades the view can sample re-render (point 1524), selected on
   // THIS frame's camera: after the follow (priority 0), before the post render.
   // The travel ground never lies below sea level, the plane measured against.
-  useTimedFrame('scene-misc', ({ camera, gl }) => {
+  useTimedFrame('scene-misc', ({ camera, clock, gl }, delta) => {
     const interval = useUi.getState().diagnosisRender?.sunShadowInterval ?? 1
-    const cascadesInUse = updateCascadeSkip(csm, camera as THREE.PerspectiveCamera, 0, (gl as unknown as THREE.WebGPURenderer).info.frame % interval === 0)
+    const frame = benchmarkSceneRevision() === 0 ? (gl as unknown as THREE.WebGPURenderer).info.frame :
+      Math.round(clock.elapsedTime / delta)
+    const cascadesInUse = updateCascadeSkip(csm, camera as THREE.PerspectiveCamera, 0, frame % interval === 0)
     // CSM copies the source shadow into its own lights at initialization.
     // Resolution changes on subsequent probes must reach those copies too.
     for (const cascade of csm.lights) {
