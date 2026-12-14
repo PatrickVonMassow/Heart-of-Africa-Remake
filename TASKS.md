@@ -4910,3 +4910,16 @@ put it is the mistake this line exists to stop.
   Verifiable: Vitest for any pure light-level logic; picture check of the Rosetta day/dusk pair on both backends.
   Source: agent finding of 10.12.2026 01:36 UTC via the findings carrier (point 1632 picture check).
   Bundle: Sonne & Himmel.
+
+- [ ] 1662. Landing leaves no Erledigt card after settling the now-card
+  Observed: landing 1661 (14.12.2026) — `land-point.mjs` step `board` settled the now-card first, then the
+  synced audit failed with `erledigt-missing`; `board.mjs done|now|promote 1661` all refuse (no current-work
+  or queue card), so no board command can write the Erledigt card. Reproduced by the next session, which had
+  to insert the card into `.batch-dashboard.html` by hand before `board.mjs attest` passed.
+  Impact: a real blockade of every landing's board step (infrastructure freeze exception).
+  Final state: the landing writes the Erledigt card (with start – end meta) for the point it lands before or
+  while settling the now-card, or `board.mjs done <N>` accepts a just-ticked point without a current card;
+  `board.mjs attest` passes after a landing without hand edits.
+  Verifiable: a Vitest case in the board core reproducing the landing order.
+  Source: agent finding of 14.12.2026 15:25 UTC via the findings carrier, reproduced 14.12.2026 15:28 UTC.
+  Bundle: Testinfrastruktur.
