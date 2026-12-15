@@ -96,6 +96,7 @@ put it is the mistake this line exists to stop.
   Source: owner review of point 1663 (14.12.2026); split from 1663's final state 2, which assumed an F8 restore cause.
   Criticality: medium — visible on the everyday backend during ordinary travel.
   Bundle: Sonne & Himmel.
+  Diagnosis so far (main chain, 14.12.2026; probes and frames in local/1664-evidence/, NOTES.md there): REPRODUCED on the verify WebGPU lane at an 1800x1125 viewport, travel zoom 2, seed 42, start Cairo (probe local/1664-evidence/probe1664z5.mjs): hard-edged square shadow texels (~8 screen px) on the Red Sea hill slopes; shadows-off is smooth. Refuted: the cascade skip (blocks persist with balance.shadowCascadeSkip.enabled=false) and self-shadow acne (blocks persist with normalBias 1.5 texel and 4x depth bias). Leading candidate: the terrain's legitimate slope shadows printed UNFILTERED — three's ShadowNode.js (~422-435) sets the shadow depthTexture to NearestFilter unless renderer.hasCompatibility(TEXTURE_COMPARE); WebGL 2 always answers true, WebGPUBackend answers false only for an Android user agent. Measure first on the verify lane: navigator.userAgent and the cascade depthTexture min/magFilter; if Nearest is not the case, check whether the device lacks filterable depth compare.
 
 - [ ] 1062. The position query stops answering after a language switch, and no gamepad
   evidence can be filed while it does.
