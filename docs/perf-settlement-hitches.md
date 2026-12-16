@@ -168,6 +168,25 @@ The 313.8 ms frame interval in `shadows-off` was outside the measured CPU
 span. The browser receipt was red for two GPU timestamp checks charged to
 point 1012 because the adapter lacked `timestamp-query`.
 
+A second Playwright run used full-length phases at 2752 × 1152, DPR 1.25, and
+the four original route phases. It narrowed the sweep to the affected
+configurations, the baseline and Low. All 24 rows completed without a
+reported issue. Each Cairo row included 149 CPU samples.
+
+| F8 configuration | Peak node-build time before sampling (ms) | Standing CPU max (ms) |
+| --- | ---: | ---: |
+| `baseline` | 701.7 | 20.6 |
+| `shadows-off` | 546.9 | 23.6 |
+| `shadow-half` | 702.3 | 20.4 |
+| `all-off` | 556.8 | 16.5 |
+| `high-preset` | 687.1 | 21.3 |
+
+These are Cairo entry rebuilds. F8 applies each config in travel before the
+settlement entry. No node builds appeared in the Cairo sampling windows.
+The benchmark now records a failed phase if readiness reaches its cap and
+omits that phase's standing sample. The live setting change still incurs the
+one-off shader-node rebuild.
+
 ## Acceptance evidence pending
 
 - User lane. Repeat the full sweep on schnellerPC at the original 2752 × 1152

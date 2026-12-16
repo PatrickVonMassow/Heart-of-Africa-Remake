@@ -197,8 +197,8 @@ export function benchFrameCounts(short: boolean): BenchFrameCounts {
 /** Settlement readiness (point 1561): after the fixed settle the settlement
  *  phase keeps running UNMEASURED frames until the drawn triangle count has
  *  held within `tolerance` for `stableFrames` frames — a half-built walkable
- *  scene must never be sampled. `maxFrames` caps the wait; a row that hit it is
- *  flagged `readyTimeout`. Calibratable estimates. */
+ *  scene must never be sampled. `maxFrames` caps the wait; a phase that hits it
+ *  is recorded as a failure. Calibratable estimates. */
 export function benchReadyBudget(short: boolean): { stableFrames: number; tolerance: number; maxFrames: number } {
   return short ? { stableFrames: 6, tolerance: 0.02, maxFrames: 180 } : { stableFrames: 12, tolerance: 0.02, maxFrames: 600 }
 }

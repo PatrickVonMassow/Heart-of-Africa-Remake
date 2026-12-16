@@ -432,6 +432,53 @@ it('starts the settlement frame count only when the settlement is mounted', asyn
   expect(phase.settleFrames).toBe(settle)
 })
 
+it.each([true, false])('prices Cairo only after a shadow rebuild settles (completes: %s)', async (completes) => {
+  const gl = fakeContext(42)
+  let finishCompile: (() => void) | undefined
+  const backend = Object.assign(gl.backend, {
+    createRenderPipeline: (_object: unknown, pending: unknown[] | null) => {
+      pending?.push(new Promise<void>((resolve) => { finishCompile = resolve }))
+    },
+  })
+  const pipelines = enableAsyncPipelineCompile(backend)!
+  let now = 100
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  onTestFinished(() => { finishCompile?.(); pipelines.restore(); clock.mockRestore() })
+
+  const { settle, sample } = benchFrameCounts(true)
+  let cairoFrames = 0
+  await pump(startBenchmark({ short: true }), () => {
+    now += 16
+  }, () => {
+    const progress = useUi.getState().benchProgress
+    const switchingShadows = progress?.config === 'shadows-off' && progress.phase === 'settlement-standing'
+    if (switchingShadows) {
+      cairoFrames++
+      if (cairoFrames === settle + 1) backend.createRenderPipeline({}, null)
+      if (cairoFrames === settle + 20 && completes) finishCompile?.()
+    } else {
+      finishCompile?.()
+    }
+    now += pipelines.state().pending > 0 ? 500 : 2
+  }, setImmediate)
+
+  const result = report()
+  const row = result.rows.find(({ config, phase }) => config === 'shadows-off' && phase === 'settlement-standing')
+  if (completes) {
+    expect(result.issues).toEqual([])
+    expect(row).toMatchObject({ readyTimeout: false, cpu: { max: 2, n: sample - 1 } })
+  } else {
+    expect(row).toBeUndefined()
+    expect(result.issues).toEqual([expect.objectContaining({
+      config: 'shadows-off', phase: 'settlement-standing', stage: 'readiness', status: 'failed',
+      reason: 'Settlement pipelines or geometry did not stabilize before the frame limit',
+    })])
+    expect(result.rows).toContainEqual(expect.objectContaining({
+      config: 'shadow-half', phase: 'settlement-standing', readyTimeout: false,
+    }))
+  }
+})
+
 it.each([true, false])('uses ordinary renderer methods on both Cairo entries (WebGPU: %s)', async (webgpu) => {
   const getForRender = () => undefined
   const createNodeBuilderState = () => ({ vertexShader: '', fragmentShader: '' })
