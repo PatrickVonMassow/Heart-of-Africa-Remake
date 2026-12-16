@@ -88,13 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1590. Errand water carrier sets off standing on the river surface
-  Source: finding 25.11.2026 from the picture check of point 1587 (feat/1587-resume-knee-steps 5aae342d1/ebf527500), captures verification/1582-set-off-1..4{,-webgl2}.png, both backends identical: the adult filmed setting off from her errand stop at the Bambara village bank stands and walks on the open river surface a few metres out from the brown bank, feet on the water plane. design.md §19.5: water is for crossing, not for lingering. Not caused by 1587 (knee-only change).
-  Final state: the errand stop and the walk from it lie on land (or the villager visibly wades with the water plane covering the feet, if the stop is a designed wading stand); no villager stands on top of the water surface.
-  Verifiable: Vitest that no errand stop of the village layout lies on a water cell; the set-off captures of polish-villagers --section=adult-errands on both backends show the feet on the bank.
-  Criticality: medium - a villager visibly walking on the river in a filmed village view.
-  Bundle: Dorfleben.
-
 - [ ] 1242. The river beyond the plate rim is a different, darker water than at the bank (both backends)
   MEASURED 30.09.2026 07:14Z, `VERIFY_GL=webgl npm test -- polish --section=adult-errands` on feat/1152 6922bdb2c: `the water beyond the plate's rim is the SAME water as the water at the bank (<= 12/255 per channel)` RED, far 11/92/104 against near 139/157/147, median step 127.5; its sibling `the handover zone itself carries neither band's edge` RED, median step 68.3. This is a STEADY red, not point 568's rotation (568 straddled 12-19): the same pair was red at step 99.6-126.1 in the LARGE runs of 26.09 and 28.09 (on both backends at 28.09 18:09Z and 21:55Z). On WebGPU the check was green on feat/1152 at 05:07Z, after point 1151's sky/water fix. Point 1152 (foam patches) did not cause it.
   ALSO RED ON WebGPU, measured 02.10.2026: the same pair red in the full `polish-villagers` pass on feat/1108 d6a9d37aa (median step 148.8 / 75.9; WebGL 2 25.1 / 12.5) and already on feat/1117 06312849a at 19:52Z (step 133.2) — before point 1108, which only moves the errand shots' cameras.
