@@ -20,6 +20,10 @@ describe('figureStance', () => {
     expect(figureStance({ x: -4.25, z: 6.5 })).toEqual([-4.25, 0, 6.5])
   })
 
+  it('uses the riverbed height when the figure stands in the shallows', () => {
+    expect(figureStance({ x: -4.25, z: 6.5 }, -0.37)).toEqual([-4.25, -0.37, 6.5])
+  })
+
   it('never yields the unplaced transform for a spot away from the middle', () => {
     const spot = { x: 0.4, z: -3.2 }
     const [x, y, z] = figureStance(spot)

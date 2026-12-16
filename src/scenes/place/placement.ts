@@ -38,8 +38,8 @@ export const UNPLACED_EPS = 1e-3
  * it. Every vignette creates its figures through this, so no figure exists for
  * even one frame at a transform no placement wrote.
  */
-export function figureStance(spot: PlaceSpot): [number, number, number] {
-  return [spot.x, 0, spot.z]
+export function figureStance(spot: PlaceSpot, groundY = 0): [number, number, number] {
+  return [spot.x, groundY, spot.z]
 }
 
 /**

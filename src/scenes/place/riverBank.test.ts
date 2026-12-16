@@ -25,7 +25,7 @@ import { bankDrawnReach, insidePlace, isOutsidePlace, maxBoundaryRadius, groundP
 import { PLACE_RADIUS, WATER_STAND_WORK_RING } from './layout'
 import { WORK_ARRIVE_RADIUS } from './adultWork'
 import { sharedLayout } from './layoutHarness'
-import { wadeRing } from './fillJar'
+import { fillJarPoint, JAR_HEIGHT, wadeRing } from './fillJar'
 import { resolveMove, PLAYER_RADIUS, WALKER_RADIUS, standingClear } from './collision'
 import { buildPlaceNavGrid, findPlaceRoute } from './routing'
 import { PLACES, RIVERS, VILLAGE_RIVER_CLEARANCE_DEG, placeById, latLonToWorld } from '../../world/geo'
@@ -481,6 +481,17 @@ describe('the water carrier fills his jar at the waterline (work-order 1087)', (
     expect(footOut).toBeLessThan(bank.walkEdge)
     // The two lie on one bearing: the carrier walks straight down to the water.
     expect(Math.atan2(foot.z, foot.x)).toBeCloseTo(Math.atan2(bankFillSpot(bank).z, bankFillSpot(bank).x), 6)
+  })
+
+  it('dips only the mouth across the full fill arrival radius', () => {
+    const bank = sharedLayout('bambara-village', 1).bank!
+    const spot = bankFillSpot(bank)
+    const out = dot(spot, bank.nx, bank.nz)
+    const radius = balance.bankFillArrivalRadius
+    // The shore height varies only along the bank normal. The two extremes
+    // bound the water depth anywhere the carrier can stop for the fill.
+    expect(fillJarPoint(0.5, JAR_HEIGHT / 2)[1]).toBeLessThan(bankWaterDepth(bank, out - radius))
+    expect(fillJarPoint(0.5, 0)[1]).toBeGreaterThan(bankWaterDepth(bank, out + radius))
   })
 })
 

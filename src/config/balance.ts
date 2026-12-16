@@ -1969,9 +1969,9 @@ export const balance: BalanceConfig = {
   // Calibratable: a lift from the hip to the head reads as one deliberate
   // movement at about a second; 0.35 s (the clips' arm hand-over) read as a pop.
   waterJarLiftSeconds: 1.1,
-  // Calibratable (work-order 1117): the fill spot lies only ~0.5 m past the
-  // waterline, so the generic 1.1 m let the carrier dip from dry ground.
-  bankFillArrivalRadius: 0.2,
+  // Calibratable: keep the entire radius deep enough to dip the mouth and shallow
+  // enough to leave the jar's centre above water (riverBank.test.ts).
+  bankFillArrivalRadius: 0.05,
   // Calibratable (point 1590): back up to the top of the bank (the plate edge
   // lies BANK_SHORE_HALF = 1.2 m inland of the waterline) before turning for the
   // stand, released within 0.35 m so the step out reads as a step out.

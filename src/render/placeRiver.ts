@@ -44,6 +44,11 @@ import {
  *  ground plate's rim, where the panorama backdrop takes the river over. It is
  *  the bank profile's own reach (`riverBank.ts`), so water and bed end together. */
 export const RIVER_REACH = BANK_BED_REACH
+
+/** Metres before the water surface's outer rim over which its fine relief
+ *  fades to flat, so the rim meets the flat backdrop water without a reflection
+ *  step. Calibratable render estimate. */
+export const RIM_RELIEF_FADE = 6
 /** Half-length of the drawn water along the bank; the plate and the backdrop
  *  hide whatever of it lies past the bank window. */
 export const RIVER_HALF_LENGTH = 42
@@ -244,7 +249,11 @@ export function createPlaceRiverMaterial(octaves: number): THREE.MeshStandardNod
     // The fine cells tilt the normal a little, so the sky's reflection glints on
     // them and slides downstream with them (work-order 1280). Their relief is 0
     // wherever the fine octave has faded, so the far surface keeps a flat normal.
-    m.normalNode = proceduralBump(water.relief, 1)
+    // Toward the outer rim the relief also fades to flat: the backdrop water
+    // beyond it is flat world-up, and on WebGPU the bumped normal reflected
+    // the sky as a pale band ending in a straight seam at the rim (work-order 1476).
+    const rimFade = float(1).sub(smoothstep(float(RIVER_REACH - RIM_RELIEF_FADE), float(RIVER_REACH), uv().y))
+    m.normalNode = proceduralBump(water.relief.mul(rimFade), 1)
     return m
   }
   const m = build(octaves, false)

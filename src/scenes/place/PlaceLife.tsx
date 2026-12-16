@@ -96,7 +96,7 @@ import {
   correctAim, gripPoints, handlingPose, LOAD_GROUND, loadHandling, loadPlacement,
   PRIMITIVE_BUNDLE_GROUND, primitiveBundlePlacement, type LoadHandling, type V3,
 } from './taskWalkerLoad'
-import { approach, keptPace, setOffSpeed, steerHeading, wayHeading } from '../../render/figureWalk'
+import { approach, keptPace, setOffSpeed, steerHeading, walkStepLength, wayHeading } from '../../render/figureWalk'
 import { TASK_BUNDLE, TASK_JAR, WALKER_BASKET, steadiedLoad, taskLoadShape, type TaskLoad } from './headLoads'
 import { RiverFishery, type FisheryFireEnv } from './RiverFishery'
 import { Pounder } from './Pounder'
@@ -3668,7 +3668,7 @@ function ErrandVillagers({
           // Land on the turn instead of oscillating across it when the next
           // exact goal is standable but falls in a blocked navigation cell.
           state.pace = setOffSpeed(state.pace, Math.max(0, cfg.pace), dt)
-          const step = Math.min(state.pace * dt, ad)
+          const step = walkStepLength(ad, state.pace, dt)
           // Point 657: a child (or anyone else) standing on the straight line is
           // walked ROUND — these strolls cross the children's play ground, and a
           // walker that discovered a body only by pressing on it is what the
@@ -4241,8 +4241,9 @@ function ErrandVillagers({
       {people.map((p, i) => (
         <group
           key={i}
-          // Born on its spawn spot (point 509).
-          position={figureStance(p)}
+          // A render can reapply this position between frame updates. Use the
+          // same ground height as the frame, including at the wading fill spot.
+          position={figureStance(p, groundHeight(p.x, p.z))}
           ref={(el) => {
             refs.current[i] = el
           }}
