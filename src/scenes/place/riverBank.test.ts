@@ -24,6 +24,7 @@ import { bankDrawnReach, insidePlace, isOutsidePlace, maxBoundaryRadius, groundP
 import { PLACE_RADIUS, WATER_STAND_WORK_RING } from './layout'
 import { WORK_ARRIVE_RADIUS } from './adultWork'
 import { sharedLayout } from './layoutHarness'
+import { wadeRing } from './fillJar'
 import { resolveMove, PLAYER_RADIUS, WALKER_RADIUS, standingClear } from './collision'
 import { buildPlaceNavGrid, findPlaceRoute } from './routing'
 import { PLACES, RIVERS, VILLAGE_RIVER_CLEARANCE_DEG, placeById, latLonToWorld } from '../../world/geo'
@@ -663,5 +664,33 @@ describe('the water errand fits the time it is given (work-order 1087)', () => {
         `${needed.toFixed(1)} s once it walks round things, dwells and waits, ` +
         `against errandSeconds ${errandSeconds}`,
     ).toBeLessThan(errandSeconds)
+  })
+})
+
+// Point 1590: the errand adult filmed setting off from the fill spot stood, to
+// the eye, ON the river. Every stop of the water errand lies on land except the
+// fill itself, a designed wading stand, and there the surface shows the
+// waterline at the legs.
+describe('no errand stop stands on the water (point 1590)', () => {
+  it('keeps head, foot and stand dry and rings the wading fill', () => {
+    let checked = 0
+    for (const id of ['nubian-village', 'bambara-village', 'mandinka-village']) {
+      for (let seed = 1; seed <= 20; seed++) {
+        const layout = sharedLayout(id, seed)
+        const bank = layout.bank
+        if (!bank || !layout.waterPath) continue
+        checked++
+        const out = (p: { x: number; z: number }) => p.x * bank.nx + p.z * bank.nz
+        const dry = [layout.waterPath.head, layout.waterPath.foot, ...(layout.waterStand ? [layout.waterStand] : [])]
+        for (const p of dry) {
+          expect(bankWaterDepth(bank, out(p))).toBeLessThanOrEqual(0)
+          expect(wadeRing(bankWaterDepth(bank, out(p)))).toBeNull()
+        }
+        const ring = wadeRing(bankWaterDepth(bank, out(layout.waterPath.fill)))
+        expect(ring).not.toBeNull()
+        expect(ring?.opacity).toBeCloseTo(balance.bankWadeRing.opacity, 6)
+      }
+    }
+    expect(checked).toBeGreaterThan(0)
   })
 })

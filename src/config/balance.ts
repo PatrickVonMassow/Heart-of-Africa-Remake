@@ -88,6 +88,17 @@ interface BalanceConfig {
     /** Opacity of a newborn ring at the full dip; it fades as it spreads. */
     opacity: number
   }
+  /** The ring the surface shows round a villager's legs while the ground under
+   *  him lies below the water plane (point 1590): without it a figure standing
+   *  in the near-opaque shallows reads as standing ON the water. */
+  bankWadeRing: {
+    /** Outer radius round the figure's centre (m). */
+    radius: number
+    /** Opacity once the water is `fullDepth` deep or deeper. */
+    opacity: number
+    /** Depth (m) at which the ring reaches full opacity; it fades in below. */
+    fullDepth: number
+  }
   /** How far past the settlement's waterline the landscape backdrop turns map
    *  LAND into water, filling the gap between the drawn river and the map's
    *  own river course (work-order 1250), in place metres. */
@@ -1929,6 +1940,9 @@ export const balance: BalanceConfig = {
   // mouth's own size to about a metre across in 0.9 s, so the 1.4 s fill shows
   // a ring born and a ring spreading.
   bankFillRing: { count: 2, period: 0.9, startRadius: 0.16, endRadius: 0.55, opacity: 0.55 },
+  // Calibratable (point 1590): a foam collar just wider than the two legs, at
+  // full strength from 6 cm of water, so the fill spot's ankle depth reads.
+  bankWadeRing: { radius: 0.26, opacity: 0.6, fullDepth: 0.06 },
   // Calibratable (work-order 1250): at the Bambara village the map's Niger
   // begins 5-29 m past the drawn waterline along the visible bank; 40 m covers
   // that gap with room, and a map river further off is left alone.
