@@ -1105,19 +1105,17 @@ async function runBenchmark(
         benchmarkPosition.stage = 'readiness'
         let tris: number[] = []
         let ready = false
-        try {
-          await waitReadiness(budget.maxFrames, () => {
-            gpu.poll(gpuSink)
-            const outgoing = sceneNodes.getObjectByName('travel-terrain') !== undefined
-            tris = benchReadinessPush(tris, renderInfo().triangles ?? 0, benchFrameReady(outgoing, pipelines?.state() ?? null))
-            ready = benchTrisStable(tris, budget.stableFrames, budget.tolerance)
-          }, () => ready)
-          if (!ready) throw new BenchTimeout('Settlement pipelines or geometry did not stabilize before the frame limit')
-        } catch (error) {
-          if (!(error instanceof BenchTimeout)) throw error
-          await warnWarmupTimeout(error)
-        }
-        readyTimeout = !ready
+        await waitReadiness(budget.maxFrames, () => {
+          gpu.poll(gpuSink)
+          const outgoing = sceneNodes.getObjectByName('travel-terrain') !== undefined
+          tris = benchReadinessPush(tris, renderInfo().triangles ?? 0,
+            settlementMounted() && benchFrameReady(outgoing, pipelines?.state() ?? null))
+          ready = benchTrisStable(tris, budget.stableFrames, budget.tolerance)
+        }, () => ready)
+        // A capped warmup cannot supply standing numbers. Report the failed
+        // phase and let the next config take its own readiness window.
+        if (!ready) throw new BenchTimeout('Settlement pipelines or geometry did not stabilize before the frame limit')
+        readyTimeout = false
       }
       const needsMedia = diagnosisProbe && !recovery.media?.some((image) =>
         image.preset === diagnosisPreset && image.phase === phase.name && image.probe === diagnosisProbe.name && image.file)
