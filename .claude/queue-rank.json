@@ -713,12 +713,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1590": {
-      "at": "2026-11-25T08:08:01.145Z",
-      "why": "medium Dorfleben-Befund ohne Nutzerauftrag; folgt dem Bündel hinter den offenen Knie-Punkten",
-      "origin": "machine",
-      "place": "last"
-    },
     "1599": {
       "at": "2026-11-30T16:08:00.172Z",
       "why": "Medium Dorfleben finding without user order; dig invitation only, behind the open village-life points",
@@ -878,7 +872,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-16T07:47:12.798Z",
+    "at": "2026-12-16T11:04:58.237Z",
     "points": [
       184,
       200,
@@ -1038,7 +1032,6 @@
       1585,
       1588,
       1589,
-      1590,
       1599,
       1600,
       1603,
