@@ -49160,3 +49160,64 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Bundle: Sonne & Himmel.
   Diagnosis so far (main chain, 14.12.2026; probes and frames in local/1664-evidence/, NOTES.md there): REPRODUCED on the verify WebGPU lane at an 1800x1125 viewport, travel zoom 2, seed 42, start Cairo (probe local/1664-evidence/probe1664z5.mjs): hard-edged square shadow texels (~8 screen px) on the Red Sea hill slopes; shadows-off is smooth. Refuted: the cascade skip (blocks persist with balance.shadowCascadeSkip.enabled=false) and self-shadow acne (blocks persist with normalBias 1.5 texel and 4x depth bias). Leading candidate: the terrain's legitimate slope shadows printed UNFILTERED — three's ShadowNode.js (~422-435) sets the shadow depthTexture to NearestFilter unless renderer.hasCompatibility(TEXTURE_COMPARE); WebGL 2 always answers true, WebGPUBackend answers false only for an Android user agent. Measure first on the verify lane: navigator.userAgent and the cascade depthTexture min/magFilter; if Nearest is not the case, check whether the device lacks filterable depth compare.
   Update 16.12.2026 (cross-lane run, evidence local/1664-evidence/depth-compare.log, webgpu-/webgl-matched-*.png): the Nearest hypothesis is REFUTED — all three live WebGPU cascades use LinearFilter and a GPU readback confirmed linear depth comparison on the verify adapter. That run shot a different Cairo pose and did not reproduce; the repro pose is ONLY probe1664z5.mjs (1800x1125, zoom 2), now copied into the 1664 worktree's local/ (main copy: /workspace/hoa/local/1664-evidence/). Next suspects at that pose: PCF tap radius vs far-cascade texel size (0.2 u/texel), cascade fade blend, shadow-map resize via effectiveShadowResolution, a coarse caster LOD of the terrain.
+
+- [x] 1062. The position query stops answering after a language switch, and no gamepad
+  evidence can be filed while it does.
+  WHAT HAPPENS. Measured 06.09.2026 on TWO trees — `main` at 859aec1fd and
+  feat/1052-chief-outside at 3aa7fd442 — with the section run in isolation
+  (`npm test -- gamepad --section=position-query`), so nothing in the branch causes it.
+  The first Select press answers: the English toast carries "Latitude" and "North" and the
+  check passes. Then the suite switches the language (`window.__setLang('de')`), waits for
+  `document.documentElement.lang` to read `de`, and presses Select again — and for the
+  whole 8 s window `useGame.getState().toast` stays null. The check reports `"null"`, the
+  suite retries once and fails identically, so the flake lane calls it a candidate real
+  failure.
+  WHAT IT COSTS. Acceptance criterion 30 is gamepad AND position query, and its browser
+  evidence comes from exactly this suite: while the section is red, no gamepad run can be
+  filed green, and every future LARGE carries the same red.
+  WHAT IS NOT YET KNOWN — and settling it IS the first half of this point: whether the
+  PLAYER is hit (the query really goes silent for anyone who switches language mid-run,
+  which is a defect in the localized toast path) or only the HARNESS is (the injected
+  `window.__pad` does not survive the re-render the language switch triggers, so the poller
+  reads a real, empty gamepad list). Answer that BEFORE touching either side: a fix aimed
+  at the wrong half leaves the other half broken and the suite green.
+  Final state:
+  - The cause is named in the commit — player path or harness — with the measurement that
+    distinguishes them.
+  - The named side is fixed, and the section passes twice in a row on a quiet machine.
+  - If the player path is at fault, the localized toast is asserted on the Vitest layer
+    too, where a language switch costs no browser.
+  Test: `npm test -- gamepad` unfiltered (an incremental `--section` green is not the
+  acceptance), plus Vitest over whatever pure part the cause turns out to have.
+  QUEUE RANK: behind point 174, at the end of the order (user 07.09.2026, 21:38): switching
+  language is rarely used functionality in the PoC, so this is neither the communication mechanic
+  nor a player blockade. It stood before the release because the `gamepad` suite is red and 633
+  drives a full LARGE, but that red is CHARGED to this point in
+  `scripts/render-verify-charges.mjs`, and CLAUDE.md §7.2 closes a red that is charged to its
+  owning point — the ledger had made the front position unnecessary before this point was ever
+  ranked there. What the closing owes instead, criterion 30 reported with the German check named
+  RED rather than filed green, is written into point 633. THE ORDERING PROSE WENT WITH THE MOVE
+  (the duty the drained finding of 07.09.2026 recorded, now executed): the "it blocks the release,
+  which is why it stands here" clause of the criticality line below and the twin sentence in
+  `docs/work-packages.md` both said the old order, and no rank record and no guard points at
+  either — `queue-rank.mjs` reports every point ranked and stays green through any move. Moving
+  the block alone is not the move.
+  Criticality: medium — the closing run of point 633 drives LARGE, LARGE runs the gamepad suite,
+  and that suite stays red until this lands; under the ruling above the closing carries that red
+  as a charged red instead of working this point first. Whether the PLAYER is hit is what the
+  point decides first.
+  Diagnosis (main chain, 16.12.2026, branch feat/1062-position-query-lang, no commit yet): HARNESS, not player.
+  Instrumented `--section=position-query` (rAF counter, keydown-KeyP counter, toast history in the
+  check detail) over 8 runs: exactly ONE of the two presses fails per run, EN or DE alike — the
+  language is irrelevant, both toasts are correct when they arrive. Two harness causes measured:
+  (a) on the WebGPU verify lane rAF delivers NO frame for 4.6-12.3 s after the village scene is
+  built (firstRaf 4665/10576/12339 ms; WebGL 2: 41 ms), so the 8 s toast window expires with
+  keyP=0, raf=0; (b) the 150 ms release pause can fall into such a stall, the poller never sees
+  the release, gamepadButtonDown[8] stays true and the next press is no edge (measured: raf 824,
+  keyP 0, b8 true over 60 s). Fix plan: in queryToast wait for the poller to OBSERVE the release
+  (count rAF frames after release, like the frame-counting helper below pulseButtonUntil) and
+  size the toast wait in frames, not ms. The WebGPU-lane rAF stall itself: file as a finding
+  (player impact unknown; lane is Dawn over ANGLE/OpenGL on WSL).
+Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepadMap.ts,
+  the position-query toast in src/state/store.ts and both language files
+  Bundle: Testinfrastruktur.
