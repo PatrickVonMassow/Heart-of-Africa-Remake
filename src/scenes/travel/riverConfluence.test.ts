@@ -11,6 +11,7 @@ import {
   buildJuniorPairs,
   mergeFactorAt,
   rowMergeFactors,
+  axisCaps,
   RIBBON_COLUMNS,
   type BankAxisSample,
 } from './riverBanks'
@@ -20,7 +21,13 @@ const KHARTOUM = { lat: 15.62, lon: 32.49 }
 function setup() {
   const axes = RIVERS_DATA.map((r) => ({ id: r.id, pts: densifyRiverAxis(r.points) }))
   const samples: BankAxisSample[] = []
-  for (const a of axes) a.pts.forEach((p, i) => samples.push({ riverId: a.id, index: i, lat: p.lat, lon: p.lon }))
+  for (const a of axes) {
+    const caps = axisCaps(a.pts)
+    a.pts.forEach((p, i) => samples.push({
+      riverId: a.id, index: i, lat: p.lat, lon: p.lon,
+      cap: i === 0 ? caps.first : i === a.pts.length - 1 ? caps.last : undefined,
+    }))
+  }
   return { axes, index: buildBankIndex(samples), pairs: buildJuniorPairs(axes, RIVER_WIDTH_DEG) }
 }
 
@@ -74,5 +81,19 @@ describe('Khartoum confluence merge field (point 1243)', () => {
     for (const id of ['blue-nile', 'white-nile']) {
       expect(worstInterpolationError(id, RIBBON_COLUMNS)).toBeLessThan(0.2)
     }
+  })
+})
+
+describe('senior ribbon end (point 1243)', () => {
+  it('a junior keeps its water just past the Nile head, where the Nile draws nothing', () => {
+    const { axes, index, pairs } = setup()
+    const nile = axes.find((a) => a.id === 'nile')!.pts
+    const cap = axisCaps(nile).first!
+    // A quarter band upstream of the Nile's first row, on its axis line.
+    const q = { lat: nile[0].lat + cap.lat * RIVER_WIDTH_DEG * 0.25, lon: nile[0].lon + cap.lon * RIVER_WIDTH_DEG * 0.25 }
+    expect(mergeFactorAt(q.lat, q.lon, 'white-nile', index, RIVER_WIDTH_DEG, pairs)).toBe(1)
+    // Just inside the head the Nile draws it, and the junior yields.
+    const r = { lat: nile[2].lat, lon: nile[2].lon }
+    expect(mergeFactorAt(r.lat, r.lon, 'white-nile', index, RIVER_WIDTH_DEG, pairs)).toBe(0)
   })
 })

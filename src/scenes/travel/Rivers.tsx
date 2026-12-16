@@ -59,6 +59,7 @@ import {
   buildBankIndex,
   buildJuniorPairs,
   rowMergeFactors,
+  axisCaps,
   RIBBON_COLUMNS,
   BANK_PROBE_DEG,
   type BankAxisSample,
@@ -117,7 +118,11 @@ function buildRivers(seed: number): {
   const built = RIVERS_DATA.map((river) => ({ river, rows: riverAxisRows(river, seed) }))
   const bankSamples: BankAxisSample[] = []
   for (const { river, rows } of built) {
-    rows.forEach((p, i) => bankSamples.push({ riverId: river.id, index: i, lat: p.lat, lon: p.lon }))
+    const caps = axisCaps(rows)
+    rows.forEach((p, i) => bankSamples.push({
+      riverId: river.id, index: i, lat: p.lat, lon: p.lon,
+      cap: i === 0 ? caps.first : i === rows.length - 1 ? caps.last : undefined,
+    }))
   }
   const bankIndex = buildBankIndex(bankSamples)
   // Point 233: at each junction exactly one arm draws the shared water — the

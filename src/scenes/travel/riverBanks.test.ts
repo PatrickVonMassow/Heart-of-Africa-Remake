@@ -150,13 +150,13 @@ describe('mergeFactorAt (the junior arm fades inside the senior band)', () => {
   })
 
   it('a junior vertex outside the senior band keeps full opacity', () => {
-    expect(mergeFactorAt(10, 30 + BAND, 'trib', index, BAND, juniors)).toBe(1)
+    expect(mergeFactorAt(10, 30 + BAND * 1.15, 'trib', index, BAND, juniors)).toBe(1)
   })
 
   it('the fade is smooth and monotone across the senior waterline', () => {
-    const deep = mergeFactorAt(10, 30 + BAND * 0.35, 'trib', index, BAND, juniors)
-    const mid = mergeFactorAt(10, 30 + BAND * 0.65, 'trib', index, BAND, juniors)
-    const outer = mergeFactorAt(10, 30 + BAND * 0.95, 'trib', index, BAND, juniors)
+    const deep = mergeFactorAt(10, 30 + BAND * 0.7, 'trib', index, BAND, juniors)
+    const mid = mergeFactorAt(10, 30 + BAND * 0.95, 'trib', index, BAND, juniors)
+    const outer = mergeFactorAt(10, 30 + BAND * 1.12, 'trib', index, BAND, juniors)
     expect(deep).toBe(0)
     expect(mid).toBeGreaterThan(0)
     expect(mid).toBeLessThan(1)
