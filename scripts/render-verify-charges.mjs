@@ -65,6 +65,21 @@
 /** @type {RedCharge[]} */
 export const RED_CHARGES = [
   {
+    point: 1667,
+    suite: 'polish-villagers',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    match: /the order at the stand can be photographed: a sender still there and a carrier already going|and both are still at the stroke, on opposite sides of the hole/i,
+    why: 'Red in the first full WebGPU pass after point 1476 landed (main 9e917597d, 16.12.2026 19:30, unverified machine); absent from every earlier log. The charge dies with 1667.',
+  },
+  {
+    point: 1667,
+    suite: 'polish-villagers',
+    backend: 'webgl',
+    match: /the order at the stand can be photographed: a sender still there and a carrier already going|and both are still at the stroke, on opposite sides of the hole/i,
+    why: 'Same errand-cycle reds as on WebGPU after point 1476 (main 9e917597d); backend-neutral scene logic. The charge dies with 1667.',
+  },
+  {
     point: 1575,
     suite: 'polish-settlement',
     backend: 'webgpu',

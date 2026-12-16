@@ -4796,3 +4796,10 @@ put it is the mistake this line exists to stop.
   Verifiable: `polish-villagers --section=adult-errands` on both backends.
   Source: agent finding of 16.12.2026 14:12 UTC via the findings carrier (review of point 1476).
   Bundle: Dorfleben.
+- [ ] 1667. The water order and the dig-pair stroke can no longer be photographed after the rim-water landing
+  The full `polish-villagers` pass on WebGPU at main 9e917597d (16.12.2026 19:30, first full pass after point 1476 landed) is red on two adult-errands checks no open point owns: "the order at the stand can be photographed: a sender still there and a carrier already going" (no order in 10800 frames; the returning carrier stops 0.95 m from the stand, which is where its goal sits) and "and both are still at the stroke, on opposite sides of the hole" (count 0, striking 0). Neither red appears in any earlier polish-villagers log; point 1476 lowered `bankFillArrivalRadius` from 0.2 to 0.05 and changed the errand step length, so it is the first suspect. The run was flagged as taken on an unverified machine.
+  Measure first: re-run `polish-villagers --section=adult-errands` alone on a quiet machine at main and at 1090c9645^1; only a red that reproduces at main and not before 1476 is charged to the 1476 changes.
+  Final state: both checks are green on WebGPU and WebGL 2, or each red is explained and owned by the point whose change caused it.
+  Verifiable: `polish-villagers --section=adult-errands` on both backends.
+  Source: owner run of 16.12.2026 after landing point 1476.
+  Bundle: Dorfleben.
