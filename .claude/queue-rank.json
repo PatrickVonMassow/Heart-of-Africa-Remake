@@ -850,6 +850,12 @@
       "why": "Stands with its sibling post-landing finding 1666 at the tail; it needs a quiet-machine re-measurement before any fix",
       "origin": "machine",
       "place": "last"
+    },
+    "1668": {
+      "at": "2026-12-16T23:05:32.027Z",
+      "why": "Audit-Befund aus 205 ohne Blockadewirkung; hinter die bestehende Reihenfolge, Nutzer kann vorziehen",
+      "origin": "machine",
+      "place": "last"
     }
   },
   "settled": {
