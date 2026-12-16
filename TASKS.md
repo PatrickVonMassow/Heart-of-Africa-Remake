@@ -88,17 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1243. Khartoum confluence: a straight-edged darker water wedge where the two Nile strips overlap
-  SEEN 30.09.2026 in `11-worldmodel-khartoum-confluence` (world, landmark-frames) on BOTH WebGPU and
-  WebGL 2, and in `126-clearance-khartoum`: from the junction two straight edges run outward and the
-  water between them is a flatter, darker tone than either arm — two translucent river strips drawn
-  over each other instead of one merged surface. Distinct from point 1242 (plate rim, WebGL 2 only).
-  FINAL STATE: the confluence reads as one continuous water surface with no straight tonal edge.
-  Test: `world --section=landmark-frames` picture on both backends; a Vitest on the layer the fix touches.
-  Refs: the world river strip builder, point 1145 (its frames), point 1242.
-  Bundle: Dorfleben.
-  Criticality: medium — visible at every river junction the player crosses in the bird's-eye view.
-
 - [ ] 205. A world & functionality plausibility audit — a third audit kind beyond
   code bugs (Pillar 2) and visual/behaviour bugs (203): does the world and its
   functionality make SENSE and COHERE, not just work? (user request 20.07.2026:
