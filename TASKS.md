@@ -4833,3 +4833,15 @@ put it is the mistake this line exists to stop.
   Verifiable: a Vitest case in the board core reproducing the landing order.
   Source: agent finding of 14.12.2026 15:25 UTC via the findings carrier, reproduced 14.12.2026 15:28 UTC.
   Bundle: Testinfrastruktur.
+- [ ] 1665. Walking settlement figures show a translucent rectangle around their legs
+  Observed: point 1629 picture check, Cairo standing, both backends (16.12.2026). A walking villager near the
+  camera carries a visible rectangular patch around the lower legs: light on WebGPU (woman with basket,
+  shadows on), dark on WebGL 2 (man in white, shadows off). Present with shadows off and on, so not the shadow
+  map; likely a dust or contact quad drawn as a visible billboard.
+  Impact: player-visible on every walking figure close to the camera in a settlement.
+  Measure first: name the object that draws the patch (scene-graph probe at the figure's feet) before changing code.
+  Final state: no rectangular patch around a walking figure's legs on either backend; dust and contact
+  darkening, where intended, fade out without a hard edge.
+  Verifiable: picture check of a near walking figure in Cairo on WebGPU and WebGL 2.
+  Source: agent finding of 16.12.2026 05:29 UTC via the findings carrier.
+  Bundle: Dorfleben.
