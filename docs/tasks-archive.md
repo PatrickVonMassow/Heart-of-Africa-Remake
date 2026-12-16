@@ -48948,3 +48948,428 @@ Measured 25.11.2026 (checkpoint 7b20084e6, kept): the stand foot lifted once the
   Four eyes (user order 09.12.2026: "Den Task mit vier Augen erledigen"): delivered under the CLAUDE.md §6 four-eyes rule, preferring a cross-vendor pair; the reviewer judges the artefact against this spec before reading the author's rationale, and checks every recovery path in 1g has a test.
   Bundle: Steuerung & Performance.
   Source: user request of 09.12.2026 14:09 UTC via the findings carrier (session unknown).
+
+- [x] 456. The test that is only green in the side tree (retrospective §3.68, 30.07.2026;
+  bundle Testinfrastruktur). Two blockers of one day shared a cause: a test passed because a
+  git-ignored file is ABSENT in the agent's worktree while it exists in the main tree — it
+  measured its environment, not the behaviour, and would have gone red on the merge. Add a
+  pure hygiene gate in the Vitest layer, after the pattern of this project's completeness
+  gates (`src/config/quality.test.ts`): a test file must have its paths INJECTED and may not
+  read a real repository path — `.claude/`, a git-ignored path, an absolute path into the
+  checkout. Existing offenders are either fixed or listed in an explicit, justified allowlist,
+  so the gate starts green and cannot be "fixed" by growing that list silently.
+  ONE SHAPE THE GATE MUST CATCH BY NAME (charged here 20.08.2026 from its measured
+  instance, point 773): a root DERIVED at run time — `realpathSync(ROOT)`,
+  `git rev-parse --show-toplevel`, `import.meta.url` walked up to a checkout — is a
+  real repository path just as an absolute literal is, and it is the worse kind,
+  because the case then measures WHICH checkout it ran in and is green in the main
+  tree while red in every worktree. `scripts/cut-account-core.test.mjs` is the
+  standing example, and it stays 773's to fix; the gate is what stops the next one.
+  VERIFIABLE: the gate's own tests (a compliant file passes, each forbidden shape fails, an
+  allowlisted file passes with its reason present); `npm run test:unit` stays green.
+  THE SAME CLASS FROM THE OTHER SIDE (measured 10.08.2026): `scripts/worktree-bootstrap.mjs`
+  answered "NONE — this checkout already has node_modules" for a `node_modules/` that held
+  exactly `.tmp`, `.vite` and `.vite-temp` — no package, no `.bin`. The brief calls that
+  script the FIRST command in a new worktree, so its verdict is read as "set up". Commands
+  still ran, but only because the worktrees sit INSIDE the main checkout and Node resolution
+  walks up into it; anything that probes a PATH instead of resolving — the
+  `<root>/node_modules/.bin/oxlint` shape point 606 replaced in `scope.test.mjs` — missed,
+  and its red read as a defect in the change under test.
+  ALSO IN FINAL STATE: the presence check requires a real dependency (a package directory or
+  `.bin`), never a directory Vite created, and the verdict NAMES where the resolution
+  actually lands. VERIFIABLE additionally: a fixture worktree whose `node_modules` holds only
+  cache directories is reported as NOT bootstrapped and is linked.
+
+- [x] 1646. WebGL 2: village figures not drawn in the Bambara place scene
+  MEASURED 08.12.2026 during the 1215 picture check: `communication --section=hud-notice-layout` on WebGL 2 (fc1491fab, frames `communication-webgl-1796730746996-hud-notices-*.png`, already in the round-2 frames `1796729258713`) shows the Bambara village with neither the Chief nor any villager, while the WebGPU frames of the same step show them. Not caused by 1215 (no figure code touched). That lane ran at 5-10 FPS.
+  Measure first: reproduce the section on WebGL 2 on main, and find out whether the figures are never built, culled, or drawn invisible (for example a TSL material that fails to compile on WebGL 2, or a load timeout).
+  Final state: the Chief and the villagers are drawn in the Bambara place scene on WebGL 2 as on WebGPU.
+  Tests: a section check that asserts visible villager figures on both backends; the frame is judged on both backends.
+  Source: agent finding of 08.12.2026 11:54 UTC via the findings carrier.
+  Bundle: Dorfleben.
+
+- [x] 1632. Low preset reaches the frame-rate target on the very slow PC USER-ANSWERED(2026-12-09)
+  Source: split from 1631 on 04.12.2026 (originally 1624; user order 03.12.2026 "Ja, als Auftrag
+  einreihen, ganz vorne in der Queue").
+  User target: on low mostly above 30 fps, rarely below 20.
+  Final state: on the user's very slow PC (Intel Gen 8, WebGPU) the low preset reaches that target in
+  savanna-standing, desert-standing and savanna-driving of a full F8 benchmark run.
+  Work (in order; split again if it does not converge):
+  1. Evaluate the user's three same-build F8 runs (`?benchCapture=full`, `timestamps-only`, `off`;
+     protocol in `docs/perf-low-preset-findings.md`): an observer effect of the capture explains the
+     standing GPU rise (savanna 29 -> 165 ms, desert 29 -> 217 ms) or it does not; bisect e503fac..c287381
+     with one capture mode if it is a render regression.
+  2. Low scene GPU cost: complete the low driving row (record the stop reason if F8 aborts) and
+     attribute the `output`-pass cost with same-build probes (terrain, dressing, other scene costs).
+  3. Low standing CPU: name the systems behind the standing update/scene-submit time.
+  4. Multi-second frame gaps: browser performance trace around the desert stall, then check driving.
+  5. Fix the named causes (remove them or move them out of play); preset values stay in
+     src/config/quality.ts, marked calibratable.
+  Verifiable: Vitest for the fixes; Playwright benchmark suite on WebGPU; picture check of low-preset
+  frames on both backends. Evidence: the user's re-run on the very slow PC.
+  Blocked on: nothing — the user's runs are delivered; the extended order below supersedes steps 1-4.
+  Criticality: high - the game is unplayable on the user's weakest machine.
+  Placement: directly after 1631, ahead of every other open point (user order 03.12.2026).
+  Bundle: Steuerung & Performance.
+  EXTENDED ORDER (user 09.12.2026, "Ja, ganz vorne einreihen"; verbatim from the findings carrier):
+  Point 1632 (Low preset reaches the frame-rate target on the very slow PC) - next work, placed at the very front of the queue (user order 09.12.2026).
+
+  Input: /backup/hoa/local/hoa-low-diagnosis-2026-12-09-webgpu.json (extended 1650 run, build 7307dcf, WebGPU, Intel Gen 8, completed, 142 min).
+
+  Build all levers together into the low preset (values in src/config/quality.ts, marked calibratable):
+  1. Simple sea material on low (valid rows: hide-sea desert GPU 102->37 ms, driving 108->29; flat-sea 42 / 35).
+  2. Simple terrain material on low (flat-terrain desert 102->41, driving 108->36).
+  3. Cheaper sky clouds on low (sky-clouds-off saves 15-20 ms).
+  4. Low DPR cap around 0.5 (calibratable; currently 0.8).
+  5. Settlement CPU: cut the ~600 draw calls, mainly buildings (hide-buildings 212 dc, CPU 24 ms vs 35-40 ms).
+  6. Pipeline-compile stalls: precompile/warm the low-preset pipelines before play instead of mid-game (100 of 128 detailed frame gaps were pipeline-compile, up to ~20 s).
+  7. Benchmark readiness fix (allowed under the infra freeze: possible false approval): a probe must never be sampled while its object is missing / its pipelines are still compiling. In this run ~2/3 of rows hit readinessTimeout and were measured with the sea or nearly the whole scene absent (triangle count equal to hide-sea, or 1217), so the summary's "best measured" lines (e.g. savanna 34.8 fps, desert 41.3 fps) are artefacts.
+  8. Update stale text: the 1632 card's "etwa 15 min" and docs/perf-low-preset-findings.md "about 14 minutes" -> the extended run takes about 2-2.5 h.
+
+  Then one more F8 run by the user on the Gen-8 PC. If it lands just below the target, the fallback is a lower DPR (visibly blurrier) - decide with the user then.
+  Target unchanged: low mostly above 30 fps, rarely below 20, in savanna-standing, desert-standing, savanna-driving (and settlement).
+  Source: user request of 09.12.2026 22:18 UTC via the findings carrier (session 42d17f62).
+
+- [x] 1653. Shift+F8 diagnosis with preset selection, two-stage lever measurement and spike attribution for medium/high on the main PC
+  SPLIT (owner decision 10.12.2026 under the standing split rule, along the split the point itself names): this point delivers part (a) only — scope item 1 (Shift+F8 selection window, all checked presets in one run with own baseline and report section, preset in every attempt/retry/ladder/baseline key, versioned saved plan, 1650 robustness across presets), the fps addendum for the report, and the Vitest/Playwright proof for those. Scope items 2, 3, 9, 10 moved to point 1656; items 4-8 and the high-hitch addendum moved to point 1657. The text below stays verbatim as the source.
+  New point: Shift+F8 diagnosis with preset selection, two-stage lever measurement and spike attribution for medium/high on the main PC.
+
+  Placement (user order 09.12.2026): directly after 1632 and any points split off from 1632. Prerequisite: the readiness fix from 1632. Bundle: Steuerung & Performance. Likely splits into (a) run scaffold + selection window + multi-preset checkpoint, (b) levers, routes, attribution.
+
+  Main PC (user screenshot 09.12.2026): Intel i5-13400F, 32 GB DDR4-3200, NVIDIA RTX 4070 Ti 12 GB, Windows 11, Chrome; earlier F8 run "schnellerPC.json" at 2752x1152 @ dpr 1.25 (GPU median <= 6.1 ms; CPU spikes: driving high p95 38 / max 63 ms, settlement p95 18-40 / max 85-96 ms incl. medium).
+
+  User targets (confirmed 09.12.2026), judged by measured CPU/GPU frame time, independent of display refresh cap:
+  - Medium: >= 90 % of frames under 10 ms, <= 1 % over 16.7 ms; hitches (frame > 100 ms): zero per scene.
+  - High: >= 90 % under 16.7 ms, <= 1 % over 33 ms.
+  - Low (Gen-8 PC, point 1632): mostly above 30, rarely below 20. Low results on the main PC only screen candidates.
+  Run length acceptable: about 1.5-3 h per selected preset.
+
+  Scope:
+  1. Shift+F8 opens a window with one checkbox per preset (low, medium, high); all checked presets run in one run, each against its own baseline, own report section. 1650 robustness (Esc-only stop, checkpoint, auto-resume, device-loss retry, completeness table) spans all presets; preset is part of every attempt/retry/ladder/baseline key, saved plan versioned (Sol A17).
+  2. Complete lever list (Sol A1, A2): every QUALITY_KEYS field and every existing shader lever gets a cheaper value (not only off) and an active scene; probes that are no-ops in a preset or dependency-blocked (e.g. medium SSAO/herd gait already off; bloom-off also removes glare on high) are marked with a coverage status instead of measured. Cheaper variants e.g. half-res shadows, fewer cascades, half-res SSAO and bloom; DPR steps.
+  3. CPU levers as real A/Bs (Sol A3): figure and dressing batching/instancing, off-screen update intervals, wildlife and flora density, terrain build budget and slicing, shadow update frequency; record draws, instances, build backlog.
+  4. Attribute ordinary slow frames, not only gaps > 500 ms (Sol A9, A13): game-system, render-submit, GPU-pass and frame-interval timings, heap/resource growth, GC evidence; unattributed time visible; instrumentation overhead measured.
+  5. Seeded routes with triggers (Sol A5): dense herd, fast traversal across streaming boundaries, crowded Cairo, first-person glare/exposure, heavy rain, night campfire with moving casters; plus short grass-fire, Giza and spring phases (Sol A6).
+  6. Readiness proof and cold costs (Sol A10): sampling only once intended objects draw and pipelines/assets are ready; first-use costs (shader compile, glTF, horizon-map upload) recorded separately; a readiness timeout makes the row invalid.
+  7. Measurement design (Sol A7, A8, A11, A14, A12): budget-share reporting for 10/16.7/33.3/50 ms and hitches per minute; shuffled probe order with interleaved baselines; targeted 2x2 interaction blocks; log effective dimensions, DPR, refresh rate, visibility, thermal/clock drift.
+  8. Two stages, decided at run time with rules fixed in advance: a short screening pass over all levers and scenes always runs completely; then dynamic follow-ups: longer repeats for promising levers, interaction pairs only among the strongest levers, detailed per-system timing switched on only in scenes with spikes, automatic repeats of noisy rows or drifting baselines, re-runs of invalid rows, final check of the winning stack on a second route. The report names the reason for every follow-up and lists what the time budget left unmeasured.
+  9. Pictures: one still per probe captured outside the timing window; short clips only for TRAA and shadow finalists (deviation from Sol A16, user-approved).
+  10. Not included: render-target formats / MSAA / post-chain order probes (Sol A4, dropped).
+
+  Verifiable: Vitest for planner, checkpoint keys, dynamic follow-up rules and report; Playwright run of a shortened diagnosis on WebGPU. Evidence: the user's run on the main PC with medium and high checked.
+  Source: user request of 09.12.2026 22:38 UTC via the findings carrier (session 42d17f62).
+  ADDENDUM — report in fps (user 09.12.2026, "Ja, Ergebnisse im Bericht direkt in fps ausweisen"):
+  Addendum to the request "Shift+F8-Diagnose mit Preset-Auswahl, zweistufiger Hebelmessung und Spitzen-Zuordnung für Medium/High auf dem Haupt-PC" (deposited 09.12.2026 23:38), and to the low diagnosis report generally:
+
+  The report states its results directly in fps (user order 09.12.2026 23:45). Measurement stays in ms per frame internally; every row, summary line and target check additionally shows fps = 1000 / ms (median, p95/p99 as fps, budget shares phrased as "x % above 100 / 60 / 30 fps", hitches as "drops below 10 fps"), computed from measured CPU/GPU frame time independent of the display refresh cap; displayed wall-clock fps stays labelled separately.
+
+  Targets in fps: medium >= 90 % above 100 fps, <= 1 % below 60 fps, no drop below 10 fps; high >= 90 % above 60 fps, <= 1 % below 30 fps; low (Gen-8) mostly above 30, rarely below 20.
+  Source: user request of 09.12.2026 22:46 UTC via the findings carrier (session 42d17f62).
+  ADDENDUM — hitches on high too (user 09.12.2026, "Ja, passt, so einreihen"):
+  Addendum to the request "Shift+F8-Diagnose mit Preset-Auswahl, zweistufiger Hebelmessung und Spitzen-Zuordnung für Medium/High auf dem Haupt-PC" (deposited 09.12.2026 23:38):
+
+  Hitches are to be eliminated on high as well, slightly less strictly than on medium (user order 09.12.2026 23:49/23:50).
+  - Medium: no drop below 10 fps (frame > 100 ms) per scene (unchanged).
+  - High: at most one drop below 10 fps per scene and no drop below 5 fps (frame > 200 ms).
+  Evaluation rules:
+  1. Every hitch on high gets an attributed cause. The report marks the levers that remove a hitch without visibly changing the picture, with a comparison still as evidence.
+  2. Such levers (e.g. pipeline precompile, spreading bunched per-frame work, GC/allocation fixes, streaming/loading moved off the frame) are applied to the high preset too (and to every preset where they apply). A lever that removes a hitch only at a visible quality cost goes into high only after the user's OK.
+  Source: user request of 09.12.2026 22:50 UTC via the findings carrier (session 42d17f62).
+  Bundle: Steuerung & Performance.
+
+- [x] 1656. Shift+F8 diagnosis: complete GPU and CPU lever list with cheaper variants and probe stills
+  Source: split from point 1653 on 10.12.2026 (owner decision under the standing split rule). Prerequisite: point 1653 (preset selection and multi-preset run). Scope = point 1653 scope items 2, 3, 9 and 10, verbatim there: every QUALITY_KEYS field and existing shader lever gets a cheaper value and an active scene, no-op/dependency-blocked probes carry a coverage status instead of a measurement; CPU levers as real A/Bs with draws, instances and build backlog recorded; one still per probe outside the timing window, short clips only for TRAA and shadow finalists; no render-target/MSAA/post-order probes.
+  Verifiable: Vitest for the lever catalogue (every QUALITY_KEYS field covered, coverage status per preset) and the CPU-lever A/B rows; Playwright run of a shortened diagnosis on WebGPU with stills.
+  Criticality: high — split from priority point 1653, inherits its place.
+  Bundle: Steuerung & Performance.
+  SCOPE DECISIONS (owner, 10.12.2026, on the cross-lane escalation; a veto reverses them): (1) A lever whose active scene only exists after point 1657 (Giza, heavy rain, night campfire, grass fire) is catalogued with coverage status "scene-pending (1657)" and not measured here; 1657 flips it to measured when it adds the scene. No diagnosis-only scenes in 1656. (2) QUALITY_KEYS fields without a runtime consumer (waterCalm, wildlifeDensity) get coverage status "unwired" and are not measured; the wildlife-density CPU A/B is deferred with them, and the missing consumers are reported as an OPEN item, not built here (no invented systems). (3) The three pipeline-warmup fields get coverage status "warmup-only"; their cold-cost measurement belongs to scope item 6 in point 1657. (4) Until 1657's follow-up rules pick finalists, every measured TRAA and shadow probe counts as a finalist and gets one short clip; every other probe gets one still; both are captured outside the timing window.
+  SCOPE DECISIONS, ROUND 2 (owner, 10.12.2026; a veto reverses them): (5) springSegments and springBubbles get "scene-pending (1657)" like the other 1657 scenes. (6) sunDiscGain changes only brightness, not work: coverage status "visual-only", one still, no timing. (7) Reduced-resolution SSAO and bloom ARE in scope (scope item 2 names them); item 10 excludes only render-target formats, MSAA and post-chain order. (8) STANDING AUTHORITY for the author: any further lever whose cheaper variant, active scene or measurability is unclear gets the fitting coverage status (scene-pending, unwired, warmup-only, visual-only, dependency-blocked, no-op) chosen by the author and named with its reason in the report; such per-lever details are never again a reason to stop before implementing.
+
+- [x] 1657. Shift+F8 diagnosis: spike attribution, seeded routes, readiness proof and the two-stage follow-up plan
+  Source: split from point 1653 on 10.12.2026 (owner decision under the standing split rule). Prerequisite: points 1653 and 1656. Scope = point 1653 scope items 4-8 and its high-hitch addendum, verbatim there: ordinary slow frames attributed (game-system, render-submit, GPU-pass, frame-interval, heap/GC, unattributed time, instrumentation overhead); seeded routes with triggers; readiness proof, cold costs separate, timeout invalidates the row; budget shares, shuffled order with interleaved baselines, 2x2 interaction blocks, environment logging; screening pass then rule-fixed dynamic follow-ups with a named reason each and the unmeasured remainder listed; every high hitch attributed, invisible hitch fixes marked.
+  Verifiable: Vitest for attribution, route plan, readiness rules, follow-up rules and report; Playwright run of a shortened diagnosis on WebGPU. Evidence: the user's run on the main PC with medium and high checked.
+  Criticality: high — split from priority point 1653, inherits its place.
+  Bundle: Steuerung & Performance.
+
+- [x] 1658. F8 benchmark survives stalls and device loss, reports every abort, and leaves a drawing game
+  Goal: the F8 benchmark runs through safely on the user's Intel Gen 8 PC (WebGPU, low preset). It is the user's final acceptance instrument after the Low retune of the companion request "Kairo auf dem Low-Preset unspielbar langsam auf dem Intel-Gen-8-PC"; this request lands first.
+  Evidence: local/sehrLangsamerPC6.json (build 3eb75d2, copy from /backup/hoa/local/). The 4th phase settlement-standing (Cairo) never delivered a row; the JSON says only `aborted: true`, the reason went to a toast only. Afterwards the game showed no 3D picture, only the HTML building labels (dead canvas, presumably a GPU device loss not detected because the 20 s no-frames watchdog fired first). The user's first run the same morning ended INVALID ("no measurements").
+  Final state:
+  1. Every abort, failure, stall or timeout is written into the report JSON with reason, config, phase, stage, last good frame time and device-lost state; nothing is reported by toast only.
+  2. A GPU device loss is detected even when the stall watchdog fires first (check the device's lost state after the stall before classifying); rows measured before it are dropped by the existing INVALID rule only when the loss is proven.
+  3. A phase that stalls or times out is recorded as failed and the run continues with the remaining phases instead of aborting the whole run; a proven device loss ends the run.
+  4. After any run end the game draws again, or, after a real device loss, the device-lost notice with the reload hint shows. Never a dead canvas with only labels.
+  5. Entering a heavy scene (Cairo) warms its pipelines before sampling, with a bounded wait whose expiry is recorded, not fatal.
+  6. Tests: a Vitest case per path (stall-then-loss, stall without loss, phase timeout continues, restore after failure) and one Playwright run on WebGPU covering all four phases to completion.
+  QUEUE RANK (user order 10.12.2026 09:26 UTC): both requests of session 18d8ca7b go to the FRONT of the queue, directly after point 1657 and any points split off from 1657; this one first, the Cairo request second. "Das soll alles vorne in die Queue (nach 1657 und dessen eventuell folgende abgesplittete Tickets)."
+  Source: user request of 10.12.2026 09:21 UTC via the findings carrier (session 18d8ca7b).
+  Criticality: high — user order, queue front after 1657.
+  Bundle: Steuerung & Performance.
+
+- [x] 1661. F8-Benchmark: Jede Einstellung misst dieselbe Szene
+  **F8-Benchmark: Jede Einstellung misst dieselbe Szene** — every configuration of the F8 benchmark / preset diagnosis (`src/systems/benchmarkRun.ts`) starts from an identical scene state, so configurations are compared under identical conditions.
+  Observed problem: The user noticed (12.12.2026) a design flaw: switching graphics settings does not reset the scene, so one setting may be measured while much expensive activity happens and another while little does. Measured on the main-PC report: identical settings produce up to 37 % different scene triangle counts in dynamic phases. Cause: the animation clock carries over between configs (documented as "Not pinned"), Cairo probes continue without any reset (continuingCairo), and streaming caches stay warm. All preset/lever comparisons in dynamic phases are therefore confounded.
+  Final state:
+  1. Before EVERY measured configuration (probe, baseline repeat, ladder step, follow-up, preset pass), not only once per phase, the runner resets: the frame clock's elapsed/animation time to a fixed value, the game random seed (route seed or BENCH_SEED), wildlife/herd/inhabitant/agent spawns and their positions, fire/particle state, and the travel terrain/dressing streaming state, so the streamed set is the same every time (no warm-cache drift).
+  2. The settlement continuation shortcut (`continuingCairo`, benchmarkRun.ts ~L957) is removed or replaced by an equivalent full reset: every Cairo/settlement configuration starts from the same entry state.
+  3. The "Not pinned" caveat in the benchmarkRun.ts header comment is resolved and reworded to the new guarantee.
+  4. Invariant: repeated runs of the same configuration within one phase (baseline, baseline-iN, -middle, -end, -drift) must produce identical `sceneTriangles` (and draw calls). A deviation marks the row invalid in the report (reason named) instead of counting it; dev mode asserts loudly.
+  5. The added runtime per full run is measured on a short run and stated in the commit/report; if it grows strongly, report the figure. Do not quietly skip resets to save time.
+  Evidence (main-PC run, local/hauptPC.json, 11.12.2026): same setting, different scene, by triangles: medium settlement-standing 833,755–1,141,877 (+37 %), medium night-campfire 1,280,761–1,602,679 (+25 %), medium first-person-glare 780,191–982,599 (+26 %), medium giza 260,485–315,493 (+21 %), low savanna-standing falling steadily 257,794 → 249,322. Desert-standing (static scene) is constant, which shows the drift comes from scene dynamics, not from measurement noise.
+  Tests: Vitest for the per-probe reset (clock, seed, spawns) and the same-config invariant/invalid marking; a Playwright benchmark run (short) asserting identical sceneTriangles across baseline repeats in a settlement phase and a savanna phase.
+  Follow-up note: conclusions drawn from preset comparisons in settlement, night-campfire, giza and first-person phases (e.g. the Cairo Low retune 1659/1660) should be re-measured after this lands; record this in the report, do not reopen those points automatically.
+  QUEUE RANK (user order 12.12.2026 11:43 "ganz vorne in der Queue"): at the very front, ahead of everything open. Edits src/systems/benchmarkRun.ts and the diagnosis files that 1659/1660 also reach, so it is not worked beside them; it runs before them. Approved: "ja, freigegeben".
+  Source: user request of 12.12.2026 10:46 UTC via the findings carrier (session unknown), spec cut from 9eb53c495.
+  Criticality: high — user order, queue front.
+  Bundle: Steuerung & Performance.
+
+- [x] 1659. Cairo playable on the low preset on the Intel Gen 8 PC: one-run Shift+F8 coverage (part B; part C split to point 1660)
+  Goal: Cairo becomes playable on the low preset on the user's Intel Gen 8 PC (WebGPU) with exactly three more user runs: one Shift+F8 run that yields everything needed to tune Low, then a Low retune, then one F8 acceptance run that must pass. No further exploratory benchmarks by the user. Prerequisite: the companion request "F8-Benchmark: Grafikgerät-Ausfall wird nicht erkannt, Abbruchgrund fehlt im Bericht, Spiel bleibt danach ohne Bild" lands first.
+  Evidence: local/sehrLangsamerPC6.json (build 3eb75d2, copy from /backup/hoa/local/). Travel phases now GPU 17-29 ms median (was 118-217 ms), savanna standing 30.8 fps, desert standing 16 fps, savanna driving 5.3 fps with a median frame gap of 124 ms not covered by CPU or GPU time (one frame 3.5 s), dressing uploads ~223 KB per frame even when standing. Cairo never measured. Walking in Cairo on Low by hand: single-digit fps with frequent hitches.
+  Final state:
+  B. Shift+F8 delivers all information for tuning Low in one run
+  1. Cairo is covered: settlement-standing and a seeded walk through Cairo on the low preset, each with its own low baseline; the travel phases stay covered.
+  2. Per phase the report attributes the frame: draw calls and triangles per scene group; CPU per game system (figures, behaviour, collision, labels, settlement update) and render submit; GPU per pass; upload bytes per group with the cause (explain the ~223 KB per frame of dressing while standing); frame-interval time not covered by CPU or GPU, split into GC/heap, pipeline compile, presentation wait and unattributed; every hitch above 100 ms attributed.
+  3. Cairo-specific low levers run as probes (at least: settlement building detail, figure count/detail, behaviour update interval, label count, settlement draw batching, shadows/lights in town) ranked by frame time saved against the Cairo low baseline.
+  4. A device loss or stall in one probe is recorded and the run resumes from its checkpoint (existing reload recovery); the report always downloads or is retrievable via ?lowDiagnosis=report.
+  5. The expected run time on the Intel Gen 8 PC is shown in the progress panel up front and stays within the earlier ~2.5 h.
+  Part C (Low retune and F8 acceptance) is point 1660: it needs the user's Shift+F8 run on this point's build.
+  Carried finding (agent, 10.12.2026 19:38 UTC; drained here, restored 14.12.2026): verification/1658-benchmark-restored-travel-webgpu.png at 226ce0052 (benchmark --section=fixed-route, WebGPU) shows coarse dark square patches on the Egyptian desert ground after the aborted F8 run is closed; the shot at 8c5a616 showed smooth ground. Re-shoot the same view a few seconds later; if the patches persist, fix the F8 restore path (terrain refine/preset restore) here.
+  Overlaps point 1657 (Shift+F8 spike attribution); the user's three-run sequence is binding.
+  QUEUE RANK (user order 10.12.2026 09:26 UTC): both requests of session 18d8ca7b go to the FRONT of the queue, directly after point 1657 and any points split off from 1657; the F8 robustness request first, this one second. "Das soll alles vorne in die Queue (nach 1657 und dessen eventuell folgende abgesplittete Tickets)."
+  Source: user request of 10.12.2026 09:21 UTC via the findings carrier (session 18d8ca7b).
+  Criticality: high — user order, queue front after 1657.
+  Bundle: Steuerung & Performance.
+
+- [x] 1663. F8 fixed route overruns its budget at the settlement-standing settle
+  Observed: `npm test -- benchmark --section=fixed-route` (WebGPU) is red on main since the 1661 chain: at bdad64f7c (14.12.2026 14:04, "settlement-standing remaining settle frames took 116.8 s of 300.0 s", slowest traa-off settlement-standing 9.5 fps) and on feat/1659 at 687b2078d (17:08, 111.5 s, route stopped at 300 s). Not in the classified baseline; no point owned it.
+  Final state:
+  1. The fixed-route section completes within its budget on both backends, or the budget is re-derived from a measured cause and recorded; the settlement settle no longer eats a third of the route.
+  2. Carried from point 1659 (finding of 10.12.2026, verification/1658-benchmark-restored-travel-webgpu.png): re-shoot `1659-benchmark-restored-travel-webgpu` once the route completes; if the dark square patches on the desert ground persist, fix the F8 restore path (terrain refine/preset restore) here. The WebGL 2 shot on feat/1659 at e5f40bd03 is clean.
+  Source: owner finding during point 1659 (14.12.2026).
+  Criticality: high — blocks the benchmark suite's fixed-route coverage and point 1659's restored-travel picture.
+  Bundle: Steuerung & Performance.
+
+- [x] 1664. WebGPU shadows paint dark square patches on the desert ground
+  Observed 14.12.2026 by the cross-lane author of point 1663: on WebGPU, fresh Medium-preset travel (before any F8 run) shows intermittent dark square patches on the desert ground; at the same camera pose they vanish with shadows disabled. WebGL 2 is clean. Evidence: local/1663-evidence/travel-fresh-medium.png vs local/1663-evidence/travel-fresh-shadows-off.png (untracked; re-shoot into verification/ when reproduced).
+  Final state:
+  1. The cause is named (shadow map / cascade / shadow-release path on WebGPU) and fixed; a desert travel frame on WebGPU shows no square patches, judged at the picture, with WebGL 2 unchanged.
+  2. A right-layer test keeps it out (scene-level Playwright frame or a unit check of the named cause).
+  Source: owner review of point 1663 (14.12.2026); split from 1663's final state 2, which assumed an F8 restore cause.
+  Criticality: medium — visible on the everyday backend during ordinary travel.
+  Bundle: Sonne & Himmel.
+  Diagnosis so far (main chain, 14.12.2026; probes and frames in local/1664-evidence/, NOTES.md there): REPRODUCED on the verify WebGPU lane at an 1800x1125 viewport, travel zoom 2, seed 42, start Cairo (probe local/1664-evidence/probe1664z5.mjs): hard-edged square shadow texels (~8 screen px) on the Red Sea hill slopes; shadows-off is smooth. Refuted: the cascade skip (blocks persist with balance.shadowCascadeSkip.enabled=false) and self-shadow acne (blocks persist with normalBias 1.5 texel and 4x depth bias). Leading candidate: the terrain's legitimate slope shadows printed UNFILTERED — three's ShadowNode.js (~422-435) sets the shadow depthTexture to NearestFilter unless renderer.hasCompatibility(TEXTURE_COMPARE); WebGL 2 always answers true, WebGPUBackend answers false only for an Android user agent. Measure first on the verify lane: navigator.userAgent and the cascade depthTexture min/magFilter; if Nearest is not the case, check whether the device lacks filterable depth compare.
+  Update 16.12.2026 (cross-lane run, evidence local/1664-evidence/depth-compare.log, webgpu-/webgl-matched-*.png): the Nearest hypothesis is REFUTED — all three live WebGPU cascades use LinearFilter and a GPU readback confirmed linear depth comparison on the verify adapter. That run shot a different Cairo pose and did not reproduce; the repro pose is ONLY probe1664z5.mjs (1800x1125, zoom 2), now copied into the 1664 worktree's local/ (main copy: /workspace/hoa/local/1664-evidence/). Next suspects at that pose: PCF tap radius vs far-cascade texel size (0.2 u/texel), cascade fade blend, shadow-map resize via effectiveShadowResolution, a coarse caster LOD of the terrain.
+
+- [x] 1062. The position query stops answering after a language switch, and no gamepad
+  evidence can be filed while it does.
+  WHAT HAPPENS. Measured 06.09.2026 on TWO trees — `main` at 859aec1fd and
+  feat/1052-chief-outside at 3aa7fd442 — with the section run in isolation
+  (`npm test -- gamepad --section=position-query`), so nothing in the branch causes it.
+  The first Select press answers: the English toast carries "Latitude" and "North" and the
+  check passes. Then the suite switches the language (`window.__setLang('de')`), waits for
+  `document.documentElement.lang` to read `de`, and presses Select again — and for the
+  whole 8 s window `useGame.getState().toast` stays null. The check reports `"null"`, the
+  suite retries once and fails identically, so the flake lane calls it a candidate real
+  failure.
+  WHAT IT COSTS. Acceptance criterion 30 is gamepad AND position query, and its browser
+  evidence comes from exactly this suite: while the section is red, no gamepad run can be
+  filed green, and every future LARGE carries the same red.
+  WHAT IS NOT YET KNOWN — and settling it IS the first half of this point: whether the
+  PLAYER is hit (the query really goes silent for anyone who switches language mid-run,
+  which is a defect in the localized toast path) or only the HARNESS is (the injected
+  `window.__pad` does not survive the re-render the language switch triggers, so the poller
+  reads a real, empty gamepad list). Answer that BEFORE touching either side: a fix aimed
+  at the wrong half leaves the other half broken and the suite green.
+  Final state:
+  - The cause is named in the commit — player path or harness — with the measurement that
+    distinguishes them.
+  - The named side is fixed, and the section passes twice in a row on a quiet machine.
+  - If the player path is at fault, the localized toast is asserted on the Vitest layer
+    too, where a language switch costs no browser.
+  Test: `npm test -- gamepad` unfiltered (an incremental `--section` green is not the
+  acceptance), plus Vitest over whatever pure part the cause turns out to have.
+  QUEUE RANK: behind point 174, at the end of the order (user 07.09.2026, 21:38): switching
+  language is rarely used functionality in the PoC, so this is neither the communication mechanic
+  nor a player blockade. It stood before the release because the `gamepad` suite is red and 633
+  drives a full LARGE, but that red is CHARGED to this point in
+  `scripts/render-verify-charges.mjs`, and CLAUDE.md §7.2 closes a red that is charged to its
+  owning point — the ledger had made the front position unnecessary before this point was ever
+  ranked there. What the closing owes instead, criterion 30 reported with the German check named
+  RED rather than filed green, is written into point 633. THE ORDERING PROSE WENT WITH THE MOVE
+  (the duty the drained finding of 07.09.2026 recorded, now executed): the "it blocks the release,
+  which is why it stands here" clause of the criticality line below and the twin sentence in
+  `docs/work-packages.md` both said the old order, and no rank record and no guard points at
+  either — `queue-rank.mjs` reports every point ranked and stays green through any move. Moving
+  the block alone is not the move.
+  Criticality: medium — the closing run of point 633 drives LARGE, LARGE runs the gamepad suite,
+  and that suite stays red until this lands; under the ruling above the closing carries that red
+  as a charged red instead of working this point first. Whether the PLAYER is hit is what the
+  point decides first.
+  Diagnosis (main chain, 16.12.2026, branch feat/1062-position-query-lang, no commit yet): HARNESS, not player.
+  Instrumented `--section=position-query` (rAF counter, keydown-KeyP counter, toast history in the
+  check detail) over 8 runs: exactly ONE of the two presses fails per run, EN or DE alike — the
+  language is irrelevant, both toasts are correct when they arrive. Two harness causes measured:
+  (a) on the WebGPU verify lane rAF delivers NO frame for 4.6-12.3 s after the village scene is
+  built (firstRaf 4665/10576/12339 ms; WebGL 2: 41 ms), so the 8 s toast window expires with
+  keyP=0, raf=0; (b) the 150 ms release pause can fall into such a stall, the poller never sees
+  the release, gamepadButtonDown[8] stays true and the next press is no edge (measured: raf 824,
+  keyP 0, b8 true over 60 s). Fix plan: in queryToast wait for the poller to OBSERVE the release
+  (count rAF frames after release, like the frame-counting helper below pulseButtonUntil) and
+  size the toast wait in frames, not ms. The WebGPU-lane rAF stall itself: file as a finding
+  (player impact unknown; lane is Dawn over ANGLE/OpenGL on WSL).
+Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepadMap.ts,
+  the position-query toast in src/state/store.ts and both language files
+  Bundle: Testinfrastruktur.
+
+- [x] 1563. Graphics notices cover the open journal's header
+  Measured 20.11.2026 on both backends (point 507 picture check, 1440x900, journal open at start):
+  `.renderer-warning` (top 56px, centred, max-width 80vw, above `.journal` by design per
+  src/ui/overlayOrder.test.ts) puts its "Got it" button over the journal title. Affects the WebGL 2
+  fallback notice and the device-lost notice alike.
+  Player impact: the journal's title and the notice's own button collide; the header reads broken.
+  Final state: on wide viewports a graphics notice sits in the space left of the open journal and
+  never overlaps it; its z-order above the journal stays.
+  Test: Playwright layout case (journal open, notice raised) asserting the two boxes do not intersect.
+  Picture check: the notice with the journal open, BOTH backends.
+  Source: finding of the 507 session, 20.11.2026 23:00.
+  Bundle: Steuerung & Performance.
+
+- [x] 1629. Half-second CPU spike after a shadow setting change in the settlement
+  Changing the shadow setting while standing in a settlement must not stall a frame for about half a second.
+
+  Observed: F8 full sweep on WebGPU (04.12.2026), Cairo settlement-standing: shadow-half/high-preset cpu max ~490-520 ms, shadows-off/all-off ~330-360 ms, other configs below ~100 ms; identical on main 77e7f13b0 and feat/1613 147475c22, so pre-existing. Likely a shadow map reallocation or program rebuild on the config switch landing inside the standing window. Player impact when toggling shadow settings during a visit; it also pollutes the benchmark's standing rows.
+
+  Measure first: attribute the spike (shadow map reallocation, pipeline/program rebuild, or other) before changing code.
+  Final state: the shadow config switch in a settlement stays below the other configs' ~100 ms cpu max, or the benchmark's standing window starts after the switch has settled when the cost is a one-off rebuild that the player accepts with the setting change.
+  Tests: Vitest for any changed scheduling logic; Playwright benchmark on WebGPU showing the shadow configs' settlement-standing cpu max; picture check of a settlement frame after the switch.
+  Source: agent finding of 04.12.2026 03:21 UTC via the findings carrier (session unknown).
+  Bundle: Steuerung & Performance.
+
+- [x] 1578. The first place visit trips the WebGPU render-pipeline-leak assertion
+  Source: full WebGPU `enrichments` on main f284145f0, 23.11.2026 19:55-20:29 Berlin
+  (`local/verify-logs/2026-11-23T18-55-53-945-enrichments.log`), filed via the findings carrier.
+  THE RED. The dev assertion `[ASSERT] render-pipeline-leak` reads "pipelines after place visit 1:
+  12 -> 77 (+65, allowed +24); net growth over all visits 65 (allowed 72)", which fails
+  'no console errors' in the sections `solar-sun`, `horizon-maps` and `eye-adaptation-glare`.
+  Commits since da12426 touched only travel wildlife (points 1205, 1229), not the place scene, so
+  it is either an older regression or a first-visit warm-up the +24 budget does not cover.
+  Final state:
+  - Measured which pipelines the first place visit adds (`renderLeak.ts` instrumentation, WebGPU).
+  - Either the leak is fixed at its source, or the first-visit budget is re-derived from that
+    evidence (a warm-up named pipeline by pipeline), with no wider tolerance than measured.
+  - `enrichments` sections `solar-sun`, `horizon-maps`, `eye-adaptation-glare` green on WebGPU;
+    the red charged/closed in `render-verify-guard --status`.
+  Tests: the existing dev assertion and the `enrichments` sections; a Vitest case only if the
+  budget derivation moves into code.
+  Bundle: Testinfrastruktur.
+  Criticality: medium — a dev-assertion red that blocks render-verify-guard for 1205/1229; player
+  impact unmeasured (a real leak would grow GPU memory per place visit).
+
+- [x] 1590. Errand water carrier sets off standing on the river surface
+  Source: finding 25.11.2026 from the picture check of point 1587 (feat/1587-resume-knee-steps 5aae342d1/ebf527500), captures verification/1582-set-off-1..4{,-webgl2}.png, both backends identical: the adult filmed setting off from her errand stop at the Bambara village bank stands and walks on the open river surface a few metres out from the brown bank, feet on the water plane. design.md §19.5: water is for crossing, not for lingering. Not caused by 1587 (knee-only change).
+  Final state: the errand stop and the walk from it lie on land (or the villager visibly wades with the water plane covering the feet, if the stop is a designed wading stand); no villager stands on top of the water surface.
+  Verifiable: Vitest that no errand stop of the village layout lies on a water cell; the set-off captures of polish-villagers --section=adult-errands on both backends show the feet on the bank.
+  Criticality: medium - a villager visibly walking on the river in a filmed village view.
+  Bundle: Dorfleben.
+
+- [x] 1242. The river beyond the plate rim is a different, darker water than at the bank (both backends)
+  MEASURED 30.09.2026 07:14Z, `VERIFY_GL=webgl npm test -- polish --section=adult-errands` on feat/1152 6922bdb2c: `the water beyond the plate's rim is the SAME water as the water at the bank (<= 12/255 per channel)` RED, far 11/92/104 against near 139/157/147, median step 127.5; its sibling `the handover zone itself carries neither band's edge` RED, median step 68.3. This is a STEADY red, not point 568's rotation (568 straddled 12-19): the same pair was red at step 99.6-126.1 in the LARGE runs of 26.09 and 28.09 (on both backends at 28.09 18:09Z and 21:55Z). On WebGPU the check was green on feat/1152 at 05:07Z, after point 1151's sky/water fix. Point 1152 (foam patches) did not cause it.
+  ALSO RED ON WebGPU, measured 02.10.2026: the same pair red in the full `polish-villagers` pass on feat/1108 d6a9d37aa (median step 148.8 / 75.9; WebGL 2 25.1 / 12.5) and already on feat/1117 06312849a at 19:52Z (step 133.2) — before point 1108, which only moves the errand shots' cameras.
+  STILL RED 05.10.2026, WebGPU full `polish-villagers` pass on feat/1295 b96a04e78 and on 85207f7c6 before any 1295 commit: median step 20.4 (beyond the rim) and 13.3 (rim-zone line).
+  STILL RED 20.10.2026 on both backends, `polish-villagers --section=adult-errands` on feat/1347-garment-rebuild with game code identical to main 12e60bb30: the same two river-water checks.
+  FINAL STATE: the far water continues the bank water's tone on BOTH backends and both checks are green there.
+  Test: `polish --section=adult-errands` on both backends; a Vitest on the layer the fix touches.
+  Refs: src/render/placeRiver.ts, scripts/verify/polish.mjs, point 568, point 1151.
+  Bundle: Dorfleben.
+  Criticality: medium — visible at every village river on the WebGL 2 fallback.
+  Closed 16.12.2026 as a duplicate of 1476: the darker far band no longer reproduces; the cross-lane baseline on 10b798dad (local/verify-logs/2026-12-16T11-56-22-477-polish-villagers.log, …11-57-23-455-…) has both rim checks green on WebGL 2 (step 7.4/4.7) and on WebGPU a LIGHTER far band (mean step 33.5, handover 10.1), which the ledger already charges to 1476, whose final state demands both rim checks green on both backends.
+
+- [x] 1608. Water beyond the shore plate rim differs from the bank water
+  Source: finding 01.12.2026 from the same run: FAIL "the water beyond the plate's rim is the SAME water as the water at the bank (<= 12/255 per channel)" - middle capture: 14 clear steps.
+  Final state: the water beyond the plate rim matches the bank water within 12/255 per channel on both backends, or the check's capture is shown to be mis-staged and corrected.
+  Verifiable: the owning polish-villagers section green on WebGPU and WebGL 2.
+  Criticality: medium - a visible seam in river water would show in every village by a river.
+  Bundle: Dorfleben.
+  Closed 16.12.2026 as a duplicate of 1476: same check ("the water beyond the plate's rim is the SAME water"), same section; 1476 owns its charges and demands it green on both backends.
+
+- [x] 1476. The rim water checks stay red after point 568 landed
+  Source: owner 31.10.2026, landing point 1202. Point 568 landed (fb3132a95, phase-mean judging of the drifting streaks) and was ticked, but its four entries in scripts/render-verify-charges.mjs stayed, so the shipped-ledger unit test (`charges only points the work order still holds OPEN`) went red on main and stopped the 1202 landing gate.
+  MEASURED 31.10.2026 at 9025afa7b (568 merged): `npm test -- polish-villagers --section=adult-errands` red on WebGPU AND WebGL 2, both rim checks — "the water beyond the plate's rim is the SAME water" (far 14/95/106 against near 31/85/95) and "the handover zone itself carries neither band's edge" (rim zone 8/87/100, median step 14.8: 9.5, 14.8, 21.3). Log: local/verify-logs/2026-10-31T12-34-50-156-polish-villagers.log.
+  The four charges move from 568 to this point so the reds keep an owner.
+  FINAL STATE: the per-run input behind the rim step named in 568's last evidence is fixed in the product or the check, both rim checks pass on WebGPU and WebGL 2 in three consecutive adult-errands section runs, and the four charges for this point are deleted.
+  Test: `polish-villagers --section=adult-errands` on both backends; Vitest scripts/render-verify-core.test.mjs.
+  Refs: archived point 568, scripts/render-verify-charges.mjs.
+  Charged 31.10.2026 (findings carrier, polish-villagers --section=adult-errands, WebGPU, 5f6679479, 1 of 10 runs): the jar-mouth check rotates — 'the jar's mouth is tipped under the water surface — mouth at 0.097 m, surface at -0.25 m (hand 0.107, feet 0, ground -0.348)'; not in the classified baseline. It blocks the same three-green proof, so it is named and fixed or charged here.
+  Criticality: medium — a standing red on every adult-errands run.
+  Bundle: Dorfleben
+  Absorbed 16.12.2026 from closed duplicate 1242: at 10b798dad WebGL 2 both rim checks green (7.4/4.7); WebGPU far band LIGHTER than the bank (far 96/115/111 vs near 62/94/97, mean step 33.5 over 12 phases; handover 10.1). Log: local/verify-logs/2026-12-16T11-56-22-477-polish-villagers.log.
+  LANDING HELD 16.12.2026 (owner picture check at 78f4caeae): the reworked rim measurement (64b8795ed, 8c4566d9f) reads WebGPU green, but verification/482-village-river-bank.png on WebGPU shows a hard straight horizontal tone seam across the full frame (about y 415 of 900) with pale grey near water against the far band; WebGL 2 at the same HEAD shows one continuous teal surface. Its own commit measured 35.6 levels with the environment reflection on and 11.0 with it off, so the seam is a WebGPU reflection difference between plate and far water, not viewing angle. The check must keep failing that picture; the fix belongs in the product (plate and far water reflect alike on WebGPU), then both backends picture-checked. Logs: local/verify-logs/2026-12-16T15-25-03-250-polish-villagers.log (WebGPU), 2026-12-16T15-44-20-422-polish-villagers.log (WebGL 2).
+  DIAGNOSED 16.12.2026 (ask-lane diagnose, Opus 5.5 fallback, unconfirmed): the only material divergence at the rim is the normal — the plate bumps it with `proceduralBump(water.relief, 1)` (src/render/placeRiver.ts ~247, fine relief still on at the rim via detailFade(20,60)), the backdrop forces it flat world-up (src/scenes/place/backdropMaterial.ts `mix(…, flat, mask)`); colour, roughness, metalness and opacity match. Suspected WebGPU amplification in `proceduralBump` (src/render/materials.ts, screen-derivative sign/scale). Next: confirm in materials.ts, then fade the plate relief to flat at the rim or match it in the backdrop, and picture-check 482 on both backends.
+
+- [x] 1243. Khartoum confluence: a straight-edged darker water wedge where the two Nile strips overlap
+  SEEN 30.09.2026 in `11-worldmodel-khartoum-confluence` (world, landmark-frames) on BOTH WebGPU and
+  WebGL 2, and in `126-clearance-khartoum`: from the junction two straight edges run outward and the
+  water between them is a flatter, darker tone than either arm — two translucent river strips drawn
+  over each other instead of one merged surface. Distinct from point 1242 (plate rim, WebGL 2 only).
+  FINAL STATE: the confluence reads as one continuous water surface with no straight tonal edge.
+  Test: `world --section=landmark-frames` picture on both backends; a Vitest on the layer the fix touches.
+  Refs: the world river strip builder, point 1145 (its frames), point 1242.
+  Bundle: Dorfleben.
+  Criticality: medium — visible at every river junction the player crosses in the bird's-eye view.
+
+- [x] 205. A world & functionality plausibility audit — a third audit kind beyond
+  code bugs (Pillar 2) and visual/behaviour bugs (203): does the world and its
+  functionality make SENSE and COHERE, not just work? (user request 20.07.2026:
+  there may be systems that work but are pointless, useless, or run counter to
+  others.) For EACH system/feature — walk design.md's feature list AND the §7.1
+  acceptance systems — ask:
+   (1) PURPOSE: does it make sense in-world (~1890 Africa) AND as a mechanic, and
+       would a player grasp why it exists?
+   (2) USE: does it actually affect the game loop, or is it dead weight nobody
+       engages — a building you enter for nothing, an item never needed, a stat
+       shown but never decisive, a mechanic with no consequence?
+   (3) COHERENCE: does it CONTRADICT or undercut another system — one rewards what
+       another punishes, two overlapping mechanics that only confuse, a shortcut
+       that trivialises a challenge?
+   (4) SETTING FIT: consistent with the researched ~1890 world + design.md intent
+       (no anachronism; plausible geography, ecology, economy)?
+   (5) WORTH: does it earn its complexity, or add surface without depth?
+  WORLD PLAUSIBILITY specifically: the ECOLOGY (every predator has prey and every
+  prey a plausible predator in its own region; the herds/dramas are ecologically
+  sensible), the ECONOMY (trade is meaningful — goods have a use, prices force
+  decisions, the ferry/bazaar/village-barter each have a reason, the money-vs-gifts
+  split coheres), EXPLORATION (each region/landmark has a reason to visit; the goal
+  is reachable, motivated, and the hint cascade truly leads there), SURVIVAL
+  (provisions/health/afflictions create real decisions, not noise), and the
+  CROSS-SYSTEM loop (exploration → language → hints → goal; reputation → access;
+  economy → equipment → capability) actually holds together.
+  RESEARCH-BACKED WORLD ACCURACY (added per user 23.07.2026): beyond coherence,
+  run a RESEARCH pass over EVERY concrete element of the game world and check it
+  against the ACTUAL ~1890 record — verified against real sources, NOT free
+  invention. The trigger/exemplar: the Great Sphinx of Giza was BURIED TO THE
+  SHOULDERS in sand until the 1920s excavation, so a ~1890 depiction must show it
+  sand-buried — yet it was built free-standing (fixed within the walkable-pyramids
+  scene, point 273). That is a case of insufficient prior research, and the concern
+  generalises: sweep the whole world for the same class of error — each landmark
+  and monument (its real ~1890 state of construction/ruin/burial), each people's
+  material culture and settlement form, the flora/fauna ranges, the rivers/lakes/
+  ice, the trade goods and their period plausibility, place names and their 1890
+  forms — asking for EACH: is this accurate for the EPOCH (~1890, not modern, not
+  ancient), the REGION, and the SEASON as depicted? Flag every anachronism or
+  unresearched guess with the correct researched state and a source. This is
+  ANALYSIS + PROPOSALS ONLY — change nothing now; because the world keeps evolving
+  until 205 runs, fold this research into 205's pass then so the latest state is
+  audited. Most findings are design judgments for the USER; clear objective
+  inaccuracies (a monument in the wrong physical state for 1890, an anachronistic
+  good, a mis-dated name) are filed. A model-diverse (Fable) research lens is
+  welcome within the point-200 token limits.
+  METHOD: system-by-system + the cross-system matrix, and PLAY the loop end to end
+  asking "why am I doing this / does it matter". OUTPUT: unlike the mechanical
+  audits, most findings here are DESIGN JUDGMENTS — design.md is authoritative and
+  design changes are the USER's call — so each is written up and DISCUSSED WITH THE
+  USER, not autonomously "fixed". Only clear OBJECTIVE incoherences (a predator
+  with no prey in a region, an item with literally no effect, two directly
+  contradictory rules) get filed as points; the rest are a design conversation. A
+  model-diverse pass is welcome (a Fable lens on "does this cohere") within the
+  point-200 token limits.

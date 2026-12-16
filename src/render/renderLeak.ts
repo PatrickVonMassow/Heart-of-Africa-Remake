@@ -44,6 +44,7 @@
 // dynamically from src/App.tsx, so it is absent from the shipped bundle.
 
 import * as THREE from 'three/webgpu'
+import { balance } from '../config/balance'
 import { devAssert } from '../systems/devAssert'
 import { residentPlaceResources } from './residentPlaceResources'
 import { getRenderContext } from './renderContext'
@@ -724,16 +725,51 @@ let pipelinesSettledFor: SettledCount | null = null
 let lastTravelPipelineCount: number | null = null
 let stableTravelPipelineFrames = 0
 
+type CachedPipeline = {
+  usedTimes: number
+  vertexProgram?: { name: string }
+  fragmentProgram?: { name: string }
+  computeProgram?: { name: string }
+}
+
+type PipelineRenderer = {
+  _pipelines?: { caches?: Map<string, CachedPipeline> }
+  backend?: {
+    isWebGPUBackend?: boolean
+    data?: WeakMap<CachedPipeline, { pipeline?: { label?: string } }>
+  }
+}
+
+function pipelineRenderer(): PipelineRenderer | undefined {
+  return getRenderContext()?.gl as unknown as PipelineRenderer | undefined
+}
+
 /** `renderer._pipelines.caches.size` — three internals, so read defensively;
  *  null where the renderer or the field is missing (fail soft). */
 function readPipelines(): number | null {
-  const gl = getRenderContext()?.gl as unknown as { _pipelines?: { caches?: { size?: number } } } | undefined
+  const gl = pipelineRenderer()
   const size = gl?._pipelines?.caches?.size
   return typeof size === 'number' ? size - residentPlaceResources(gl).pipelines : null
 }
 
-/** True on the WebGPU backend; the hop judge's pipelines leg is calibrated
- *  there and only reported on WebGL 2 (see judgePlaceHop). */
+/** On-demand raw cache snapshot. The key identifies a pipeline within this
+ *  renderer, and the WebGPU label names the material that compiled it. The
+ *  watch's counts separately deduct resources owned by detached places. */
+function pipelineCensus() {
+  const gl = pipelineRenderer()
+  const cache = gl?._pipelines?.caches
+  const backend = gl?.backend
+  if (backend?.isWebGPUBackend !== true || !(cache instanceof Map)) return null
+  return Array.from(cache, ([key, pipeline]) => ({
+    key,
+    label: backend.data?.get(pipeline)?.pipeline?.label || null,
+    vertex: pipeline.vertexProgram?.name || null,
+    fragment: pipeline.fragmentProgram?.name || null,
+    compute: pipeline.computeProgram?.name || null,
+    usedTimes: pipeline.usedTimes,
+  }))
+}
+
 /** True while the async shader compile (render/asyncPipelines.ts, exposed by
  *  App.tsx in dev) still has pipelines queued or pending; unreadable → false. */
 function pipelinesCompiling(): boolean {
@@ -742,9 +778,10 @@ function pipelinesCompiling(): boolean {
   return !!s && (s.pending > 0 || s.queued > 0)
 }
 
+/** True on the WebGPU backend; the hop judge's pipelines leg is calibrated
+ *  there and only reported on WebGL 2 (see judgePlaceHop). */
 function isWebGpuRenderer(): boolean {
-  const gl = getRenderContext()?.gl as unknown as { backend?: { isWebGPUBackend?: boolean } } | undefined
-  return gl?.backend?.isWebGPUBackend === true
+  return pipelineRenderer()?.backend?.isWebGPUBackend === true
 }
 
 /** A settled bird's-eye reading closes a pending place visit — compared only
@@ -994,14 +1031,18 @@ export function departureCount(
   return current === settledFor.count ? settledFor.count : null
 }
 
-function onStateChange(): void {
+function onStateChange(travelJump = false): void {
   // Read at the store change itself, before React unmounts the bird's-eye view.
   const mode = useGame.getState().mode
   const sig = currentRenderSignature()
   // A visit only counts on a mode or place change (state/placeVisit.ts), which
   // always changes the signature, so the signature alone tells a new watch.
-  const changed = sig !== currentSignature
-  if (changed) judgeStreamingWatch()
+  const changed = sig !== currentSignature || travelJump
+  // A route jump can happen before entry draws a frame, or after travel
+  // remounts but before the return settles. The scenery on the other side
+  // belongs to a different view even when its graphics settings match.
+  if (travelJump) pendingVisit = null
+  else if (changed) judgeStreamingWatch()
   if (lastMode === 'travel' && mode === 'place' && pendingVisit === null) {
     // Pending travel builds or uploads would count as place growth on return.
     const signature = currentRenderSignature('travel')
@@ -1084,8 +1125,12 @@ export function armRenderLeakWatch(): void {
   currentSignature = currentRenderSignature()
   lastMode = useGame.getState().mode
   startWatch(currentSignature)
-  useGame.subscribe(onStateChange)
-  useUi.subscribe(onStateChange)
+  useGame.subscribe((next, prev) => {
+    const jumped = next.pos !== prev.pos &&
+      Math.hypot(next.pos.x - prev.pos.x, next.pos.z - prev.pos.z) > balance.travelCameraFollow.snapDistance
+    onStateChange(next.mode === 'travel' && (jumped || next.seed !== prev.seed))
+  })
+  useUi.subscribe(() => onStateChange())
   w.__renderLeak = {
     state: () => ({
       armed: true,
@@ -1120,6 +1165,7 @@ export function armRenderLeakWatch(): void {
     reset,
     forceLeak,
     releaseForced,
+    pipelineCensus,
     /** The resident textures by kind, with the count change since the last call. */
     textureKinds: () => {
       const memoryMap = (getRenderContext()?.gl?.info as { memoryMap?: Map<object, unknown> } | undefined)?.memoryMap

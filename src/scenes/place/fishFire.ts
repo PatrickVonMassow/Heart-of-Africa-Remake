@@ -20,6 +20,7 @@
 //
 // Pure logic: the scene draws what this decides.
 
+import { gameRandom } from '../../systems/gameRandom'
 import { balance, VILLAGER_MOTION } from '../../config/balance'
 import {
   basketAt,
@@ -215,7 +216,7 @@ export function createFishFire(
   ring: BasketRing,
   untilFull: number,
   cfg: FireConfig = balance.villageLife.fishFire,
-  rand: () => number = Math.random,
+  rand: () => number = gameRandom,
 ): FishFireState {
   carrierSetsDownAtFire(ring)
   const b = basketAt(ring, 'fire')
@@ -454,7 +455,7 @@ export function stepPoundingDuo(
   sites: FisherySites,
   dt: number,
   cfg: FireConfig = balance.villageLife.fishFire,
-  rand: () => number = Math.random,
+  rand: () => number = gameRandom,
   mortarCfg: MortarConfig = balance.villageLife.mortar,
 ): void {
   const d = state.duo

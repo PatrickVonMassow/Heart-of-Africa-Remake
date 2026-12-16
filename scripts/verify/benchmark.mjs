@@ -10,11 +10,11 @@
 // Math.random included (the run installs a seeded PRNG over it, and a leaked
 // one would silently derandomise every later session).
 import { launchVerifyBrowser, assertBackend } from './_browser.mjs'
-import { frameShutter } from './frameSubject.mjs'
+import { frameShutter, waitForSceneReady } from './frameSubject.mjs'
 import { fileURLToPath } from 'node:url'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { isWallCap, unmeasuredLine } from './load-proof-core.mjs'
-import { formatBenchmarkTimings, judgeBenchmarkRoute } from './benchmark-route.mjs'
+import { FIXED_ROUTE_BUDGET_MS, formatBenchmarkTimings, judgeBenchmarkRoute } from './benchmark-route.mjs'
 import { verifiedBase } from './server-stamp.mjs'
 import { sectionGate } from './sections.mjs'
 
@@ -57,6 +57,9 @@ if (section('fixed-route')) {
   // what the player had — not merely reset to the defaults the benchmark uses.
   const BEFORE = await page.evaluate(() => {
     const ui = window.__ui.getState()
+    // Exercise sun-shadow restoration even on adapters that start at Low.
+    ui.setDetailLevel('medium')
+    ui.setShadowsEnabled(true)
     ui.setSsaoEnabled(false)
     ui.setWheelZoomEnabled(true)
     ui.setTravelZoom(1.5)
@@ -84,7 +87,6 @@ if (section('fixed-route')) {
   })
 
   // --- F8 starts the run, the modal comes up -----------------------------------
-  const ROUTE_BUDGET_MS = 300000
   await page.evaluate(async () => {
     const { captureBenchmarkPhaseTimings } = await import('/src/systems/benchmarkRun.ts')
     const { benchProgress, benchReport } = window.__ui.getState()
@@ -113,7 +115,7 @@ if (section('fixed-route')) {
   })
   // The controller bounds the waits. Publication is judged on the page clock,
   // from F8, even if a Playwright poll observes the report later.
-  const routeDeadline = performance.now() + ROUTE_BUDGET_MS
+  const routeDeadline = performance.now() + FIXED_ROUTE_BUDGET_MS
   const routeLeft = () => Math.max(1, routeDeadline - performance.now())
   await page.waitForFunction(() => window.__ui.getState().benchProgress !== null, null, { timeout: 60000 })
   const modalUp = await page.locator('.bench-progress').count()
@@ -167,12 +169,12 @@ if (section('fixed-route')) {
   }
   await page.waitForFunction(() => window.__ui.getState().benchReport !== null, null, { timeout: routeLeft() }).catch(wallCapToNull)
   const trace = await page.evaluate(() => window.__readBenchRoute())
-  const route = judgeBenchmarkRoute(trace, ROUTE_BUDGET_MS, progressNames.total)
-  for (const line of formatBenchmarkTimings(route, ROUTE_BUDGET_MS)) console.log(line)
+  const route = judgeBenchmarkRoute(trace, FIXED_ROUTE_BUDGET_MS, progressNames.total)
+  for (const line of formatBenchmarkTimings(route, FIXED_ROUTE_BUDGET_MS)) console.log(line)
   const routeName = 'the fixed-frame benchmark route completes and reports'
   if (route.verdict === 'unmeasured') console.log(unmeasuredLine(routeName, route.reason))
   else {
-    const duration = `${route.elapsedMs.toFixed(0)} ms of a ${ROUTE_BUDGET_MS} ms budget`
+    const duration = `${route.elapsedMs.toFixed(0)} ms of a ${FIXED_ROUTE_BUDGET_MS} ms budget`
     const detail = trace.aborted ? 'the run reported an abort' : [duration, route.reason].filter(Boolean).join(' — ')
     check(routeName, route.done, detail)
   }
@@ -189,6 +191,11 @@ if (section('fixed-route')) {
     return { filename: file.filename, aborted: file.aborted, report: JSON.parse(file.json) }
   })
   const report = result.report
+  const reportDir = new URL('../../local/verify-benchmark/', import.meta.url)
+  await mkdir(reportDir, { recursive: true })
+  const reportPath = fileURLToPath(new URL(`${report.env.commit}-${report.env.backend}.json`, reportDir))
+  await writeFile(reportPath, JSON.stringify(report, null, 2))
+  console.log(`BENCHMARK REPORT ${reportPath}`)
   // The EXPECTED sweep comes from the shipped plan, never from the rows it judges:
   // a config missing from both the rows and the digest must still fail.
   const sweep = await page.evaluate(async () => {
@@ -204,6 +211,11 @@ if (section('fixed-route')) {
   const expectedTimings = (configs.length + 1) * phases.length
   check('the timing trace covers every phase including warm-up', timedPhases === expectedTimings, `${timedPhases}/${expectedTimings} phases timed`)
   check('the run completed without an abort', result.aborted === false)
+  check(
+    'the complete sweep reports no failed phases',
+    Array.isArray(report.issues) && report.issues.every((issue) => issue.status === 'warning'),
+    JSON.stringify(report.issues),
+  )
   check(
     'one report row per config and phase',
     report.rows.length === configs.length * phases.length && configs.length >= 10 && phases.length === 4,
@@ -383,11 +395,11 @@ if (section('fixed-route')) {
     const n = report.rows.filter((r) => r.config === name).length
     check(`the sweep includes the ${name} pass (one row per phase)`, n === phases.length, `${n} ${name} rows`)
   }
-  // Point 1541: low caps at 0.8, medium at one pixel per CSS pixel, high keeps the native 1.25.
+  // Point 1541: low caps at 0.5, medium at one pixel per CSS pixel, high keeps the native 1.25.
   const presetRatios = (name) => JSON.stringify([...new Set(report.rows.filter((r) => r.config === name).map((r) => r.pixelRatio))])
   check(
-    'the low/medium/high preset rows render at pixel ratio 0.80 / 1.00 / the native 1.25',
-    presetRatios('low-preset') === '[0.8]' && presetRatios('medium-preset') === '[1]' && presetRatios('high-preset') === '[1.25]',
+    'the low/medium/high preset rows render at pixel ratio 0.50 / 1.00 / the native 1.25',
+    presetRatios('low-preset') === '[0.5]' && presetRatios('medium-preset') === '[1]' && presetRatios('high-preset') === '[1.25]',
     `low ${presetRatios('low-preset')}, medium ${presetRatios('medium-preset')}, high ${presetRatios('high-preset')}`,
   )
   check(
@@ -561,7 +573,7 @@ if (section('fixed-route')) {
   await page.waitForFunction(
     () => window.__ui.getState().benchProgress?.config === 'climate-haze-off',
     null,
-    { timeout: ROUTE_BUDGET_MS, polling: 50 },
+    { timeout: FIXED_ROUTE_BUDGET_MS, polling: 50 },
   )
   // Config, lever and Esc in one browser call, so the abort lands inside the
   // haze-off pass; the report must then say it was aborted, not completed.
@@ -573,6 +585,7 @@ if (section('fixed-route')) {
   await page.waitForFunction(() => window.__ui.getState().benchReport !== null, null, { timeout: 60000 })
   const abortedAfter = await page.evaluate(() => ({
     aborted: window.__ui.getState().benchReport.aborted,
+    issues: JSON.parse(window.__ui.getState().benchReport.json).issues,
     enabled: window.__climate.hazeEnabled(),
   }))
   check(
@@ -580,24 +593,120 @@ if (section('fixed-route')) {
     abortedAt.config === 'climate-haze-off' && abortedAt.enabled === false && abortedAfter.aborted === true && abortedAfter.enabled === true,
     `during ${JSON.stringify(abortedAt)}, after ${JSON.stringify(abortedAfter)}`,
   )
+  check('the abort reason and position are in the downloadable report', abortedAfter.issues?.some((issue) =>
+    issue.status === 'aborted' && issue.reason === 'Esc pressed' && issue.config === abortedAt.config &&
+    issue.phase && issue.stage && Number.isFinite(issue.lastGoodFrameMs) && issue.deviceLost === null,
+  ), JSON.stringify(abortedAfter.issues))
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })))
+  await frameShutter(page, OUT)(`1659-benchmark-restored-travel-${report.env.backend}`, {
+    world: { lat: 30.05, lon: 31.55 }, scene: 'travel',
+    label: 'Cairo and the Egyptian desert after closing the aborted F8 report',
+  })
+  const cascades = await page.evaluate(() => {
+    const sun = window.__sunLight
+    return sun?.shadow.shadowNode.lights.map(({ parent, target }) =>
+      sun.parent !== null && parent === sun.parent && target.parent === sun.parent) ?? []
+  })
+  check('the restored travel scene owns all three sun shadow cascades and their targets',
+    cascades.length === 3 && cascades.every(Boolean), JSON.stringify(cascades))
 
   // Preserve the fixed-route report's numbers in the evidence log.
   console.log(report.summary.join('\n'))
 }
 
-// Exercise the real key binding, and put the two faults inside the live route.
-if (section('low-diagnosis')) {
+// The seeded Cairo walk on the low preset (point 1659 B1-B3): every row is
+// attributed per group, system, pass and upload source, the Cairo levers are
+// ranked against the walk's own baseline, and the run restores Cairo at Low.
+if (section('cairo-low')) {
+  const backend = isWebGPU ? 'webgpu' : 'webgl'
+  await page.evaluate(() => {
+    const ui = window.__ui.getState()
+    ui.setDetailLevel('low')
+    const g = window.__game.getState()
+    if (g.mode !== 'place') g.enterPlace('cairo')
+  })
+  await page.waitForFunction(() => window.__game.getState().placeId === 'cairo', null, { timeout: 30000 })
+  const cairoReady = await waitForSceneReady(page)
+  check('Cairo finished drawing at Low before the diagnosis', !cairoReady.timedOut, cairoReady.reason ?? '')
+  await page.evaluate(async () => {
+    const { placePlayerPosition } = await import('/src/scenes/place/playerPosition.ts')
+    window.__cairoWalk = {}
+    window.__diagnosisFrame = ({ phase, probe, stage }, frame) => {
+      if (phase !== 'settlement-walking' || probe !== 'low-baseline' || stage !== 'sample') return
+      const walk = window.__cairoWalk
+      walk.first ??= { x: placePlayerPosition.x, z: placePlayerPosition.z, frame }
+      walk.last = { x: placePlayerPosition.x, z: placePlayerPosition.z, frame }
+    }
+    const { startBenchmark } = await import('/src/systems/benchmarkRun.ts')
+    void startBenchmark({ diagnosis: true, short: true, presets: ['low'], routes: ['settlement-walking'] })
+  })
+  // The progress panel names the expected run time from the first frame (B5).
+  await page.waitForSelector('.bench-progress .bench-expected', { timeout: 60000 })
+  const expected = await page.locator('.bench-progress .bench-expected').textContent()
+  check('the progress panel shows the expected run time up front', /Expected run time .*about \d+:\d\d/.test(expected ?? ''), expected ?? '')
+  await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null,
+    { timeout: 1500000, polling: 1000 })
+  const raw = await page.evaluate(() => window.__ui.getState().benchReport.json)
+  const report = JSON.parse(raw)
+  check(`the Cairo walk diagnosis completes at Low on ${backend}`, report.status === 'completed' &&
+    report.env.backend === (isWebGPU ? 'webgpu' : 'webgl2') &&
+    JSON.stringify(report.recovery.routes) === JSON.stringify(['settlement-walking']), JSON.stringify(report.abort))
+  const walk = await page.evaluate(() => window.__cairoWalk)
+  check('the walk baseline moves the traveller through Cairo while it samples', walk?.first && walk.last &&
+    Math.hypot(walk.last.x - walk.first.x, walk.last.z - walk.first.z) > 0.05, JSON.stringify(walk))
+  const rows = report.rows.filter((row) => row.phase === 'settlement-walking')
+  check('every walk row samples Cairo after readiness', rows.length > 0 &&
+    rows.every((row) => row.place === 'cairo' && row.readyTimeout === false))
+  const analysis = report.sections[0].analysis
+  const block = analysis.phaseAttribution.find(({ phase }) => phase === 'settlement-walking')
+  check('the walk baseline attributes draws and triangles to the Cairo groups',
+    ['buildings', 'figures'].every((group) => block?.groups.some((g) => g.group === group && g.draws > 0 && g.triangles > 0)),
+    JSON.stringify(block?.groups))
+  check('the walk baseline splits CPU per game system and render submission',
+    ['place-behaviour', 'place-figures', 'place-player'].every((system) => block?.cpu.systems.some((s) => s.system === system)) &&
+    Number.isFinite(block?.cpu.renderSubmitMs), JSON.stringify(block?.cpu))
+  check('the walk baseline names its uploads by group and source', block?.uploads &&
+    Object.values(block.uploads.bytesPerFrame).every(Number.isFinite), JSON.stringify(block?.uploads))
+  check('the uncovered interval is split by its evidence', block &&
+    ['gcHeapMs', 'pipelineCompileMs', 'presentationWaitMs', 'unattributedMs'].every((key) => block.uncovered[key] >= 0),
+    JSON.stringify(block?.uncovered))
+  check('GPU time is split per pass where passes are timed', !report.gpuPassTiming.available || block?.gpuPasses.length > 0)
+  const ranking = analysis.cairoLevers.find(({ route }) => route === 'settlement-walking')
+  check('the Cairo levers are ranked against the walk baseline', ranking && ['cairo-figures-50pct', 'cairo-behaviour-every-2',
+    'cairo-labels-off', 'cairo-building-detail-off', 'cairo-batching-off', 'lighting-reduced']
+    .every((probe) => ranking.levers.some((lever) => lever.probe === probe && Number.isFinite(lever.savedMs))),
+  JSON.stringify(ranking?.levers.map(({ probe, savedMs }) => [probe, savedMs])))
+  check('the report summary carries the Cairo ranking and the attribution lines',
+    report.summary.some((line) => line.includes('Cairo levers ranked')) &&
+    report.summary.some((line) => line.includes('not covered by CPU or GPU')))
+  const output = new URL('../../local/verify-diagnosis/', import.meta.url)
+  await mkdir(output, { recursive: true })
+  const reportPath = fileURLToPath(new URL(`${report.env.commit}-${backend}-cairo-low.json`, output))
+  await writeFile(reportPath, raw)
+  console.log(`DIAGNOSIS CAIRO LOW REPORT ${reportPath}`)
+  console.log(report.summary.join('\n'))
+  await page.locator('.bench-report button', { hasText: /^Close$/ }).click()
+  check('the run restores the player’s Low preset in Cairo', await page.evaluate(() =>
+    window.__ui.getState().detailLevel === 'low' && window.__game.getState().placeId === 'cairo'))
+  await frameShutter(page, OUT)(`1659-cairo-low-${backend}`, {
+    element: 'canvas', sceneReady: true, label: 'Cairo on the low preset after the seeded walk diagnosis',
+  })
+}
+
+// Exercise the real key binding and selection window, and put the two faults
+// inside the live route. Low and medium run in ONE diagnosis (point 1653).
+if (section('preset-diagnosis')) {
   const beforeLevel = await page.evaluate(() => window.__ui.getState().detailLevel)
-  const diagnosisBudget = 900000
+  const selected = ['low', 'medium']
+  const diagnosisBudget = 1800000
   const downloaded = page.waitForEvent('download', { timeout: diagnosisBudget })
   void downloaded.catch(() => {})
   await page.evaluate((injectLongFrame) => {
     const url = new URL(location.href)
     url.searchParams.set('lowDiagnosis', 'short')
     history.replaceState(history.state, '', url)
-    if (injectLongFrame) window.__diagnosisFrame = ({ phase, probe, stage }, frame) => {
-      if (phase !== 'savanna-standing' || probe !== 'low-baseline' || stage !== 'sample' || frame !== 1) return
+    if (injectLongFrame) window.__diagnosisFrame = ({ preset, phase, probe, stage }, frame) => {
+      if (preset !== 'low' || phase !== 'savanna-standing' || probe !== 'low-baseline' || stage !== 'sample' || frame !== 1) return
       delete window.__diagnosisFrame
       const end = performance.now() + 25000
       while (performance.now() < end) { /* deliberate 25 s animation frame */ }
@@ -609,8 +718,23 @@ if (section('low-diagnosis')) {
     }
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F8', shiftKey: true }))
   }, isWebGPU)
+  await page.waitForSelector('.bench-picker', { timeout: 10000 })
+  for (const preset of ['low', 'medium', 'high']) {
+    const box = page.locator(`.bench-picker input[name="${preset}"]`)
+    if ((await box.isChecked()) !== selected.includes(preset)) await box.click()
+  }
+  await frameShutter(page, OUT)(`1653-preset-picker-${isWebGPU ? 'webgpu' : 'webgl'}`, {
+    element: '.bench-picker', label: 'the Shift+F8 preset selection window with low and medium checked',
+  })
+  check('Shift+F8 opens the preset selection without starting a run',
+    await page.evaluate(() => window.__ui.getState().benchProgress === null))
+  await page.locator('.bench-picker-start').click()
   await page.waitForFunction(() => window.__ui.getState().benchProgress?.diagnosis === true, null, { timeout: 60000 })
-  check('Shift+F8 shows diagnosis progress', (await page.locator('.bench-progress').count()) === 1)
+  check('starting the selection shows diagnosis progress', (await page.locator('.bench-progress').count()) === 1)
+  await page.waitForFunction(() => window.__ui.getState().benchProgress?.preset === 'medium', null, { timeout: diagnosisBudget })
+  await frameShutter(page, OUT)(`1653-preset-progress-${isWebGPU ? 'webgpu' : 'webgl'}`, {
+    element: '.bench-progress', label: 'the diagnosis progress overlay naming the medium preset',
+  })
   await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null, { timeout: diagnosisBudget })
   const { diagnosis, saved, detailLevel, gpuTimestamps } = await page.evaluate(async () => {
     const state = window.__ui.getState()
@@ -622,59 +746,329 @@ if (section('low-diagnosis')) {
       gpuTimestamps: window.__renderer.backend.isWebGPUBackend === true && window.__renderer.hasFeature('timestamp-query'),
     }
   })
-  check('low diagnosis completes in short mode', diagnosis.kind === 'low-preset-diagnosis' &&
-    diagnosis.status === 'completed' && diagnosis.short === true && diagnosis.preset === 'low',
-  JSON.stringify(diagnosis.abort))
-  if (isWebGPU) check('low diagnosis records the 25 s frame gap as CPU work',
+  check('preset diagnosis completes both selected presets in short mode', diagnosis.kind === 'preset-diagnosis' &&
+    diagnosis.status === 'completed' && diagnosis.short === true &&
+    JSON.stringify(diagnosis.presets) === JSON.stringify(selected) &&
+    JSON.stringify(diagnosis.sections.map((item) => item.preset)) === JSON.stringify(selected),
+  JSON.stringify({ presets: diagnosis.presets, abort: diagnosis.abort }))
+  check('preset diagnosis states every preset section in fps', selected.every((preset) =>
+    diagnosis.summary.some((line) => line.startsWith(`${preset} preset · target`)) &&
+    diagnosis.summary.some((line) => line.includes(`${preset} baseline ·`) && line.includes('fps'))),
+  diagnosis.summary.slice(0, 12).join(' | '))
+  if (isWebGPU) check('preset diagnosis records the 25 s frame gap as CPU work',
     diagnosis.gaps.some((gap) => gap.probe === 'low-baseline' && gap.stage === 'sample' &&
       gap.ms >= 25000 && gap.cpuMs >= 25000 && gap.attribution?.cause === 'cpu'))
-  const errored = diagnosis.phases[0].completeness.find((entry) => entry.probe === 'hide-sea' && entry.pass === 1)
-  check('low diagnosis records the thrown setup error and retries the probe at phase end',
+  const errored = diagnosis.sections[0].phases[0].completeness.find((entry) => entry.probe === 'hide-sea' && entry.pass === 1)
+  check('preset diagnosis records the thrown setup error and retries the probe at phase end',
     errored?.status === 'retried' && errored.attempts.some((attempt) => attempt.stage === 'setup' &&
       attempt.status === 'errored' && attempt.reason === 'injected diagnosis probe failure'),
   JSON.stringify(errored))
-  for (const phase of diagnosis.plan) {
-    const rows = diagnosis.rows.filter((row) => row.phase === phase.phase)
-    const result = diagnosis.phases.find((item) => item.phase === phase.phase)
-    const unmeasured = result?.completeness.filter((item) => !['measured', 'retried'].includes(item.status)) ?? []
-    check(`low diagnosis measures every planned probe in ${phase.phase}`, unmeasured.length === 0 &&
-      phase.probes.every((probe) => rows.some((row) => row.config === probe.name && row.diagnosisPass === probe.pass)),
+  for (const section of diagnosis.sections) for (const phase of section.plan) {
+    const { preset } = section
+    const rows = diagnosis.rows.filter((row) => row.phase === phase.phase && row.diagnosisPreset === preset)
+    const result = section.phases.find((item) => item.phase === phase.phase)
+    const unmeasured = result?.completeness.filter((item) => !['measured', 'retried', 'visual-only'].includes(item.status)) ?? []
+    check(`${preset} diagnosis measures every planned probe in ${phase.phase}`, unmeasured.length === 0 &&
+      phase.probes.every((probe) => probe.visualOnly
+        ? rows.every((row) => row.config !== probe.name)
+        : rows.some((row) => row.config === probe.name && row.diagnosisPass === probe.pass)),
     unmeasured.length ? JSON.stringify(unmeasured.slice(0, 3)) : `${rows.length}/${phase.probes.length} rows`)
-    const baseline = rows.find((row) => row.config === 'low-baseline')
+    const baseline = rows.find((row) => row.config === `${preset}-baseline`)
     const empty = rows.find((row) => row.config === 'empty-scene')
     const dpr = rows.find((row) => row.config === 'dpr-0.4')
-    const wrongSample = rows.find((row) => row.frame.n !== diagnosis.frames.sample - 1 || row.frame.fps <= 0 ||
-      !Number.isFinite(row.cpu.median) || row.place !== phase.place)
-    check(`low diagnosis renders all three baselines, DPR and empty floor in ${phase.phase}`,
-      result?.drift.readings.length === 3 && baseline?.pixelRatio === 0.8 && dpr?.pixelRatio === 0.4 &&
-        empty?.triangles < baseline.triangles && wrongSample === undefined,
-    JSON.stringify({ baselines: result?.drift.readings.length, baselineDpr: baseline?.pixelRatio, dpr: dpr?.pixelRatio,
-      baselineTriangles: baseline?.triangles, emptyTriangles: empty?.triangles, wrongSample }))
+    const followUps = diagnosis.recovery.followUps?.[preset]?.planned ?? []
+    const wrongSample = rows.find((row) => {
+      const probe = row.diagnosisPass === 3
+        ? followUps.find((item) => item.route === phase.phase && item.probe.name === row.config)?.probe
+        : phase.probes.find((probe) => probe.name === row.config && probe.pass === row.diagnosisPass)
+      return !probe || row.frame.n !== diagnosis.frames.sample * (probe.sampleFactor ?? 1) - 1 ||
+        row.frame.fps <= 0 || !Number.isFinite(row.cpu.median) || row.place !== phase.place
+    })
+    const expectedBaselines = phase.probes.filter((probe) => probe.kind === 'baseline')
+    check(`${preset} diagnosis renders the planned baselines and floor controls in ${phase.phase}`,
+      expectedBaselines.length > 0 && result?.drift.readings.length === expectedBaselines.length &&
+        expectedBaselines.every((probe) => result.drift.readings.some((row) => row.config === probe.name)) &&
+        (preset !== 'low' || baseline?.pixelRatio === 0.5) && baseline !== undefined &&
+        (!phase.probes.some((probe) => probe.name === 'dpr-0.4') || dpr?.pixelRatio === 0.4) &&
+        (!phase.probes.some((probe) => probe.name === 'empty-scene') || empty?.triangles < baseline.triangles) &&
+        wrongSample === undefined,
+    JSON.stringify({ baselines: result?.drift.readings.length, plannedBaselines: expectedBaselines.length,
+      baselineDpr: baseline?.pixelRatio, dpr: dpr?.pixelRatio, baselineTriangles: baseline?.triangles,
+      emptyTriangles: empty?.triangles, wrongSample: wrongSample?.config }))
 
     const plannedStacks = phase.probes.filter((probe) => probe.kind === 'ladder').length
-    check(`low diagnosis measures the positive-saving ladder planned in ${phase.phase}`,
+    check(`${preset} diagnosis measures the positive-saving ladder planned in ${phase.phase}`,
       result?.ladder.length === plannedStacks && result.ladder.every((entry) => entry.fps > 0) &&
       (gpuTimestamps || plannedStacks === 0))
   }
-  check('low diagnosis saves its report and restores the original detail level', saved && detailLevel === beforeLevel)
+  const media = diagnosis.recovery.media ?? []
+  const medium = diagnosis.sections.find(({ preset }) => preset === 'medium')
+  for (const name of ['figure-instancing', 'dressing-instancing', 'floraDensity', 'offscreenBehaviourInterval',
+    'terrainBuildBudgetMs', 'terrainBuildSliced', 'sun-shadows-every-other-frame', 'batchSettlementBuildings']) {
+    const phase = medium.phases.find(({ rankedSingleLevers }) =>
+      rankedSingleLevers.some(({ probe }) => probe === name))
+    const plan = medium.plan.find(({ phase: route }) => route === phase?.phase)
+    const baselineCount = plan?.probes.filter(({ kind }) => kind === 'baseline').length
+    const comparison = phase?.rankedSingleLevers.find(({ probe }) => probe === name)?.cpuComparison
+    check(`medium CPU A/B records both arms for ${name}`, comparison?.baseline?.length === baselineCount &&
+      comparison.variant.length === 2 && [...comparison.baseline, ...comparison.variant].every(
+        ({ draws, instances, buildBacklog }) => draws > 0 && Number.isInteger(instances) &&
+          (name.startsWith('terrainBuild') ? Number.isInteger(buildBacklog) : true),
+      ), JSON.stringify(comparison))
+  }
+  check('medium coverage shows both measured variants and quality dependencies',
+    medium.coverage.some(({ probe, status }) => probe === 'bloom-half-resolution' && status === 'measured') &&
+    medium.coverage.some(({ probe, status }) => probe === 'ssao' && status === 'no-op') &&
+    medium.coverage.some(({ probe, status }) => probe === 'wildlifeDensity' && status === 'unwired'))
+  for (const section of diagnosis.sections) for (const phase of section.plan) {
+    const pictures = media.filter((entry) => entry.preset === section.preset && entry.phase === phase.phase)
+    const expected = new Map(phase.probes.map(({ name, clip }) => [name, clip ? 'clip' : 'still']))
+    const missing = [...expected].filter(([name, kind]) =>
+      pictures.filter((entry) => entry.probe === name && entry.kind === kind && entry.file).length !== 1)
+    check(`${section.preset} diagnosis captures one picture per probe in ${phase.phase}`, missing.length === 0,
+      missing.length ? JSON.stringify(pictures.filter(({ error }) => error).slice(0, 3)) : `${pictures.length} pictures`)
+  }
+  check('preset diagnosis saves its report and restores the original detail level', saved && detailLevel === beforeLevel)
   const download = await downloaded
-  check('low diagnosis downloads the completed JSON automatically', download.suggestedFilename().startsWith('hoa-low-diagnosis-'))
+  check('preset diagnosis downloads the completed JSON automatically', download.suggestedFilename().startsWith('hoa-preset-diagnosis-'))
   const backend = isWebGPU ? 'webgpu' : 'webgl'
   const evidenceDir = new URL('../../local/verify-diagnosis/', import.meta.url)
   await mkdir(evidenceDir, { recursive: true })
   const evidence = fileURLToPath(new URL(`${diagnosis.env.commit}-${backend}.json`, evidenceDir))
   await download.saveAs(evidence)
   console.log(`DIAGNOSIS REPORT ${evidence}`)
+  if (media.some(({ file }) => file)) {
+    const mediaDownload = page.waitForEvent('download', { timeout: 60000 })
+    await page.locator('.bench-media').click()
+    const archive = await mediaDownload
+    const mediaEvidence = fileURLToPath(new URL(`${diagnosis.env.commit}-${backend}-media.zip`, evidenceDir))
+    await archive.saveAs(mediaEvidence)
+    console.log(`DIAGNOSIS MEDIA ${mediaEvidence}`)
+    const { unzipSync } = await import('three/addons/libs/fflate.module.js')
+    const { readFile } = await import('node:fs/promises')
+    const entries = unzipSync(await readFile(mediaEvidence))
+    const invalid = media.filter(({ file, kind }) => {
+      const bytes = entries[file]
+      return !bytes || (kind === 'still' ? bytes[0] !== 0x89 || bytes[1] !== 0x50 : bytes[0] !== 0x1a || bytes[1] !== 0x45)
+    })
+    check('the exported archive contains a PNG or WebM for each captured probe', invalid.length === 0,
+      invalid.length ? JSON.stringify(invalid.slice(0, 3)) : `${Object.keys(entries).length} files`)
+  }
   console.log(diagnosis.summary.join('\n'))
-  await frameShutter(page, OUT)(`1650-low-diagnosis-report-${backend}`, {
-    element: '.bench-report', label: 'the completed low-diagnosis report panel',
+  await frameShutter(page, OUT)(`1656-preset-diagnosis-report-${backend}`, {
+    element: '.bench-report', label: 'the completed two-preset diagnosis report panel',
   })
   const reportUrl = new URL(page.url())
   reportUrl.searchParams.set('lowDiagnosis', 'report')
   await page.goto(reportUrl.href)
   await page.waitForFunction(() => window.__ui?.getState().benchReport?.recovered === true, null, { timeout: 60000 })
-  check('low diagnosis report opens after navigation',
+  check('preset diagnosis report opens after navigation',
     await page.evaluate(() => JSON.parse(window.__ui.getState().benchReport.json).status === 'completed'))
+}
+
+if (section('same-scene-repeats')) {
+  const backend = isWebGPU ? 'webgpu' : 'webgl'
+  const output = new URL('../../local/verify-diagnosis/', import.meta.url)
+  await mkdir(output, { recursive: true })
+  for (const phase of ['savanna-standing', 'settlement-standing']) {
+    const intervening = await page.evaluate(async (phase) => {
+      const { startBenchmark } = await import('/src/systems/benchmarkRun.ts')
+      const { diagnosisRoute } = await import('/src/systems/diagnosisRoutes.ts')
+      const { diagnosisPhasePlan } = await import('/src/systems/presetDiagnosis.ts')
+      const plan = diagnosisPhasePlan(diagnosisRoute(phase), 'medium')
+      const firstLever = plan.find(({ kind }) => kind === 'single').name
+      let secondRepeat = false
+      window.__diagnosisProbeError = ({ probe }) => {
+        if (secondRepeat && probe !== 'medium-baseline-i2') {
+          delete window.__diagnosisProbeError
+          window.__ui.getState().requestBenchAbort()
+          return
+        }
+        if (probe === 'medium-baseline-i2') secondRepeat = true
+        if (probe !== firstLever && !probe.startsWith('medium-baseline')) {
+          throw new Error('Probe omitted from the short scene-repeat fixture')
+        }
+      }
+      void startBenchmark({ diagnosis: true, short: true, presets: ['medium'], routes: [phase] })
+      return firstLever
+    }, phase)
+    try {
+      await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null,
+        { timeout: 360000, polling: 500 })
+    } catch (error) {
+      const progress = await page.evaluate(() => window.__ui?.getState().benchProgress)
+      check(`${phase} short diagnosis publishes a report`, false, JSON.stringify(progress))
+      throw error
+    }
+    const raw = await page.evaluate(() => window.__ui.getState().benchReport.json)
+    const report = JSON.parse(raw)
+    const reportPath = fileURLToPath(new URL(`${report.env.commit}-${backend}-same-scene-${phase}.json`, output))
+    await writeFile(reportPath, raw)
+    console.log(`SAME-SCENE REPORT ${reportPath} (${report.durationMs} ms)`)
+    const baselines = report.rows.filter((row) => row.phase === phase && /^medium-baseline(?:$|-)/.test(row.config))
+    const mismatches = (report.recovery.invalidRows ?? []).filter((row) => /^medium-baseline(?:$|-)/.test(row.probe))
+    const first = baselines[0]
+    check(`${phase} baseline repeats agree on scene triangles and draw calls`,
+      report.abort?.reason === 'escape' &&
+      report.rows.some(({ config }) => config === intervening) &&
+      ['medium-baseline', 'medium-baseline-i1', 'medium-baseline-i2'].every((name) =>
+        baselines.some(({ config }) => config === name)) &&
+      Object.keys(first?.sceneTriangles ?? {}).length > 0 && mismatches.length === 0 &&
+      baselines.every(({ sceneTriangles, triangles, drawCalls }) => triangles === first.triangles &&
+        drawCalls === first.drawCalls && JSON.stringify(Object.entries(sceneTriangles).sort()) ===
+        JSON.stringify(Object.entries(first.sceneTriangles).sort())),
+      JSON.stringify({ counts: baselines.map(({ config, triangles, drawCalls }) => ({ config, triangles, drawCalls })), mismatches }))
+    await frameShutter(page, OUT)(`1661-benchmark-${phase}-${backend}`, {
+      element: '.bench-report', label: `the short diagnosis report for ${phase}`,
+    })
+  }
+}
+
+// Exercise the real render and export path before the longer regression's
+// multi-preset route. Escape at the middle baseline: the screening order is
+// shuffled, so only then are all savanna pass-1 probes and pictures captured.
+if (section('diagnosis-pictures')) {
+  const backend = isWebGPU ? 'webgpu' : 'webgl'
+  await page.evaluate(async () => {
+    window.__diagnosisFrame = ({ phase, probe, stage }) => {
+      if (phase !== 'savanna-standing' || probe !== 'medium-baseline-middle' || stage !== 'settle') return
+      delete window.__diagnosisFrame
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }))
+    }
+    const { startBenchmark } = await import('/src/systems/benchmarkRun.ts')
+    void startBenchmark({ diagnosis: true, short: true, presets: ['medium'] })
+  })
+  await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null,
+    { timeout: 300000, polling: 500 })
+  const raw = await page.evaluate(() => window.__ui.getState().benchReport.json)
+  const report = JSON.parse(raw)
+  check('short picture run stops at the requested probe', report.abort?.reason === 'escape' &&
+    report.abort.probe === 'medium-baseline-middle', JSON.stringify(report.abort))
+  const media = report.recovery.media ?? []
+  for (const [probe, kind] of [['medium-baseline', 'still'], ['floraDensity', 'still'],
+    ['sunShadows', 'clip'], ['sunShadowResolution', 'clip'], ['figure-instancing', 'still'], ['dressing-instancing', 'still']]) {
+    const row = report.rows.find(({ config }) => config === probe)
+    const images = media.filter((entry) => entry.probe === probe)
+    check(`short diagnosis measures and captures ${probe}`, row?.frame.n === report.frames.sample - 1 &&
+      images.length === 1 && images[0].kind === kind && !!images[0].file,
+      JSON.stringify({ images, attempts: report.recovery.attempts.filter((entry) => entry.probe === probe) }))
+  }
+  const baseline = report.rows.find(({ config }) => config === 'medium-baseline')?.diagnosisWork
+  for (const name of ['figure-instancing', 'dressing-instancing']) {
+    const work = report.rows.find(({ config }) => config === name)?.diagnosisWork
+    check(`smaller batches submit more draws for ${name}`, work?.draws > baseline?.draws &&
+      Number.isInteger(work?.instances) && work.instances > 0, JSON.stringify({ baseline, work }))
+  }
+  const { writeFile, readFile } = await import('node:fs/promises')
+  const output = new URL('../../local/verify-diagnosis/', import.meta.url)
+  await mkdir(output, { recursive: true })
+  const reportPath = fileURLToPath(new URL(`${report.env.commit}-${backend}-picture-sample.json`, output))
+  await writeFile(reportPath, raw)
+  console.log(`DIAGNOSIS PICTURE REPORT ${reportPath}`)
+  if (media.some(({ file }) => file)) {
+    const downloaded = page.waitForEvent('download', { timeout: 60000 })
+    await page.locator('.bench-media').click()
+    const archive = fileURLToPath(new URL(`${report.env.commit}-${backend}-picture-sample.zip`, output))
+    await (await downloaded).saveAs(archive)
+    const { unzipSync } = await import('three/addons/libs/fflate.module.js')
+    const files = unzipSync(await readFile(archive))
+    check('picture ZIP delivers the captured PNG and WebM files',
+      media.filter(({ file }) => file).every(({ file, kind }) =>
+        kind === 'still' ? files[file]?.[0] === 0x89 && files[file]?.[1] === 0x50
+          : files[file]?.[0] === 0x1a && files[file]?.[1] === 0x45))
+    console.log(`DIAGNOSIS PICTURE MEDIA ${archive}`)
+  }
+  await frameShutter(page, OUT)(`1656-diagnosis-picture-sample-${backend}`, {
+    element: '.bench-report', label: 'the medium diagnosis report stopped after the savanna picture sample',
+  })
+}
+
+// A shortened diagnosis over one F8 phase and one trigger route: attribution,
+// budget shares, readiness and cold costs, environment log and the rule-fixed
+// follow-up stage all land in the report (point 1653 items 4-8).
+if (section('diagnosis-attribution')) {
+  const backend = isWebGPU ? 'webgpu' : 'webgl'
+  // Start inside Cairo: the run must restore a place scene, not only the map.
+  await page.evaluate(() => { const g = window.__game.getState(); if (g.mode !== 'place') g.enterPlace('cairo') })
+  await page.waitForFunction(() => window.__game.getState().placeId === 'cairo', null, { timeout: 30000 })
+  const cairoReady = await waitForSceneReady(page)
+  check('Cairo finished drawing before the diagnosis', !cairoReady.timedOut, cairoReady.reason ?? '')
+  await page.evaluate(async () => {
+    const { startBenchmark } = await import('/src/systems/benchmarkRun.ts')
+    window.__diagnosisFrame = ({ phase, probe, stage }, frame) => {
+      if (stage !== 'sample' || phase !== 'savanna-standing' ||
+        !/^medium-baseline(?:-i\d+|-middle|-end)?$/.test(probe)) return
+      // Make savings qualify even on a vsync-capped adapter. One distinctly
+      // longer interval also exercises the live hitch recorder.
+      const duration = probe === 'medium-baseline' && frame === 2 ? 850 : 65
+      const end = performance.now() + duration
+      while (performance.now() < end) { /* deliberate baseline CPU workload */ }
+    }
+    void startBenchmark({ diagnosis: true, short: true, presets: ['medium'], routes: ['savanna-standing', 'giza'] })
+  })
+  await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null,
+    { timeout: 900000, polling: 1000 })
+  const raw = await page.evaluate(() => window.__ui.getState().benchReport.json)
+  const report = JSON.parse(raw)
+  check(`shortened diagnosis completes over the F8 phase and the Giza route on ${backend}`, report.status === 'completed' &&
+    report.env.backend === (isWebGPU ? 'webgpu' : 'webgl2') &&
+    JSON.stringify(report.recovery.routes) === JSON.stringify(['savanna-standing', 'giza']), JSON.stringify(report.abort))
+  const analysis = report.sections[0].analysis
+  const giza = report.rows.filter((row) => row.phase === 'giza')
+  check('the Giza route samples the monument place after its trigger', giza.length > 0 &&
+    giza.every((row) => row.place === 'giza' && row.readyTimeout === false),
+    JSON.stringify(analysis.invalidRows.slice(0, 3)))
+  const sampledBeforeReady = report.rows.filter((row) => row.readyTimeout !== false ||
+    report.recovery.attempts.findLast((attempt) => attempt.preset === row.diagnosisPreset && attempt.phase === row.phase &&
+      attempt.probe === row.config && attempt.pass === row.diagnosisPass)?.status !== 'measured')
+  check('every sampled row passed route readiness', report.rows.length > 0 && sampledBeforeReady.length === 0,
+    JSON.stringify(sampledBeforeReady.map(({ phase, config, diagnosisPass }) => ({ phase, config, diagnosisPass }))))
+  const budgetLines = ['10', '16.7', '33.3', '50']
+  check('every sampled row carries attribution and budget shares', report.rows.length > 0 &&
+    report.rows.every(({ analysis: a }) => a && budgetLines.every((line, i) => {
+      const share = a.shares.over[line]
+      return Number.isFinite(share) && share >= 0 && share <= (i === 0 ? 1 : a.shares.over[budgetLines[i - 1]])
+    }) &&
+      Number.isFinite(a.shares.hitchesPerMinute) && a.attribution.frames >= report.frames.sample - 2 &&
+      a.attribution.overheadMedianMs >= 0 && a.attribution.unattributedShare >= 0),
+  JSON.stringify(report.rows[0]?.analysis))
+  check('slow frames name their GPU time where passes are timed', !report.gpuPassTiming.available ||
+    report.rows.every(({ analysis: a }) => a.attribution.slowFrames === 0 || a.attribution.meanMs.gpu !== null))
+  check('cold costs are recorded apart, first use per route', analysis.coldCosts.some((c) => c.phase === 'giza' && c.firstUse) &&
+    analysis.coldCosts.every((c) => c.readinessMs >= 0 && Number.isInteger(c.pipelineBuilds)), JSON.stringify(analysis.coldCosts.slice(0, 2)))
+  const baselineKeys = report.rows.filter(({ config, diagnosisPreset }) => config.startsWith(`${diagnosisPreset}-baseline`))
+    .map(({ phase, config, diagnosisPass }) => `${phase}/${config}/${diagnosisPass}`)
+  const environmentKeys = analysis.environment.samples.map(({ phase, probe, pass }) => `${phase}/${probe}/${pass}`)
+  check('the environment is logged at every baseline', baselineKeys.length > 0 &&
+    JSON.stringify(baselineKeys.sort()) === JSON.stringify(environmentKeys.sort()) &&
+    analysis.environment.samples.every((e) => e.canvas.width > 0 && e.cpuReferenceMs > 0),
+  JSON.stringify({ baselineKeys, environmentKeys }))
+  const followUps = analysis.followUps
+  check('qualifying savings produce a measured longer repeat', followUps?.planned.some(({ rule, route, reason, measured }) =>
+    rule === 'promising-repeat' && route === 'savanna-standing' && reason && measured),
+  JSON.stringify(followUps?.planned.slice(0, 3)))
+  check('the selected winning stack reports its missing second route', followUps?.unmeasured.some(({ rule, route, probe, reason, why }) =>
+    rule === 'winner-second-route' && route === 'dense-herd' && probe === 'winner-savanna-standing' && reason &&
+    why === 'Second route is outside this run'), JSON.stringify(followUps?.unmeasured.slice(-3)))
+  check('the injected baseline hitch identifies CPU work and its fix class', analysis.hitches.some((hitch) =>
+    hitch.source === 'frame-gap' && hitch.phase === 'savanna-standing' && hitch.probe === 'medium-baseline' &&
+    hitch.ms >= 850 && hitch.cause === 'CPU work' && hitch.fix === 'spread-frame-work' && hitch.invisibleFix === true),
+  JSON.stringify(analysis.hitches.filter(({ probe }) => probe === 'medium-baseline').slice(0, 6)))
+  const output = new URL('../../local/verify-diagnosis/', import.meta.url)
+  await mkdir(output, { recursive: true })
+  const reportPath = fileURLToPath(new URL(`${report.env.commit}-${backend}-attribution.json`, output))
+  await writeFile(reportPath, raw)
+  console.log(`DIAGNOSIS ATTRIBUTION REPORT ${reportPath}`)
+  console.log(report.summary.join('\n'))
+  await frameShutter(page, OUT)(`1657-diagnosis-attribution-report-${backend}`, {
+    element: '.bench-report', label: 'the shortened medium diagnosis report over savanna and Giza with attribution',
+  })
+  // The run restores the starting place; its ground must draw again after the report closes.
+  await page.locator('.bench-report button', { hasText: /^Close$/ }).click()
+  // The frame shutter waits for the restored scene to finish drawing.
+  await frameShutter(page, OUT)(`1657-diagnosis-restored-place-${backend}`, {
+    element: 'canvas', sceneReady: true, label: 'Cairo with its ground after the diagnosis report closes',
+  })
 }
 
 check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '))

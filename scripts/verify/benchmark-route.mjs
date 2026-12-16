@@ -2,11 +2,17 @@ import { timingVerdict } from './load-proof-core.mjs'
 
 const TIMING_PREFIX = 'benchmark timing '
 
-export function formatBenchmarkTimings({ rows, slowest, elapsedMs, outsidePhasesMs, needFps, verdict, reason }, budgetMs) {
+// Rebuilding Cairo pipelines on each mount is part of the unmodified F8 route.
+// At 300 s, a WebGPU run had already spent 108.8 s on Cairo settle frames after
+// entry. The full WebGPU calibration on the RTX 4070 Ti took 431.6 s under
+// concurrent unit load (14 Dec 2026). Round up with 20% of the budget as spare.
+export const FIXED_ROUTE_BUDGET_MS = 540_000
+
+export function formatBenchmarkTimings({ rows, slowest, elapsedMs, outsidePhasesMs, settlementSettle, needFps, verdict, reason }, budgetMs) {
   return [
     ...rows.map((row) => `${TIMING_PREFIX}phase ${JSON.stringify(row)}`),
     `${TIMING_PREFIX}route ${JSON.stringify({
-      verdict, budgetMs, elapsedMs, outsidePhasesMs, needFps,
+      verdict, budgetMs, elapsedMs, outsidePhasesMs, settlementSettle, needFps,
       slowest, reason,
     })}`,
   ]
@@ -17,7 +23,7 @@ export function benchmarkTimingLines(output) {
   return output.split('\n').filter((line) => line.startsWith(TIMING_PREFIX))
 }
 
-function largestSettleCost(rows, elapsedMs) {
+function settleCosts(rows) {
   const costsByPhase = new Map()
   for (const row of rows) {
     const costs = costsByPhase.get(row.phase) ?? { firstFrameMs: 0, remainingMs: 0 }
@@ -27,7 +33,10 @@ function largestSettleCost(rows, elapsedMs) {
     costs.remainingMs += row.settleMs - firstFrameMs
     costsByPhase.set(row.phase, costs)
   }
+  return costsByPhase
+}
 
+function largestSettleCost(costsByPhase, elapsedMs) {
   let largestMs = 0
   let description = null
   for (const [phase, { firstFrameMs, remainingMs }] of costsByPhase) {
@@ -97,8 +106,10 @@ export function judgeBenchmarkRoute({ startedAt, observedAt, reportAt, aborted, 
   const needFps = Math.max(1, Math.ceil(totalFrames / (budgetMs / 1000 * 0.8)))
   const done = !aborted && reportAt !== null && reportAt <= deadline
   const lane = timingVerdict({ ok: done, needFps, measuredFps: aborted ? null : slowest?.fps ?? null })
+  const settle = settleCosts(rows)
+  const settlementSettle = settle.get('settlement-standing') ?? { firstFrameMs: 0, remainingMs: 0 }
   let reason = lane.reason
   if (lane.verdict === 'unmeasured') reason = `${lane.reason} (${slowest.config}/${slowest.phase} sample)`
-  if (lane.verdict === 'fail' && !aborted) reason = largestSettleCost(rows, elapsedMs)
-  return { ...lane, reason, done, elapsedMs, outsidePhasesMs: elapsedMs - phaseMs, rows, slowest, needFps }
+  if (lane.verdict === 'fail' && !aborted) reason = largestSettleCost(settle, elapsedMs)
+  return { ...lane, reason, done, elapsedMs, outsidePhasesMs: elapsedMs - phaseMs, settlementSettle, rows, slowest, needFps }
 }

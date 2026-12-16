@@ -3766,10 +3766,13 @@ describe('the shipped charge ledger', () => {
       expect(
         chargeFor({ ...restored, name: 'after F8, Math.random is the original function again' }, { suite: 'benchmark', ...scope }),
       ).toBeNull()
-      // While every one of the six charges, on both measured lanes.
+      // While every one of the six charges, on both measured lanes — except the
+      // Math.random check on WebGPU, struck 10.12.2026 after it passed there.
       for (const name of ['restored: ssaoEnabled', 'restored: travelZoom', 'restored: travelSpeed',
         'restored: seed', 'restored: day', 'Math.random is the original function again']) {
-        expect(chargeFor({ ...restored, name }, { suite: 'benchmark', ...scope }).point, name).toBe(1009)
+        const struck = scope.backend === 'webgpu' && name.startsWith('Math.random')
+        if (struck) expect(chargeFor({ ...restored, name }, { suite: 'benchmark', ...scope }), name).toBeNull()
+        else expect(chargeFor({ ...restored, name }, { suite: 'benchmark', ...scope }).point, name).toBe(1009)
       }
     }
   })

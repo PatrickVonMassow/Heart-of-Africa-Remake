@@ -6,8 +6,9 @@
 //   node scripts/worktree-bootstrap.mjs <root>  bootstrap that checkout instead
 //
 // Run it as the FIRST command in a new worktree, before any gate. A checkout
-// that already has node_modules (the main one, ordinarily) is left alone, so it
-// is always safe to run.
+// whose node_modules holds a real dependency (`.bin` or a package) is left
+// alone; one holding only Vite/npm cache dirs is NOT bootstrapped. The verdict
+// names where Node's resolution actually lands (`resolves:`).
 //
 // THE LINK IS THE FAST PATH: a directory symlink (a junction on Windows) to the
 // main checkout's `node_modules`, taking a second instead of the minutes a real
@@ -19,13 +20,13 @@
 // which DETACHES the link before deleting: `git worktree remove` and `rm -rf`
 // follow it and delete the MAIN tree's dependencies (that happened twice on
 // 29.07.2026, which is why that script exists).
-import { existsSync, readFileSync, symlinkSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { resolve, join } from 'node:path'
+import { dirname, resolve, join } from 'node:path'
 import { REPO_ROOT } from './repo-paths.mjs'
 import { isMainModule } from './is-main.mjs'
 import { mainCheckoutFrom } from './main-checkout-core.mjs'
-import { ACTIONS, planBootstrap, formatPlan } from './worktree-bootstrap-core.mjs'
+import { ACTIONS, planBootstrap, formatPlan, hasRealDependencies, resolutionLanding } from './worktree-bootstrap-core.mjs'
 
 const read = (path) => {
   try {
@@ -47,16 +48,40 @@ export function gitCommonDir(cwd = REPO_ROOT) {
   return out === '' ? null : out
 }
 
-/** Gather the disk state this checkout is in, and decide. */
-export function inspect(root = REPO_ROOT) {
-  const main = mainCheckoutFrom(gitCommonDir(root), root)
-  return planBootstrap({
-    hasOwnDeps: existsSync(join(root, 'node_modules')),
+/** The entries of `<dir>/node_modules` (following a link), or null when absent. */
+const depsListing = (dir) => {
+  try {
+    return readdirSync(join(dir, 'node_modules'))
+  } catch {
+    return null
+  }
+}
+const hasDepsAt = (dir) => hasRealDependencies(depsListing(dir))
+
+/** Gather the disk state this checkout is in, and decide. `commonDir` is
+ *  injectable so a fixture needs no git repository. */
+export function inspect(root = REPO_ROOT, { commonDir = gitCommonDir(root) } = {}) {
+  const main = mainCheckoutFrom(commonDir, root)
+  const own = depsListing(root)
+  const plan = planBootstrap({
+    hasOwnDeps: hasRealDependencies(own),
+    ownCacheOnly: own !== null && !hasRealDependencies(own),
     mainCheckout: main,
-    mainHasDeps: main !== null && existsSync(join(main, 'node_modules')),
+    mainHasDeps: main !== null && hasDepsAt(main),
     ownLock: read(join(root, 'package-lock.json')),
     mainLock: main === null ? null : read(join(main, 'package-lock.json')),
   })
+  return { ...plan, resolvesTo: resolutionLanding(root, hasDepsAt, dirname) }
+}
+
+/** Remove a node_modules that holds only cache directories. Never a link: that
+ *  would be another tree's dependencies. */
+export function clearCacheOnlyDependencies(root) {
+  const path = join(root, 'node_modules')
+  if (lstatSync(path).isSymbolicLink() || hasRealDependencies(readdirSync(path))) {
+    throw new Error(`worktree-bootstrap: refusing to remove ${path} — it is a link or holds dependencies`)
+  }
+  rmSync(path, { recursive: true, force: true })
 }
 
 /** Link the donor's node_modules into `root`. Junction on Windows — a plain
@@ -73,13 +98,15 @@ export function installDependencies(root) {
   return r.status === 0
 }
 
-export function bootstrap(root = REPO_ROOT, { dry = false } = {}) {
-  const plan = inspect(root)
+export function bootstrap(root = REPO_ROOT, { dry = false, commonDir } = {}) {
+  const plan = inspect(root, commonDir === undefined ? undefined : { commonDir })
   console.log(formatPlan(plan, root))
   if (dry || plan.action === ACTIONS.none) return true
+  if (plan.clearCache) clearCacheOnlyDependencies(root)
   if (plan.action === ACTIONS.link) {
     linkDependencies(root, plan.from)
     console.log(`worktree-bootstrap: linked ${join(plan.from, 'node_modules')} -> ${join(root, 'node_modules')}`)
+    console.log(`worktree-bootstrap: resolves: ${root} (node_modules)`)
     return true
   }
   return installDependencies(root)

@@ -33,11 +33,14 @@ import { useSceneSun } from './sceneSun'
 import { markFrameWork } from '../systems/longFrame'
 import { createScenePass } from './scenePass'
 import { createSceneFrame } from './sceneFrame'
+import { renderWithLowPipelineWarmup } from './lowPipelineWarmup'
+import type { PipelineBackend } from './asyncPipelines'
 import { renderWithDiagnosis } from './diagnosisRender'
 import { markBenchmarkSceneStart } from './benchmarkFrame'
 import { useUi, effectiveSsao, effectiveTraa, effectiveBloom, effectiveEyeAdaptation, effectiveSunGlare } from '../state/ui'
 import { useGame } from '../state/store'
 import { balance } from '../config/balance'
+import { benchmarkSceneRevision } from '../state/benchmarkScene'
 import { eyeAdaptation, type EyeAdaptationNode } from './eyeAdaptation'
 import { createSunGlare } from './sunGlare'
 
@@ -98,6 +101,8 @@ export function Effects() {
   const traaEnabled = useUi(effectiveTraa)
   const ssaoEnabled = useUi(effectiveSsao)
   const bloomEnabled = useUi(effectiveBloom)
+  const ssaoScale = useUi((s) => s.diagnosisRender?.ssaoScale)
+  const bloomScale = useUi((s) => s.diagnosisRender?.bloomScale)
   // Eye adaptation (design.md §2.7) is a FIRST-PERSON effect: the bird's-eye
   // travel scene never builds it and keeps the renderer's fixed exposure — a
   // map whose brightness breathes while driving is the readability loss §2.7
@@ -142,6 +147,7 @@ export function Effects() {
     let aoComposed: ReturnType<typeof color.mul> = color
     if (ssaoEnabled) {
       const aoPass = ao(depth, normal, camera)
+      if (ssaoScale !== undefined) aoPass.resolutionScale = ssaoScale
       disposables.push(aoPass)
       // GTAO's dispose() misses its internal noise DataTexture.
       const aoNoise = (aoPass as unknown as { _noiseNode?: { value?: { dispose: () => void } } })
@@ -212,7 +218,10 @@ export function Effects() {
     // (point 276): the pass is skipped entirely so it costs nothing on a weak
     // GPU, and the composite passes the plain image straight through.
     const bloomNode = bloomEnabled ? bloom(composed, 0.25, 0.35, 0.88) : null
-    if (bloomNode) disposables.push(bloomNode)
+    if (bloomNode) {
+      if (bloomScale !== undefined) bloomNode.setResolutionScale(bloomScale)
+      disposables.push(bloomNode)
+    }
     const dispose = () => {
       for (const d of disposables) d.dispose()
       if (temporal) {
@@ -221,7 +230,7 @@ export function Effects() {
       }
     }
     return { color, depth, composed, bloomNode, temporal, dispose }
-  }, [scenePass, sceneFrame, camera, traaEnabled, ssaoEnabled, bloomEnabled])
+  }, [scenePass, sceneFrame, camera, traaEnabled, ssaoEnabled, bloomEnabled, ssaoScale, bloomScale])
 
   useLayoutEffect(() => () => commonPost.dispose(), [commonPost])
 
@@ -283,7 +292,7 @@ export function Effects() {
       for (const d of disposables) d.dispose()
     }
     const size = new THREE.Vector2()
-    const render = (dt: number) => {
+    const render = (dt: number, replayFrame?: number) => {
       adaptation?.sync(rainAdaptedExposure(balance.exposure, rainSunDampNow.value), dt, gl.toneMappingExposure)
       if (glare) {
         gl.getDrawingBufferSize(size)
@@ -291,7 +300,7 @@ export function Effects() {
         // Where the glare is centred this frame (live check, pixels measured there).
         if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sunGlare = sun
       }
-      sceneFrame.render(processing, commonPost.temporal)
+      sceneFrame.render(processing, commonPost.temporal, replayFrame)
     }
     return { processing, dispose, render, renderRawCanvas, features: { eyeAdaptation: eyeEnabled, sunGlare: glareEnabled } }
   }, [gl, commonPost, sceneFrame, camera, eyeEnabled, glareEnabled])
@@ -309,6 +318,7 @@ export function Effects() {
     commonPost.temporal?.setSize(1, 1)
   }, [firstPerson, commonPost, post])
 
+  const lastBenchmarkScene = useRef(0)
   useLayoutEffect(() => {
     // A committed rebuild is the condition the browser suite waits on instead
     // of a wall-clock pause: it counts up exactly when the new pipeline is live.
@@ -324,9 +334,17 @@ export function Effects() {
   }, [commonPost, post])
 
   // Priority render: replaces R3F's default render with the post pipeline.
-  useTimedFrame('render-submit', (_, delta) => {
+  useTimedFrame('render-submit', ({ clock }, delta) => {
+    const revision = benchmarkSceneRevision()
+    if (revision !== lastBenchmarkScene.current) {
+      commonPost.temporal?.setSize(1, 1)
+      lastBenchmarkScene.current = revision
+    }
+    const replayFrame = revision === 0 ? undefined : Math.round(clock.elapsedTime / delta)
     markBenchmarkSceneStart()
-    renderWithDiagnosis(post.render, post.renderRawCanvas, delta)
+    renderWithLowPipelineWarmup(scene, camera, gl.backend as unknown as PipelineBackend, () => {
+      renderWithDiagnosis((dt) => post.render(dt, replayFrame), post.renderRawCanvas, delta)
+    })
   }, POST_RENDER_PRIORITY)
 
   return null

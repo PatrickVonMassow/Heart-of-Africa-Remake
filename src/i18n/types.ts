@@ -13,6 +13,9 @@ import type { FormId } from '../world/forms'
 import type { FindId } from '../world/finds'
 import type { ActorKind } from '../systems/actorLabels'
 
+import type { AttributionCause } from '../systems/diagnosisAttribution'
+import type { FollowUpRule } from '../systems/diagnosisFollowUps'
+
 /**
  * Grammatical gender of a noun. German inflects the hold-key layer's qualifier by
  * it — "Toter Elefant", "Tote Giraffe", "Totes Zebra" — which is why every
@@ -318,10 +321,24 @@ export interface Strings {
   benchmark: {
     title: string
     diagnosisTitle: string
+    diagnosisMedia: string
+    diagnosisMediaFailed: string
     diagnosisResult: string
     diagnosisCheckpoint: string
     diagnosisNoCheckpoint: string
     diagnosisProbe: (name: string, index: number, count: number) => string
+    /** Line naming the preset the running diagnosis probe measures. */
+    diagnosisPreset: (preset: string) => string
+    /** Expected wall time of the whole diagnosis on the slow reference PC (item B5). */
+    diagnosisExpected: (time: string) => string
+    /** Shift+F8 selection window: which presets one diagnosis run covers. */
+    diagnosisPicker: {
+      title: string
+      intro: string
+      presets: { low: string; medium: string; high: string }
+      start: string
+      cancel: string
+    }
     /** Line naming the running config, e.g. "Setting 3/10: ssao-off". */
     config: (name: string, index: number, count: number) => string
     /** The discarded warm-up pass ahead of the sweep. */
@@ -335,6 +352,43 @@ export interface Strings {
       desertStanding: string
       savannaDriving: string
       settlementStanding: string
+      denseHerd: string
+      streamingTraversal: string
+      firstPersonGlare: string
+      heavyRain: string
+      nightCampfire: string
+      grassFire: string
+      giza: string
+      spring: string
+      settlementWalking: string
+    }
+    diagnosisAnalysis: {
+      causes: Record<AttributionCause, string>
+      rules: Record<FollowUpRule, string>
+      reasons: Record<FollowUpRule, (args: readonly string[]) => string>
+      none: string
+      over: (share: string, line: number) => string
+      budget: (phase: string, shares: string, hitches: string, causes: string, unattributed: string, overhead: string) => string
+      hitches: (preset: string, count: number, unknown: number, neutral: number, visible: number) => string
+      readiness: (preset: string, firstUse: number, invalid: number) => string
+      followUps: (preset: string, planned: number, measured: number, unmeasured: number) => string
+      followUp: (rule: string, route: string, probe: string, detail: string) => string
+      unmeasured: (rule: string, route: string, probe: string, detail: string) => string
+      budgetSpent: (minutes: number) => string
+      routeExcluded: string
+      interaction: (route: string, pair: string, ms: string, additive: boolean) => string
+      drift: (preset: string, reference: string, dimensionsChanged: boolean) => string
+      /** Per-phase frame attribution lines (Shift+F8 item B2). */
+      groups: (phase: string, frameMs: string, groups: string) => string
+      cpu: (phase: string, gameSystems: string, renderSubmit: string, systems: string) => string
+      gpu: (phase: string, passes: string) => string
+      uploads: (phase: string, groups: string, sources: string) => string
+      uploadKinds: Record<'instance-matrix' | 'geometry', string>
+      uncovered: (phase: string, gc: string, compile: string, presentation: string, unattributed: string, hitches: string) => string
+      gapCauses: (preset: string, causes: string) => string
+      gapCauseNames: Record<'cpu' | 'gpu' | 'pipeline-compile' | 'presentation' | 'indeterminate', string>
+      /** Cairo lever ranking against the route's own baseline (item B3). */
+      cairoLevers: (route: string, baselineMs: string, levers: string) => string
     }
     /** Estimated time left, `m:ss`. */
     remaining: (time: string) => string

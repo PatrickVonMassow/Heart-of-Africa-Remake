@@ -94,3 +94,16 @@ export function fillRings(progress: number | null): FillRing[] | null {
   }
   return rings
 }
+
+/**
+ * The ring round a villager's legs where the ground under him lies `depth`
+ * metres below the water plane, or `null` on dry ground (point 1590). The fill
+ * spot is a designed wading stand ankle-deep in the shallows; the surface there
+ * is near opaque, so without a waterline at the legs the figure reads as
+ * standing on top of the river.
+ */
+export function wadeRing(depth: number): FillRing | null {
+  if (!(depth > 0)) return null
+  const { radius, opacity, fullDepth } = balance.bankWadeRing
+  return { radius, opacity: opacity * Math.min(1, depth / fullDepth) }
+}

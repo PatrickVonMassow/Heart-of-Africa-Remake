@@ -133,20 +133,41 @@ the JSON at the end, or press Esc to stop and download the completed probes.
 If the tab closes during the run, reopen the same game origin with
 `?lowDiagnosis=report` to retrieve its last saved checkpoint.
 
-The run takes 60 sampled frames per probe after settling. The fixed frame
-budget is about 14 minutes at 6 fps before readiness waits and readbacks.
+The extended run takes about 2–2.5 hours on the Intel Gen 8 PC. The run on
+9 December 2026 took 142 minutes and sampled 60 frames per probe after settling.
 Each phase ranks the probes by median frame time saved against its own
 low-preset baseline. The table gives measured FPS and CPU and GPU deltas.
 The rows include the counts above 30 fps and below 20 fps, and the report
 records frame gaps above 500 ms. Read GPU times alongside wall cadence when
-a probe reaches the display's refresh limit. A readiness timeout is marked
-on the affected row.
+a probe reaches the display's refresh limit. A probe that times out waiting for scene geometry or pipelines records a
+failed attempt. Only ready samples contribute to savings or the best result.
 
 The canvas-post probe keeps the scene target and a raw copy to the canvas
 while skipping grading, vignette and the output color transform. The
 empty-scene probe keeps the ordinary target and canvas path with the scene
 hidden. Cairo has its own buildings and figures probes. Its port layout has
 no separate local river draw.
+
+## Extended Intel Gen 8 capture
+
+The completed WebGPU run on build `7307dcf` saved 491 rows.
+Of those, 275 were flagged for readiness, including 101 of 151 in savanna
+standing and 96 of 148 in savanna driving. Some of those rows drew the same
+triangle count as the hide-sea control or drew only 1,217 triangles. Peak
+probe FPS from those rows cannot establish the target.
+
+In ready rows, flat sea measured about 42 ms GPU in desert standing and
+35 ms in savanna driving. Flat terrain measured about 41 and 36 ms there,
+respectively. The original low baselines measured about 102 and 108 ms.
+In Cairo, hiding buildings brought draw calls down to about 212 and CPU
+time to about 24 ms. The longest detailed gap marked as compiling was
+19.8 s. The report retains 128 detailed gaps out of 473 recorded.
+
+The low preset combines the simpler sea and terrain materials, fewer cloud
+noise octaves, a 0.5 DPR cap and batched settlement buildings. It warms
+mounted scene pipelines before player movement. Run the normal **F8**
+benchmark on the Intel Gen 8 PC to verify cadence in the three travel
+phases and Cairo.
 
 ## Proposed split
 

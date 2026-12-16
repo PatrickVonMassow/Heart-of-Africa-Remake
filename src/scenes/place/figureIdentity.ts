@@ -12,6 +12,11 @@ export interface FigureIdentity {
   pick: number
 }
 
+/** A roster slot keeps its body and dress even across fresh React lifetimes. */
+export function benchmarkFigureKey(scene: { placeId: string | null; seed: number }, slot: string): string {
+  return `${scene.seed}/${scene.placeId ?? 'travel'}/${slot}`
+}
+
 /** A stable 32-bit hash of a string (FNV-1a with an avalanche). */
 function hash32(s: string): number {
   let h = 0x811c9dc5

@@ -10,7 +10,7 @@ import sharp from 'sharp'
 import { appendFileSync } from 'node:fs'
 import { BASE, section, check, unmeasured, waitForMoment, page, frame, nextFrames, goToPlace, finishPolishSuite, awaitPlaceDrawn } from './_polish.mjs'
 import { standOrderMoment } from './standOrder.mjs'
-import { rimSeamPoints } from './rimSeam.mjs'
+import { BAND_ROWS_MIN, rimColorSteps, rimSeamPoints } from './rimSeam.mjs'
 // --- Villager arms and gestures (point 479) ---------------------------------
 // The figures were cones with sphere heads: nobody could show what he was
 // talking about. What is checked here is what needs a real browser — that the
@@ -2376,22 +2376,44 @@ if (section('adult-errands')) {
         .then(() => true)
         .catch(() => false)
       check('the filmed errand adult sets off from its stop (point 1582)', setOff)
+      const legs = []
       for (const k of setOff ? [1, 2, 3, 4] : []) {
         await freezeLife(true)
         await page.evaluate(place, { a: anchor, s: side })
         const at = await page.evaluate((i) => {
           const v = window.__placeErrands().villagers[i]
-          return { x: v.x, z: v.z, gait: v.drawn.gait, speed: v.drawn.speed }
+          const r = window.__placeRiver ? window.__placeRiver() : null
+          const out = r ? v.x * r.normal.x + v.z * r.normal.z : null
+          const along = r ? v.x * r.downstream.x + v.z * r.downstream.z : null
+          return { x: v.x, z: v.z, gait: v.drawn.gait, speed: v.drawn.speed, feetY: v.drawn.feetY, groundY: v.drawn.groundY, out, along, waterline: r ? r.distance : null, walkEdge: r ? r.walkEdge : null, wadeRing: v.drawn.wadeRing }
         }, starter)
         const g = at.gait ? `walk ${at.gait.walk.toFixed(2)}` : 'no gait'
-        const label = `set-off capture ${k}/4: errand adult #${starter} (frame centre, camera 4 m off its flank at its stop) setting off — speed ${(at.speed ?? 0).toFixed(2)} m/s, ${g}, ${Math.hypot(at.x - anchor.x, at.z - anchor.z).toFixed(2)} m from the stop`
+        const y = (n) => (n == null ? '?' : n.toFixed(2))
+        const label = `set-off capture ${k}/4: errand adult #${starter} (frame centre, camera 4 m off its flank at its stop) setting off — speed ${(at.speed ?? 0).toFixed(2)} m/s, ${g}, ${Math.hypot(at.x - anchor.x, at.z - anchor.z).toFixed(2)} m from the stop, at (${at.x.toFixed(2)}, ${at.z.toFixed(2)}), feet y ${y(at.feetY)}, ground y ${y(at.groundY)}, ${y(at.out)} m out / ${y(at.along)} m along the bank (waterline ${y(at.waterline)}, plate edge ${y(at.walkEdge)})`
         console.log(label)
+        legs.push(at)
+        // Point 1590: no villager stands ON the water. Feet above the -0.25 m
+        // plane need land under them; feet below it need 5 cm of water over them
+        // and the wade ring showing the waterline at the legs.
+        const surface = -0.25
+        const onLand = at.groundY != null && at.groundY >= surface - 0.01
+        const covered = at.feetY != null && at.feetY <= surface - 0.05 && at.wadeRing === true
+        check(`the setting-off errand adult stands on land or wades with the water over the feet (point 1590) — ${label}`, onLand || covered)
         try {
           await frame(`1582-set-off-${k}${VERIFY_GL === 'webgl' ? '-webgl2' : ''}`, { local: { x: at.x, y: 0.9, z: at.z }, label })
         } finally {
           await freezeLife(false)
         }
         if (k < 4) await nextFrames(7)
+      }
+      // Point 1590: a set-off from a wading stop leaves the water by the
+      // shortest way — straight in toward the bank, not on along it through
+      // the shallows (the walk back's first leg is `bankFillExit`).
+      const [first, last] = [legs[0], legs[legs.length - 1]]
+      if (first && last && first.out != null && first.groundY != null && first.groundY < -0.25) {
+        const inward = first.out - last.out
+        const sideways = Math.abs(last.along - first.along)
+        check(`the errand adult setting off from the water walks straight in toward the bank (point 1590) — ${inward.toFixed(2)} m in, ${sideways.toFixed(2)} m along over the four frames`, inward > 0.2 && sideways < inward * 0.5)
       }
     }
     // NO VILLAGE ADULT FLIES (point 1404 oddity, frame 1 of 23.10.2026: a woman
@@ -3710,18 +3732,11 @@ if (section('adult-errands')) {
       // just below.
       //
       // The reading has to survive the water's own pattern, which fights back in
-      // two directions. ACROSS the frame: each row is the MEDIAN over strips
-      // spread over the width, so a foam patch, a villager or the teaching rock
-      // takes a strip or two and never the row. ALONG it: the froth runs in broad
-      // horizontal ribbons that can fill a whole band, and froth only ever
-      // BRIGHTENS the water — so a band is read at a LOW PERCENTILE of its rows,
-      // which is the water's own tone on that side of the rim: the thing a seam
-      // moves and a ribbon does not. Three captures a moment apart are taken and
-      // the MEDIAN step of the three judged, so one unlucky moment neither fails
-      // a good picture nor passes a bad one.
-      //
-      // Measured on this machine: 49 with the panorama shaded as it was, 1–4 as
-      // it is now.
+      // two directions. Across the frame, each row is the median over strips so
+      // a foam patch or a rock cannot dominate it. Down the frame, average each
+      // row over the drift phases, then estimate the tone under the remaining
+      // bright streaks on each side. Compare those tones at the same row: the
+      // sky reflection already makes water brighter at a grazing angle.
       const RIM_STEP_LIMIT = 12
       // Drift phases in metres: twelve over 44 m, wider than the streaks (STREAK_ALONG).
       const RIM_PHASES = [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44]
@@ -3729,8 +3744,7 @@ if (section('adult-errands')) {
       // taken later; a speech label that walks into a strip between the two reads
       // a villager as a seam, and how far it walks depends on the frame rate. So
       // village life is held still from this read through the last capture
-      // (point 642) — the water keeps moving, which is what the three captures
-      // are for.
+      // (point 642). The captures sample the moving water across drift phases.
       await page.evaluate(() => window.__placeFreezeLife?.(true))
       // The lines are aimed at the handover itself — the drawn surface's far
       // edge — along the camera's own forward line (scripts/verify/rimSeam.mjs).
@@ -3803,8 +3817,6 @@ if (section('adult-errands')) {
           const farDepth = Math.min(140, yTop - MARGIN - Math.round(seam.far.y * scale))
           const y0 = Math.max(0, yTop - MARGIN - Math.max(0, farDepth))
           const y1 = Math.min(info.height - 1, yBottom + MARGIN + Math.max(0, depth))
-          const farRows = yTop - MARGIN - y0 + 1
-          const nearRows = y1 - (yBottom + MARGIN) + 1
           const strips = []
           for (let i = 1; i <= 14; i++) {
             const cx = (i / 15) * seam.w
@@ -3830,11 +3842,13 @@ if (section('adult-errands')) {
             })
             rows.push([0, 1, 2].map((k) => pick(perStrip.map((c) => c[k]), 0.5)))
           }
-          const band = (a, b) => [0, 1, 2].map((k) => pick(rows.slice(a - y0, b - y0 + 1).map((c) => c[k]), 0.1))
-          const far = band(y0, yTop - MARGIN)
-          const near = band(yBottom + MARGIN, y1)
-          const zone = band(yTop, yBottom)
-          const worst = (a, b) => Math.max(...[0, 1, 2].map((i) => Math.abs(a[i] - b[i])))
+          const bands = {
+            far: rows.slice(0, Math.max(0, yTop - MARGIN - y0 + 1)),
+            near: rows.slice(Math.max(0, yBottom + MARGIN - y0)),
+            zone: rows.slice(Math.max(0, yTop - y0), Math.max(0, yBottom - y0 + 1)),
+          }
+          const enough = strips.length >= 6 && bands.far.length >= BAND_ROWS_MIN && bands.near.length >= BAND_ROWS_MIN && bands.zone.length > 0
+          readings.push({ strips: strips.length, bands, enough })
           // Per-run inputs the seed does not pin (work-order 568): one JSON line
           // per capture, so a green and a red run can be compared.
           if (process.env.RIM_INPUTS_DUMP) {
@@ -3852,39 +3866,26 @@ if (section('adult-errands')) {
                 drift: window.__placeRiver?.()?.drift,
               }
             })
-            appendFileSync(process.env.RIM_INPUTS_DUMP, JSON.stringify({ gl: VERIFY_GL ?? 'webgpu', pass, inputs, seam, y: [y0, yTop, yBottom, y1], strips, far, near, zone, step: worst(far, near) }) + '\n')
+            const tones = enough ? rimColorSteps([bands], MARGIN) : null
+            appendFileSync(process.env.RIM_INPUTS_DUMP, JSON.stringify({ gl: VERIFY_GL ?? 'webgpu', pass, inputs, seam, y: [y0, yTop, yBottom, y1], strips, tones, bands }) + '\n')
           }
-          readings.push({
-            strips: strips.length,
-            farRows,
-            nearRows,
-            far,
-            near,
-            zone,
-            step: worst(far, near),
-            zoneStep: worst(zone, [0, 1, 2].map((i) => (far[i] + near[i]) / 2)),
-          })
         }
         await page.evaluate(() => window.__placeFreezeLife?.(false))
         const say = (c) => c.map((v) => v.toFixed(0)).join('/')
-        const mid = readings[1]
-        const mean = (key) => [0, 1, 2].map((i) => readings.reduce((a, r) => a + r[key][i], 0) / readings.length)
-        const avg = { far: mean('far'), near: mean('near'), zone: mean('zone') }
-        const step = Math.max(...[0, 1, 2].map((i) => Math.abs(avg.far[i] - avg.near[i])))
-        const zoneStep = Math.max(...[0, 1, 2].map((i) => Math.abs(avg.zone[i] - (avg.far[i] + avg.near[i]) / 2)))
-        const BAND_ROWS_MIN = 4
-        const enough = readings.every((r) => r.strips >= 6 && r.farRows >= BAND_ROWS_MIN && r.nearRows >= BAND_ROWS_MIN)
+        const tones = readings.every((r) => r.enough) ? rimColorSteps(readings.map((r) => r.bands), MARGIN) : null
+        const sample = readings.find((r) => !r.enough) ?? readings[0]
+        const coverage = `${sample.strips} clear strips · ${sample.bands.far.length}/${sample.bands.near.length} far/near rows · ${sample.bands.zone.length} rim rows`
         check(
           `the water beyond the plate’s rim is the SAME water as the water at the bank (≤ ${RIM_STEP_LIMIT}/255 per channel)`,
-          enough && step <= RIM_STEP_LIMIT,
-          `middle capture: ${mid.strips} clear strips · far/near band ${mid.farRows}/${mid.nearRows} rows (≥ ${BAND_ROWS_MIN}) · far ${say(avg.far)} against near ${say(avg.near)} over ${readings.length} drift phases — mean step ${step.toFixed(1)} ` +
-            `(per phase ${readings.map((r) => r.step.toFixed(1)).join(', ')})`,
+          tones != null && tones.step <= RIM_STEP_LIMIT,
+          tones
+            ? `${coverage} · far ${say(tones.far)} against near ${say(tones.near)} at the rim over ${readings.length} drift phases · step ${tones.step.toFixed(1)}`
+            : coverage,
         )
         check(
           'and the handover zone itself carries neither band’s edge — no line at the rim',
-          enough && zoneStep <= RIM_STEP_LIMIT,
-          `rim zone ${say(avg.zone)} against the water either side over ${readings.length} drift phases — mean step ${zoneStep.toFixed(1)} ` +
-            `(per phase ${readings.map((r) => r.zoneStep.toFixed(1)).join(', ')})`,
+          tones != null && tones.zoneStep <= RIM_STEP_LIMIT,
+          tones ? `rim deviation ${tones.zoneStep.toFixed(1)} over ${readings.length} drift phases` : coverage,
         )
       }
     }

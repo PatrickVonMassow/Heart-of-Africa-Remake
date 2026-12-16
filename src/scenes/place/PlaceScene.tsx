@@ -4,8 +4,9 @@
 // which buildings exist is fixed per place kind. Visuals: TSL sky dome and
 // noise materials, sun shadows, detailed buildings, palms and scatter props.
 
+import { usePlaceFrame } from '../../systems/placeFrame'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
 import { Html as DreiHtml } from '@react-three/drei'
 import * as THREE from 'three/webgpu'
 import {
@@ -22,12 +23,16 @@ import { FLORA_COLOR_LIFT, SEASON_TINT_U, seasonFoliagePosition, seasonTintNode,
 import { useGame } from '../../state/store'
 import { PlaceReleaseTracker, pruneDeadBindGroups, releaseRenderLists } from './placeRelease'
 import { registerDetachedPlace } from '../../render/residentPlaceResources'
+import { lowSceneWarming } from '../../render/lowPipelineWarmup'
+import { batchBuildingMeshes } from './buildingBatches'
 import { usePlaceAtmosphere } from './placeAtmosphere'
 import { usePlaceRenderGroup, usePlaceVisitEffect, usePlaceVisitMemo, usePlaceVisitScope } from './placeVisitScope'
 import { FigureCacheContext, releaseFigureCaches, usePlaceFigureCache } from './figureCache'
 import {
   useUi,
   effectiveShadows,
+  effectiveBatchSettlementBuildings,
+  effectiveSimpleTerrain,
   effectiveShadowResolution,
   effectiveFireShadows,
   effectiveRainLightDamping,
@@ -302,6 +307,7 @@ function usePlaceMaterials(
   // Debug diagnosis (point 111): swap the ground for a plain material to see
   // whether a WebGPU-only black patch comes from the TSL ground node material.
   const flatGround = useUi((s) => s.groundDebugFlat)
+  const simple = useUi(effectiveSimpleTerrain)
   const mats = useMemo(() => {
     // Wall/roof materials carry real micro-relief and weathering (design.md
     // §2.6) from the baked tileable maps: fine plaster grain, coarser mud
@@ -326,12 +332,12 @@ function usePlaceMaterials(
     const sand = isMonument
     const ground = flatGround
       ? new THREE.MeshStandardMaterial({ color: palette[0], roughness: 1, metalness: 0 })
-      : createGroundMaterial(...palette, pathOpts, { sand })
+      : createGroundMaterial(...palette, pathOpts, { sand, simple })
     // The disc's open-land terms, which the backdrop takes on at the seam
     // (point 428) — the same memoized nodes the ground material is built on.
-    const groundOpen = groundSurface(...palette, sand)
+    const groundOpen = groundSurface(...palette, sand, simple)
     return { plaster, plasterDark, mud, thatch, wood, cloth, ground, groundOpen }
-  }, [isPort, isMonument, style, pathTex, flatGround])
+  }, [isPort, isMonument, style, pathTex, flatGround, simple])
   // Seven node materials per settlement (its own wall, thatch and ground
   // colours): a rebuild or leaving the place disposes them, which releases
   // their render objects and pipelines (point 1447).
@@ -699,7 +705,7 @@ function Chief({
   // here belongs to the message (point 588 holds a targeted note against its
   // own expiry).
   const wasWalking = useRef(false)
-  useFrame(() => {
+  usePlaceFrame('place-settlement', () => {
     const step = chiefTick(chiefWalkState(), speechClock(), timing)
     setChiefWalkState(step.walk)
     if (step.walk.phase === 'at-drummer' && wasWalking.current) forgetSpeechLabel(DRUMMER_SPEAKER_ID)
@@ -751,7 +757,7 @@ function Chief({
       <LimbDetailContext.Provider value={limbSegments}>
         <ColdCloaksContext.Provider value={dress}>
           <FigureLookContext.Provider value={look}>
-            <Figure cloth={robe} sex="male" age="elder" office="chief" permanentLabel />
+            <Figure benchmarkId="chief" cloth={robe} sex="male" age="elder" office="chief" permanentLabel />
           </FigureLookContext.Provider>
         </ColdCloaksContext.Provider>
       </LimbDetailContext.Provider>
@@ -1290,7 +1296,7 @@ function FirePit({
   }))
   // The fire's crackle (point 357) rises as the traveller nears the ring; an
   // out fire, or one the traveller is not standing beside, is silent.
-  useFrame(({ clock }) => {
+  usePlaceFrame('place-settlement', ({ clock }) => {
     const t = clock.elapsedTime
     setAmbienceFire(
       !out && placePlayerPosition.active ? Math.hypot(x - placePlayerPosition.x, z - placePlayerPosition.z) : Infinity,
@@ -1380,7 +1386,7 @@ function FirePit({
 function PlayerShadowProxy({ player }: { player: MutableRefObject<{ x: number; z: number; yaw: number }> }) {
   const groundHeight = usePlaceGround()
   const mesh = useRef<THREE.Mesh>(null)
-  useFrame(() => {
+  usePlaceFrame('place-settlement', () => {
     mesh.current?.position.set(player.current.x, groundHeight(player.current.x, player.current.z) + 0.85, player.current.z)
   })
   return (
@@ -1763,7 +1769,7 @@ function PanoramaWildlife({
     }
   }, [items, walks, exclusionSpans])
 
-  useFrame(({ camera }, rawDt) => {
+  usePlaceFrame('place-settlement', ({ camera }, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
     items.forEach((it, i) => {
       const g = refs.current[i]
@@ -2257,7 +2263,7 @@ function PlaceRiver({
     }
   }, [flecks, byKind])
 
-  useFrame(() => {
+  usePlaceFrame('place-settlement', () => {
     // The ONE drift phase the water's shader reads too (advanced once per frame
     // by the place scene), so flotsam and pattern cannot run apart.
     const phase = riverDrift.value
@@ -2470,7 +2476,7 @@ function GizaAmbient({ anchors, placeId }: { placeId: string; anchors: Array<{ x
     expedition: null,
   }
   const limbSegments = useUi(effectiveFigureLimbSegments)
-  useFrame((_, delta) => {
+  usePlaceFrame('place-settlement', (_, delta) => {
     const state = activity
     // The dev life freeze holds them like every inhabitant (lifeFreeze.ts).
     // The routine consumes the elapsed time in fixed substeps, bounded like
@@ -2500,7 +2506,7 @@ function GizaAmbient({ anchors, placeId }: { placeId: string; anchors: Array<{ x
     // The villagers' own Figure at their stature: named under Ctrl by its role.
     return (
       <FigureLookContext.Provider value={looks[spec.cast]}>
-        <Figure cloth={spec.cloth} skin={spec.skin} sex={spec.sex} age={spec.age} role={a.role} headProp={hat} />
+        <Figure benchmarkId={`giza/${i}`} cloth={spec.cloth} skin={spec.skin} sex={spec.sex} age={spec.age} role={a.role} headProp={hat} />
       </FigureLookContext.Provider>
     )
   }
@@ -2618,7 +2624,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
   const gl = useThree((s) => s.gl)
   const group = usePlaceRenderGroup()
   const release = useMemo(() => new PlaceReleaseTracker(() => r3fScene), [r3fScene])
-  useFrame(() => release.frame())
+  usePlaceFrame('place-settlement', () => release.frame())
   useLayoutEffect(() => {
     if (active) return release.attach(gl)
     const detached = group?.current
@@ -3035,7 +3041,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
       // A modal dialog freezes looking as it cuts walking input (design.md §16.1):
       // without the lock there is no look anyway, but under automation the raw
       // movement below would still turn the head.
-      if (useUi.getState().dialog) return
+      if (useUi.getState().dialog || lowSceneWarming(r3fScene)) return
       if (settling) {
         settling = false
         return
@@ -3068,7 +3074,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
       lock.dispose()
       if (document.pointerLockElement === el) document.exitPointerLock()
     }
-  }, [gl])
+  }, [gl, r3fScene])
 
   // Functional buildings are entered with the Space use key while standing at
   // their door (design.md §2.3).
@@ -3225,11 +3231,11 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
   // river places its flotsam (default priority), so instances, shader and the
   // dev hook share this frame's phase. Speed from the wetness published below
   // (it changes per game day, so last frame's value is exact enough).
-  useFrame((_, rawDt) => {
+  usePlaceFrame('place-settlement', (_, rawDt) => {
     if (place) advanceRiverDrift(rawDt, placeWetnessNow.value)
   }, -1)
 
-  useFrame(({ clock, scene }, rawDt) => {
+  usePlaceFrame('place-player', ({ clock, scene }, rawDt) => {
     if (!layout) return
     const dt = Math.min(rawDt, 0.1)
     const p = player.current
@@ -3327,7 +3333,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
     let ts = 0
     // The open journal (even while narrating) no longer freezes walking
     // (design.md §16); only a modal dialog blocks it.
-    if (!useUi.getState().dialog) {
+    if (!useUi.getState().dialog && !lowSceneWarming(scene)) {
       // Q/E-free tank controls: WASD + arrows; ←/→ turn, A/D strafe.
       if (isKeyDown('ArrowLeft')) p.yaw += 2.2 * dt
       if (isKeyDown('ArrowRight')) p.yaw -= 2.2 * dt
@@ -3511,6 +3517,20 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
     if (uiNow.guessKeyArmed !== guessArmed) uiNow.setGuessKeyArmed(guessArmed)
   })
 
+  const batchBuildings = useUi(effectiveBatchSettlementBuildings)
+  const interactiveBuildings = useRef<THREE.Group>(null)
+  const dwellingBuildings = useRef<THREE.Group>(null)
+  useLayoutEffect(() => {
+    if (!batchBuildings || !interactiveBuildings.current || !dwellingBuildings.current) return
+    const shared = new Set([mats.plaster, mats.plasterDark, mats.mud, mats.thatch, mats.wood, mats.cloth])
+    const releaseInteractive = batchBuildingMeshes(interactiveBuildings.current, shared)
+    const releaseDwellings = batchBuildingMeshes(dwellingBuildings.current, shared)
+    return () => {
+      releaseInteractive()
+      releaseDwellings()
+    }
+  }, [batchBuildings, layout, place, groundPlate, mats, marketPlenty])
+
   if (!place || !layout || !groundPlate) return null
   const hasEhen = tentForm(place) === 'ehen'
 
@@ -3571,7 +3591,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
         />
       )}
 
-      <group userData={{ diagnosisGroup: 'buildings' }}>
+      <group ref={interactiveBuildings} userData={{ diagnosisGroup: 'buildings' }}>
         {layout.interactives.map((it, i) => {
           if (isPort) return <PortBuilding key={i} item={it} mats={mats} variant={i} />
           // A shelter camp's chief and trade spot: larger grass shelters, open
@@ -3620,7 +3640,7 @@ export function PlaceScene({ placeId, seed }: { placeId: string; seed: number })
         ))}
 
       {/* Non-enterable dwellings and outbuildings (design.md §2 lively settlements) */}
-      <group userData={{ diagnosisGroup: 'buildings' }}>
+      <group ref={dwellingBuildings} userData={{ diagnosisGroup: 'buildings' }}>
         {hasEhen && <EhenTents dwellings={layout.dwellings} />}
         {layout.dwellings.map((d, i) =>
           d.kind === 'tent' && hasEhen ? null : (

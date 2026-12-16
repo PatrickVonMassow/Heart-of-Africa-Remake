@@ -4,7 +4,7 @@ import {
   recoverDiagnosisJob, type DiagnosisJob,
 } from './diagnosisRecovery'
 
-const first: DiagnosisJob = { phase: 'savanna-standing', probe: 'hide-sea', pass: 1, retry: false }
+const first: DiagnosisJob = { preset: 'low', phase: 'savanna-standing', probe: 'hide-sea', pass: 1, retry: false }
 const next = { ...first, probe: 'hide-sky' }
 const retry = { ...first, retry: true }
 
@@ -50,6 +50,21 @@ describe('diagnosis recovery', () => {
     expect(diagnosisJobPending(state, second)).toBe(false)
     expect(state.attempts.at(-1)).toMatchObject({ status: 'skipped', pass: 2 })
     expect(state.attempts.filter(({ pass }) => pass === 1)).toMatchObject([{ status: 'measured' }])
+  })
+
+  it('keys every attempt, retry and device-loss count by its preset', () => {
+    const state = newDiagnosisRecovery(['low', 'medium'])
+    const medium = { ...first, preset: 'medium' as const }
+    beginDiagnosisJob(state, first)
+    finishDiagnosisJob(state, 'measured')
+    expect(diagnosisJobPending(state, first)).toBe(false)
+    expect(diagnosisJobPending(state, medium)).toBe(true)
+    for (const job of [first, { ...first, pass: 2 }]) {
+      beginDiagnosisJob(state, { ...job, preset: 'low' })
+      finishDiagnosisJob(state, 'device-loss')
+    }
+    expect(diagnosisJobPending(state, medium)).toBe(true)
+    expect(diagnosisJobPending(state, { ...medium, retry: true })).toBe(false)
   })
 
   it('freezes the watchdog clock while hidden and reports the pause on return', () => {

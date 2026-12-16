@@ -60,7 +60,7 @@ import {
 } from './bankGame'
 import { insidePlace } from './boundary'
 import { buildPlaceNavGrid, findPlaceRoute, navClearBetween, navRestrict } from './routing'
-import { standsOnGroundPlate } from './riverBank'
+import { bankFillExit, standsOnGroundPlate } from './riverBank'
 import { buildWedgeCarve } from './wedgeCarve'
 import {
   createAdultWork,
@@ -231,6 +231,7 @@ export function crowd(
       waterHead: layout.waterPath ? { x: layout.waterPath.head.x, z: layout.waterPath.head.z } : null,
       waterFoot: layout.waterPath ? { x: layout.waterPath.foot.x, z: layout.waterPath.foot.z } : null,
       waterFill: layout.waterPath ? { x: layout.waterPath.fill.x, z: layout.waterPath.fill.z } : null,
+      waterExit: layout.waterPath && layout.bank ? bankFillExit(layout.bank, layout.waterPath.fill) : null,
       waterStand: layout.waterStand ? { x: layout.waterStand.x, z: layout.waterStand.z } : null,
       digSites: layout.digSites,
     },

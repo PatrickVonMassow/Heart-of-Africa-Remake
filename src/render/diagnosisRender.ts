@@ -2,8 +2,12 @@ import {
   Fog, FrontSide, Light, Mesh, MeshBasicNodeMaterial, MeshLambertNodeMaterial, NodeMaterial, type MeshStandardNodeMaterial,
   PlaneGeometry, SphereGeometry, type Material, type Object3D, type Scene,
 } from 'three/webgpu'
-import type { DiagnosisGroup, DiagnosisLever, DiagnosisProbe } from '../systems/lowDiagnosis'
+import type { DiagnosisGroup, DiagnosisLever, DiagnosisProbe } from '../systems/presetDiagnosis'
+import type { DiagnosisRenderOverrides } from '../systems/diagnosisCatalogue'
+import { diagnosisBatches } from './diagnosisBatches'
 import { SEA_PLANE_SEGMENTS, SEA_PLANE_SIZE } from './seaPlaneLattice'
+import { setPlaceFrameOverrides } from '../systems/placeFrame'
+import { DIAGNOSIS_ANALYSIS } from '../config/balance'
 
 type Variant = (levers: ReadonlySet<DiagnosisLever>) => Material | null
 const materialVariants = new WeakMap<Material, Variant>()
@@ -29,6 +33,27 @@ const groupNames: Record<DiagnosisGroup, readonly string[]> = {
   buildings: [],
 }
 
+/** Check the mounted renderables before applying an ablation. A named React
+ * group may already exist while its streamed or lazy children are still absent. */
+export function diagnosisSceneReady(scene: Scene, probe: DiagnosisProbe, settlement: boolean): boolean {
+  const required = new Set<DiagnosisGroup>(settlement ? ['terrain', 'sky'] : ['terrain', 'sea', 'sky'])
+  if (probe.hide) required.add(probe.hide)
+  if (probe.flat) required.add(probe.flat)
+  scene.traverseVisible((root) => {
+    for (const group of required) {
+      if (root.userData.diagnosisGroup !== group && !groupNames[group].includes(root.name)) continue
+      root.traverseVisible((object) => {
+        if (!(object instanceof Mesh) || object.count === 0 || object.geometry.drawRange.count === 0 ||
+          !(object.geometry.getAttribute('position')?.count > 0)) return
+        const hasMaterial = Array.isArray(object.material)
+          ? object.material.some((material) => material.visible) : object.material.visible
+        if (hasMaterial) required.delete(group)
+      })
+    }
+  })
+  return required.size === 0
+}
+
 interface DiagnosisRender {
   render(normal: () => void, rawCanvas: () => void): void
   error: Error | null
@@ -42,6 +67,8 @@ let active: DiagnosisRender | null = null
  * this draw, so visibility, fog and lights remain available to game systems. */
 export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, renderer?: DiagnosisSort): DiagnosisRender {
   const levers = new Set(probe.levers)
+  const split = probe.render?.splitBatches
+  const batches = split && diagnosisBatches(split.group, split.size)
   const replacements = new Map<Material, Material>()
   const geometries = new Map<string, PlaneGeometry | SphereGeometry>()
   const terrainGroups = groupNames.terrain
@@ -50,13 +77,10 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
     lever === 'water-octaves-1' || lever === 'river-detail-off')
   const hasRiverLever = levers.has('river-detail-off') || levers.has('water-octaves-1')
   const group = probe.hide ?? probe.flat
-  const targets: Object3D[] = []
-  const lights: Light[] = []
-  if (group || probe.reducedLighting) scene.traverseVisible((object) => {
-    if (group && (object.userData.diagnosisGroup === group || groupNames[group].includes(object.name))) targets.push(object)
-    if (probe.reducedLighting && object instanceof Light) lights.push(object)
-  })
-  if (group && targets.length === 0) throw new Error(`diagnosis: the ${group} scene group is missing`)
+  const town = probe.render
+  if (town?.behaviourInterval !== undefined || town?.labelsOff) {
+    setPlaceFrameOverrides({ behaviourInterval: town.behaviourInterval, labelsOff: town.labelsOff })
+  }
 
   const cheapMaterials = new Map<Mesh['material'], MeshBasicNodeMaterial>()
   const materialFor = (original: Mesh['material']): MeshBasicNodeMaterial => {
@@ -120,7 +144,17 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
         visibility.set(object, object.visible)
         object.visible = false
       }
+      let restoreBatches: (() => void) | undefined
       try {
+        restoreBatches = batches?.apply(scene)
+        const targets: Object3D[] = []
+        const lights: Light[] = []
+        if (group || probe.reducedLighting) scene.traverseVisible((object) => {
+          if (group && (object.userData.diagnosisGroup === group || groupNames[group].includes(object.name))) targets.push(object)
+          if (probe.reducedLighting && object instanceof Light) lights.push(object)
+        })
+        // A probe whose group is gone would sample the baseline as a "saving".
+        if (group && targets.length === 0) throw new Error(`diagnosis: the ${group} scene group is missing`)
         if (sceneLever || probe.verify) {
           scene.traverseVisible((root) => {
             const terrain = terrainGroups.includes(root.name)
@@ -160,11 +194,13 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
               if (sea && (levers.has('sea-fog-extent') || levers.has('sea-segments-60'))) {
                 const size = levers.has('sea-fog-extent') && fog instanceof Fog
                   ? Math.min(SEA_PLANE_SIZE, (2 * fog.far) / object.scale.x) : SEA_PLANE_SIZE
-                const segments = levers.has('sea-segments-60') ? 60 : SEA_PLANE_SEGMENTS
+                const original = object.geometry
+                const segments = original instanceof PlaneGeometry ? original.parameters.widthSegments : SEA_PLANE_SEGMENTS
+                const cheaperSegments = levers.has('sea-segments-60') ? Math.min(segments, 60) : segments
                 // Fog may ease every frame. Quantise the size to avoid allocating a mesh per frame.
                 const extent = Math.floor(size / 10) * 10
-                const key = `sea:${extent}:${segments}`
-                if (!geometries.has(key)) geometries.set(key, new PlaneGeometry(extent, extent, segments, segments))
+                const key = `sea:${extent}:${cheaperSegments}`
+                if (!geometries.has(key)) geometries.set(key, new PlaneGeometry(extent, extent, cheaperSegments, cheaperSegments))
                 geometry.set(object, object.geometry)
                 object.geometry = geometries.get(key)!
               }
@@ -195,11 +231,19 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
           materials.set(object, object.material)
           object.material = materialFor(object.material)
         })
+        if (town?.buildingDetailOff || town?.buildingsFlat || town?.figureShare !== undefined) {
+          applyTownOverrides(scene, town, hide, (mesh) => {
+            if (materials.has(mesh) || Array.isArray(mesh.material)) return
+            materials.set(mesh, mesh.material)
+            mesh.material = materialFor(mesh.material)
+          })
+        }
         if (probe.canvasPostOff) rawCanvas()
         else normal()
       } catch (error) {
         state.error = error instanceof Error ? error : new Error(String(error))
       } finally {
+        restoreBatches?.()
         for (const [object, original] of geometry) object.geometry = original
         for (const [object, original] of order) object.renderOrder = original
         for (const [object, wasVisible] of visibility) object.visible = wasVisible
@@ -210,6 +254,8 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
       }
     },
     dispose() {
+      if (town?.behaviourInterval !== undefined || town?.labelsOff) setPlaceFrameOverrides(null)
+      batches?.dispose()
       if (active === state) active = null
       for (const material of cheapMaterials.values()) material.dispose()
       for (const [original, variant] of replacements) if (original !== variant) variant.dispose()
@@ -218,6 +264,39 @@ export function beginDiagnosisRender(scene: Scene, probe: DiagnosisProbe, render
   }
   active = state
   return state
+}
+
+/**
+ * The render-side Cairo levers (item B3), applied to this draw only: building
+ * detail hides the small building pieces that stay outside the settlement
+ * batches, flat buildings shade every building mesh with one unlit material,
+ * and a figure share draws only that share of the inhabitants.
+ */
+function applyTownOverrides(scene: Scene, town: DiagnosisRenderOverrides, hide: (object: Object3D) => void,
+  flatten: (mesh: Mesh) => void): void {
+  const { detailVertexMax } = DIAGNOSIS_ANALYSIS.cairoLevers
+  let actors = 0
+  scene.traverseVisible((root) => {
+    const kind = root.userData.diagnosisGroup
+    if (kind === 'buildings' && (town.buildingDetailOff || town.buildingsFlat)) {
+      root.traverseVisible((object) => {
+        if (!(object instanceof Mesh)) return
+        if (town.buildingsFlat) flatten(object)
+        if (town.buildingDetailOff && !object.userData.buildingBatch &&
+          (object.geometry.getAttribute('position')?.count ?? 0) <= detailVertexMax) hide(object)
+      })
+    }
+    if (kind === 'figures' && town.figureShare !== undefined) {
+      const share = town.figureShare
+      root.traverseVisible((object) => {
+        if (!object.userData.actor || object === root) return
+        // Keep `share` of the actors, spread evenly through the scene order.
+        const keep = Math.floor((actors + 1) * share) > Math.floor(actors * share)
+        actors++
+        if (!keep) hide(object)
+      })
+    }
+  })
 }
 
 export function renderWithDiagnosis(normal: (delta: number) => void, rawCanvas: () => void, delta: number): void {

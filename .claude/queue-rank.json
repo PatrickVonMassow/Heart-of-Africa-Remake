@@ -167,12 +167,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1062": {
-      "at": "2026-09-05T23:52:58.326Z",
-      "why": "Der Abschlusslauf 633 faehrt LARGE, LARGE faehrt die Gamepad-Suite, und die bleibt rot, bis dieser Punkt landet — er steht deshalb vor der Veroeffentlichung.",
-      "origin": "machine",
-      "place": "ahead"
-    },
     "1074": {
       "at": "2026-09-07T19:47:32.134Z",
       "why": "Last is right: the footgun has a known, proven workaround (start the run under setsid), so it no longer blocks — and under the infrastructure freeze an infra defect waits unless it reproducibly blocks game work. It is read together with 567 when either is taken.",
@@ -320,18 +314,6 @@
     "1236": {
       "at": "2026-09-29T13:20:08.882Z",
       "why": "WebGL-2-only reds from a loaded machine; CLAUDE.md §7.2 lets a WebGL-2-only defect wait for the next LARGE, and the reds are charged",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1242": {
-      "at": "2026-09-30T08:24:34.750Z",
-      "why": "A WebGL-2-only visual seam (CLAUDE.md §7.2: may wait until the next LARGE); it blocks no point, so it stays behind the ranked Dorfleben work.",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1243": {
-      "at": "2026-09-30T10:19:04.437Z",
-      "why": "cosmetic water tone at one junction; blocks nothing, so behind the open work is right",
       "origin": "machine",
       "place": "last"
     },
@@ -497,12 +479,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1476": {
-      "at": "2026-10-31T13:31:41.747Z",
-      "why": "A standing red on adult-errands runs, no earlier dependency; last in Dorfleben is fine",
-      "origin": "machine",
-      "place": "last"
-    },
     "1479": {
       "at": "2026-11-02T06:07:33.734Z",
       "why": "low-criticality residual of 1478; behind the open medium/high Dorfleben points",
@@ -629,12 +605,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1563": {
-      "at": "2026-11-20T22:03:36.267Z",
-      "why": "small HUD layout fix, no dependency; last is fine",
-      "origin": "machine",
-      "place": "last"
-    },
     "1564": {
       "at": "2026-11-20T22:03:36.360Z",
       "why": "small HUD counter fix after 507 lands; last is fine",
@@ -695,12 +665,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1578": {
-      "at": "2026-11-23T21:25:45.654Z",
-      "why": "test-infrastructure red with no player impact measured; it follows 1447/1570, which share its files",
-      "origin": "machine",
-      "place": "last"
-    },
     "1580": {
       "at": "2026-11-24T10:36:54.004Z",
       "why": "low-criticality one-off red; no ordering pressure over the ranked Dorfleben points",
@@ -728,12 +692,6 @@
     "1589": {
       "at": "2026-11-25T06:12:01.571Z",
       "why": "follows 1588 on the resumed start in gltfClipLayers.ts",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1590": {
-      "at": "2026-11-25T08:08:01.145Z",
-      "why": "medium Dorfleben-Befund ohne Nutzerauftrag; folgt dem Bündel hinter den offenen Knie-Punkten",
       "origin": "machine",
       "place": "last"
     },
@@ -773,12 +731,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1608": {
-      "at": "2026-12-01T13:32:31.424Z",
-      "why": "medium water-check red, same tier as 1607",
-      "origin": "machine",
-      "place": "last"
-    },
     "1612": {
       "at": "2026-12-02T16:55:55.439Z",
       "why": "waits for a recorded trace from 1473's assert; nothing earlier depends on it",
@@ -809,18 +761,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1629": {
-      "at": "2026-12-04T04:07:57.618Z",
-      "why": "Agent finding, no user order; pre-existing settlement hitch behind the open performance orders",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1632": {
-      "at": "2026-12-04T13:17:19.679Z",
-      "why": "split from priority point 1631 (originally 1624, user order 03.12.2026)",
-      "origin": "machine",
-      "place": "ahead"
-    },
     "1634": {
       "at": "2026-12-07T18:12:56.132Z",
       "why": "an unattributed suite red with no player report: it measures first and does not outrank the ready bundle work ahead of it",
@@ -836,12 +776,6 @@
     "1636": {
       "at": "2026-12-07T20:50:58.016Z",
       "why": "test-infrastructure red of the full enrichments run; no player impact, worked in its bundle",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1646": {
-      "at": "2026-12-08T12:55:35.087Z",
-      "why": "WebGL-2-only render defect; CLAUDE.md 7.2 lets WebGL-2-only defects wait, so it stays behind the ranked queue",
       "origin": "machine",
       "place": "last"
     },
@@ -874,22 +808,56 @@
       "why": "small board-check tightening without player impact; behind the diagnosis run is right",
       "origin": "machine",
       "place": "last"
+    },
+    "1654": {
+      "at": "2026-12-09T23:05:45.384Z",
+      "why": "Agent finding, appended at the end; not a player blockade",
+      "origin": "machine",
+      "place": "last"
+    },
+    "1655": {
+      "at": "2026-12-10T02:13:28.387Z",
+      "why": "Sichtbarer Lichtfehler, aber keine Blockade; reiht sich im Bündel Sonne & Himmel hinter die laufende Performance-Arbeit",
+      "origin": "machine",
+      "place": "last"
+    },
+    "1660": {
+      "at": "2026-12-10T20:46:39.011Z",
+      "why": "split from 1659 (part C: Low retune and F8 acceptance)",
+      "origin": "machine",
+      "place": "ahead"
+    },
+    "1662": {
+      "at": "2026-12-14T15:49:45.196Z",
+      "why": "infra repair; game points stay ahead",
+      "origin": "machine",
+      "place": "last"
+    },
+    "1665": {
+      "at": "2026-12-16T06:05:35.735Z",
+      "why": "Aesthetic leg patch from the 1629 picture check; no gameplay blockade, so it waits behind the ranked work in the Dorfleben bundle",
+      "origin": "machine",
+      "place": "last"
+    },
+    "1666": {
+      "at": "2026-12-16T14:23:34.564Z",
+      "why": "check-side red owned by the set-off check; follows 1476 in the same bundle, no user priority",
+      "origin": "machine",
+      "place": "last"
+    },
+    "1667": {
+      "at": "2026-12-16T19:20:41.291Z",
+      "why": "Stands with its sibling post-landing finding 1666 at the tail; it needs a quiet-machine re-measurement before any fix",
+      "origin": "machine",
+      "place": "last"
     }
   },
-  "boundary": {
-    "at": "2026-08-21T00:55:14.962Z",
-    "points": [
-      733
-    ],
-    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
-  },
   "settled": {
-    "at": "2026-12-09T18:49:39.322Z",
+    "at": "2026-12-16T20:25:11.067Z",
     "points": [
       184,
       200,
       203,
-      205,
       207,
       285,
       303,
@@ -897,7 +865,6 @@
       330,
       422,
       455,
-      456,
       460,
       498,
       510,
@@ -954,7 +921,6 @@
       1044,
       1046,
       1050,
-      1062,
       1074,
       1079,
       1101,
@@ -980,8 +946,6 @@
       1225,
       1228,
       1236,
-      1242,
-      1243,
       1244,
       1253,
       1263,
@@ -1009,7 +973,6 @@
       1470,
       1471,
       1472,
-      1476,
       1479,
       1483,
       1484,
@@ -1031,7 +994,6 @@
       1539,
       1540,
       1553,
-      1563,
       1564,
       1565,
       1569,
@@ -1042,36 +1004,44 @@
       1575,
       1576,
       1577,
-      1578,
       1580,
       1581,
       1585,
       1588,
       1589,
-      1590,
       1599,
       1600,
       1603,
       1604,
       1606,
       1607,
-      1608,
       1612,
       1625,
       1626,
       1627,
       1628,
-      1629,
-      1632,
       1634,
       1635,
       1636,
-      1646,
       1647,
       1648,
       1649,
       1651,
-      1652
+      1652,
+      1654,
+      1655,
+      1660,
+      1662,
+      1665,
+      1666,
+      1667
     ]
+  },
+  "boundary": {
+    "at": "2026-08-21T00:55:14.962Z",
+    "points": [
+      733
+    ],
+    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   }
 }

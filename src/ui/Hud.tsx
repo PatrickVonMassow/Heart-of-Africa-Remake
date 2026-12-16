@@ -683,7 +683,9 @@ export function Hud() {
     // of the eager startup chunks (like the TTS stack).
     const offF8 = onKeyPress('F8', (event) => {
       if (event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-        void startBenchmarkSafely({ diagnosis: true })
+        // Shift+F8 first asks which presets the diagnosis runs.
+        const ui = useUi.getState()
+        if (!ui.benchProgress && !ui.benchReport) ui.setDiagnosisPicker(true)
       } else {
         void startBenchmarkSafely()
       }
@@ -727,6 +729,7 @@ export function Hud() {
       if (useUi.getState().benchProgress) useUi.getState().requestBenchAbort()
       else if (requestDiagnosisStartupAbort()) return
       else if (useUi.getState().benchReport) useUi.getState().setBenchReport(null)
+      else if (useUi.getState().diagnosisPicker) useUi.getState().setDiagnosisPicker(false)
       else if (useUi.getState().stateDumpOpen) useUi.getState().toggleStateDump()
       else if (useUi.getState().dialog) setDialog(null)
       else if (useUi.getState().mapOpen) useUi.getState().toggleMap()

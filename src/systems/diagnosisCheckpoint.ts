@@ -1,14 +1,17 @@
-import { LOW_DIAGNOSIS_CHECKPOINT, type DiagnosisMetrics } from './lowDiagnosis'
+import { DIAGNOSIS_REPORT_KEY, type DiagnosisMetrics } from './presetDiagnosis'
 import type { DiagnosisRecovery } from './diagnosisRecovery'
 
-const RESUME_KEY = LOW_DIAGNOSIS_CHECKPOINT + ':resume'
+const RESUME_KEY = DIAGNOSIS_REPORT_KEY + ':resume'
 const STATE_KEY = RESUME_KEY + ':state'
 const FALLBACK_MARKER = 'hoa-diagnosis-state='
 const DB_TIMEOUT_MS = 5000
 export const DIAGNOSIS_RESTART = 'hoa:diagnosis-restart'
 
+/** Version 4 starts each row from a fresh scene lifetime. */
+export const DIAGNOSIS_CHECKPOINT_VERSION = 4
+
 export interface DiagnosisCheckpoint {
-  version: 1
+  version: typeof DIAGNOSIS_CHECKPOINT_VERSION
   savedAt: number
   status: 'running' | 'completed' | 'aborted'
   recovery: DiagnosisRecovery
@@ -66,7 +69,16 @@ let memory: Snapshot | undefined
 function parseSnapshot(json: string | null): Snapshot | undefined {
   if (!json) return undefined
   const snapshot = JSON.parse(json) as Snapshot
-  return snapshot?.checkpoint?.version === 1 ? snapshot : undefined
+  return current(snapshot)
+}
+
+function current(snapshot: Snapshot | undefined): Snapshot | undefined {
+  if (!snapshot?.checkpoint) return undefined
+  if (snapshot.checkpoint.version === DIAGNOSIS_CHECKPOINT_VERSION) return snapshot
+  // Keep the downloadable report from older runs. Old measurements cannot
+  // serve as reference rows for a resumed run with the new scene reset.
+  if (snapshot.checkpoint.status === 'running' || typeof snapshot.report !== 'string') return undefined
+  return { ...snapshot, checkpoint: { ...snapshot.checkpoint, version: DIAGNOSIS_CHECKPOINT_VERSION } }
 }
 
 function readFallbackMarker(): string | undefined {
@@ -131,7 +143,7 @@ export async function persistDiagnosis(
   mark(checkpoint.status === 'running' ? 'r' : 'f')
   if (report !== undefined) {
     try {
-      local().setItem(LOW_DIAGNOSIS_CHECKPOINT, report)
+      local().setItem(DIAGNOSIS_REPORT_KEY, report)
     } catch {
       // The resume snapshot also holds the final report.
     }
@@ -153,7 +165,7 @@ export async function loadDiagnosis(
     // IndexedDB can still be readable when localStorage is denied.
   }
   try {
-    consider(await fallback())
+    consider(current(await fallback()))
   } catch {
     // The local checkpoint can still be current.
   }

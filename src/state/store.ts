@@ -1,6 +1,7 @@
 // Central game state (zustand). Holds the run seed, player resources, journal,
 // travel position, place state and win condition.
 
+import { gameRandom } from '../systems/gameRandom'
 import type { DigSiteProgress } from '../scenes/place/adultWork'
 import { create } from 'zustand'
 import { balance, prices, START_FOOD_DAYS, START_GIFTS, START_MONEY, START_YEAR } from '../config/balance'
@@ -641,7 +642,7 @@ function newSeed(): number {
     const p = new URLSearchParams(window.location.search).get('seed')
     if (p !== null && /^\d+$/.test(p)) return Number(p) >>> 0
   }
-  return Math.floor(Math.random() * 0xffffffff)
+  return Math.floor(gameRandom() * 0xffffffff)
 }
 
 /**
@@ -874,12 +875,12 @@ export const useGame = create<GameState>()((set, get) => ({
     // Afflicted steering (design.md §6): fever delirium turns movement
     // temporarily uncontrolled, dehydration makes the traveller drift.
     if (s.afflictions.fever) {
-      const a = (Math.random() - 0.5) * Math.PI * 1.4
+      const a = (gameRandom() - 0.5) * Math.PI * 1.4
       const cos = Math.cos(a)
       const sin = Math.sin(a)
       ;[dirX, dirZ] = [dirX * cos - dirZ * sin, dirX * sin + dirZ * cos]
     } else if (s.afflictions.dehydration) {
-      const a = (Math.random() - 0.5) * Math.PI * 0.5
+      const a = (gameRandom() - 0.5) * Math.PI * 0.5
       const cos = Math.cos(a)
       const sin = Math.sin(a)
       ;[dirX, dirZ] = [dirX * cos - dirZ * sin, dirX * sin + dirZ * cos]
@@ -1023,7 +1024,7 @@ export const useGame = create<GameState>()((set, get) => ({
       balance.randomEventsEnabled &&
       nextT.type === 'mountain' &&
       (s.equipment.rope ?? 0) <= 0 &&
-      Math.random() < balance.mountainFall.chancePerDay * dayDelta
+      gameRandom() < balance.mountainFall.chancePerDay * dayDelta
     ) {
       get().applyMountainFall()
     }
@@ -1052,7 +1053,7 @@ export const useGame = create<GameState>()((set, get) => ({
       let camps = get().freeCamps
       let changed = false
       camps = camps.map((c) => {
-        if (!c.looted && bagItemCount(c.items) > 0 && Math.random() < balance.camps.lootChancePerDay * dayDelta) {
+        if (!c.looted && bagItemCount(c.items) > 0 && gameRandom() < balance.camps.lootChancePerDay * dayDelta) {
           changed = true
           return { ...c, looted: true, items: emptyBag() }
         }
@@ -1193,9 +1194,9 @@ export const useGame = create<GameState>()((set, get) => ({
       return
     }
     const ctx = buildEventContext(s, terrain, lat, lon)
-    const outcome = rollEvent(ctx, dayDelta, Math.random)
+    const outcome = rollEvent(ctx, dayDelta, gameRandom)
     if (!outcome) return
-    set({ eventCooldown: balance.events.cooldownDays * (0.75 + Math.random() * 0.5) })
+    set({ eventCooldown: balance.events.cooldownDays * (0.75 + gameRandom() * 0.5) })
     get().applyEventOutcome(outcome)
   },
 
@@ -1245,7 +1246,7 @@ export const useGame = create<GameState>()((set, get) => ({
       case 'robberAttack': {
         if (o.result === 'robbed') {
           set({ money: Math.max(0, s.money - (o.money ?? 0)) })
-          if (Math.random() < 0.4) {
+          if (gameRandom() < 0.4) {
             set({ afflictions: { ...s.afflictions, wounds: Math.max(s.afflictions.wounds, 1) as 0 | 1 | 2 }, woundHealDays: 0 })
           }
         }
@@ -1292,14 +1293,14 @@ export const useGame = create<GameState>()((set, get) => ({
         const equipment = { ...s.equipment }
         const droppable = (Object.keys(equipment) as EquipmentId[]).filter((e) => e !== 'shovel' && (equipment[e] ?? 0) > 0)
         if (droppable.length > 0) {
-          const drop = droppable[Math.floor(Math.random() * droppable.length)]
+          const drop = droppable[Math.floor(gameRandom() * droppable.length)]
           equipment[drop] = (equipment[drop] ?? 1) - 1
         }
         set({
           gifts,
           equipment,
           foodDays: s.foodDays * 0.7,
-          afflictions: { ...s.afflictions, wounds: Math.random() < 0.5 ? 2 : Math.max(s.afflictions.wounds, 1) as 0 | 1 | 2 },
+          afflictions: { ...s.afflictions, wounds: gameRandom() < 0.5 ? 2 : Math.max(s.afflictions.wounds, 1) as 0 | 1 | 2 },
           woundHealDays: 0,
         })
         get().addEntry({ key: 'journal.titles.sweptAway' }, { key: 'journal.sweptAway' })
@@ -1318,17 +1319,17 @@ export const useGame = create<GameState>()((set, get) => ({
 
   applyMountainFall: () => {
     const s = get()
-    const severe = Math.random() < balance.mountainFall.severeShare
+    const severe = gameRandom() < balance.mountainFall.severeShare
     const wounds = (severe ? 2 : Math.max(s.afflictions.wounds, 1)) as 0 | 1 | 2
     // A fall may tear a carried item loose (not the shovel — the goal tool).
     const equipment = { ...s.equipment }
     let lostItem = false
-    if (Math.random() < balance.mountainFall.itemLossChance) {
+    if (gameRandom() < balance.mountainFall.itemLossChance) {
       const droppable = (Object.keys(equipment) as EquipmentId[]).filter(
         (e) => e !== 'shovel' && (equipment[e] ?? 0) > 0,
       )
       if (droppable.length > 0) {
-        const drop = droppable[Math.floor(Math.random() * droppable.length)]
+        const drop = droppable[Math.floor(gameRandom() * droppable.length)]
         equipment[drop] = (equipment[drop] ?? 1) - 1
         lostItem = true
       }
@@ -1360,8 +1361,8 @@ export const useGame = create<GameState>()((set, get) => ({
     const cur = worldToLatLon(s.pos.x, s.pos.z)
     const here = sampleTerrain(cur.lat, cur.lon, s.seed)
     const ctx = buildEventContext(s, here.type, cur.lat, cur.lon)
-    set({ eventCooldown: balance.events.cooldownDays * (0.75 + Math.random() * 0.5) })
-    get().applyEventOutcome(resolveEvent(kind, ctx, Math.random))
+    set({ eventCooldown: balance.events.cooldownDays * (0.75 + gameRandom() * 0.5) })
+    get().applyEventOutcome(resolveEvent(kind, ctx, gameRandom))
   },
 
   debugTriggerEvent: (kind) => {
@@ -1370,7 +1371,7 @@ export const useGame = create<GameState>()((set, get) => ({
     const cur = worldToLatLon(s.pos.x, s.pos.z)
     const here = sampleTerrain(cur.lat, cur.lon, s.seed)
     const ctx = buildEventContext(s, here.type, cur.lat, cur.lon)
-    get().applyEventOutcome(resolveEvent(kind, ctx, Math.random))
+    get().applyEventOutcome(resolveEvent(kind, ctx, gameRandom))
   },
 
   /**
@@ -1815,7 +1816,7 @@ export const useGame = create<GameState>()((set, get) => ({
       useUi.getState().setBazaarBid({ treasure, amount: cached })
       return
     }
-    const bid = treasureBid(treasure, region, Math.random)
+    const bid = treasureBid(treasure, region, gameRandom)
     if (bid === null) {
       // Does not fit the regional value profile — refused (design.md §10).
       useUi.getState().setBazaarBid(null)
@@ -2001,7 +2002,7 @@ export const useGame = create<GameState>()((set, get) => ({
         return
       }
       const dig = balance.economy.graveyardIvoryPerDig
-      const rolled = dig.min + Math.floor(Math.random() * (dig.max - dig.min + 1))
+      const rolled = dig.min + Math.floor(gameRandom() * (dig.max - dig.min + 1))
       const count = Math.max(1, Math.min(rolled, s.graveyardIvoryLeft, space))
       set({
         graveyardIvoryLeft: s.graveyardIvoryLeft - count,

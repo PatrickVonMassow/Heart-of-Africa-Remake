@@ -29,4 +29,18 @@ describe('ocean water material', () => {
     expect(material.opacityNode).toBeTruthy()
     expect(material.colorNode).toBeTruthy()
   })
+
+  it('lights the flat sea that blends the shoreline without writing depth', () => {
+    const { material } = createWaterMaterial(true)
+    expect(material).toMatchObject({
+      type: 'MeshLambertNodeMaterial',
+      lights: true,
+      transparent: true,
+      depthWrite: false,
+      positionNode: null,
+    })
+    expect(material.colorNode).not.toBeNull()
+    expect(material.opacityNode).not.toBeNull()
+    material.dispose()
+  })
 })

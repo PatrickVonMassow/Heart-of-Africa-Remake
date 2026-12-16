@@ -244,6 +244,11 @@ export function setOffSpeed(v: number, target: number, dt: number): number {
   return target > v ? Math.min(target, v + M.setOffAccel * dt) : target
 }
 
+/** Shorten the last step so a coarse frame cannot carry the walker past its waypoint. */
+export function walkStepLength(distance: number, pace: number, dt: number): number {
+  return Math.min(distance, pace * dt)
+}
+
 /** The pace a walker keeps once its step is resolved: none when its body
  *  `moved` less than VILLAGER_MOTION.setOffHeldShare of the `step` it took
  *  (held by its turn or blocked), so a body let go sets off on the ramp

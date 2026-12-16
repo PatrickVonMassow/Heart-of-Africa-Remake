@@ -78,115 +78,15 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1632. Low preset reaches the frame-rate target on the very slow PC AWAITING-CONFIRMATION(2026-12-08; user-input: Gen-8-PC: im Spiel Shift+F8 drücken, Low-Diagnose, etwa 15 min, Tab im Vordergrund, hand back: das Diagnose-JSON, where: Chat oder /backup/hoa, safe prepared state: Die drei Capture-JSONs vom 07.12. sind ausgewertet, Capture ist nicht die Ursache Ablauf in docs/perf-low-preset-findings.md)
-  Source: split from 1631 on 04.12.2026 (originally 1624; user order 03.12.2026 "Ja, als Auftrag
-  einreihen, ganz vorne in der Queue").
-  User target: on low mostly above 30 fps, rarely below 20.
-  Final state: on the user's very slow PC (Intel Gen 8, WebGPU) the low preset reaches that target in
-  savanna-standing, desert-standing and savanna-driving of a full F8 benchmark run.
-  Work (in order; split again if it does not converge):
-  1. Evaluate the user's three same-build F8 runs (`?benchCapture=full`, `timestamps-only`, `off`;
-     protocol in `docs/perf-low-preset-findings.md`): an observer effect of the capture explains the
-     standing GPU rise (savanna 29 -> 165 ms, desert 29 -> 217 ms) or it does not; bisect e503fac..c287381
-     with one capture mode if it is a render regression.
-  2. Low scene GPU cost: complete the low driving row (record the stop reason if F8 aborts) and
-     attribute the `output`-pass cost with same-build probes (terrain, dressing, other scene costs).
-  3. Low standing CPU: name the systems behind the standing update/scene-submit time.
-  4. Multi-second frame gaps: browser performance trace around the desert stall, then check driving.
-  5. Fix the named causes (remove them or move them out of play); preset values stay in
-     src/config/quality.ts, marked calibratable.
-  Verifiable: Vitest for the fixes; Playwright benchmark suite on WebGPU; picture check of low-preset
-  frames on both backends. Evidence: the user's re-run on the very slow PC.
-  Blocked on: the user's three capture-mode runs on the very slow PC (step 1) and later measurements.
-  Criticality: high - the game is unplayable on the user's weakest machine.
-  Placement: directly after 1631, ahead of every other open point (user order 03.12.2026).
+- [ ] 1660. Cairo playable on the low preset on the Intel Gen 8 PC: Low retune and F8 acceptance AWAITING-CONFIRMATION(2026-12-14; user-input: Shift+F8-Diagnoselauf auf dem Intel-Gen-8-PC mit Chrome und WebGPU auf dem aktuellen main-Build mit Punkt 1659, hand back: die gespeicherte Diagnose-Berichtsdatei, where: in den Chat oder nach local/, safe prepared state: Punkt 1659 ist seit 14.12. 19:09 auf main, 1660 ändert Low erst nach dem Bericht)
+  Split from point 1659 (10.12.2026): part C of the user's three-run sequence; it starts only after point 1659 has landed and the user has delivered the Shift+F8 report from that build.
+  Blocked on: the user's Shift+F8 run on the Intel Gen 8 PC (WebGPU) with point 1659's build.
+  Final state:
+  1. After the user's Shift+F8 run: change the Low preset values only on measured causes from that report, each change named with its measured saving.
+  2. Acceptance = the user's F8 run on the same PC: all four phases complete without abort; Low mostly above 30 fps and rarely below 20 fps in the three travel phases; Cairo mostly above 20 fps without hitches above 500 ms (Cairo target confirmed by the user 10.12.2026 09:25 UTC: "Ja, das passt so. Damit ist die Rückfrage beantwortet und die Entscheidungskarte kann weg.").
+  Source: point 1659 (user request of 10.12.2026 09:21 UTC, session 18d8ca7b).
+  Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
-- [ ] 205. A world & functionality plausibility audit — a third audit kind beyond
-  code bugs (Pillar 2) and visual/behaviour bugs (203): does the world and its
-  functionality make SENSE and COHERE, not just work? (user request 20.07.2026:
-  there may be systems that work but are pointless, useless, or run counter to
-  others.) For EACH system/feature — walk design.md's feature list AND the §7.1
-  acceptance systems — ask:
-   (1) PURPOSE: does it make sense in-world (~1890 Africa) AND as a mechanic, and
-       would a player grasp why it exists?
-   (2) USE: does it actually affect the game loop, or is it dead weight nobody
-       engages — a building you enter for nothing, an item never needed, a stat
-       shown but never decisive, a mechanic with no consequence?
-   (3) COHERENCE: does it CONTRADICT or undercut another system — one rewards what
-       another punishes, two overlapping mechanics that only confuse, a shortcut
-       that trivialises a challenge?
-   (4) SETTING FIT: consistent with the researched ~1890 world + design.md intent
-       (no anachronism; plausible geography, ecology, economy)?
-   (5) WORTH: does it earn its complexity, or add surface without depth?
-  WORLD PLAUSIBILITY specifically: the ECOLOGY (every predator has prey and every
-  prey a plausible predator in its own region; the herds/dramas are ecologically
-  sensible), the ECONOMY (trade is meaningful — goods have a use, prices force
-  decisions, the ferry/bazaar/village-barter each have a reason, the money-vs-gifts
-  split coheres), EXPLORATION (each region/landmark has a reason to visit; the goal
-  is reachable, motivated, and the hint cascade truly leads there), SURVIVAL
-  (provisions/health/afflictions create real decisions, not noise), and the
-  CROSS-SYSTEM loop (exploration → language → hints → goal; reputation → access;
-  economy → equipment → capability) actually holds together.
-  RESEARCH-BACKED WORLD ACCURACY (added per user 23.07.2026): beyond coherence,
-  run a RESEARCH pass over EVERY concrete element of the game world and check it
-  against the ACTUAL ~1890 record — verified against real sources, NOT free
-  invention. The trigger/exemplar: the Great Sphinx of Giza was BURIED TO THE
-  SHOULDERS in sand until the 1920s excavation, so a ~1890 depiction must show it
-  sand-buried — yet it was built free-standing (fixed within the walkable-pyramids
-  scene, point 273). That is a case of insufficient prior research, and the concern
-  generalises: sweep the whole world for the same class of error — each landmark
-  and monument (its real ~1890 state of construction/ruin/burial), each people's
-  material culture and settlement form, the flora/fauna ranges, the rivers/lakes/
-  ice, the trade goods and their period plausibility, place names and their 1890
-  forms — asking for EACH: is this accurate for the EPOCH (~1890, not modern, not
-  ancient), the REGION, and the SEASON as depicted? Flag every anachronism or
-  unresearched guess with the correct researched state and a source. This is
-  ANALYSIS + PROPOSALS ONLY — change nothing now; because the world keeps evolving
-  until 205 runs, fold this research into 205's pass then so the latest state is
-  audited. Most findings are design judgments for the USER; clear objective
-  inaccuracies (a monument in the wrong physical state for 1890, an anachronistic
-  good, a mis-dated name) are filed. A model-diverse (Fable) research lens is
-  welcome within the point-200 token limits.
-  METHOD: system-by-system + the cross-system matrix, and PLAY the loop end to end
-  asking "why am I doing this / does it matter". OUTPUT: unlike the mechanical
-  audits, most findings here are DESIGN JUDGMENTS — design.md is authoritative and
-  design changes are the USER's call — so each is written up and DISCUSSED WITH THE
-  USER, not autonomously "fixed". Only clear OBJECTIVE incoherences (a predator
-  with no prey in a region, an item with literally no effect, two directly
-  contradictory rules) get filed as points; the rest are a design conversation. A
-  model-diverse pass is welcome (a Fable lens on "does this cohere") within the
-  point-200 token limits.
-
-- [ ] 456. The test that is only green in the side tree (retrospective §3.68, 30.07.2026;
-  bundle Testinfrastruktur). Two blockers of one day shared a cause: a test passed because a
-  git-ignored file is ABSENT in the agent's worktree while it exists in the main tree — it
-  measured its environment, not the behaviour, and would have gone red on the merge. Add a
-  pure hygiene gate in the Vitest layer, after the pattern of this project's completeness
-  gates (`src/config/quality.test.ts`): a test file must have its paths INJECTED and may not
-  read a real repository path — `.claude/`, a git-ignored path, an absolute path into the
-  checkout. Existing offenders are either fixed or listed in an explicit, justified allowlist,
-  so the gate starts green and cannot be "fixed" by growing that list silently.
-  ONE SHAPE THE GATE MUST CATCH BY NAME (charged here 20.08.2026 from its measured
-  instance, point 773): a root DERIVED at run time — `realpathSync(ROOT)`,
-  `git rev-parse --show-toplevel`, `import.meta.url` walked up to a checkout — is a
-  real repository path just as an absolute literal is, and it is the worse kind,
-  because the case then measures WHICH checkout it ran in and is green in the main
-  tree while red in every worktree. `scripts/cut-account-core.test.mjs` is the
-  standing example, and it stays 773's to fix; the gate is what stops the next one.
-  VERIFIABLE: the gate's own tests (a compliant file passes, each forbidden shape fails, an
-  allowlisted file passes with its reason present); `npm run test:unit` stays green.
-  THE SAME CLASS FROM THE OTHER SIDE (measured 10.08.2026): `scripts/worktree-bootstrap.mjs`
-  answered "NONE — this checkout already has node_modules" for a `node_modules/` that held
-  exactly `.tmp`, `.vite` and `.vite-temp` — no package, no `.bin`. The brief calls that
-  script the FIRST command in a new worktree, so its verdict is read as "set up". Commands
-  still ran, but only because the worktrees sit INSIDE the main checkout and Node resolution
-  walks up into it; anything that probes a PATH instead of resolving — the
-  `<root>/node_modules/.bin/oxlint` shape point 606 replaced in `scope.test.mjs` — missed,
-  and its red read as a defect in the change under test.
-  ALSO IN FINAL STATE: the presence check requires a real dependency (a package directory or
-  `.bin`), never a directory Vite created, and the verdict NAMES where the resolution
-  actually lands. VERIFIABLE additionally: a fixture worktree whose `node_modules` holds only
-  cache directories is reported as NOT bootstrapped and is linked.
 
 - [ ] 558. A verify run taken in a worktree is destroyed with the worktree (measured
   08.08.2026 at the merge of point 549; bundle Testinfrastruktur). The render-verify
@@ -3338,55 +3238,6 @@ put it is the mistake this line exists to stop.
   which is the suite every other run is judged beside.
   Bundle: Session- & Repo-Hygiene.
 
-- [ ] 1062. The position query stops answering after a language switch, and no gamepad
-  evidence can be filed while it does.
-  WHAT HAPPENS. Measured 06.09.2026 on TWO trees — `main` at 859aec1fd and
-  feat/1052-chief-outside at 3aa7fd442 — with the section run in isolation
-  (`npm test -- gamepad --section=position-query`), so nothing in the branch causes it.
-  The first Select press answers: the English toast carries "Latitude" and "North" and the
-  check passes. Then the suite switches the language (`window.__setLang('de')`), waits for
-  `document.documentElement.lang` to read `de`, and presses Select again — and for the
-  whole 8 s window `useGame.getState().toast` stays null. The check reports `"null"`, the
-  suite retries once and fails identically, so the flake lane calls it a candidate real
-  failure.
-  WHAT IT COSTS. Acceptance criterion 30 is gamepad AND position query, and its browser
-  evidence comes from exactly this suite: while the section is red, no gamepad run can be
-  filed green, and every future LARGE carries the same red.
-  WHAT IS NOT YET KNOWN — and settling it IS the first half of this point: whether the
-  PLAYER is hit (the query really goes silent for anyone who switches language mid-run,
-  which is a defect in the localized toast path) or only the HARNESS is (the injected
-  `window.__pad` does not survive the re-render the language switch triggers, so the poller
-  reads a real, empty gamepad list). Answer that BEFORE touching either side: a fix aimed
-  at the wrong half leaves the other half broken and the suite green.
-  Final state:
-  - The cause is named in the commit — player path or harness — with the measurement that
-    distinguishes them.
-  - The named side is fixed, and the section passes twice in a row on a quiet machine.
-  - If the player path is at fault, the localized toast is asserted on the Vitest layer
-    too, where a language switch costs no browser.
-  Test: `npm test -- gamepad` unfiltered (an incremental `--section` green is not the
-  acceptance), plus Vitest over whatever pure part the cause turns out to have.
-  QUEUE RANK: behind point 174, at the end of the order (user 07.09.2026, 21:38): switching
-  language is rarely used functionality in the PoC, so this is neither the communication mechanic
-  nor a player blockade. It stood before the release because the `gamepad` suite is red and 633
-  drives a full LARGE, but that red is CHARGED to this point in
-  `scripts/render-verify-charges.mjs`, and CLAUDE.md §7.2 closes a red that is charged to its
-  owning point — the ledger had made the front position unnecessary before this point was ever
-  ranked there. What the closing owes instead, criterion 30 reported with the German check named
-  RED rather than filed green, is written into point 633. THE ORDERING PROSE WENT WITH THE MOVE
-  (the duty the drained finding of 07.09.2026 recorded, now executed): the "it blocks the release,
-  which is why it stands here" clause of the criticality line below and the twin sentence in
-  `docs/work-packages.md` both said the old order, and no rank record and no guard points at
-  either — `queue-rank.mjs` reports every point ranked and stays green through any move. Moving
-  the block alone is not the move.
-  Criticality: medium — the closing run of point 633 drives LARGE, LARGE runs the gamepad suite,
-  and that suite stays red until this lands; under the ruling above the closing carries that red
-  as a charged red instead of working this point first. Whether the PLAYER is hit is what the
-  point decides first.
-  Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepadMap.ts,
-  the position-query toast in src/state/store.ts and both language files
-  Bundle: Testinfrastruktur.
-
 - [ ] 1079. The only fix for a live vitest advisory is a semver-major jump, and the
   advisory blocks every push until someone decides. GHSA-82fw-gwwq-j7x9 (path traversal /
   arbitrary file read via the `@vitest/mocker` redirect) appeared on 08.09.2026 and made
@@ -3939,28 +3790,6 @@ put it is the mistake this line exists to stop.
   Bundle: Tierverhalten.
   Criticality: medium.
 
-- [ ] 1242. The river beyond the plate rim is a different, darker water than at the bank (both backends)
-  MEASURED 30.09.2026 07:14Z, `VERIFY_GL=webgl npm test -- polish --section=adult-errands` on feat/1152 6922bdb2c: `the water beyond the plate's rim is the SAME water as the water at the bank (<= 12/255 per channel)` RED, far 11/92/104 against near 139/157/147, median step 127.5; its sibling `the handover zone itself carries neither band's edge` RED, median step 68.3. This is a STEADY red, not point 568's rotation (568 straddled 12-19): the same pair was red at step 99.6-126.1 in the LARGE runs of 26.09 and 28.09 (on both backends at 28.09 18:09Z and 21:55Z). On WebGPU the check was green on feat/1152 at 05:07Z, after point 1151's sky/water fix. Point 1152 (foam patches) did not cause it.
-  ALSO RED ON WebGPU, measured 02.10.2026: the same pair red in the full `polish-villagers` pass on feat/1108 d6a9d37aa (median step 148.8 / 75.9; WebGL 2 25.1 / 12.5) and already on feat/1117 06312849a at 19:52Z (step 133.2) — before point 1108, which only moves the errand shots' cameras.
-  STILL RED 05.10.2026, WebGPU full `polish-villagers` pass on feat/1295 b96a04e78 and on 85207f7c6 before any 1295 commit: median step 20.4 (beyond the rim) and 13.3 (rim-zone line).
-  STILL RED 20.10.2026 on both backends, `polish-villagers --section=adult-errands` on feat/1347-garment-rebuild with game code identical to main 12e60bb30: the same two river-water checks.
-  FINAL STATE: the far water continues the bank water's tone on BOTH backends and both checks are green there.
-  Test: `polish --section=adult-errands` on both backends; a Vitest on the layer the fix touches.
-  Refs: src/render/placeRiver.ts, scripts/verify/polish.mjs, point 568, point 1151.
-  Bundle: Dorfleben.
-  Criticality: medium — visible at every village river on the WebGL 2 fallback.
-
-- [ ] 1243. Khartoum confluence: a straight-edged darker water wedge where the two Nile strips overlap
-  SEEN 30.09.2026 in `11-worldmodel-khartoum-confluence` (world, landmark-frames) on BOTH WebGPU and
-  WebGL 2, and in `126-clearance-khartoum`: from the junction two straight edges run outward and the
-  water between them is a flatter, darker tone than either arm — two translucent river strips drawn
-  over each other instead of one merged surface. Distinct from point 1242 (plate rim, WebGL 2 only).
-  FINAL STATE: the confluence reads as one continuous water surface with no straight tonal edge.
-  Test: `world --section=landmark-frames` picture on both backends; a Vitest on the layer the fix touches.
-  Refs: the world river strip builder, point 1145 (its frames), point 1242.
-  Bundle: Dorfleben.
-  Criticality: medium — visible at every river junction the player crosses in the bird's-eye view.
-
 - [ ] 1244. 648-village-children misses its subject off the bottom edge only inside a whole polish pass
   Split out of point 1145. MEASURED 22.09.2026 at e1b7d1561: a whole `polish` pass on WebGL 2 refused
   `648-village-children` off the BOTTOM edge twice in a row, while `polish --section=children-tag`
@@ -4345,17 +4174,6 @@ put it is the mistake this line exists to stop.
   Bundle: Testinfrastruktur.
   Criticality: medium - possibly a player stuck on water; until measured, a false red costs a full LARGE.
 
-- [ ] 1476. The rim water checks stay red after point 568 landed
-  Source: owner 31.10.2026, landing point 1202. Point 568 landed (fb3132a95, phase-mean judging of the drifting streaks) and was ticked, but its four entries in scripts/render-verify-charges.mjs stayed, so the shipped-ledger unit test (`charges only points the work order still holds OPEN`) went red on main and stopped the 1202 landing gate.
-  MEASURED 31.10.2026 at 9025afa7b (568 merged): `npm test -- polish-villagers --section=adult-errands` red on WebGPU AND WebGL 2, both rim checks — "the water beyond the plate's rim is the SAME water" (far 14/95/106 against near 31/85/95) and "the handover zone itself carries neither band's edge" (rim zone 8/87/100, median step 14.8: 9.5, 14.8, 21.3). Log: local/verify-logs/2026-10-31T12-34-50-156-polish-villagers.log.
-  The four charges move from 568 to this point so the reds keep an owner.
-  FINAL STATE: the per-run input behind the rim step named in 568's last evidence is fixed in the product or the check, both rim checks pass on WebGPU and WebGL 2 in three consecutive adult-errands section runs, and the four charges for this point are deleted.
-  Test: `polish-villagers --section=adult-errands` on both backends; Vitest scripts/render-verify-core.test.mjs.
-  Refs: archived point 568, scripts/render-verify-charges.mjs.
-  Charged 31.10.2026 (findings carrier, polish-villagers --section=adult-errands, WebGPU, 5f6679479, 1 of 10 runs): the jar-mouth check rotates — 'the jar's mouth is tipped under the water surface — mouth at 0.097 m, surface at -0.25 m (hand 0.107, feet 0, ground -0.348)'; not in the classified baseline. It blocks the same three-green proof, so it is named and fixed or charged here.
-  Criticality: medium — a standing red on every adult-errands run.
-  Bundle: Dorfleben
-
 - [ ] 1479. Villager far shoulder keeps a flat, corner-topped outline in walk rear-3/4 views
   Source: split from point 1478, owner picture check 02.11.2026 of feat/1478-shoulder-slab dd4538115 (garment-acceptance, cairo, 3 m, WebGPU and WebGL 2 identical): rows trousers-walk-man-rear34 and trousers-walk-child-rear34 show the far shoulder with a flat top edge and a near-right-angled outer corner. Frames: local/1478-after/1347-accept-trousers-walk-{man,child}-rear34-cairo-3m{,-webgl2}.png; before-frames local/1478-before/. The gait clips' shoulder turn is already 0 (VILLAGER_GLTF.clipShoulderKeep), so the clip swing is not the cause.
   FINAL STATE: the far shoulder of a walking man and child reads as a rounded shoulder at 3 m in rear-3/4 views on both backends; the cause (body mesh silhouette at the shoulder cap, skin weights, or shading) is named in the commit.
@@ -4560,19 +4378,6 @@ put it is the mistake this line exists to stop.
   Source: finding of the 1164 session, 19.11.2026 16:30.
   Bundle: Dorfleben.
 
-- [ ] 1563. Graphics notices cover the open journal's header
-  Measured 20.11.2026 on both backends (point 507 picture check, 1440x900, journal open at start):
-  `.renderer-warning` (top 56px, centred, max-width 80vw, above `.journal` by design per
-  src/ui/overlayOrder.test.ts) puts its "Got it" button over the journal title. Affects the WebGL 2
-  fallback notice and the device-lost notice alike.
-  Player impact: the journal's title and the notice's own button collide; the header reads broken.
-  Final state: on wide viewports a graphics notice sits in the space left of the open journal and
-  never overlaps it; its z-order above the journal stays.
-  Test: Playwright layout case (journal open, notice raised) asserting the two boxes do not intersect.
-  Picture check: the notice with the journal open, BOTH backends.
-  Source: finding of the 507 session, 20.11.2026 23:00.
-  Bundle: Steuerung & Performance.
-
 - [ ] 1564. The FPS counter keeps reading 60 FPS after the GPU device is lost
   Measured 20.11.2026 (point 507 probe, CDP Browser.crashGpuProcess, both backends): after the loss
   three's render() returns early, the picture is black and the device-lost notice shows, yet the
@@ -4647,26 +4452,6 @@ put it is the mistake this line exists to stop.
   Source: user request of 23.11.2026 13:18 UTC via the findings carrier, approved: "Ja, reih den Vorschlag mit der Pausenmeldung ein." Real blockade with operator impact (CLAUDE.md §2 finding intake).
   Bundle: Session- & Repo-Hygiene.
 
-- [ ] 1578. The first place visit trips the WebGPU render-pipeline-leak assertion
-  Source: full WebGPU `enrichments` on main f284145f0, 23.11.2026 19:55-20:29 Berlin
-  (`local/verify-logs/2026-11-23T18-55-53-945-enrichments.log`), filed via the findings carrier.
-  THE RED. The dev assertion `[ASSERT] render-pipeline-leak` reads "pipelines after place visit 1:
-  12 -> 77 (+65, allowed +24); net growth over all visits 65 (allowed 72)", which fails
-  'no console errors' in the sections `solar-sun`, `horizon-maps` and `eye-adaptation-glare`.
-  Commits since da12426 touched only travel wildlife (points 1205, 1229), not the place scene, so
-  it is either an older regression or a first-visit warm-up the +24 budget does not cover.
-  Final state:
-  - Measured which pipelines the first place visit adds (`renderLeak.ts` instrumentation, WebGPU).
-  - Either the leak is fixed at its source, or the first-visit budget is re-derived from that
-    evidence (a warm-up named pipeline by pipeline), with no wider tolerance than measured.
-  - `enrichments` sections `solar-sun`, `horizon-maps`, `eye-adaptation-glare` green on WebGPU;
-    the red charged/closed in `render-verify-guard --status`.
-  Tests: the existing dev assertion and the `enrichments` sections; a Vitest case only if the
-  budget derivation moves into code.
-  Bundle: Testinfrastruktur.
-  Criticality: medium — a dev-assertion red that blocks render-verify-guard for 1205/1229; player
-  impact unmeasured (a real leak would grow GPU memory per place visit).
-
 - [ ] 1580. Head-carrier basket check went red once in a village walk
   Source: finding 24.11.2026 09:06 UTC during point 1396 sampling (polish-villagers --section=village-walk, WebGPU, branch feat/1396-villager-separation): the check 'head carrier: each walker carries a basket exactly when it is flagged a carrier' went red once and stayed green in the next six runs. Cause not investigated; a retry covers nothing.
   Recurrence: 30.11.2026 12:29 UTC on WebGL 2 (village-walk section, feat/1591 at cd6be6897): walker k=1 flagged carrier without load, crown-base check red on the same walker as its consequence; WebGPU green at the same HEAD; the 1591 diff touches no carrier/basket attach path. Log local/verify-logs/2026-11-30T12-28-50-161-polish-villagers.log.
@@ -4694,6 +4479,7 @@ put it is the mistake this line exists to stop.
   Verifiable: a full polish-villagers run on both backends with both captures green and non-empty detail on any red.
   Criticality: medium - the render guard cannot close villager points while the full pass carries uncharged reds.
   Bundle: Dorfleben.
+  Absorbed 16.12.2026 (findings carrier, review of point 1476): the set-off catch is also red on WebGL 2 in the adult-errands section, 2 of 3 runs at feat/1476 8c4566d9f under machine load (local/verify-logs/2026-12-16T13-31-19-513-polish-villagers.log, 2026-12-16T13-40-55-571-polish-villagers.log); charged here for WebGL 2 as well.
 
 - [ ] 1588. Villager knee steps when a resumed start is stopped again during its hold
   Source: finding 25.11.2026 from point 1587 and its cross review: stopped again 0.15 s or 0.35 s into a resumed start (resume case of gltfClipLayers.test.ts with stopAgainAt), the knee steps 0.33-0.39 rad a frame against the clip's 0.20-0.23, measured alike on main before 1587. The stop during the hold reuses the first stop's heldLegs/heldHips/heldPhase, and the cut-short handoff sets anchor 1, which blocks a second resume (both as on main).
@@ -4707,13 +4493,6 @@ put it is the mistake this line exists to stop.
   Final state: a resumed start's first landing steps the knee no faster than the clip's range while the hold is still being released.
   Verifiable: the resume case of gltfClipLayers.test.ts without its RESUME_LANDING_BOUND exception, bounded by the clip's 240 Hz range.
   Criticality: low - a one-degree knee excess in one frame of the first stride after a hesitation.
-  Bundle: Dorfleben.
-
-- [ ] 1590. Errand water carrier sets off standing on the river surface
-  Source: finding 25.11.2026 from the picture check of point 1587 (feat/1587-resume-knee-steps 5aae342d1/ebf527500), captures verification/1582-set-off-1..4{,-webgl2}.png, both backends identical: the adult filmed setting off from her errand stop at the Bambara village bank stands and walks on the open river surface a few metres out from the brown bank, feet on the water plane. design.md §19.5: water is for crossing, not for lingering. Not caused by 1587 (knee-only change).
-  Final state: the errand stop and the walk from it lie on land (or the villager visibly wades with the water plane covering the feet, if the stop is a designed wading stand); no villager stands on top of the water surface.
-  Verifiable: Vitest that no errand stop of the village layout lies on a water cell; the set-off captures of polish-villagers --section=adult-errands on both backends show the feet on the bank.
-  Criticality: medium - a villager visibly walking on the river in a filmed village view.
   Bundle: Dorfleben.
 
 - [ ] 1599. glTF villager torso lurches forward in one frame during a beckon
@@ -4753,13 +4532,6 @@ put it is the mistake this line exists to stop.
   Verifiable: polish-villagers --section=village-loom green on WebGPU and WebGL 2.
   Criticality: medium - a section red hides loom regressions.
   Bundle: Dorfleben.
-- [ ] 1608. Water beyond the shore plate rim differs from the bank water
-  Source: finding 01.12.2026 from the same run: FAIL "the water beyond the plate's rim is the SAME water as the water at the bank (<= 12/255 per channel)" - middle capture: 14 clear steps.
-  Final state: the water beyond the plate rim matches the bank water within 12/255 per channel on both backends, or the check's capture is shown to be mis-staged and corrected.
-  Verifiable: the owning polish-villagers section green on WebGPU and WebGL 2.
-  Criticality: medium - a visible seam in river water would show in every village by a river.
-  Bundle: Dorfleben.
-
 - [ ] 1612. Bambara water-back errand: fix the lost carrier once a forced-release trace exists
   Source: split from point 1473 (02.12.2026). Seen once: communication `continuous-route`, WebGPU,
   30.10.2026 (`local/verify-logs/2026-10-30T09-58-38-857-communication.log`): `adult-atom-lost —
@@ -4831,16 +4603,6 @@ put it is the mistake this line exists to stop.
   Tests: Vitest for each new section (bounds, omitted counts, devAssert capture in production mode, balance diff).
   Source: user request of 03.12.2026 19:08 UTC via the findings carrier (session unknown).
   Bundle: Testinfrastruktur.
-- [ ] 1629. Half-second CPU spike after a shadow setting change in the settlement
-  Changing the shadow setting while standing in a settlement must not stall a frame for about half a second.
-
-  Observed: F8 full sweep on WebGPU (04.12.2026), Cairo settlement-standing: shadow-half/high-preset cpu max ~490-520 ms, shadows-off/all-off ~330-360 ms, other configs below ~100 ms; identical on main 77e7f13b0 and feat/1613 147475c22, so pre-existing. Likely a shadow map reallocation or program rebuild on the config switch landing inside the standing window. Player impact when toggling shadow settings during a visit; it also pollutes the benchmark's standing rows.
-
-  Measure first: attribute the spike (shadow map reallocation, pipeline/program rebuild, or other) before changing code.
-  Final state: the shadow config switch in a settlement stays below the other configs' ~100 ms cpu max, or the benchmark's standing window starts after the switch has settled when the cost is a one-off rebuild that the player accepts with the setting change.
-  Tests: Vitest for any changed scheduling logic; Playwright benchmark on WebGPU showing the shadow configs' settlement-standing cpu max; picture check of a settlement frame after the switch.
-  Source: agent finding of 04.12.2026 03:21 UTC via the findings carrier (session unknown).
-  Bundle: Steuerung & Performance.
 - [ ] 1634. Fire-shadows-off ring-stone check red on WebGPU in the settlement suite
   With fire shadows forced off, the ground behind a ring stone must not be darker than beside it — or the check must be charged to the point that owns its red.
 
@@ -4865,14 +4627,6 @@ put it is the mistake this line exists to stop.
   Tests: `enrichments --section=calf-crossing-flee` on both backends.
   Source: agent finding of 07.12.2026 19:38 UTC via the findings carrier.
   Bundle: Testinfrastruktur.
-
-- [ ] 1646. WebGL 2: village figures not drawn in the Bambara place scene
-  MEASURED 08.12.2026 during the 1215 picture check: `communication --section=hud-notice-layout` on WebGL 2 (fc1491fab, frames `communication-webgl-1796730746996-hud-notices-*.png`, already in the round-2 frames `1796729258713`) shows the Bambara village with neither the Chief nor any villager, while the WebGPU frames of the same step show them. Not caused by 1215 (no figure code touched). That lane ran at 5-10 FPS.
-  Measure first: reproduce the section on WebGL 2 on main, and find out whether the figures are never built, culled, or drawn invisible (for example a TSL material that fails to compile on WebGL 2, or a load timeout).
-  Final state: the Chief and the villagers are drawn in the Bambara place scene on WebGL 2 as on WebGPU.
-  Tests: a section check that asserts visible villager figures on both backends; the frame is judged on both backends.
-  Source: agent finding of 08.12.2026 11:54 UTC via the findings carrier.
-  Bundle: Dorfleben.
 
 - [ ] 1647. Handwriting frame 81 accepts a finished entry and, on WebGL 2, an undrawn scene
   MEASURED 08.12.2026, `handwriting --section=entry-written`: on WebGPU (main d6c35b8eb and feat/519 alike) the `81-handwriting` shutter fires on a fully written entry with no `.writing-hand` visible (FPS 0-2), although the shot is aimed at `.journal .entry.writing` — a possible false approval of criterion 29's "visibly written by a hand" evidence; the 60 ms reveal interval (src/ui/JournalPanel.tsx:227) outlasts the short foodLow entry on a slow shutter. On WebGL 2 (feat/519 11e2f9bf2) the same frame shows the Cairo scene blank grey with only building labels, 2 FPS: the shutter fires before the scene has drawn.
@@ -4921,3 +4675,94 @@ put it is the mistake this line exists to stop.
   VERIFIABLE: unit test in scripts/board-core.test.mjs. "-", "--", "…", " . " and a one-word text are refused; a normal 1-sentence measures text passes.
   Source: user request of 09.12.2026 15:57 UTC via the findings carrier (session unknown).
   Bundle: Chat & Tafel.
+
+- [ ] 1654. WebGPU render textures grow by 20 after the first place visit
+  Observed: full run VERIFY_GL=webgpu run-all communication on main 7b7a679 (10.12.2026 ~00:00): 11 pass, 1 fail at
+  9-fit-and-journal: [ASSERT] render-texture-return-leak — textures after place visit 1: 62 -> 82 (+20, allowed +8).
+  Log local/1646-full-webgpu.out. Not caused by 1646 (verify harness only).
+  Final state: the cause is named (a real texture leak on returning from a place, or an allowance that does not
+  match a legitimate one-time cache) and fixed on its side; `npm test -- communication --section=continuous-route`
+  passes twice in a row on WebGPU, then the whole communication suite on both backends.
+  Verifiable: Vitest for any pure disposal logic; the continuous-route section on WebGPU.
+  Related: 1578 (render-pipeline-leak assertion on the first place visit) — check for a shared cause first.
+  Source: agent finding of 09.12.2026 23:02 UTC via the findings carrier.
+  Bundle: Testinfrastruktur.
+
+- [ ] 1655. Civil twilight leaves the land lit like day
+  Observed: Rosetta (31.42N 30.43E), day 0, sun.hour 17.25, sun elevation between -2 and -8 deg (section
+  `enrichments --section=low-preset-levers`, WebGPU, build 1e81815d1): on Low AND Medium the sand is as bright
+  as at hour 16; only the sea darkens slightly. Medium also shows stars in the far dark sea at hour 16.
+  Player impact: dusk and night lighting do not reach the terrain.
+  Final state: at civil twilight the terrain darkens together with the sea and sky on every preset; no stars
+  over the sea in daylight.
+  Verifiable: Vitest for any pure light-level logic; picture check of the Rosetta day/dusk pair on both backends.
+  Source: agent finding of 10.12.2026 01:36 UTC via the findings carrier (point 1632 picture check).
+  Bundle: Sonne & Himmel.
+
+- [ ] 1662. Landing leaves no Erledigt card after settling the now-card
+  Observed: landing 1661 (14.12.2026) — `land-point.mjs` step `board` settled the now-card first, then the
+  synced audit failed with `erledigt-missing`; `board.mjs done|now|promote 1661` all refuse (no current-work
+  or queue card), so no board command can write the Erledigt card. Reproduced by the next session, which had
+  to insert the card into `.batch-dashboard.html` by hand before `board.mjs attest` passed.
+  Impact: a real blockade of every landing's board step (infrastructure freeze exception).
+  Final state: the landing writes the Erledigt card (with start – end meta) for the point it lands before or
+  while settling the now-card, or `board.mjs done <N>` accepts a just-ticked point without a current card;
+  `board.mjs attest` passes after a landing without hand edits.
+  Verifiable: a Vitest case in the board core reproducing the landing order.
+  Source: agent finding of 14.12.2026 15:25 UTC via the findings carrier, reproduced 14.12.2026 15:28 UTC.
+  Bundle: Testinfrastruktur.
+- [ ] 1665. Walking settlement figures show a translucent rectangle around their legs
+  Observed: point 1629 picture check, Cairo standing, both backends (16.12.2026). A walking villager near the
+  camera carries a visible rectangular patch around the lower legs: light on WebGPU (woman with basket,
+  shadows on), dark on WebGL 2 (man in white, shadows off). Present with shadows off and on, so not the shadow
+  map; likely a dust or contact quad drawn as a visible billboard.
+  Impact: player-visible on every walking figure close to the camera in a settlement.
+  Measure first: name the object that draws the patch (scene-graph probe at the figure's feet) before changing code.
+  Final state: no rectangular patch around a walking figure's legs on either backend; dust and contact
+  darkening, where intended, fade out without a hard edge.
+  Verifiable: picture check of a near walking figure in Cairo on WebGPU and WebGL 2.
+  Source: agent finding of 16.12.2026 05:29 UTC via the findings carrier.
+  Bundle: Dorfleben.
+- [ ] 1666. The set-off check fails a carrier crossing the shoreline on WebGPU
+  `polish-villagers --section=adult-errands` on WebGPU at main f02d3514f is red on "the setting-off errand adult stands on land or wades with the water over the feet (point 1590)": the moving carrier's drawn feet match the ground at -0.28 m, but the assertion demands 5 cm of water depth even mid-crossing of the shoreline. Reproduced on main and on feat/1476 at 8c4566d9f; not caused by point 1476.
+  Final state: the set-off check accepts a carrier whose drawn feet stand on the drawn ground while it crosses the shoreline, and still fails a carrier floating above or sunk below the ground; the check is green on WebGPU and WebGL 2 in three consecutive adult-errands section runs.
+  Verifiable: `polish-villagers --section=adult-errands` on both backends.
+  Source: agent finding of 16.12.2026 14:12 UTC via the findings carrier (review of point 1476).
+  Bundle: Dorfleben.
+- [ ] 1667. The water order and the dig-pair stroke can no longer be photographed after the rim-water landing
+  The full `polish-villagers` pass on WebGPU at main 9e917597d (16.12.2026 19:30, first full pass after point 1476 landed) is red on two adult-errands checks no open point owns: "the order at the stand can be photographed: a sender still there and a carrier already going" (no order in 10800 frames; the returning carrier stops 0.95 m from the stand, which is where its goal sits) and "and both are still at the stroke, on opposite sides of the hole" (count 0, striking 0). Neither red appears in any earlier polish-villagers log; point 1476 lowered `bankFillArrivalRadius` from 0.2 to 0.05 and changed the errand step length, so it is the first suspect. The run was flagged as taken on an unverified machine.
+  Measure first: re-run `polish-villagers --section=adult-errands` alone on a quiet machine at main and at 1090c9645^1; only a red that reproduces at main and not before 1476 is charged to the 1476 changes.
+  Final state: both checks are green on WebGPU and WebGL 2, or each red is explained and owned by the point whose change caused it.
+  Verifiable: `polish-villagers --section=adult-errands` on both backends.
+  Source: owner run of 16.12.2026 after landing point 1476.
+  Bundle: Dorfleben.
+- [ ] 1668. The seeded tomb can lie in the Nile, and a dig from the water can win
+  The world plausibility audit (point 205, `docs/audits/205-world-plausibility.md` §D) reproduced it: seed 42 rounds the generated tomb onto the Nile at 25.7° N, 32.9° E, and the excavation action is accepted while the expedition swims there (`src/state/store.ts` generation and dig, `src/scenes/travel/TravelScene.tsx` use key, `src/world/terrain.ts`).
+  Final state: tomb generation validates the ROUNDED candidate on dry land (re-drawing otherwise), and the normal excavation action is refused on water/ocean cells.
+  Verifiable: a Vitest case for seed 42 and a sweep of seeds asserting every generated tomb lies on land; a unit case refusing a dig in water.
+  Source: point 205 audit, 16.12.2026.
+  Bundle: unbundled.
+- [ ] 1669. The White Nile bypasses Lake Albert
+  The river line runs east of the Lake Albert polygon without touching it, although Baker (The Albert N'yanza, 1866, ch. XXI) attests the Victoria Nile entering and the White Nile leaving the lake at its northern end (`src/world/data/rivers.ts`, `src/world/data/lakes.ts`; audit `docs/audits/205-world-plausibility.md` §D).
+  Final state: the river graph has an inlet into and an outlet from Lake Albert at the attested northern end; travel and drawn flow stay continuous across the junction.
+  Verifiable: a Vitest geometry case asserting both river contacts with the lake polygon; picture check of the junction on both backends.
+  Source: point 205 audit, 16.12.2026.
+  Bundle: Wetter & Wasser.
+- [ ] 1670. The crocodile random event can strike on the open ocean
+  `src/state/store.ts` sets `inWater = terrain === 'water' || terrain === 'ocean'`, and the `crocodileAttack` chance in `src/systems/events.ts` only requires `inWater`, while the drawn crocodile ambush in `src/scenes/travel/wildlifeBehavior.ts` excludes the ocean. Two rules for one animal disagree, and the event one is wrong for a freshwater/estuarine animal (audit `docs/audits/205-world-plausibility.md` §D).
+  Final state: one shared, coordinate-aware crocodile-habitat predicate governs both the event and the ambush: rivers, lakes and coastal estuaries yes, open ocean no.
+  Verifiable: Vitest cases for freshwater, coastal ocean and offshore contexts on both paths.
+  Source: point 205 audit, 16.12.2026.
+  Bundle: Tierverhalten.
+- [ ] 1671. The Kilwa Great Mosque landmark shows a straight lintel instead of its coral-stone vaulting
+  `src/render/landmarks.ts` draws the Kilwa ruin as a lone straight span; the Great Mosque of Kilwa Kisiwani is a coral-masonry building with domes and vaults (UNESCO World Heritage List 144), ruined by 1890.
+  Final state: the landmark shows a broken coral-masonry arch/vault silhouette instead of the lintel, kept conservative where the 1890 roof state is not evidenced.
+  Verifiable: picture check of the landmark on both backends; existing landmark geometry tests stay green.
+  Source: point 205 audit, 16.12.2026.
+  Bundle: Siedlungsgeometrie.
+- [ ] 1672. The Bandiagara landmark lacks the village at the foot of the cliff its own clue describes
+  The clue journal text (`src/i18n/en.ts` fit entry) speaks of the settlement at the cliff foot, but the cliff builder in `src/render/landmarks.ts` draws only cliff granaries and burial places; the Dogon villages of the escarpment lie on the talus below (UNESCO World Heritage List 516).
+  Final state: a small occupied cluster stands beside the talus, clear of the socket in `src/world/forms.ts`, visibly distinct from the cliff granaries and burial places.
+  Verifiable: picture check on both backends; a unit case asserting the cluster does not overlap the socket.
+  Source: point 205 audit, 16.12.2026.
+  Bundle: Siedlungsgeometrie.

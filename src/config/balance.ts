@@ -88,6 +88,17 @@ interface BalanceConfig {
     /** Opacity of a newborn ring at the full dip; it fades as it spreads. */
     opacity: number
   }
+  /** The ring the surface shows round a villager's legs while the ground under
+   *  him lies below the water plane (point 1590): without it a figure standing
+   *  in the near-opaque shallows reads as standing ON the water. */
+  bankWadeRing: {
+    /** Outer radius round the figure's centre (m). */
+    radius: number
+    /** Opacity once the water is `fullDepth` deep or deeper. */
+    opacity: number
+    /** Depth (m) at which the ring reaches full opacity; it fades in below. */
+    fullDepth: number
+  }
   /** How far past the settlement's waterline the landscape backdrop turns map
    *  LAND into water, filling the gap between the drawn river and the map's
    *  own river course (work-order 1250), in place metres. */
@@ -112,6 +123,10 @@ interface BalanceConfig {
   /** Arrival tolerance at the fill spot in the river (work-order 1117), so the
    *  carrier dips ankle-deep rather than from the dry edge. */
   bankFillArrivalRadius: number
+  /** The carrier's first stop after the fill (point 1590): straight inland
+   *  from the fill spot to `inland` metres short of the waterline, reached
+   *  within `arrivalRadius`, before he turns for the stand. */
+  bankFillExit: { inland: number; arrivalRadius: number }
   /** The settlement edge painted on the ground (design.md §2.6, point 352/488):
    *  where the swept, trodden ground gives way to open land. The band's PLACE is
    *  never configured — it sits at the boundary the leave check reads
@@ -1929,6 +1944,10 @@ export const balance: BalanceConfig = {
   // mouth's own size to about a metre across in 0.9 s, so the 1.4 s fill shows
   // a ring born and a ring spreading.
   bankFillRing: { count: 2, period: 0.9, startRadius: 0.16, endRadius: 0.55, opacity: 0.55 },
+  // Calibratable (point 1590): a thin, faint ripple just round the two legs,
+  // at full strength from 6 cm of water. The surface itself cuts the legs off;
+  // the 0.26 m / 0.6 collar of the first try read as a white plate under them.
+  bankWadeRing: { radius: 0.2, opacity: 0.28, fullDepth: 0.06 },
   // Calibratable (work-order 1250): at the Bambara village the map's Niger
   // begins 5-29 m past the drawn waterline along the visible bank; 40 m covers
   // that gap with room, and a map river further off is left alone.
@@ -1950,9 +1969,13 @@ export const balance: BalanceConfig = {
   // Calibratable: a lift from the hip to the head reads as one deliberate
   // movement at about a second; 0.35 s (the clips' arm hand-over) read as a pop.
   waterJarLiftSeconds: 1.1,
-  // Calibratable (work-order 1117): the fill spot lies only ~0.5 m past the
-  // waterline, so the generic 1.1 m let the carrier dip from dry ground.
-  bankFillArrivalRadius: 0.2,
+  // Calibratable: keep the entire radius deep enough to dip the mouth and shallow
+  // enough to leave the jar's centre above water (riverBank.test.ts).
+  bankFillArrivalRadius: 0.05,
+  // Calibratable (point 1590): back up to the top of the bank (the plate edge
+  // lies BANK_SHORE_HALF = 1.2 m inland of the waterline) before turning for the
+  // stand, released within 0.35 m so the step out reads as a step out.
+  bankFillExit: { inland: 1.2, arrivalRadius: 0.35 },
   placeEdgeBand: {
     // Calibratable: ~8 m of give-way at a slightly softened 0.8 strength —
     // tuned by the operator in play on 27.08.2026: the wider, gentler ramp
@@ -4723,3 +4746,95 @@ export const VILLAGER_POSE = {
 if (import.meta.env.DEV && typeof window !== 'undefined') {
   ;(window as unknown as Record<string, unknown>).__villagerMotion = VILLAGER_MOTION
 }
+
+/**
+ * Frame-rate targets of the Shift+F8 preset diagnosis, judged per scene on the
+ * measured per-frame cost (the larger of CPU and GPU time), never on the
+ * refresh-capped wall clock. Medium and high are the user's targets of
+ * 09.12.2026; low's "mostly above 30, rarely below 20 fps" (Gen-8 PC, point
+ * 1632) is read as the two shares below — CALIBRATABLE educated guesses.
+ * `maxDropsBelow10` / `maxDropsBelow5` count frames slower than 100 / 200 ms;
+ * null means the preset sets no hitch limit.
+ */
+export const DIAGNOSIS_FPS_TARGETS = {
+  low: { aboveFps: 30, minAboveShare: 0.5, belowFps: 20, maxBelowShare: 0.05, maxDropsBelow10: null, maxDropsBelow5: null },
+  medium: { aboveFps: 100, minAboveShare: 0.9, belowFps: 60, maxBelowShare: 0.01, maxDropsBelow10: 0, maxDropsBelow5: 0 },
+  high: { aboveFps: 60, minAboveShare: 0.9, belowFps: 30, maxBelowShare: 0.01, maxDropsBelow10: 1, maxDropsBelow5: 0 },
+} as const satisfies Record<'low' | 'medium' | 'high', {
+  aboveFps: number; minAboveShare: number; belowFps: number; maxBelowShare: number
+  maxDropsBelow10: number | null; maxDropsBelow5: number | null
+}>
+
+/** The fps levels every diagnosis row and summary line reports its frame
+ *  shares against: above / below / drops below these frame rates. */
+export const DIAGNOSIS_FPS_LEVELS = { above: [100, 60, 30], below: [60, 30, 20], drops: [10, 5] } as const
+
+/**
+ * Shift+F8 spike attribution, routes, readiness and the follow-up stage. Every
+ * number here is a CALIBRATABLE educated guess; the rules are fixed before a
+ * run starts, so the follow-ups a run chooses depend on its readings only.
+ */
+export const DIAGNOSIS_ANALYSIS = {
+  /** Frame-cost lines the report gives the share of frames above, in ms. */
+  budgetLinesMs: [10, 16.7, 33.3, 50],
+  /** A frame slower than this many ms is a hitch (a drop below 10 fps). */
+  hitchMs: 100,
+  /** A frame counts as ordinary-slow above the preset's own target frame time. */
+  slowFrameMs: { low: 1000 / 30, medium: 1000 / 100, high: 1000 / 60 },
+  /** A heap drop of at least this many bytes in one frame is read as a GC. */
+  gcDropBytes: 1_000_000,
+  /** Uncovered interval time up to this many ms counts as presentation wait
+   *  (one 60 Hz refresh); the rest without GC or compile evidence is unattributed. */
+  presentationWaitMaxMs: 1000 / 60,
+  /** Screening inserts one interleaved baseline after this many lever probes. */
+  baselineEvery: 8,
+  /** Readiness waits at most this many frames for a route's trigger. */
+  triggerFrames: { short: 240, full: 1200 },
+  /** Follow-up rules. */
+  followUp: {
+    /** A lever is promising when it saves at least this share of the baseline cost. */
+    promisingShare: 0.05,
+    /** And at least this many ms. */
+    promisingMs: 0.3,
+    /** Longer repeat of a promising lever: this many times the sample frames. */
+    longRepeatFactor: 3,
+    /** Interaction pairs are formed among this many strongest levers. */
+    strongestForPairs: 3,
+    /** Two passes of one probe differing by more than this share are noisy. */
+    noisyShare: 0.15,
+    /** Baselines spread by more than this share of their mean have drifted. */
+    driftShare: 0.1,
+    /** A route has spikes when this share of its frames is ordinary-slow, or any hitch. */
+    spikeShare: 0.05,
+    /** Time budget of the whole follow-up stage per preset, ms (short / full). */
+    budgetMs: { short: 120_000, full: 45 * 60_000 },
+    /** Estimated wall time per follow-up probe until the run has measured one, ms. */
+    probeEstimateMs: { short: 1000, full: 18_000 },
+  },
+  /** Wall-time budget per preset: the follow-up stage gets what screening
+   *  leaves of it, so one Low run stays within the earlier ~2.5 h (item B5). */
+  runBudgetMs: { short: 4 * 60_000, full: 150 * 60_000 },
+  /** The Cairo low levers (item B3). */
+  cairoLevers: {
+    /** A building mesh outside the batches with at most this many vertices is detail. */
+    detailVertexMax: 600,
+    /** The share of inhabitants the figure-count probe draws. */
+    figureShare: 0.5,
+    /** The behaviour probe steps settlement behaviour every this many frames. */
+    behaviourInterval: 2,
+  },
+  /** Scenes the routes visit; a calibratable choice of anchor. */
+  routes: {
+    rainVillage: 'mongo-village',
+    campfireVillage: 'maasai-village',
+    /** Minimum live wetness that counts as heavy rain. */
+    heavyRainWetness: 0.6,
+    /** Fast traversal crosses streaming boundaries at this multiple of the bench speed. */
+    traversalSpeedFactor: 3,
+    /** Instanced herd animals that must draw for the dense-herd trigger. */
+    denseHerdMin: 12,
+    /** The seeded Cairo walk: straight stretches of this many frames (min, max)
+     *  between turns of `turnFrames` frames. */
+    walk: { straightFrames: [40, 90] as const, turnFrames: 20 },
+  },
+} as const

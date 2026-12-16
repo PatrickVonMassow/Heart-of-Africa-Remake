@@ -1,7 +1,8 @@
+import type { DiagnosisMedia } from './diagnosisMedia'
 import type { BenchPhaseName } from './benchmark'
-import type { DiagnosisGap, DiagnosisPosition, DiagnosisProbe } from './lowDiagnosis'
+import type { DiagnosisGap, DiagnosisPosition, DiagnosisPreset, DiagnosisProbe } from './presetDiagnosis'
 
-export type DiagnosisOutcome = 'measured' | 'stalled' | 'errored' | 'page-died' | 'device-loss' | 'skipped'
+export type DiagnosisOutcome = 'visual-only' | 'measured' | 'stalled' | 'errored' | 'page-died' | 'device-loss' | 'skipped'
 
 export interface DiagnosisAttempt extends DiagnosisPosition {
   pass: number
@@ -12,6 +13,7 @@ export interface DiagnosisAttempt extends DiagnosisPosition {
 }
 
 export interface DiagnosisJob {
+  preset: DiagnosisPreset
   phase: BenchPhaseName
   probe: string
   pass: number
@@ -19,25 +21,38 @@ export interface DiagnosisJob {
 }
 
 export interface DiagnosisRecovery {
+  /** The presets this run measures, in run order; fixed at the start. */
+  presets: DiagnosisPreset[]
   gaps: DiagnosisGap[]
   gapCount?: number
-  ladder: Partial<Record<BenchPhaseName, DiagnosisProbe[]>>
+  /** Every gap's attributed cause, counted before the detail cap drops any (item B2). */
+  gapCauses?: Partial<Record<NonNullable<DiagnosisGap['attribution']>['cause'], number>>
+  /** Frozen ladders keyed by `diagnosisLadderKey(preset, phase)`. */
+  ladder: Partial<Record<string, DiagnosisProbe[]>>
   current: (DiagnosisPosition & DiagnosisJob) | null
   attempts: DiagnosisAttempt[]
   pauses: Array<{ at: string; ms: number; position: DiagnosisPosition }>
   storageFailures: Array<{ position: (DiagnosisPosition & { pass?: number }) | null; reason: string }>
+  media?: DiagnosisMedia[]
   activeMs?: number
   restoreFailures?: Array<DiagnosisJob & { reason: string }>
   setupFailures?: Array<DiagnosisPosition & { reason: string }>
   finishReason?: string
+  /** The routes this run measures, in run order; fixed at the start (absent: the four F8 phases). */
+  routes?: string[]
+  /** Frozen follow-up plans per preset, decided once its screening finished. */
+  followUps?: Partial<Record<DiagnosisPreset, import('./diagnosisFollowUps').FollowUpPlan>>
+  coldCosts?: import('./diagnosisReadiness').ColdCost[]
+  invalidRows?: import('./diagnosisAnalysis').DiagnosisInvalidRow[]
+  environment?: import('./diagnosisDesign').EnvironmentSample[]
 }
 
-export function newDiagnosisRecovery(): DiagnosisRecovery {
-  return { gaps: [], ladder: {}, current: null, attempts: [], pauses: [], storageFailures: [] }
+export function newDiagnosisRecovery(presets: DiagnosisPreset[] = ['low']): DiagnosisRecovery {
+  return { presets, gaps: [], ladder: {}, current: null, attempts: [], pauses: [], storageFailures: [] }
 }
 
 function sameJob(a: DiagnosisJob, b: DiagnosisJob): boolean {
-  return a.phase === b.phase && a.probe === b.probe && a.pass === b.pass
+  return a.preset === b.preset && a.phase === b.phase && a.probe === b.probe && a.pass === b.pass
 }
 
 export function beginDiagnosisJob(state: DiagnosisRecovery, job: DiagnosisJob): void {
@@ -59,9 +74,9 @@ export function recoverDiagnosisJob(state: DiagnosisRecovery): void {
 
 export function diagnosisJobPending(state: DiagnosisRecovery, job: DiagnosisJob): boolean {
   const attempts = state.attempts.filter((attempt) => sameJob(attempt, job))
-  if (attempts.some(({ status }) => status === 'measured') && attempts.at(-1)?.status === 'measured') return false
-  const deviceLosses = state.attempts.filter((a) => a.phase === job.phase && a.probe === job.probe &&
-    a.status === 'device-loss')
+  if (attempts.at(-1)?.status === 'measured' || attempts.at(-1)?.status === 'visual-only') return false
+  const deviceLosses = state.attempts.filter((a) => a.preset === job.preset && a.phase === job.phase &&
+    a.probe === job.probe && a.status === 'device-loss')
   const deaths = attempts.filter((attempt) => attempt.status === 'page-died')
   if (deaths.length >= 2 && !attempts.some((attempt) => attempt.status === 'skipped' || attempt.status === 'measured')) {
     beginDiagnosisJob(state, job)

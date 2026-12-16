@@ -47,10 +47,11 @@ const now = (): string => new Date().toISOString()
 
 /** A lost device: recorded, asserted (dev) and raised as the player notice. */
 export function recordDeviceLost(info: DeviceLossInfo): void {
+  if (health.deviceLost !== null) return
   const reason = info.reason || 'unknown'
   const message = info.message || 'Unknown reason'
   const api = info.api || 'unknown'
-  if (health.deviceLost === null) health.deviceLost = { api, reason, message, at: now() }
+  health.deviceLost = { api, reason, message, at: now() }
   devAssert(false, 'gpu-device-lost', () => `${api} device lost — reason: ${reason}; message: ${message}`)
   useUi.getState().setDeviceLost(true)
 }
@@ -92,6 +93,32 @@ export function resetGpuHealth(): void {
 interface HookableRenderer {
   onDeviceLost?: (info: DeviceLossInfo) => void
   onError?: (info: GpuErrorInfo) => void
+  backend?: {
+    device?: { lost: Promise<{ reason: string; message: string }> }
+    gl?: { isContextLost(): boolean }
+  }
+}
+
+/** Give the backend's loss notification time to arrive after a frame stall. */
+export async function checkGpuLossAfterStall(renderer: unknown): Promise<void> {
+  if (isDeviceLost()) return
+  const { backend } = renderer as HookableRenderer
+  if (backend?.gl?.isContextLost()) {
+    recordDeviceLost({ api: 'WebGL 2', reason: 'context lost' })
+    return
+  }
+  const lost = backend?.device?.lost
+  if (!lost) return
+  let deadline: number | undefined
+  try {
+    const info = await Promise.race([
+      lost,
+      new Promise<undefined>((resolve) => { deadline = window.setTimeout(resolve, 1000) }),
+    ])
+    if (info) recordDeviceLost({ ...info, api: 'WebGPU' })
+  } finally {
+    window.clearTimeout(deadline)
+  }
 }
 
 /**

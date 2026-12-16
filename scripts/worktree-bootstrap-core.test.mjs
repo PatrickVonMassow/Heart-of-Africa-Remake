@@ -1,16 +1,18 @@
 // The bootstrap's decision table, and the real link on disk.
 import { describe, it, expect } from 'vitest'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, lstatSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   ACTIONS,
   REASONS,
   lockDigest,
   planBootstrap,
   formatPlan,
+  hasRealDependencies,
+  resolutionLanding,
 } from './worktree-bootstrap-core.mjs'
-import { inspect, linkDependencies } from './worktree-bootstrap.mjs'
+import { inspect, linkDependencies, bootstrap } from './worktree-bootstrap.mjs'
 import { REPO_ROOT } from './repo-paths.mjs'
 
 describe('the lockfile digest', () => {
@@ -99,5 +101,60 @@ describe('the link on a real disk', () => {
     // Whether that came from an install or from this script's own link, the
     // bootstrap must be idempotent: running it twice may never act twice.
     expect(inspect(REPO_ROOT).action).toBe(ACTIONS.none)
+  })
+})
+
+describe('a node_modules of cache directories only (measured 10.08.2026)', () => {
+  it('is no real dependency; `.bin` or a package directory is', () => {
+    expect(hasRealDependencies(['.tmp', '.vite', '.vite-temp'])).toBe(false)
+    expect(hasRealDependencies([])).toBe(false)
+    expect(hasRealDependencies(null)).toBe(false)
+    expect(hasRealDependencies(['.vite', '.bin'])).toBe(true)
+    expect(hasRealDependencies(['.vite', 'vitest'])).toBe(true)
+    expect(hasRealDependencies(['@types'])).toBe(true)
+  })
+
+  it('plans a link that first clears the cache directory, and says so', () => {
+    const plan = planBootstrap({ ownCacheOnly: true, mainCheckout: '/main', mainHasDeps: true, ownLock: 'L', mainLock: 'L' })
+    expect(plan).toMatchObject({ action: ACTIONS.link, clearCache: true })
+    expect(plan.reason).toContain(REASONS.cacheOnly)
+  })
+
+  it('names where resolution lands: the first ancestor with real dependencies', () => {
+    const deps = new Set(['/main'])
+    expect(resolutionLanding('/main/.claude/worktrees/x', (d) => deps.has(d), dirname)).toBe('/main')
+    expect(resolutionLanding('/elsewhere/x', (d) => deps.has(d), dirname)).toBe(null)
+    expect(formatPlan({ action: 'none', reason: 'r', from: null, resolvesTo: '/main' }, '/wt')).toContain('resolves: /main (node_modules)')
+    expect(formatPlan({ action: 'none', reason: 'r', from: null, resolvesTo: null }, '/wt')).toContain('resolves: NOWHERE')
+  })
+
+  it('reports a fixture worktree as NOT bootstrapped, names the walk-up landing, and links it', () => {
+    const base = mkdtempSync(join(tmpdir(), 'hoa-bootstrap-cache-'))
+    try {
+      const main = join(base, 'main')
+      const wt = join(main, '.claude', 'worktrees', 'point-1')
+      mkdirSync(join(main, '.git'), { recursive: true })
+      mkdirSync(join(main, 'node_modules', '.bin'), { recursive: true })
+      writeFileSync(join(main, 'node_modules', '.bin', 'oxlint'), '#!/bin/sh\n')
+      for (const d of ['.tmp', '.vite', '.vite-temp']) mkdirSync(join(wt, 'node_modules', d), { recursive: true })
+      writeFileSync(join(main, 'package-lock.json'), '{"lock":1}')
+      writeFileSync(join(wt, 'package-lock.json'), '{"lock":1}')
+      const commonDir = join(main, '.git')
+
+      const plan = inspect(wt, { commonDir })
+      expect(plan.action).toBe(ACTIONS.link)
+      expect(plan.reason).toContain(REASONS.cacheOnly)
+      // Before the link, Node resolution walks up into the main tree.
+      expect(plan.resolvesTo).toBe(main)
+
+      expect(bootstrap(wt, { commonDir })).toBe(true)
+      expect(lstatSync(join(wt, 'node_modules')).isSymbolicLink()).toBe(true)
+      expect(existsSync(join(wt, 'node_modules', '.bin', 'oxlint'))).toBe(true)
+      const after = inspect(wt, { commonDir })
+      expect(after.action).toBe(ACTIONS.none)
+      expect(after.resolvesTo).toBe(wt)
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
   })
 })

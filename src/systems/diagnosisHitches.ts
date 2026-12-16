@@ -1,7 +1,7 @@
 import { RenderTarget } from 'three/webgpu'
 import { watchProgramBuilds } from '../render/programBuildWatch'
 import type { DiagnosisRecovery } from './diagnosisRecovery'
-import { DIAGNOSIS_GAP_MS, type DiagnosisGap, type DiagnosisPosition } from './lowDiagnosis'
+import { DIAGNOSIS_GAP_MS, type DiagnosisGap, type DiagnosisPosition } from './presetDiagnosis'
 
 const MAX_DIAGNOSIS_GAPS = 128
 export const DIAGNOSIS_SCRIPT_GAP_LIMIT = 32
@@ -42,6 +42,7 @@ interface HitchSignals {
   cpuMs: number | null
   gpuMs: number | null
   loaf: DiagnosisLoaf[] | null
+  compiled?: boolean
 }
 
 export function classifyDiagnosisGap(ms: number, signals: HitchSignals): NonNullable<DiagnosisGap['attribution']> {
@@ -51,6 +52,7 @@ export function classifyDiagnosisGap(ms: number, signals: HitchSignals): NonNull
   if (cpu >= ms * 0.5 || gpu >= ms * 0.5) {
     return { cause: cpu >= gpu ? 'cpu' : 'gpu', reason: 'Dominant measured work accounts for at least half the interval' }
   }
+  if (signals.compiled) return { cause: 'pipeline-compile', reason: 'A pipeline or shader program was built in the interval' }
   const missing = [cpuMs === null ? 'CPU frame timing' : '', gpuMs === null ? 'per-frame GPU timestamp' : '',
     loaf === null ? 'Long Animation Frame API' : ''].filter(Boolean)
   if (missing.length) return { cause: 'indeterminate', reason: `Missing ${missing.join(', ')}` }
@@ -70,8 +72,15 @@ interface HitchFrame {
   compile: boolean
 }
 
+/** Pipeline creations seen since the capture began; a frame whose count moved compiled. */
+let pipelineBuilds = 0
+export function diagnosisPipelineBuilds(): number {
+  return pipelineBuilds
+}
+
 export function captureDiagnosisHitches(
   renderer: unknown, append: (gap: DiagnosisGap) => boolean, retainScripts: () => boolean = () => true,
+  tally: (cause: NonNullable<DiagnosisGap['attribution']>['cause']) => void = () => {},
 ) {
   let resized = false
   let compiled = false
@@ -108,25 +117,39 @@ export function captureDiagnosisHitches(
     return targetSetSize.call(this, width, height, depth)
   }
   const hooks: Array<() => void> = []
-  const watch = (owner: object | undefined, name: string, mark: () => void) => {
+  const watch = (owner: object | undefined, name: string, mark: () => void, canvas?: { width: number; height: number }) => {
     const target = owner as Record<string, unknown> | undefined
     const original = target?.[name]
     if (!target || typeof original !== 'function') return
     const own = Object.hasOwn(target, name)
     target[name] = function (this: unknown, ...args: unknown[]) {
-      mark()
-      return original.apply(this, args)
+      const width = canvas?.width
+      const height = canvas?.height
+      if (!canvas) mark()
+      const result = original.apply(this, args)
+      if (canvas && (canvas.width !== width || canvas.height !== height)) mark()
+      return result
     }
     hooks.push(() => {
       if (own) target[name] = original
       else delete target[name]
     })
   }
-  watch(renderer as object, 'setSize', () => { resized = true })
-  watch(renderer as object, 'setPixelRatio', () => { resized = true })
-  watch((renderer as { backend?: object }).backend, 'createRenderPipeline', () => { compiled = true })
-  watch((renderer as { backend?: object }).backend, 'createComputePipeline', () => { compiled = true })
-  const unwatchNodes = watchProgramBuilds(renderer, () => { compiled = true })
+  const { domElement: canvas, backend } = renderer as { domElement?: { width: number; height: number }; backend?: object }
+  // Shadow and post passes restore the same pixel ratio every frame. Only
+  // a changed drawing buffer is evidence of a canvas resize.
+  if (canvas) {
+    const markResize = () => { resized = true }
+    watch(renderer as object, 'setSize', markResize, canvas)
+    watch(renderer as object, 'setPixelRatio', markResize, canvas)
+  }
+  const markCompiled = () => {
+    compiled = true
+    pipelineBuilds++
+  }
+  watch(backend, 'createRenderPipeline', markCompiled)
+  watch(backend, 'createComputePipeline', markCompiled)
+  const unwatchNodes = watchProgramBuilds(renderer, markCompiled)
 
   const reconcile = (gpu: (frame: number) => number | null) => {
     if (observer) copy(observer.takeRecords())
@@ -134,7 +157,9 @@ export function captureDiagnosisHitches(
       gap.gpuMs = frame !== null ? gpu(frame) : null
       gap.loaf = observer ? entries.filter((entry) => entry.startTime < to && entry.startTime + entry.duration > from)
         .slice(0, 8).map((entry) => gap.loafScriptsOmitted ? { ...entry, scripts: [] } : entry) : null
-      gap.attribution = classifyDiagnosisGap(gap.ms, { cpuMs: gap.cpuMs ?? null, gpuMs: gap.gpuMs, loaf: gap.loaf })
+      gap.attribution = classifyDiagnosisGap(gap.ms, { cpuMs: gap.cpuMs ?? null, gpuMs: gap.gpuMs, loaf: gap.loaf,
+        compiled: gap.compiled === true })
+      tally(gap.attribution.cause)
     }
   }
 
@@ -148,7 +173,9 @@ export function captureDiagnosisHitches(
           resized: last.resize || resized, compiled: last.compile || compiled, loaf: null,
         }
         if (!retainScripts()) gap.loafScriptsOmitted = true
-        if (append(gap)) pending.push({ gap, from: last.at, to: end, frame: last.rendererFrame })
+        // A gap the detail cap drops is still attributed and counted by cause.
+        append(gap)
+        pending.push({ gap, from: last.at, to: end, frame: last.rendererFrame })
         lastIntervalEnd = end
       }
       last = measurement ? { ...measurement, position, frame, resize: resized, compile: compiled } : undefined

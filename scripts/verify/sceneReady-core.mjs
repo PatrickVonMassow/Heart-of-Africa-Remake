@@ -153,6 +153,21 @@ export function judgeSceneReady(samples, opts = {}) {
       reason: `only ${drawn} triangles are drawn — below the ${o.minTriangles} a drawn scene never falls under, so this is empty paper`,
     }
   }
+  // Point 1221: three.js SKIPS every object whose shader pipeline is not ready
+  // (src/render/asyncPipelines.ts), so a slow WebGL 2 link can hold the counts
+  // still for longer than `quietMs` while the place ground is simply missing.
+  // The latest reading must show the pipeline set warm; a page without the
+  // hook (`pending` absent) is judged on the counts alone. Asked of 'drawn'
+  // too: a frame in motion may be a moment, but a WebGL 2 frame taken while
+  // pipelines link lacks whole objects (the Bambara Chief and villagers).
+  const last = all[all.length - 1]
+  if (Number.isFinite(last.pending) && (last.pending > 0 || finite(last.queued) > 0)) {
+    return {
+      ...base,
+      ready: false,
+      reason: `shader pipelines are still compiling (${last.pending} pending, ${finite(last.queued)} queued) — objects without one are not drawn yet`,
+    }
+  }
   if (o.mode === 'drawn') {
     return { ...base, ready: true, reason: `${drawn} triangles are drawn; this frame is deliberately taken in motion and waits for no more` }
   }
@@ -175,19 +190,6 @@ export function judgeSceneReady(samples, opts = {}) {
       ...base,
       ready: false,
       reason: `the draw-call count is still moving (${drawCalls.min} → ${drawCalls.max} within ${round(spanMs)} ms, ${(drawCalls.ratio * 100).toFixed(1)} %)`,
-    }
-  }
-  // Point 1221: three.js SKIPS every object whose shader pipeline is not ready
-  // (src/render/asyncPipelines.ts), so a slow WebGL 2 link can hold the counts
-  // still for longer than `quietMs` while the place ground is simply missing.
-  // The latest reading must show the pipeline set warm; a page without the
-  // hook (`pending` absent) is judged on the counts alone.
-  const last = all[all.length - 1]
-  if (Number.isFinite(last.pending) && (last.pending > 0 || finite(last.queued) > 0)) {
-    return {
-      ...base,
-      ready: false,
-      reason: `shader pipelines are still compiling (${last.pending} pending, ${finite(last.queued)} queued) — objects without one are not drawn yet`,
     }
   }
   return {
