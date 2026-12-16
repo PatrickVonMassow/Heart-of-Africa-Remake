@@ -4558,6 +4558,7 @@ put it is the mistake this line exists to stop.
   Verifiable: a full polish-villagers run on both backends with both captures green and non-empty detail on any red.
   Criticality: medium - the render guard cannot close villager points while the full pass carries uncharged reds.
   Bundle: Dorfleben.
+  Absorbed 16.12.2026 (findings carrier, review of point 1476): the set-off catch is also red on WebGL 2 in the adult-errands section, 2 of 3 runs at feat/1476 8c4566d9f under machine load (local/verify-logs/2026-12-16T13-31-19-513-polish-villagers.log, 2026-12-16T13-40-55-571-polish-villagers.log); charged here for WebGL 2 as well.
 
 - [ ] 1588. Villager knee steps when a resumed start is stopped again during its hold
   Source: finding 25.11.2026 from point 1587 and its cross review: stopped again 0.15 s or 0.35 s into a resumed start (resume case of gltfClipLayers.test.ts with stopAgainAt), the knee steps 0.33-0.39 rad a frame against the clip's 0.20-0.23, measured alike on main before 1587. The stop during the hold reuses the first stop's heldLegs/heldHips/heldPhase, and the cut-short handoff sets anchor 1, which blocks a second resume (both as on main).

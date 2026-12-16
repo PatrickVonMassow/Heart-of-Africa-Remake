@@ -960,6 +960,16 @@ export const RED_CHARGES = [
       'ba4b100f1 (1587 branch, a knee-only change) at 06:46; 1585 owns the catch.',
   },
   {
+    point: 1585,
+    suite: 'polish-villagers',
+    backend: 'webgl',
+    kind: 'check',
+    match: /an errand adult is caught about to set off from its stop/i,
+    why:
+      'The same intermittent catch on WebGL 2: red in 2 of 3 adult-errands section runs at ' +
+      '8c4566d9f (1476 branch, 16.12.2026, machine under load), green in the third; 1585 owns the catch.',
+  },
+  {
     point: 1476,
     suite: 'polish-villagers',
     backend: 'webgpu',
