@@ -4801,3 +4801,9 @@ put it is the mistake this line exists to stop.
   Verifiable: picture check of a near walking figure in Cairo on WebGPU and WebGL 2.
   Source: agent finding of 16.12.2026 05:29 UTC via the findings carrier.
   Bundle: Dorfleben.
+- [ ] 1666. The set-off check fails a carrier crossing the shoreline on WebGPU
+  `polish-villagers --section=adult-errands` on WebGPU at main f02d3514f is red on "the setting-off errand adult stands on land or wades with the water over the feet (point 1590)": the moving carrier's drawn feet match the ground at -0.28 m, but the assertion demands 5 cm of water depth even mid-crossing of the shoreline. Reproduced on main and on feat/1476 at 8c4566d9f; not caused by point 1476.
+  Final state: the set-off check accepts a carrier whose drawn feet stand on the drawn ground while it crosses the shoreline, and still fails a carrier floating above or sunk below the ground; the check is green on WebGPU and WebGL 2 in three consecutive adult-errands section runs.
+  Verifiable: `polish-villagers --section=adult-errands` on both backends.
+  Source: agent finding of 16.12.2026 14:12 UTC via the findings carrier (review of point 1476).
+  Bundle: Dorfleben.
