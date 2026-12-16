@@ -44,10 +44,15 @@ async function harness(webgpu = true, initialMode: 'travel' | 'place' = 'travel'
   const go = (mode: 'travel' | 'place', placeId: string | null = null) => useGame.setState({ mode, placeId })
   const asserts = () =>
     ((window as unknown as { __assertLog?: Array<{ code: string }> }).__assertLog ?? []).map((e) => e.code)
-  const state = () =>
-    (window as unknown as { __renderLeak: { state: () => Record<string, { history: unknown[] }> } }).__renderLeak.state()
+  const probe = (window as unknown as {
+    __renderLeak: {
+      state: () => Record<string, { history: unknown[] }>
+      pipelineCensus: () => unknown
+    }
+  }).__renderLeak
+  const state = () => probe.state()
   tick()
-  return { gl, go, tick, asserts, state, useGame, useUi }
+  return { gl, go, tick, asserts, state, probe, useGame, useUi }
 }
 
 beforeEach(() => {
@@ -64,6 +69,37 @@ afterEach(() => {
 })
 
 describe('render leak watch, live', () => {
+  it('takes separate WebGPU cache snapshots with keys, labels and shader names', async () => {
+    const h = await harness()
+    const render = { usedTimes: 2, vertexProgram: { name: 'Ground' }, fragmentProgram: { name: 'Ground' } }
+    const compute = { usedTimes: 1, computeProgram: { name: 'Exposure' } }
+    const caches = new Map([['render-key', render], ['compute-key', compute]])
+    h.gl._pipelines = { caches }
+    Object.assign(h.gl.backend, {
+      get: (pipeline: unknown) => pipeline === render ? { pipeline: { label: 'renderPipeline_Ground_4' } } : {},
+    })
+
+    const before = h.probe.pipelineCensus()
+    caches.delete('render-key')
+    compute.usedTimes++
+    expect(before).toEqual([
+      { key: 'render-key', label: 'renderPipeline_Ground_4', vertex: 'Ground', fragment: 'Ground', compute: null, usedTimes: 2 },
+      { key: 'compute-key', label: null, vertex: null, fragment: null, compute: 'Exposure', usedTimes: 1 },
+    ])
+    expect(h.probe.pipelineCensus()).toEqual([
+      { key: 'compute-key', label: null, vertex: null, fragment: null, compute: 'Exposure', usedTimes: 2 },
+    ])
+  })
+
+  it('reports an unavailable census without a WebGPU cache', async () => {
+    const h = await harness(false)
+    h.gl._pipelines = { caches: new Map() }
+    expect(h.probe.pipelineCensus()).toBeNull()
+    h.gl.backend.isWebGPUBackend = true
+    h.gl._pipelines = undefined
+    expect(h.probe.pipelineCensus()).toBeNull()
+  })
+
   it('ends a hop chain on the bird\'s-eye view: per-trip hop growth that every exit frees never adds up', async () => {
     const h = await harness()
     for (let trip = 0; trip < 4; trip++) {
