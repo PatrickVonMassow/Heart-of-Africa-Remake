@@ -623,12 +623,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1563": {
-      "at": "2026-11-20T22:03:36.267Z",
-      "why": "small HUD layout fix, no dependency; last is fine",
-      "origin": "machine",
-      "place": "last"
-    },
     "1564": {
       "at": "2026-11-20T22:03:36.360Z",
       "why": "small HUD counter fix after 507 lands; last is fine",
@@ -890,7 +884,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-16T03:30:20.001Z",
+    "at": "2026-12-16T04:23:11.093Z",
     "points": [
       184,
       200,
@@ -1035,7 +1029,6 @@
       1539,
       1540,
       1553,
-      1563,
       1564,
       1565,
       1569,
