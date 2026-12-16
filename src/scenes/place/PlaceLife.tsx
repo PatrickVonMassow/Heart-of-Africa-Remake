@@ -4241,8 +4241,9 @@ function ErrandVillagers({
       {people.map((p, i) => (
         <group
           key={i}
-          // Born on its spawn spot (point 509).
-          position={figureStance(p)}
+          // A render can reapply this position between frame updates. Use the
+          // same ground height as the frame, including at the wading fill spot.
+          position={figureStance(p, groundHeight(p.x, p.z))}
           ref={(el) => {
             refs.current[i] = el
           }}
