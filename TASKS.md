@@ -133,7 +133,19 @@ put it is the mistake this line exists to stop.
   and that suite stays red until this lands; under the ruling above the closing carries that red
   as a charged red instead of working this point first. Whether the PLAYER is hit is what the
   point decides first.
-  Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepadMap.ts,
+  Diagnosis (main chain, 16.12.2026, branch feat/1062-position-query-lang, no commit yet): HARNESS, not player.
+  Instrumented `--section=position-query` (rAF counter, keydown-KeyP counter, toast history in the
+  check detail) over 8 runs: exactly ONE of the two presses fails per run, EN or DE alike — the
+  language is irrelevant, both toasts are correct when they arrive. Two harness causes measured:
+  (a) on the WebGPU verify lane rAF delivers NO frame for 4.6-12.3 s after the village scene is
+  built (firstRaf 4665/10576/12339 ms; WebGL 2: 41 ms), so the 8 s toast window expires with
+  keyP=0, raf=0; (b) the 150 ms release pause can fall into such a stall, the poller never sees
+  the release, gamepadButtonDown[8] stays true and the next press is no edge (measured: raf 824,
+  keyP 0, b8 true over 60 s). Fix plan: in queryToast wait for the poller to OBSERVE the release
+  (count rAF frames after release, like the frame-counting helper below pulseButtonUntil) and
+  size the toast wait in frames, not ms. The WebGPU-lane rAF stall itself: file as a finding
+  (player impact unknown; lane is Dawn over ANGLE/OpenGL on WSL).
+Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepadMap.ts,
   the position-query toast in src/state/store.ts and both language files
   Bundle: Testinfrastruktur.
 
