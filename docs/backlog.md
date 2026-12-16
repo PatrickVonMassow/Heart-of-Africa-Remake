@@ -2717,3 +2717,10 @@ Remaining offenders (findings carrier, focus reconcile) are backlog candidates.
   both backends (savanna 1.7-2.9 s). Simplification candidate: keep compiled
   pipelines across the benchmark remount while still resetting scene state.
   Re-open only if a full preset diagnosis becomes impractically long.
+- board-publish refuses while the owner focus or an in-flight wait names a
+  just-ticked point (16.12.2026, 1243 landing): `focus.mjs set <N>` and
+  `batch-in-flight --waiting-on … --point <N>` both make the now-section
+  unresolvable ("names point N, which is not open"), and a wait without
+  `--point` is refused when the focus is `-`. Workaround: `focus.mjs set -`,
+  publish the `board.mjs closing` card, then declare the wait (board stays
+  stale). Infrastructure freeze: re-open only if it recurs.
