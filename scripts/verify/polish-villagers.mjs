@@ -2381,11 +2381,14 @@ if (section('adult-errands')) {
         await page.evaluate(place, { a: anchor, s: side })
         const at = await page.evaluate((i) => {
           const v = window.__placeErrands().villagers[i]
-          return { x: v.x, z: v.z, gait: v.drawn.gait, speed: v.drawn.speed, feetY: v.drawn.feetY, groundY: v.drawn.groundY }
+          const r = window.__placeRiver ? window.__placeRiver() : null
+          const out = r ? v.x * r.normal.x + v.z * r.normal.z : null
+          const along = r ? v.x * r.downstream.x + v.z * r.downstream.z : null
+          return { x: v.x, z: v.z, gait: v.drawn.gait, speed: v.drawn.speed, feetY: v.drawn.feetY, groundY: v.drawn.groundY, out, along, waterline: r ? r.distance : null, walkEdge: r ? r.walkEdge : null }
         }, starter)
         const g = at.gait ? `walk ${at.gait.walk.toFixed(2)}` : 'no gait'
         const y = (n) => (n == null ? '?' : n.toFixed(2))
-        const label = `set-off capture ${k}/4: errand adult #${starter} (frame centre, camera 4 m off its flank at its stop) setting off — speed ${(at.speed ?? 0).toFixed(2)} m/s, ${g}, ${Math.hypot(at.x - anchor.x, at.z - anchor.z).toFixed(2)} m from the stop, at (${at.x.toFixed(2)}, ${at.z.toFixed(2)}), feet y ${y(at.feetY)}, ground y ${y(at.groundY)}`
+        const label = `set-off capture ${k}/4: errand adult #${starter} (frame centre, camera 4 m off its flank at its stop) setting off — speed ${(at.speed ?? 0).toFixed(2)} m/s, ${g}, ${Math.hypot(at.x - anchor.x, at.z - anchor.z).toFixed(2)} m from the stop, at (${at.x.toFixed(2)}, ${at.z.toFixed(2)}), feet y ${y(at.feetY)}, ground y ${y(at.groundY)}, ${y(at.out)} m out / ${y(at.along)} m along the bank (waterline ${y(at.waterline)}, plate edge ${y(at.walkEdge)})`
         console.log(label)
         // Point 1590: no villager stands ON the water. Feet above the -0.25 m
         // plane need land under them; feet below it need 5 cm of water over them.
