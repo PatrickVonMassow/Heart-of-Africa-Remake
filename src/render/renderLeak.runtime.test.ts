@@ -79,7 +79,7 @@ describe('render leak watch, live', () => {
     ])
     h.gl._pipelines = { caches }
     Object.assign(h.gl.backend, {
-      get: (pipeline: unknown) => pipeline === render ? { pipeline: { label: 'renderPipeline_Ground_4' } } : {},
+      data: new WeakMap([[render, { pipeline: { label: 'renderPipeline_Ground_4' } }]]),
     })
 
     const before = h.probe.pipelineCensus()

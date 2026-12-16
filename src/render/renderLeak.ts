@@ -736,7 +736,7 @@ type PipelineRenderer = {
   _pipelines?: { caches?: Map<string, CachedPipeline> }
   backend?: {
     isWebGPUBackend?: boolean
-    get?: (pipeline: CachedPipeline) => { pipeline?: { label?: string } } | undefined
+    data?: WeakMap<CachedPipeline, { pipeline?: { label?: string } }>
   }
 }
 
@@ -762,7 +762,7 @@ function pipelineCensus() {
   if (backend?.isWebGPUBackend !== true || !(cache instanceof Map)) return null
   return Array.from(cache, ([key, pipeline]) => ({
     key,
-    label: backend.get?.(pipeline)?.pipeline?.label || null,
+    label: backend.data?.get(pipeline)?.pipeline?.label || null,
     vertex: pipeline.vertexProgram?.name || null,
     fragment: pipeline.fragmentProgram?.name || null,
     compute: pipeline.computeProgram?.name || null,
