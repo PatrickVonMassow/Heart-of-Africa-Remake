@@ -970,6 +970,18 @@ export const RED_CHARGES = [
       '8c4566d9f (1476 branch, 16.12.2026, machine under load), green in the third; 1585 owns the catch.',
   },
   {
+    point: 1666,
+    suite: 'polish-villagers',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match: /setting-off errand adult stands on land or wades with the water over the feet/i,
+    why:
+      'Queued as 1666 on 16.12.2026 but never charged: red on main f02d3514f and again at ' +
+      '78f4caeae (1476 branch, 16.12.2026 15:25 UTC, feet y -0.28 on ground y -0.28 mid-crossing), ' +
+      'green at 8c4566d9f the same day, so intermittent and not that branch\'s.',
+  },
+  {
     point: 570,
     suite: 'polish-children',
     backend: 'webgl',
