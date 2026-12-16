@@ -778,6 +778,8 @@ function pipelinesCompiling(): boolean {
   return !!s && (s.pending > 0 || s.queued > 0)
 }
 
+/** True on the WebGPU backend; the hop judge's pipelines leg is calibrated
+ *  there and only reported on WebGL 2 (see judgePlaceHop). */
 function isWebGpuRenderer(): boolean {
   return pipelineRenderer()?.backend?.isWebGPUBackend === true
 }
