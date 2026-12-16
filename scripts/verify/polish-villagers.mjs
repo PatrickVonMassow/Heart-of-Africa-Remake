@@ -2381,10 +2381,11 @@ if (section('adult-errands')) {
         await page.evaluate(place, { a: anchor, s: side })
         const at = await page.evaluate((i) => {
           const v = window.__placeErrands().villagers[i]
-          return { x: v.x, z: v.z, gait: v.drawn.gait, speed: v.drawn.speed }
+          return { x: v.x, z: v.z, gait: v.drawn.gait, speed: v.drawn.speed, feetY: v.drawn.feetY, groundY: v.drawn.groundY }
         }, starter)
         const g = at.gait ? `walk ${at.gait.walk.toFixed(2)}` : 'no gait'
-        const label = `set-off capture ${k}/4: errand adult #${starter} (frame centre, camera 4 m off its flank at its stop) setting off — speed ${(at.speed ?? 0).toFixed(2)} m/s, ${g}, ${Math.hypot(at.x - anchor.x, at.z - anchor.z).toFixed(2)} m from the stop`
+        const y = (n) => (n == null ? '?' : n.toFixed(2))
+        const label = `set-off capture ${k}/4: errand adult #${starter} (frame centre, camera 4 m off its flank at its stop) setting off — speed ${(at.speed ?? 0).toFixed(2)} m/s, ${g}, ${Math.hypot(at.x - anchor.x, at.z - anchor.z).toFixed(2)} m from the stop, at (${at.x.toFixed(2)}, ${at.z.toFixed(2)}), feet y ${y(at.feetY)}, ground y ${y(at.groundY)}`
         console.log(label)
         try {
           await frame(`1582-set-off-${k}${VERIFY_GL === 'webgl' ? '-webgl2' : ''}`, { local: { x: at.x, y: 0.9, z: at.z }, label })
