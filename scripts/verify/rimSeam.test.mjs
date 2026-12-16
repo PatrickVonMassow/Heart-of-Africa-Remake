@@ -69,6 +69,12 @@ describe('rimColorSteps', () => {
     expect(reading.step).toBeCloseTo(22)
   })
 
+  it('keeps a broad near-side streak out of the gradient estimate', () => {
+    const reading = rimColorSteps([capture({ near: (y) => colors(y, Math.max(0, y - 28) * 1.8) })], margin)
+    expect(reading.step).toBeCloseTo(0)
+    expect(reading.zoneStep).toBeCloseTo(0)
+  })
+
   it.each([-20, 20])('finds a thin band with offset %s inside the zone', (offset) => {
     const reading = rimColorSteps([capture({ zone: (y) => colors(y, y >= 7 && y <= 8 ? offset : 0) })], margin)
     expect(reading.step).toBeCloseTo(0)

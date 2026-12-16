@@ -47,24 +47,28 @@ export function rimSeamPoints(river, camera) {
 
 const CHANNELS = [0, 1, 2]
 
-/** Read the water tone beneath bright streaks along a band. Fit its local
- *  screen-space gradient first, then take the lower tenth of the residuals.
- *  Applying the percentile directly to RGB favors the darker end of a slope. */
-function bandTone(rows, firstRow) {
+function colorGradient(rows) {
   const middle = (rows.length - 1) / 2
   const spread = rows.reduce((sum, _, i) => sum + (i - middle) ** 2, 0)
+  return CHANNELS.map((channel) => rows.reduce((sum, row, i) => sum + (i - middle) * row[channel], 0) / spread)
+}
+
+/** Read the water tone beneath bright streaks by taking the lower tenth of
+ *  the residuals after removing the shared screen-space gradient. */
+function bandTone(rows, firstRow, gradient) {
   return CHANNELS.map((channel) => {
-    const slope = rows.reduce((sum, row, i) => sum + (i - middle) * row[channel], 0) / spread
-    const residuals = rows.map((row, i) => row[channel] - slope * (i - middle)).sort((a, b) => a - b)
+    const slope = gradient[channel]
+    const residuals = rows.map((row, i) => row[channel] - slope * (i + firstRow)).sort((a, b) => a - b)
     const base = residuals[Math.floor(rows.length * 0.1)]
-    return (y) => base + slope * (y - firstRow - middle)
+    return (y) => base + slope * y
   })
 }
 
 /** Compare the two water surfaces at the same row, then test the intervening
  *  pixels against the tone between them. The sky reflection brightens toward
- *  the horizon even on a continuous sheet of water. The equal-height windows
- *  closest to the seam estimate that gradient on each side independently. */
+ *  the horizon even on a continuous sheet of water. Estimate the local gradient
+ *  from the far band, where the ripples resolve toward a flat sheet. Apply it
+ *  to equal windows on both sides so a near-band streak cannot tilt the fit. */
 export function rimColorSteps(captures, margin) {
   const mean = (band) => captures[0][band].map((_, i) => CHANNELS.map((channel) =>
     captures.reduce((sum, capture) => sum + capture[band][i][channel], 0) / captures.length,
@@ -75,8 +79,10 @@ export function rimColorSteps(captures, margin) {
   const count = Math.min(farRows.length, nearRows.length)
   const last = zone.length - 1
   const midpoint = last / 2
-  const farTone = bandTone(farRows.slice(-count), 1 - margin - count)
-  const nearTone = bandTone(nearRows.slice(0, count), last + margin)
+  const farWindow = farRows.slice(-count)
+  const gradient = colorGradient(farWindow)
+  const farTone = bandTone(farWindow, 1 - margin - count, gradient)
+  const nearTone = bandTone(nearRows.slice(0, count), last + margin, gradient)
   const far = farTone.map((tone) => tone(midpoint))
   const near = nearTone.map((tone) => tone(midpoint))
   const step = Math.max(...CHANNELS.map((channel) => Math.abs(far[channel] - near[channel])))
