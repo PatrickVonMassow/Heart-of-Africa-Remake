@@ -126,6 +126,39 @@ export function mergeFactorAt(
   return sstep(bandDeg * MERGE_FADE_INNER, bandDeg * MERGE_FADE_OUTER, dmin)
 }
 
+/** Quads across the ribbon width (point 1243). With only the two edge
+ *  vertices, a junior arm's merge factor was interpolated linearly from one
+ *  bank to the other: at Khartoum the Blue Nile's far half stayed
+ *  half-transparent and its near half alpha-doubled the White Nile, a
+ *  straight-edged wedge. Columns let the per-vertex fade follow the senior
+ *  band's curved boundary. */
+export const RIBBON_COLUMNS = 8
+
+/**
+ * Merge factors at the RIBBON_COLUMNS + 1 vertices of one ribbon row, from
+ * the left edge (t = 0) to the right edge (t = 1), linear in lat/lon.
+ */
+export function rowMergeFactors(
+  left: { lat: number; lon: number },
+  right: { lat: number; lon: number },
+  columns: number,
+  selfId: string,
+  index: BankIndex,
+  bandDeg: number,
+  juniorPairs: ReadonlySet<string>,
+): number[] {
+  const out: number[] = []
+  for (let c = 0; c <= columns; c++) {
+    const t = c / columns
+    out.push(mergeFactorAt(
+      left.lat + (right.lat - left.lat) * t,
+      left.lon + (right.lon - left.lon) * t,
+      selfId, index, bandDeg, juniorPairs,
+    ))
+  }
+  return out
+}
+
 /**
  * True when the probe point just outside a ribbon edge lies inside another
  * channel's water band — the edge is interior to the joined water body.
