@@ -2390,6 +2390,9 @@ if (section('adult-errands')) {
         const y = (n) => (n == null ? '?' : n.toFixed(2))
         const label = `set-off capture ${k}/4: errand adult #${starter} (frame centre, camera 4 m off its flank at its stop) setting off — speed ${(at.speed ?? 0).toFixed(2)} m/s, ${g}, ${Math.hypot(at.x - anchor.x, at.z - anchor.z).toFixed(2)} m from the stop, at (${at.x.toFixed(2)}, ${at.z.toFixed(2)}), feet y ${y(at.feetY)}, ground y ${y(at.groundY)}, ${y(at.out)} m out / ${y(at.along)} m along the bank (waterline ${y(at.waterline)}, plate edge ${y(at.walkEdge)})`
         console.log(label)
+        // TEMP-1590-DIAG: what the camera's sight line to the soles meets first.
+        const diagRay = await page.evaluate(({ x, y, z }) => (window.__placeRayHit ? window.__placeRayHit(x, y, z) : null), { x: at.x, y: (at.feetY ?? 0) + 0.02, z: at.z })
+        appendFileSync(process.env.DIAG1590 ?? '/dev/null', JSON.stringify({ label, ray: diagRay, river: await page.evaluate(() => window.__placeRiver?.() ?? null).then((r) => r && { normal: r.normal, distance: r.distance, walkEdge: r.walkEdge }) }) + '\n')
         // Point 1590: no villager stands ON the water. Feet above the -0.25 m
         // plane need land under them; feet below it need 5 cm of water over them.
         const surface = -0.25
