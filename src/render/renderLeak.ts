@@ -725,16 +725,51 @@ let pipelinesSettledFor: SettledCount | null = null
 let lastTravelPipelineCount: number | null = null
 let stableTravelPipelineFrames = 0
 
+type CachedPipeline = {
+  usedTimes: number
+  vertexProgram?: { name: string }
+  fragmentProgram?: { name: string }
+  computeProgram?: { name: string }
+}
+
+type PipelineRenderer = {
+  _pipelines?: { caches?: Map<string, CachedPipeline> }
+  backend?: {
+    isWebGPUBackend?: boolean
+    data?: WeakMap<CachedPipeline, { pipeline?: { label?: string } }>
+  }
+}
+
+function pipelineRenderer(): PipelineRenderer | undefined {
+  return getRenderContext()?.gl as unknown as PipelineRenderer | undefined
+}
+
 /** `renderer._pipelines.caches.size` — three internals, so read defensively;
  *  null where the renderer or the field is missing (fail soft). */
 function readPipelines(): number | null {
-  const gl = getRenderContext()?.gl as unknown as { _pipelines?: { caches?: { size?: number } } } | undefined
+  const gl = pipelineRenderer()
   const size = gl?._pipelines?.caches?.size
   return typeof size === 'number' ? size - residentPlaceResources(gl).pipelines : null
 }
 
-/** True on the WebGPU backend; the hop judge's pipelines leg is calibrated
- *  there and only reported on WebGL 2 (see judgePlaceHop). */
+/** On-demand raw cache snapshot. The key identifies a pipeline within this
+ *  renderer, and the WebGPU label names the material that compiled it. The
+ *  watch's counts separately deduct resources owned by detached places. */
+function pipelineCensus() {
+  const gl = pipelineRenderer()
+  const cache = gl?._pipelines?.caches
+  const backend = gl?.backend
+  if (backend?.isWebGPUBackend !== true || !(cache instanceof Map)) return null
+  return Array.from(cache, ([key, pipeline]) => ({
+    key,
+    label: backend.data?.get(pipeline)?.pipeline?.label || null,
+    vertex: pipeline.vertexProgram?.name || null,
+    fragment: pipeline.fragmentProgram?.name || null,
+    compute: pipeline.computeProgram?.name || null,
+    usedTimes: pipeline.usedTimes,
+  }))
+}
+
 /** True while the async shader compile (render/asyncPipelines.ts, exposed by
  *  App.tsx in dev) still has pipelines queued or pending; unreadable → false. */
 function pipelinesCompiling(): boolean {
@@ -743,9 +778,10 @@ function pipelinesCompiling(): boolean {
   return !!s && (s.pending > 0 || s.queued > 0)
 }
 
+/** True on the WebGPU backend; the hop judge's pipelines leg is calibrated
+ *  there and only reported on WebGL 2 (see judgePlaceHop). */
 function isWebGpuRenderer(): boolean {
-  const gl = getRenderContext()?.gl as unknown as { backend?: { isWebGPUBackend?: boolean } } | undefined
-  return gl?.backend?.isWebGPUBackend === true
+  return pipelineRenderer()?.backend?.isWebGPUBackend === true
 }
 
 /** A settled bird's-eye reading closes a pending place visit — compared only
@@ -1129,6 +1165,7 @@ export function armRenderLeakWatch(): void {
     reset,
     forceLeak,
     releaseForced,
+    pipelineCensus,
     /** The resident textures by kind, with the count change since the last call. */
     textureKinds: () => {
       const memoryMap = (getRenderContext()?.gl?.info as { memoryMap?: Map<object, unknown> } | undefined)?.memoryMap
