@@ -4737,19 +4737,19 @@ put it is the mistake this line exists to stop.
   Source: owner run of 16.12.2026 after landing point 1476.
   Bundle: Dorfleben.
 - [ ] 1668. The seeded tomb can lie in the Nile, and a dig from the water can win
-  The world plausibility audit (point 205, `docs/audits/205-world-plausibility.md` §D) reproduced it: seed 42 rounds the generated tomb onto the Nile at 25.7° N, 32.9° E, and the excavation action is accepted while the expedition swims there (`src/state/store.ts` generation and dig, `src/scenes/travel/TravelScene.tsx` use key, `src/world/terrain.ts`).
+  The world plausibility audit (point 205, `docs/audits/205-world-plausibility.md` section D) reproduced it: seed 42 rounds the generated tomb onto the Nile at 25.7° N, 32.9° E, and the excavation action is accepted while the expedition swims there (`src/state/store.ts` generation and dig, `src/scenes/travel/TravelScene.tsx` use key, `src/world/terrain.ts`).
   Final state: tomb generation validates the ROUNDED candidate on dry land (re-drawing otherwise), and the normal excavation action is refused on water/ocean cells.
   Verifiable: a Vitest case for seed 42 and a sweep of seeds asserting every generated tomb lies on land; a unit case refusing a dig in water.
   Source: point 205 audit, 16.12.2026.
   Bundle: unbundled.
 - [ ] 1669. The White Nile bypasses Lake Albert
-  The river line runs east of the Lake Albert polygon without touching it, although Baker (The Albert N'yanza, 1866, ch. XXI) attests the Victoria Nile entering and the White Nile leaving the lake at its northern end (`src/world/data/rivers.ts`, `src/world/data/lakes.ts`; audit `docs/audits/205-world-plausibility.md` §D).
+  The river line runs east of the Lake Albert polygon without touching it, although Baker (The Albert N'yanza, 1866, ch. XXI) attests the Victoria Nile entering and the White Nile leaving the lake at its northern end (`src/world/data/rivers.ts`, `src/world/data/lakes.ts`; audit `docs/audits/205-world-plausibility.md` section D).
   Final state: the river graph has an inlet into and an outlet from Lake Albert at the attested northern end; travel and drawn flow stay continuous across the junction.
   Verifiable: a Vitest geometry case asserting both river contacts with the lake polygon; picture check of the junction on both backends.
   Source: point 205 audit, 16.12.2026.
   Bundle: Wetter & Wasser.
 - [ ] 1670. The crocodile random event can strike on the open ocean
-  `src/state/store.ts` sets `inWater = terrain === 'water' || terrain === 'ocean'`, and the `crocodileAttack` chance in `src/systems/events.ts` only requires `inWater`, while the drawn crocodile ambush in `src/scenes/travel/wildlifeBehavior.ts` excludes the ocean. Two rules for one animal disagree, and the event one is wrong for a freshwater/estuarine animal (audit `docs/audits/205-world-plausibility.md` §D).
+  `src/state/store.ts` sets `inWater = terrain === 'water' || terrain === 'ocean'`, and the `crocodileAttack` chance in `src/systems/events.ts` only requires `inWater`, while the drawn crocodile ambush in `src/scenes/travel/wildlifeBehavior.ts` excludes the ocean. Two rules for one animal disagree, and the event one is wrong for a freshwater/estuarine animal (audit `docs/audits/205-world-plausibility.md` section D).
   Final state: one shared, coordinate-aware crocodile-habitat predicate governs both the event and the ambush: rivers, lakes and coastal estuaries yes, open ocean no.
   Verifiable: Vitest cases for freshwater, coastal ocean and offshore contexts on both paths.
   Source: point 205 audit, 16.12.2026.
