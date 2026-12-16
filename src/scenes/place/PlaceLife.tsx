@@ -85,7 +85,7 @@ import { escapeToFree, nudgeWhere, PLAYER_RADIUS, resolveMove, spawnPointFree, s
 import { utteranceOf } from '../../communication/lexicon'
 import { insidePlace, type ObservedGround } from './boundary'
 import { playRockFlank } from './playRockSurface'
-import { BANK_WATER_DROP, standsOnGroundPlate, type PlaceRiverBank } from './riverBank'
+import { BANK_WATER_DROP, bankFillExit, standsOnGroundPlate, type PlaceRiverBank } from './riverBank'
 import { JAR_HEIGHT, fillJarPlacement, fillRings, wadeRing } from './fillJar'
 import { LIFT_SETTLE, jarLiftShare, placeLiftedJar, stepJarLift, type JarRest } from './jarLift'
 import {
@@ -4114,6 +4114,7 @@ function ErrandVillagers({
         waterHead: geography.waterHead,
         waterFoot: geography.waterFoot,
         waterFill: geography.waterFill,
+        waterExit: geography.waterExit ?? null,
         waterStand: geography.waterStand,
         digSites: geography.digSites.map((d) => ({ ...d })),
       },
@@ -4380,8 +4381,9 @@ const JAR_BASE_R = 0.13
 /** The fill ring's band width as a fraction of its radius, its lift over the
  *  surface against z-fighting (m), and its colour: the river's own foam. */
 const FILL_RING_WIDTH = 0.16
-/** The wade collar's inner edge as a fraction of its radius (art constant). */
-const WADE_RING_INNER = 0.6
+/** The wade ripple's inner edge as a fraction of its radius (art constant):
+ *  a band about 3 cm wide, a line on the water rather than a disc. */
+const WADE_RING_INNER = 0.85
 const FILL_RING_LIFT = 0.012
 const FILL_RING_COLOR = RIVER_WATER_TONES.foam
 /** How far below the rim the water stands in a full jar: brim-full. */
@@ -4835,10 +4837,11 @@ export function PlaceLife({
       waterHead: waterPath ? { x: waterPath.head.x, z: waterPath.head.z } : null,
       waterFoot: waterPath ? { x: waterPath.foot.x, z: waterPath.foot.z } : null,
       waterFill: waterPath ? { x: waterPath.fill.x, z: waterPath.fill.z } : null,
+      waterExit: waterPath && bank ? bankFillExit(bank, waterPath.fill) : null,
       waterStand: waterStand ? { x: waterStand.x, z: waterStand.z } : null,
       digSites,
     }),
-    [waterPath, waterStand, digSites],
+    [waterPath, waterStand, digSites, bank],
   )
 
   // WHERE they play comes from the LAYOUT (work-order 688): far enough from

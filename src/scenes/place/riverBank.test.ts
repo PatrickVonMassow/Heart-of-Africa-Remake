@@ -11,6 +11,7 @@ import {
   BANK_MIN_GAP,
   BANK_SHALLOWS_SPAN,
   BANK_SHORE_HALF,
+  bankFillExit,
   bankFillSpot,
   bankPlayRocks,
   bankWaterDepth,
@@ -672,7 +673,7 @@ describe('the water errand fits the time it is given (work-order 1087)', () => {
 // fill itself, a designed wading stand, and there the surface shows the
 // waterline at the legs.
 describe('no errand stop stands on the water (point 1590)', () => {
-  it('keeps head, foot and stand dry and rings the wading fill', () => {
+  it('keeps head, foot, stand and the way out dry and rings the wading fill', () => {
     let checked = 0
     for (const id of ['nubian-village', 'bambara-village', 'mandinka-village']) {
       for (let seed = 1; seed <= 20; seed++) {
@@ -689,6 +690,17 @@ describe('no errand stop stands on the water (point 1590)', () => {
         const ring = wadeRing(bankWaterDepth(bank, out(layout.waterPath.fill)))
         expect(ring).not.toBeNull()
         expect(ring?.opacity).toBeCloseTo(balance.bankWadeRing.opacity, 6)
+        // The walk back's first leg (point 1590): straight inland from the fill
+        // to land, so the only water it crosses is the stand's own way out.
+        const fill = layout.waterPath.fill
+        const exit = bankFillExit(bank, fill)
+        expect(bankWaterDepth(bank, out(exit))).toBeLessThan(0)
+        expect(out(exit)).toBeCloseTo(bank.distance - balance.bankFillExit.inland, 9)
+        const along = (p: { x: number; z: number }) => p.x * bank.nz - p.z * bank.nx
+        expect(along(exit)).toBeCloseTo(along(fill), 9)
+        // ... whose wet part is just the fill's own reach past the waterline.
+        expect(out(fill) - bank.distance).toBeLessThan(1)
+        expect(standingClear(layout.colliders, exit.x, exit.z, WALKER_RADIUS)).toBe(true)
       }
     }
     expect(checked).toBeGreaterThan(0)

@@ -59,6 +59,9 @@ export interface AdultWorkGeography {
    *  The foot is the drawn track's landing and stays where it is; this is the
    *  last stretch down the shore, and it is where the act happens. */
   waterFill: ErrandPoint | null
+  /** Where the carrier is back on land after the fill (point 1590,
+   *  `bankFillExit`): his first stop on the way back, straight inland. */
+  waterExit?: ErrandPoint | null
   /** The village water stand (work-order 1087): where the errand is ordered,
    *  where the filled jar is set down, and where BOTH its words are spoken. */
   waterStand: ErrandPoint | null
@@ -217,6 +220,8 @@ export function workArrivalRadius(task: AdultTask): number {
   if (task.standSpot && (task.phase === 'send' || task.phase === 'wait' || task.phase === 'take' || task.situation === 'water-back')) {
     return balance.waterStandArrivalRadius
   }
+  // The step back onto land after the fill (point 1590) is passed, not stood on.
+  if (task.via) return balance.bankFillExit.arrivalRadius
   // The fill is dipped where the water stands ankle-deep, not a metre short.
   if (task.phase === 'fetch' && !task.via) return balance.bankFillArrivalRadius
   return task.siteIndex !== null && (task.phase === 'site' || task.phase === 'dig')
@@ -666,8 +671,12 @@ export function stepAdultWork(
 
     const goal = goalOf(t)
     if (!t.arrived && Math.hypot(me.x - goal.x, me.z - goal.z) <= workArrivalRadius(t)) {
-      t.arrived = true
-      t.dug = 0
+      // A waypoint passed only turns him for the goal itself.
+      if (t.via) t.via = null
+      else {
+        t.arrived = true
+        t.dug = 0
+      }
     }
 
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -793,6 +802,10 @@ export function stepAdultWork(
         const back = t.tableSpot ?? t.standSpot
         t.x = back.x
         t.z = back.z
+        // OUT OF THE WATER BY THE SHORTEST WAY (point 1590): he steps straight
+        // back up the bank before turning for the stand, instead of walking on
+        // through the shallows along it.
+        t.via = geo.waterExit ? { ...geo.waterExit } : null
         // Only `say.at` is read for the report; its aim is the water just set
         // down, read when the word falls (readyWord).
         t.say = { at: { ...back }, aim: { ...back } }

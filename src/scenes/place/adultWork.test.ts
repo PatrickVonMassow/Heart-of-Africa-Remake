@@ -502,6 +502,58 @@ describe('the water carrier dips his jar at the water (work-order 1087)', () => 
   })
 })
 
+// Point 1590: the walk back from the fill used to head for the stand at once
+// and ran on through the shallows along the bank. It now steps straight back
+// onto land first (the layout's `bankFillExit`), then turns for the table.
+describe('the carrier leaves the water by the shortest way (point 1590)', () => {
+  it('heads for the exit on land first, passes it, then walks to the table', () => {
+    const EXIT = { x: FILL.x - 2, z: FILL.z }
+    const v = view(4)
+    v.geography.waterExit = { ...EXIT }
+    const state = createAdultWork(4, CFG)
+    const last = new Map<number, string>()
+    let returns = 0
+    let reports = 0
+    const goalsAfterFill = new Map<number, Array<{ x: number; z: number }>>()
+    for (let elapsed = 0; elapsed < 240; elapsed += 1 / 60) {
+      walkFrame(state, v, 1 / 60)
+      const word = stepAdultWork(state, v, 1 / 60, CFG, () => 0.5)
+      if (word?.id === 'water-back') reports++
+      for (let i = 0; i < 4; i++) {
+        const t = taskOf(state, i)
+        if (!t || t.situation !== 'water-back' || t.phase !== 'walk') {
+          if (!t || t.phase !== 'walk') last.set(i, t?.phase ?? 'none')
+          continue
+        }
+        if (last.get(i) === 'fill') {
+          returns++
+          // The first goal of the walk back is the exit, not the table.
+          expect(goalOf(t)).toEqual(EXIT)
+          goalsAfterFill.set(i, [])
+        }
+        const goal = goalOf(t)
+        const seen = goalsAfterFill.get(i)
+        if (seen && (seen.length === 0 || seen[seen.length - 1].x !== goal.x || seen[seen.length - 1].z !== goal.z)) {
+          seen.push(goal)
+          // It turns for the table only once the exit is reached.
+          if (seen.length === 2) {
+            const me = v.villagers[i]
+            expect(Math.hypot(me.x - EXIT.x, me.z - EXIT.z)).toBeLessThanOrEqual(balance.bankFillExit.arrivalRadius + CFG.pace / 60)
+          }
+        }
+        last.set(i, 'walk')
+      }
+    }
+    expect(returns).toBeGreaterThan(0)
+    for (const goals of goalsAfterFill.values()) {
+      expect(goals[0]).toEqual(EXIT)
+      expect(goals.length).toBeGreaterThanOrEqual(2)
+    }
+    // The errand still ends in its report at the stand.
+    expect(reports).toBeGreaterThan(0)
+  })
+})
+
 describe('the water carrier works AT the table (work-order 1405)', () => {
   /** One whole errand, frame by frame: every frame's carrier task and place. */
   function errandFrames() {
