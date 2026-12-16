@@ -49234,3 +49234,14 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   Picture check: the notice with the journal open, BOTH backends.
   Source: finding of the 507 session, 20.11.2026 23:00.
   Bundle: Steuerung & Performance.
+
+- [x] 1629. Half-second CPU spike after a shadow setting change in the settlement
+  Changing the shadow setting while standing in a settlement must not stall a frame for about half a second.
+
+  Observed: F8 full sweep on WebGPU (04.12.2026), Cairo settlement-standing: shadow-half/high-preset cpu max ~490-520 ms, shadows-off/all-off ~330-360 ms, other configs below ~100 ms; identical on main 77e7f13b0 and feat/1613 147475c22, so pre-existing. Likely a shadow map reallocation or program rebuild on the config switch landing inside the standing window. Player impact when toggling shadow settings during a visit; it also pollutes the benchmark's standing rows.
+
+  Measure first: attribute the spike (shadow map reallocation, pipeline/program rebuild, or other) before changing code.
+  Final state: the shadow config switch in a settlement stays below the other configs' ~100 ms cpu max, or the benchmark's standing window starts after the switch has settled when the cost is a one-off rebuild that the player accepts with the setting change.
+  Tests: Vitest for any changed scheduling logic; Playwright benchmark on WebGPU showing the shadow configs' settlement-standing cpu max; picture check of a settlement frame after the switch.
+  Source: agent finding of 04.12.2026 03:21 UTC via the findings carrier (session unknown).
+  Bundle: Steuerung & Performance.
