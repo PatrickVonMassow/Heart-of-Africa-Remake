@@ -73,7 +73,10 @@ describe('render leak watch, live', () => {
     const h = await harness()
     const render = { usedTimes: 2, vertexProgram: { name: 'Ground' }, fragmentProgram: { name: 'Ground' } }
     const compute = { usedTimes: 1, computeProgram: { name: 'Exposure' } }
-    const caches = new Map([['render-key', render], ['compute-key', compute]])
+    const caches = new Map<string, typeof render | typeof compute>([
+      ['render-key', render],
+      ['compute-key', compute],
+    ])
     h.gl._pipelines = { caches }
     Object.assign(h.gl.backend, {
       get: (pipeline: unknown) => pipeline === render ? { pipeline: { label: 'renderPipeline_Ground_4' } } : {},
