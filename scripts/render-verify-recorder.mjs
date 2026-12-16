@@ -660,9 +660,12 @@ function verifiedTree() {
   try {
     const head = git('rev-parse', 'HEAD')
     const status = git('status', '--porcelain')
-    return { head: head || null, dirty: status === null ? null : status.length > 0 }
+    // The working tree itself: the ledger is repository-wide, so a branch run
+    // from a linked worktree must stay distinguishable from a main run.
+    const checkout = git('rev-parse', '--show-toplevel')
+    return { head: head || null, dirty: status === null ? null : status.length > 0, checkout: checkout || null }
   } catch {
-    return { head: null, dirty: null }
+    return { head: null, dirty: null, checkout: null }
   }
 }
 
@@ -813,6 +816,7 @@ export function armRunRecorder(backend) {
           // for one taken on a tree nobody wrote down.
           head: armed.tree.head,
           dirty: armed.tree.dirty,
+          checkout: armed.tree.checkout,
           startedAt: armed.startedAt,
           at: Date.now(),
           exit,

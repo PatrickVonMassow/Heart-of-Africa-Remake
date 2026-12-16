@@ -1236,6 +1236,7 @@ describe('the armed recorder — the REAL wiring, not a stand-in', () => {
       'asserted',
       'at',
       'backend',
+      'checkout',
       'crashed',
       'dirty',
       'exit',
@@ -1634,6 +1635,7 @@ describe('the armed recorder — the REAL wiring, not a stand-in', () => {
     const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true }).trim()
     expect(record.head).toBe(head)
     expect(typeof record.dirty).toBe('boolean')
+    expect(record.checkout).toBe(execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8', windowsHide: true }).trim())
     // Evidence, not a gate: naming the tree may never change what a run is worth.
     expect(runVerdict(record, { openPoints }).covers).toBe(true)
   })
