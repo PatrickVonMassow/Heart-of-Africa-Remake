@@ -88,17 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1664. WebGPU shadows paint dark square patches on the desert ground
-  Observed 14.12.2026 by the cross-lane author of point 1663: on WebGPU, fresh Medium-preset travel (before any F8 run) shows intermittent dark square patches on the desert ground; at the same camera pose they vanish with shadows disabled. WebGL 2 is clean. Evidence: local/1663-evidence/travel-fresh-medium.png vs local/1663-evidence/travel-fresh-shadows-off.png (untracked; re-shoot into verification/ when reproduced).
-  Final state:
-  1. The cause is named (shadow map / cascade / shadow-release path on WebGPU) and fixed; a desert travel frame on WebGPU shows no square patches, judged at the picture, with WebGL 2 unchanged.
-  2. A right-layer test keeps it out (scene-level Playwright frame or a unit check of the named cause).
-  Source: owner review of point 1663 (14.12.2026); split from 1663's final state 2, which assumed an F8 restore cause.
-  Criticality: medium — visible on the everyday backend during ordinary travel.
-  Bundle: Sonne & Himmel.
-  Diagnosis so far (main chain, 14.12.2026; probes and frames in local/1664-evidence/, NOTES.md there): REPRODUCED on the verify WebGPU lane at an 1800x1125 viewport, travel zoom 2, seed 42, start Cairo (probe local/1664-evidence/probe1664z5.mjs): hard-edged square shadow texels (~8 screen px) on the Red Sea hill slopes; shadows-off is smooth. Refuted: the cascade skip (blocks persist with balance.shadowCascadeSkip.enabled=false) and self-shadow acne (blocks persist with normalBias 1.5 texel and 4x depth bias). Leading candidate: the terrain's legitimate slope shadows printed UNFILTERED — three's ShadowNode.js (~422-435) sets the shadow depthTexture to NearestFilter unless renderer.hasCompatibility(TEXTURE_COMPARE); WebGL 2 always answers true, WebGPUBackend answers false only for an Android user agent. Measure first on the verify lane: navigator.userAgent and the cascade depthTexture min/magFilter; if Nearest is not the case, check whether the device lacks filterable depth compare.
-  Update 16.12.2026 (cross-lane run, evidence local/1664-evidence/depth-compare.log, webgpu-/webgl-matched-*.png): the Nearest hypothesis is REFUTED — all three live WebGPU cascades use LinearFilter and a GPU readback confirmed linear depth comparison on the verify adapter. That run shot a different Cairo pose and did not reproduce; the repro pose is ONLY probe1664z5.mjs (1800x1125, zoom 2), now copied into the 1664 worktree's local/ (main copy: /workspace/hoa/local/1664-evidence/). Next suspects at that pose: PCF tap radius vs far-cascade texel size (0.2 u/texel), cascade fade blend, shadow-map resize via effectiveShadowResolution, a coarse caster LOD of the terrain.
-
 - [ ] 1062. The position query stops answering after a language switch, and no gamepad
   evidence can be filed while it does.
   WHAT HAPPENS. Measured 06.09.2026 on TWO trees — `main` at 859aec1fd and
