@@ -2387,6 +2387,12 @@ if (section('adult-errands')) {
         const y = (n) => (n == null ? '?' : n.toFixed(2))
         const label = `set-off capture ${k}/4: errand adult #${starter} (frame centre, camera 4 m off its flank at its stop) setting off — speed ${(at.speed ?? 0).toFixed(2)} m/s, ${g}, ${Math.hypot(at.x - anchor.x, at.z - anchor.z).toFixed(2)} m from the stop, at (${at.x.toFixed(2)}, ${at.z.toFixed(2)}), feet y ${y(at.feetY)}, ground y ${y(at.groundY)}`
         console.log(label)
+        // Point 1590: no villager stands ON the water. Feet above the -0.25 m
+        // plane need land under them; feet below it need 5 cm of water over them.
+        const surface = -0.25
+        const onLand = at.groundY != null && at.groundY >= surface - 0.01
+        const covered = at.feetY != null && at.feetY <= surface - 0.05
+        check(`the setting-off errand adult stands on land or wades with the water over the feet (point 1590) — ${label}`, onLand || covered)
         try {
           await frame(`1582-set-off-${k}${VERIFY_GL === 'webgl' ? '-webgl2' : ''}`, { local: { x: at.x, y: 0.9, z: at.z }, label })
         } finally {
