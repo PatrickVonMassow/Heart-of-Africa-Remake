@@ -49272,3 +49272,23 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   Verifiable: Vitest that no errand stop of the village layout lies on a water cell; the set-off captures of polish-villagers --section=adult-errands on both backends show the feet on the bank.
   Criticality: medium - a villager visibly walking on the river in a filmed village view.
   Bundle: Dorfleben.
+
+- [x] 1242. The river beyond the plate rim is a different, darker water than at the bank (both backends)
+  MEASURED 30.09.2026 07:14Z, `VERIFY_GL=webgl npm test -- polish --section=adult-errands` on feat/1152 6922bdb2c: `the water beyond the plate's rim is the SAME water as the water at the bank (<= 12/255 per channel)` RED, far 11/92/104 against near 139/157/147, median step 127.5; its sibling `the handover zone itself carries neither band's edge` RED, median step 68.3. This is a STEADY red, not point 568's rotation (568 straddled 12-19): the same pair was red at step 99.6-126.1 in the LARGE runs of 26.09 and 28.09 (on both backends at 28.09 18:09Z and 21:55Z). On WebGPU the check was green on feat/1152 at 05:07Z, after point 1151's sky/water fix. Point 1152 (foam patches) did not cause it.
+  ALSO RED ON WebGPU, measured 02.10.2026: the same pair red in the full `polish-villagers` pass on feat/1108 d6a9d37aa (median step 148.8 / 75.9; WebGL 2 25.1 / 12.5) and already on feat/1117 06312849a at 19:52Z (step 133.2) — before point 1108, which only moves the errand shots' cameras.
+  STILL RED 05.10.2026, WebGPU full `polish-villagers` pass on feat/1295 b96a04e78 and on 85207f7c6 before any 1295 commit: median step 20.4 (beyond the rim) and 13.3 (rim-zone line).
+  STILL RED 20.10.2026 on both backends, `polish-villagers --section=adult-errands` on feat/1347-garment-rebuild with game code identical to main 12e60bb30: the same two river-water checks.
+  FINAL STATE: the far water continues the bank water's tone on BOTH backends and both checks are green there.
+  Test: `polish --section=adult-errands` on both backends; a Vitest on the layer the fix touches.
+  Refs: src/render/placeRiver.ts, scripts/verify/polish.mjs, point 568, point 1151.
+  Bundle: Dorfleben.
+  Criticality: medium — visible at every village river on the WebGL 2 fallback.
+  Closed 16.12.2026 as a duplicate of 1476: the darker far band no longer reproduces; the cross-lane baseline on 10b798dad (local/verify-logs/2026-12-16T11-56-22-477-polish-villagers.log, …11-57-23-455-…) has both rim checks green on WebGL 2 (step 7.4/4.7) and on WebGPU a LIGHTER far band (mean step 33.5, handover 10.1), which the ledger already charges to 1476, whose final state demands both rim checks green on both backends.
+
+- [x] 1608. Water beyond the shore plate rim differs from the bank water
+  Source: finding 01.12.2026 from the same run: FAIL "the water beyond the plate's rim is the SAME water as the water at the bank (<= 12/255 per channel)" - middle capture: 14 clear steps.
+  Final state: the water beyond the plate rim matches the bank water within 12/255 per channel on both backends, or the check's capture is shown to be mis-staged and corrected.
+  Verifiable: the owning polish-villagers section green on WebGPU and WebGL 2.
+  Criticality: medium - a visible seam in river water would show in every village by a river.
+  Bundle: Dorfleben.
+  Closed 16.12.2026 as a duplicate of 1476: same check ("the water beyond the plate's rim is the SAME water"), same section; 1476 owns its charges and demands it green on both backends.

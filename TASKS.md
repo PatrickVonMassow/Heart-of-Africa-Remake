@@ -88,24 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1242. The river beyond the plate rim is a different, darker water than at the bank (both backends)
-  MEASURED 30.09.2026 07:14Z, `VERIFY_GL=webgl npm test -- polish --section=adult-errands` on feat/1152 6922bdb2c: `the water beyond the plate's rim is the SAME water as the water at the bank (<= 12/255 per channel)` RED, far 11/92/104 against near 139/157/147, median step 127.5; its sibling `the handover zone itself carries neither band's edge` RED, median step 68.3. This is a STEADY red, not point 568's rotation (568 straddled 12-19): the same pair was red at step 99.6-126.1 in the LARGE runs of 26.09 and 28.09 (on both backends at 28.09 18:09Z and 21:55Z). On WebGPU the check was green on feat/1152 at 05:07Z, after point 1151's sky/water fix. Point 1152 (foam patches) did not cause it.
-  ALSO RED ON WebGPU, measured 02.10.2026: the same pair red in the full `polish-villagers` pass on feat/1108 d6a9d37aa (median step 148.8 / 75.9; WebGL 2 25.1 / 12.5) and already on feat/1117 06312849a at 19:52Z (step 133.2) — before point 1108, which only moves the errand shots' cameras.
-  STILL RED 05.10.2026, WebGPU full `polish-villagers` pass on feat/1295 b96a04e78 and on 85207f7c6 before any 1295 commit: median step 20.4 (beyond the rim) and 13.3 (rim-zone line).
-  STILL RED 20.10.2026 on both backends, `polish-villagers --section=adult-errands` on feat/1347-garment-rebuild with game code identical to main 12e60bb30: the same two river-water checks.
-  FINAL STATE: the far water continues the bank water's tone on BOTH backends and both checks are green there.
-  Test: `polish --section=adult-errands` on both backends; a Vitest on the layer the fix touches.
-  Refs: src/render/placeRiver.ts, scripts/verify/polish.mjs, point 568, point 1151.
-  Bundle: Dorfleben.
-  Criticality: medium — visible at every village river on the WebGL 2 fallback.
-
-- [ ] 1608. Water beyond the shore plate rim differs from the bank water
-  Source: finding 01.12.2026 from the same run: FAIL "the water beyond the plate's rim is the SAME water as the water at the bank (<= 12/255 per channel)" - middle capture: 14 clear steps.
-  Final state: the water beyond the plate rim matches the bank water within 12/255 per channel on both backends, or the check's capture is shown to be mis-staged and corrected.
-  Verifiable: the owning polish-villagers section green on WebGPU and WebGL 2.
-  Criticality: medium - a visible seam in river water would show in every village by a river.
-  Bundle: Dorfleben.
-
 - [ ] 1476. The rim water checks stay red after point 568 landed
   Source: owner 31.10.2026, landing point 1202. Point 568 landed (fb3132a95, phase-mean judging of the drifting streaks) and was ticked, but its four entries in scripts/render-verify-charges.mjs stayed, so the shipped-ledger unit test (`charges only points the work order still holds OPEN`) went red on main and stopped the 1202 landing gate.
   MEASURED 31.10.2026 at 9025afa7b (568 merged): `npm test -- polish-villagers --section=adult-errands` red on WebGPU AND WebGL 2, both rim checks — "the water beyond the plate's rim is the SAME water" (far 14/95/106 against near 31/85/95) and "the handover zone itself carries neither band's edge" (rim zone 8/87/100, median step 14.8: 9.5, 14.8, 21.3). Log: local/verify-logs/2026-10-31T12-34-50-156-polish-villagers.log.
@@ -116,6 +98,7 @@ put it is the mistake this line exists to stop.
   Charged 31.10.2026 (findings carrier, polish-villagers --section=adult-errands, WebGPU, 5f6679479, 1 of 10 runs): the jar-mouth check rotates — 'the jar's mouth is tipped under the water surface — mouth at 0.097 m, surface at -0.25 m (hand 0.107, feet 0, ground -0.348)'; not in the classified baseline. It blocks the same three-green proof, so it is named and fixed or charged here.
   Criticality: medium — a standing red on every adult-errands run.
   Bundle: Dorfleben
+  Absorbed 16.12.2026 from closed duplicate 1242: at 10b798dad WebGL 2 both rim checks green (7.4/4.7); WebGPU far band LIGHTER than the bank (far 96/115/111 vs near 62/94/97, mean step 33.5 over 12 phases; handover 10.1). Log: local/verify-logs/2026-12-16T11-56-22-477-polish-villagers.log.
 
 - [ ] 1243. Khartoum confluence: a straight-edged darker water wedge where the two Nile strips overlap
   SEEN 30.09.2026 in `11-worldmodel-khartoum-confluence` (world, landmark-frames) on BOTH WebGPU and
