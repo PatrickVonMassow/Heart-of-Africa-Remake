@@ -88,9 +88,24 @@ export function horizonCloseFade(pixelsPerTexel: number, startPx: number, endPx:
 
 // --- GPU side: the shared nodes ------------------------------------------------
 
+function configureHorizonTexture(texture: THREE.Texture): void {
+  texture.flipY = false
+  texture.premultiplyAlpha = false
+  texture.colorSpace = THREE.NoColorSpace
+  texture.generateMipmaps = false // ~6 km texels: the bird's-eye view magnifies them
+  texture.minFilter = THREE.LinearFilter
+  texture.magFilter = THREE.LinearFilter
+  texture.wrapS = THREE.ClampToEdgeWrapping
+  texture.wrapT = THREE.ClampToEdgeWrapping
+  texture.needsUpdate = true
+}
+
 function placeholder(): THREE.DataTexture {
   const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
-  t.needsUpdate = true
+  // The WebGPU builder emits textureLoad for nearest-filtered placeholders.
+  // Swapping in the loaded maps updates the bindings, so that shader would
+  // keep sampling whole texels. Compile for linear sampling from the start.
+  configureHorizonTexture(t)
   return t
 }
 
@@ -185,15 +200,7 @@ async function loadMap(name: string): Promise<THREE.Texture> {
   const res = await fetch(`${import.meta.env.BASE_URL}geodata/${name}.png`)
   if (!res.ok) throw new Error(`failed to load ${name}.png: HTTP ${res.status}`)
   const tex = new THREE.Texture(await decodeRaw(await res.blob()))
-  tex.flipY = false
-  tex.premultiplyAlpha = false
-  tex.colorSpace = THREE.NoColorSpace
-  tex.generateMipmaps = false // ~6 km texels: the bird's-eye view magnifies them
-  tex.minFilter = THREE.LinearFilter
-  tex.magFilter = THREE.LinearFilter
-  tex.wrapS = THREE.ClampToEdgeWrapping
-  tex.wrapT = THREE.ClampToEdgeWrapping
-  tex.needsUpdate = true
+  configureHorizonTexture(tex)
   return tex
 }
 

@@ -4,11 +4,13 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { LinearFilter, TextureNode } from 'three/webgpu'
 import {
   HORIZON_BOUNDS,
   HORIZON_MAP_SIZE,
   horizonCloseFade,
   horizonPixelsPerTexel,
+  horizonShadeNode,
   horizonShadowSoftnessDeg,
   horizonUniformValues,
   setHorizonMapsWanted,
@@ -49,6 +51,20 @@ describe('horizon map uniforms', () => {
 // Point 1531: the ~5.6 km texels showed as stair steps at a close zoom.
 describe('horizon shadow smoothing', () => {
   const h = balance.horizonMaps
+
+  it('uses linear sampling when both horizon maps are still placeholders', () => {
+    const maps = new Set<TextureNode>()
+    horizonShadeNode().traverse((node) => {
+      if (node instanceof TextureNode) maps.add(node)
+    })
+    expect(maps.size).toBe(2)
+    for (const { value } of maps) {
+      expect(value.image).toMatchObject({ width: 1, height: 1 })
+      expect(value.minFilter).toBe(LinearFilter)
+      expect(value.magFilter).toBe(LinearFilter)
+      expect(value.generateMipmaps).toBe(false)
+    }
+  })
 
   it('widen the soft edge with the relief exaggeration', () => {
     expect(horizonShadowSoftnessDeg(1.5, 1, 0.2)).toBeCloseTo(1.7, 12)
