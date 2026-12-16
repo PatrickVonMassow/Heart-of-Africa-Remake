@@ -797,12 +797,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1629": {
-      "at": "2026-12-04T04:07:57.618Z",
-      "why": "Agent finding, no user order; pre-existing settlement hitch behind the open performance orders",
-      "origin": "machine",
-      "place": "last"
-    },
     "1634": {
       "at": "2026-12-07T18:12:56.132Z",
       "why": "an unattributed suite red with no player report: it measures first and does not outrank the ready bundle work ahead of it",
@@ -874,6 +868,12 @@
       "why": "infra repair; game points stay ahead",
       "origin": "machine",
       "place": "last"
+    },
+    "1665": {
+      "at": "2026-12-16T06:05:35.735Z",
+      "why": "Aesthetic leg patch from the 1629 picture check; no gameplay blockade, so it waits behind the ranked work in the Dorfleben bundle",
+      "origin": "machine",
+      "place": "last"
     }
   },
   "boundary": {
@@ -884,7 +884,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-16T04:23:11.093Z",
+    "at": "2026-12-16T06:05:35.738Z",
     "points": [
       184,
       200,
@@ -1058,7 +1058,6 @@
       1626,
       1627,
       1628,
-      1629,
       1634,
       1635,
       1636,
@@ -1070,7 +1069,8 @@
       1654,
       1655,
       1660,
-      1662
+      1662,
+      1665
     ]
   }
 }
