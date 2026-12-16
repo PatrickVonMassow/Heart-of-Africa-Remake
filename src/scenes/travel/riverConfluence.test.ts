@@ -65,6 +65,46 @@ function worstInterpolationError(riverId: string, columns: number): number {
   return worst
 }
 
+/** Junction-row samples where the rendered (column-interpolated) junior is
+ *  see-through but no senior ribbon covers the point: inside a senior's
+ *  half-width of one of its axis samples and not past its straight-cut ends. */
+function uncoveredFadeSamples(riverId: string, columns: number): string[] {
+  const { axes, index, pairs } = setup()
+  const seniors = axes.filter((a) => pairs.has(`${riverId}|${a.id}`))
+  const covered = (lat: number, lon: number) => seniors.some(({ pts }) => {
+    const caps = axisCaps(pts)
+    const past = (p: { lat: number; lon: number }, c?: { lat: number; lon: number }) =>
+      !!c && (lat - p.lat) * c.lat + (lon - p.lon) * c.lon > 0
+    if (past(pts[0], caps.first) || past(pts[pts.length - 1], caps.last)) return false
+    return pts.some((p) => Math.hypot(p.lat - lat, p.lon - lon) < RIVER_WIDTH_DEG)
+  })
+  const pts = axes.find((a) => a.id === riverId)!.pts
+  const bad: string[] = []
+  for (let i = 0; i < pts.length; i++) {
+    if (Math.hypot(pts[i].lat - KHARTOUM.lat, pts[i].lon - KHARTOUM.lon) > 0.6) continue
+    const a = pts[Math.max(0, i - 1)]
+    const b = pts[Math.min(pts.length - 1, i + 1)]
+    let nLat = -(b.lon - a.lon)
+    let nLon = b.lat - a.lat
+    const inv = RIVER_WIDTH_DEG / (Math.hypot(nLat, nLon) || 1)
+    nLat *= inv
+    nLon *= inv
+    const left = { lat: pts[i].lat - nLat, lon: pts[i].lon - nLon }
+    const right = { lat: pts[i].lat + nLat, lon: pts[i].lon + nLon }
+    const cols = rowMergeFactors(left, right, columns, riverId, index, RIVER_WIDTH_DEG, pairs)
+    for (let s = 0; s <= 64; s++) {
+      const x = (s / 64) * columns
+      const c = Math.min(columns - 1, Math.floor(x))
+      const interp = cols[c] + (cols[c + 1] - cols[c]) * (x - c)
+      if (interp > 0.98) continue
+      const lat = left.lat + (right.lat - left.lat) * (s / 64)
+      const lon = left.lon + (right.lon - left.lon) * (s / 64)
+      if (!covered(lat, lon)) bad.push(`row ${i} t=${(s / 64).toFixed(2)} merge=${interp.toFixed(2)}`)
+    }
+  }
+  return bad
+}
+
 describe('Khartoum confluence merge field (point 1243)', () => {
   it('the Blue Nile yields to the White Nile and both yield to the Nile', () => {
     const { pairs } = setup()
@@ -77,9 +117,11 @@ describe('Khartoum confluence merge field (point 1243)', () => {
     expect(worstInterpolationError('blue-nile', 1)).toBeGreaterThan(0.4)
   })
 
-  it('the column vertices follow the true fade across every junction row', () => {
+  it('wherever a junior row is see-through, a senior ribbon lies underneath', () => {
+    // The ribbons are opaque, so a doubled overlap is invisible; what shows is
+    // sand under a faded junior with no senior water below it (pale lines).
     for (const id of ['blue-nile', 'white-nile']) {
-      expect(worstInterpolationError(id, RIBBON_COLUMNS)).toBeLessThan(0.2)
+      expect(uncoveredFadeSamples(id, RIBBON_COLUMNS)).toEqual([])
     }
   })
 })
@@ -93,7 +135,8 @@ describe('senior ribbon end (point 1243)', () => {
     const q = { lat: nile[0].lat + cap.lat * RIVER_WIDTH_DEG * 0.25, lon: nile[0].lon + cap.lon * RIVER_WIDTH_DEG * 0.25 }
     expect(mergeFactorAt(q.lat, q.lon, 'white-nile', index, RIVER_WIDTH_DEG, pairs)).toBe(1)
     // Just inside the head the Nile draws it, and the junior yields.
-    const r = { lat: nile[2].lat, lon: nile[2].lon }
+    const deepIn = nile.find((p) => Math.hypot(p.lat - nile[0].lat, p.lon - nile[0].lon) > RIVER_WIDTH_DEG * 0.6)!
+    const r = { lat: deepIn.lat, lon: deepIn.lon }
     expect(mergeFactorAt(r.lat, r.lon, 'white-nile', index, RIVER_WIDTH_DEG, pairs)).toBe(0)
   })
 })

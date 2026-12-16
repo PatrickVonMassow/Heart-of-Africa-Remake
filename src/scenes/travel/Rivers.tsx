@@ -409,7 +409,10 @@ function createRiverMaterial(): THREE.MeshStandardNodeMaterial {
     // the sheet's shore foam (the Rosetta mouth). Its colour still slides to
     // the sea tone, so the hand-over at the waterline stays seamless.
     const sheetHere = seaSheetCover(positionWorld.x.div(10), positionWorld.z.negate().div(10))
-    m.opacityNode = merge.mul(seaFade.mul(sheetHere).oneMinus()).mul(0.9)
+    // Point 1243: full opacity inside the ribbon. At 0.9 a single strip let
+    // 10 % sand through and two overlapping strips only 1 %, so every overlap
+    // (the Khartoum confluence) read as a darker, straight-edged wedge.
+    m.opacityNode = merge.mul(seaFade.mul(sheetHere).oneMinus())
     m.roughnessNode = foam.mul(0.6).add(0.12)
     return m
   }

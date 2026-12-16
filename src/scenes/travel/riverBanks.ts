@@ -65,13 +65,17 @@ export function buildBankIndex(samples: ReadonlyArray<BankAxisSample>): BankInde
 // (a per-vertex opacity factor, interpolated across the quads, so the
 // hand-over is a smooth crossfade rather than a seam).
 
-/** Merge fade edges, as fractions of the channel half-width, centred on the
- *  senior's waterline (point 1243): a fade that ended inside it alpha-doubled
- *  a dark seam along the senior's straight edge. */
-const MERGE_FADE_INNER = 0.75
-const MERGE_FADE_OUTER = 1.1
-/** Distance added per degree a point lies past a senior's ribbon end. */
-const CAP_OVERSHOOT_GAIN = 4
+/** Merge fade edges, as fractions of the channel half-width. The ribbons are
+ *  opaque (point 1243), so a doubled overlap shows no seam, while any fade
+ *  past the senior's waterline let sand through as a pale line: the junior
+ *  must be fully opaque before the senior's edge. */
+const MERGE_FADE_INNER = 0.55
+const MERGE_FADE_OUTER = 0.95
+/** Distance added per degree a point lies past a senior's ribbon end, and
+ *  how far inside that end (fraction of the half-width) the junior is
+ *  already back to full water, so no pale sliver opens behind the cut. */
+const CAP_OVERSHOOT_GAIN = 12
+const CAP_INSET = 0.3
 
 /**
  * Which arm of each junction pair yields (pure, data-driven): a river whose
@@ -140,7 +144,7 @@ export function mergeFactorAt(
     for (let dj = -1; dj <= 1; dj++) {
       for (const s of index.get(`${ci + di},${cj + dj}`) ?? []) {
         if (!s.cap) continue
-        const e = (lat - s.lat) * s.cap.lat + (lon - s.lon) * s.cap.lon
+        const e = (lat - s.lat) * s.cap.lat + (lon - s.lon) * s.cap.lon + bandDeg * CAP_INSET
         if (e > 0) beyond.set(s.riverId, Math.max(beyond.get(s.riverId) ?? 0, e))
       }
     }
