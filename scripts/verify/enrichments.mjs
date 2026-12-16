@@ -12883,10 +12883,9 @@ if (section('solar-sun')) {
 }
 
 // Horizon maps (design.md §2.7 "The land shades itself", point 346): at a
-// massif under the 16:00 June sun the ground in its lee reads darker in PIXELS
-// than the ground on its sun-facing side in the same elevation band — and that
-// contrast goes flat when the level steps to low, where the maps are neither
-// fetched nor applied. Judged on the image, never on the flag.
+// massif under the 16:00 June sun the horizon terms deepen the shade in the lee
+// at Medium and have no effect at Low. Compare each preset to itself with the
+// horizon terms zeroed, using the rendered pixels.
 if (section('horizon-maps')) {
   const backend = (n) => (VERIFY_GL === 'webgl' ? `${n}-webgl2` : n)
   const PEAK = { lat: -3.07, lon: 37.35 } // Kilimanjaro: an isolated massif over a lowland plain
@@ -12989,31 +12988,32 @@ if (section('horizon-maps')) {
     const lee = acc.lee[1] ? acc.lee[0] / acc.lee[1] : NaN
     return { sun, lee, nSun: acc.sun[1], nLee: acc.lee[1], ratio: lee / sun }
   }
+  const hz = await page.evaluate(() => ({ ...window.__balance.horizonMaps }))
+  const setHz = async (patch) => {
+    await page.evaluate((p) => {
+      Object.assign(window.__balance.horizonMaps, p)
+      window.__game.getState().bumpBalance()
+    }, patch)
+    await page.waitForFunction((p) => window.__horizonMaps?.shadowStrength === p.shadowStrength && window.__horizonMaps?.closeFadeStartPx === p.closeFadeStartPx, { shadowStrength: hz.shadowStrength, closeFadeStartPx: hz.closeFadeStartPx, ...patch }, { timeout: 30000 })
+  }
+  const ZERO = { shadowStrength: 0, skyOcclusionStrength: 0 }
+
   await shot(backend('346-horizon-medium'), { world: PEAK, label: 'Kilimanjaro on 21 June at 16:00, horizon maps on (medium)' })
   const med = await read('medium')
-  // The ISOLATED comparison (cross-review): same level, same pipeline — only the
-  // horizon terms are zeroed through the debug balance, so ordinary shadows,
-  // bloom, refinement and resolution are identical in both frames.
-  const saved = await page.evaluate(() => {
-    const h = window.__balance.horizonMaps
-    const was = { shadowStrength: h.shadowStrength, skyOcclusionStrength: h.skyOcclusionStrength }
-    h.shadowStrength = 0
-    h.skyOcclusionStrength = 0
-    window.__game.getState().bumpBalance()
-    return was
-  })
-  await page.waitForFunction(() => window.__horizonMaps?.shadowStrength === 0 && window.__horizonMaps?.enabled === 1, null, { timeout: 30000 })
+  await setHz(ZERO)
   await shot(backend('346-horizon-medium-off'), { world: PEAK, label: 'Kilimanjaro on 21 June at 16:00, medium with the horizon terms zeroed' })
   const off = await read('medium, horizon terms zeroed')
-  await page.evaluate((was) => {
-    Object.assign(window.__balance.horizonMaps, was)
-    window.__game.getState().bumpBalance()
-  }, saved)
+  await setHz(hz)
   await page.evaluate(() => window.__ui.getState().setDetailLevel('low'))
   await page.waitForFunction(() => window.__horizonMaps?.enabled === 0, null, { timeout: 30000 })
   await shot(backend('346-horizon-low'), { world: PEAK, label: 'Kilimanjaro on 21 June at 16:00, low level: no horizon maps' })
   const low = await read('low')
-  const frames = { med, off, low }
+  // Low changes terrain detail and lighting too. Its own zero-strength
+  // reference isolates the horizon effect from those preset differences.
+  await setHz(ZERO)
+  const lowOff = await read('low, horizon terms zeroed')
+  await setHz(hz)
+  const frames = { med, off, low, lowOff }
   check(
     'horizon maps: both sides of the massif are in frame in the shared elevation band',
     Object.values(frames).every((f) => f.nSun >= 6 && f.nLee >= 6),
@@ -13026,8 +13026,8 @@ if (section('horizon-maps')) {
   )
   check(
     'horizon maps: at low the lee shows no horizon darkening against the sun side',
-    low.ratio >= off.ratio * 0.95,
-    JSON.stringify({ low, off, lowVsOff: +(low.ratio / off.ratio).toFixed(3) }),
+    low.ratio >= lowOff.ratio * 0.95,
+    JSON.stringify({ low, lowOff, lowVsOff: +(low.ratio / lowOff.ratio).toFixed(3) }),
   )
   await page.evaluate(() => window.__ui.getState().setDetailLevel('medium'))
 
@@ -13065,14 +13065,6 @@ if (section('horizon-maps')) {
     }
     return out
   }
-  const hz = await page.evaluate(() => ({ ...window.__balance.horizonMaps }))
-  const setHz = async (patch) => {
-    await page.evaluate((p) => {
-      Object.assign(window.__balance.horizonMaps, p)
-      window.__game.getState().bumpBalance()
-    }, patch)
-    await page.waitForFunction((p) => window.__horizonMaps?.shadowStrength === p.shadowStrength && window.__horizonMaps?.closeFadeStartPx === p.closeFadeStartPx, { shadowStrength: hz.shadowStrength, closeFadeStartPx: hz.closeFadeStartPx, ...patch }, { timeout: 30000 })
-  }
   // Mean absolute luma change on land the horizon terms make.
   const effect = (a, b) => {
     let s = 0
@@ -13084,7 +13076,6 @@ if (section('horizon-maps')) {
     }
     return +(s / Math.max(1, land)).toFixed(3)
   }
-  const ZERO = { shadowStrength: 0, skyOcclusionStrength: 0 }
   const NO_FADE = { closeFadeStartPx: 1e6, closeFadeEndPx: 2e6 }
   // Animation (water edge, cloud shadows, the traveller idling) adds positive
   // error to every difference and does not cancel between pairs (cross-review):
