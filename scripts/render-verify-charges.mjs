@@ -982,6 +982,26 @@ export const RED_CHARGES = [
       'green at 8c4566d9f the same day, so intermittent and not that branch\'s.',
   },
   {
+    point: 1666,
+    suite: 'polish-villagers',
+    backend: 'webgl',
+    kind: 'check',
+    match: /setting-off errand adult stands on land or wades with the water over the feet/i,
+    why:
+      'The same intermittent set-off red on WebGL 2: red at 7c6a9254b (1476 branch, 16.12.2026 ' +
+      '16:40 UTC), green in the two runs after it, so not that branch\'s.',
+  },
+  {
+    point: 1382,
+    suite: 'polish-villagers',
+    backend: 'webgl',
+    kind: 'check',
+    match: /and he is still under it at the shutter, rather than having set it down/i,
+    why:
+      'The same intermittent carrier red on WebGL 2: red at 7c6a9254b (1476 branch, 16.12.2026 ' +
+      '16:45 UTC, carrying none 13.95 m on), green in the run after it, so not that branch\'s.',
+  },
+  {
     point: 570,
     suite: 'polish-children',
     backend: 'webgl',
