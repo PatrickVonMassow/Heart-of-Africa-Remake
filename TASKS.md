@@ -88,26 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1578. The first place visit trips the WebGPU render-pipeline-leak assertion
-  Source: full WebGPU `enrichments` on main f284145f0, 23.11.2026 19:55-20:29 Berlin
-  (`local/verify-logs/2026-11-23T18-55-53-945-enrichments.log`), filed via the findings carrier.
-  THE RED. The dev assertion `[ASSERT] render-pipeline-leak` reads "pipelines after place visit 1:
-  12 -> 77 (+65, allowed +24); net growth over all visits 65 (allowed 72)", which fails
-  'no console errors' in the sections `solar-sun`, `horizon-maps` and `eye-adaptation-glare`.
-  Commits since da12426 touched only travel wildlife (points 1205, 1229), not the place scene, so
-  it is either an older regression or a first-visit warm-up the +24 budget does not cover.
-  Final state:
-  - Measured which pipelines the first place visit adds (`renderLeak.ts` instrumentation, WebGPU).
-  - Either the leak is fixed at its source, or the first-visit budget is re-derived from that
-    evidence (a warm-up named pipeline by pipeline), with no wider tolerance than measured.
-  - `enrichments` sections `solar-sun`, `horizon-maps`, `eye-adaptation-glare` green on WebGPU;
-    the red charged/closed in `render-verify-guard --status`.
-  Tests: the existing dev assertion and the `enrichments` sections; a Vitest case only if the
-  budget derivation moves into code.
-  Bundle: Testinfrastruktur.
-  Criticality: medium — a dev-assertion red that blocks render-verify-guard for 1205/1229; player
-  impact unmeasured (a real leak would grow GPU memory per place visit).
-
 - [ ] 1590. Errand water carrier sets off standing on the river surface
   Source: finding 25.11.2026 from the picture check of point 1587 (feat/1587-resume-knee-steps 5aae342d1/ebf527500), captures verification/1582-set-off-1..4{,-webgl2}.png, both backends identical: the adult filmed setting off from her errand stop at the Bambara village bank stands and walks on the open river surface a few metres out from the brown bank, feet on the water plane. design.md §19.5: water is for crossing, not for lingering. Not caused by 1587 (knee-only change).
   Final state: the errand stop and the walk from it lie on land (or the villager visibly wades with the water plane covering the feet, if the stop is a designed wading stand); no villager stands on top of the water surface.
