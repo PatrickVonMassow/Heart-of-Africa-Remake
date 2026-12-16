@@ -13,6 +13,21 @@ export interface BankAxisSample {
   index: number
   lat: number
   lon: number
+  /** Outward unit direction (lat, lon) at an axis END sample: the ribbon is
+   *  cut straight there, so no water lies beyond that line (point 1243). */
+  cap?: { lat: number; lon: number }
+}
+
+/** The outward cap directions for a river's first and last axis samples. */
+export function axisCaps(
+  pts: ReadonlyArray<{ lat: number; lon: number }>,
+): { first?: { lat: number; lon: number }; last?: { lat: number; lon: number } } {
+  if (pts.length < 2) return {}
+  const unit = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
+    const l = Math.hypot(b.lat - a.lat, b.lon - a.lon) || 1
+    return { lat: (b.lat - a.lat) / l, lon: (b.lon - a.lon) / l }
+  }
+  return { first: unit(pts[1], pts[0]), last: unit(pts[pts.length - 2], pts[pts.length - 1]) }
 }
 
 /** How far beyond the ribbon edge the land probe sits, in degrees. */
@@ -50,10 +65,17 @@ export function buildBankIndex(samples: ReadonlyArray<BankAxisSample>): BankInde
 // (a per-vertex opacity factor, interpolated across the quads, so the
 // hand-over is a smooth crossfade rather than a seam).
 
-/** Merge fade edges, as fractions of the channel half-width: fully faded well
- *  inside the senior channel, fully opaque just inside its waterline. */
-const MERGE_FADE_INNER = 0.35
+/** Merge fade edges, as fractions of the channel half-width. The ribbons are
+ *  opaque (point 1243), so a doubled overlap shows no seam, while any fade
+ *  past the senior's waterline let sand through as a pale line: the junior
+ *  must be fully opaque before the senior's edge. */
+const MERGE_FADE_INNER = 0.55
 const MERGE_FADE_OUTER = 0.95
+/** Distance added per degree a point lies past a senior's ribbon end, and
+ *  how far inside that end (fraction of the half-width) the junior is
+ *  already back to full water, so no pale sliver opens behind the cut. */
+const CAP_OVERSHOOT_GAIN = 12
+const CAP_INSET = 0.3
 
 /**
  * Which arm of each junction pair yields (pure, data-driven): a river whose
@@ -112,18 +134,66 @@ export function mergeFactorAt(
   const ci = Math.round(lat / BANK_GRID_DEG)
   const cj = Math.round(lon / BANK_GRID_DEG)
   let dmin = Infinity
+  // A senior draws nothing beyond its straight-cut ribbon end, so a point past
+  // its cap line is outside its water however close the end sample is — the
+  // juniors keep that water (point 1243: the hole at the Nile's Khartoum head).
+  // The overshoot grows the distance steeply but continuously, so the column
+  // interpolation sees no step.
+  const beyond = new Map<string, number>()
+  for (let di = -1; di <= 1; di++) {
+    for (let dj = -1; dj <= 1; dj++) {
+      for (const s of index.get(`${ci + di},${cj + dj}`) ?? []) {
+        if (!s.cap) continue
+        const e = (lat - s.lat) * s.cap.lat + (lon - s.lon) * s.cap.lon + bandDeg * CAP_INSET
+        if (e > 0) beyond.set(s.riverId, Math.max(beyond.get(s.riverId) ?? 0, e))
+      }
+    }
+  }
   for (let di = -1; di <= 1; di++) {
     for (let dj = -1; dj <= 1; dj++) {
       const cell = index.get(`${ci + di},${cj + dj}`)
       if (!cell) continue
       for (const s of cell) {
         if (s.riverId === selfId || !juniorPairs.has(`${selfId}|${s.riverId}`)) continue
-        const d = Math.hypot(s.lat - lat, s.lon - lon)
+        const d = Math.hypot(s.lat - lat, s.lon - lon) + CAP_OVERSHOOT_GAIN * (beyond.get(s.riverId) ?? 0)
         if (d < dmin) dmin = d
       }
     }
   }
   return sstep(bandDeg * MERGE_FADE_INNER, bandDeg * MERGE_FADE_OUTER, dmin)
+}
+
+/** Quads across the ribbon width (point 1243). With only the two edge
+ *  vertices, a junior arm's merge factor was interpolated linearly from one
+ *  bank to the other: at Khartoum the Blue Nile's far half stayed
+ *  half-transparent and its near half alpha-doubled the White Nile, a
+ *  straight-edged wedge. Columns let the per-vertex fade follow the senior
+ *  band's curved boundary. */
+export const RIBBON_COLUMNS = 12
+
+/**
+ * Merge factors at the RIBBON_COLUMNS + 1 vertices of one ribbon row, from
+ * the left edge (t = 0) to the right edge (t = 1), linear in lat/lon.
+ */
+export function rowMergeFactors(
+  left: { lat: number; lon: number },
+  right: { lat: number; lon: number },
+  columns: number,
+  selfId: string,
+  index: BankIndex,
+  bandDeg: number,
+  juniorPairs: ReadonlySet<string>,
+): number[] {
+  const out: number[] = []
+  for (let c = 0; c <= columns; c++) {
+    const t = c / columns
+    out.push(mergeFactorAt(
+      left.lat + (right.lat - left.lat) * t,
+      left.lon + (right.lon - left.lon) * t,
+      selfId, index, bandDeg, juniorPairs,
+    ))
+  }
+  return out
 }
 
 /**

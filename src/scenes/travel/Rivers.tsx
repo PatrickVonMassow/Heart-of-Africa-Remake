@@ -58,7 +58,9 @@ import {
   edgeIsInterior,
   buildBankIndex,
   buildJuniorPairs,
-  mergeFactorAt,
+  rowMergeFactors,
+  axisCaps,
+  RIBBON_COLUMNS,
   BANK_PROBE_DEG,
   type BankAxisSample,
 } from './riverBanks'
@@ -116,7 +118,11 @@ function buildRivers(seed: number): {
   const built = RIVERS_DATA.map((river) => ({ river, rows: riverAxisRows(river, seed) }))
   const bankSamples: BankAxisSample[] = []
   for (const { river, rows } of built) {
-    rows.forEach((p, i) => bankSamples.push({ riverId: river.id, index: i, lat: p.lat, lon: p.lon }))
+    const caps = axisCaps(rows)
+    rows.forEach((p, i) => bankSamples.push({
+      riverId: river.id, index: i, lat: p.lat, lon: p.lon,
+      cap: i === 0 ? caps.first : i === rows.length - 1 ? caps.last : undefined,
+    }))
   }
   const bankIndex = buildBankIndex(bankSamples)
   // Point 233: at each junction exactly one arm draws the shared water — the
@@ -244,14 +250,10 @@ function buildRivers(seed: number): {
       px *= inv
       pz *= inv
       const vi = positions.length / 3
-      positions.push(world[i].x - px, surf[i], world[i].z - pz, world[i].x + px, surf[i], world[i].z + pz)
-      uvs.push(arc, 0, arc, 1)
       const f = flowAt(i)
-      flows.push(f, f)
       // Sea rows never ride the flood (point 234): the mouth bridge must
       // stay under the sea sheet at flood peak.
       const fk = river.id === 'nile' && !isOcean ? 1 : 0
-      floodK.push(fk, fk)
       // A mouth-bridge vertex sits in the sea: no real bank, and it must not count
       // as an interior edge (the bank/foam metric stays about land banks only).
       const bankL = isOcean ? 0 : bankAt(world[i].x - px * PROBE, world[i].z - pz * PROBE, i)
@@ -259,17 +261,33 @@ function buildRivers(seed: number): {
       // The interior-edge metric counts every edge whose outside probe is not a
       // land bank — a junction band, a lake or the ocean beside the ribbon.
       if (!isOcean) interiorEdges += (1 - bankL) + (1 - bankR)
-      banks.push(bankL, bankR)
       // Point 233: per-vertex junction hand-over — a junior arm's water fades
       // out inside its senior partner's band so the shared region blends once.
-      const qL = worldToLatLon(world[i].x - px, world[i].z - pz)
-      const qR = worldToLatLon(world[i].x + px, world[i].z + pz)
-      merges.push(
-        mergeFactorAt(qL.lat, qL.lon, river.id, bankIndex, RIVER_WIDTH_DEG, juniorPairs),
-        mergeFactorAt(qR.lat, qR.lon, river.id, bankIndex, RIVER_WIDTH_DEG, juniorPairs),
+      // Point 1243: sampled at every column, not only at the two edges.
+      const rowMerges = rowMergeFactors(
+        worldToLatLon(world[i].x - px, world[i].z - pz),
+        worldToLatLon(world[i].x + px, world[i].z + pz),
+        RIBBON_COLUMNS, river.id, bankIndex, RIVER_WIDTH_DEG, juniorPairs,
       )
-      seaFades.push(seaness[i], seaness[i])
-      if (plan.connected[i]) indices.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1)
+      for (let c = 0; c <= RIBBON_COLUMNS; c++) {
+        const t = c / RIBBON_COLUMNS
+        const k = 2 * t - 1
+        positions.push(world[i].x + px * k, surf[i], world[i].z + pz * k)
+        uvs.push(arc, t)
+        flows.push(f)
+        floodK.push(fk)
+        // Foam is gated to the edges by the uv distance, so a linear bank
+        // value across the interior columns only matters at each edge.
+        banks.push(bankL + (bankR - bankL) * t)
+        merges.push(rowMerges[c])
+        seaFades.push(seaness[i])
+      }
+      if (plan.connected[i]) {
+        const prev = vi - (RIBBON_COLUMNS + 1)
+        for (let c = 0; c < RIBBON_COLUMNS; c++) {
+          indices.push(prev + c, vi + c, prev + c + 1, prev + c + 1, vi + c, vi + c + 1)
+        }
+      }
     }
     report[river.id] = { strips: plan.strips, buried, interiorEdges }
   }
@@ -391,7 +409,10 @@ function createRiverMaterial(): THREE.MeshStandardNodeMaterial {
     // the sheet's shore foam (the Rosetta mouth). Its colour still slides to
     // the sea tone, so the hand-over at the waterline stays seamless.
     const sheetHere = seaSheetCover(positionWorld.x.div(10), positionWorld.z.negate().div(10))
-    m.opacityNode = merge.mul(seaFade.mul(sheetHere).oneMinus()).mul(0.9)
+    // Point 1243: full opacity inside the ribbon. At 0.9 a single strip let
+    // 10 % sand through and two overlapping strips only 1 %, so every overlap
+    // (the Khartoum confluence) read as a darker, straight-edged wedge.
+    m.opacityNode = merge.mul(seaFade.mul(sheetHere).oneMinus())
     m.roughnessNode = foam.mul(0.6).add(0.12)
     return m
   }
