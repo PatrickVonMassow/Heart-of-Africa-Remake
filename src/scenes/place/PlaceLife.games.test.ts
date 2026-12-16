@@ -11,6 +11,7 @@ import { playRockFlank } from './playRockSurface'
 import { createTagGame, stepTagGame } from './tagGame'
 import { createBankGame, openVisitAtBank } from './bankGame'
 import { PORT_TALKERS, VILLAGE_SPOTS, villageAdultStations, villageHasWell } from './lifeSpots'
+import { bankFillExit } from './riverBank'
 
 // Execute the production component's composition without mounting the WebGPU
 // renderer. Its memo and JSX stay real; child components remain opaque elements.
@@ -31,7 +32,7 @@ const deps = {
   useGame: () => 0, placeById: () => null, createInhabitantSet: () => ({}),
   SpeechFloor: class {}, placePlayerPosition: {}, useUnplacedInhabitantWatch: () => {},
   balance, devAssert, climbBoulder, playRockFlank,
-  villageAdultStations, villageHasWell, PORT_TALKERS, VILLAGE_SPOTS,
+  villageAdultStations, villageHasWell, PORT_TALKERS, VILLAGE_SPOTS, bankFillExit,
 }
 const compose = new Function(...Object.keys(deps), ts.transpile(component, {
   target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React,

@@ -85,8 +85,8 @@ import { escapeToFree, nudgeWhere, PLAYER_RADIUS, resolveMove, spawnPointFree, s
 import { utteranceOf } from '../../communication/lexicon'
 import { insidePlace, type ObservedGround } from './boundary'
 import { playRockFlank } from './playRockSurface'
-import { BANK_WATER_DROP, standsOnGroundPlate, type PlaceRiverBank } from './riverBank'
-import { JAR_HEIGHT, fillJarPlacement, fillRings } from './fillJar'
+import { BANK_WATER_DROP, bankFillExit, standsOnGroundPlate, type PlaceRiverBank } from './riverBank'
+import { JAR_HEIGHT, fillJarPlacement, fillRings, wadeRing } from './fillJar'
 import { LIFT_SETTLE, jarLiftShare, placeLiftedJar, stepJarLift, type JarRest } from './jarLift'
 import {
   SPARE_JAR_LOCAL, aimFromShoulder, standJarLocal, toFigureFrame, standToWorld, standYaw, takeJarTravel, takePose,
@@ -3304,6 +3304,9 @@ function ErrandVillagers({
   /** The fill's rings on the water, and whether they are up (read by the probe). */
   const fillRingMeshes = useRef<Array<THREE.Mesh | null>>([])
   const fillRingShown = useRef(false)
+  /** One ring per villager at the surface round its legs while it stands in
+   *  the shallows (point 1590). */
+  const wadeRingMeshes = useRef<Array<THREE.Mesh | null>>([])
   const digTools = useRef<Array<THREE.Object3D | null>>([])
   /** What each figure's hands are doing, for the glTF body's clips. */
   const works = useRef<Array<RefObject<FigureWork>>>([])
@@ -3968,6 +3971,19 @@ function ErrandVillagers({
       ;(mesh.material as THREE.MeshBasicMaterial).opacity = ring.opacity
     })
 
+    // A villager standing in the shallows shows the waterline at its legs
+    // (point 1590): the near-opaque surface alone read as standing ON it.
+    wadeRingMeshes.current.forEach((mesh, i) => {
+      const p = people[i]
+      if (!mesh) return
+      const ring = p ? wadeRing(-BANK_WATER_DROP - groundHeight(p.x, p.z)) : null
+      mesh.visible = !!ring
+      if (!ring || !p) return
+      mesh.position.set(p.x, -BANK_WATER_DROP + FILL_RING_LIFT, p.z)
+      mesh.scale.setScalar(ring.radius)
+      ;(mesh.material as THREE.MeshBasicMaterial).opacity = ring.opacity
+    })
+
     for (const said of work.emitted) {
       // The speaker turns to what he is talking about as he says it: a word
       // thrown over a shoulder at nothing reads as nothing at all. The word and
@@ -4098,6 +4114,7 @@ function ErrandVillagers({
         waterHead: geography.waterHead,
         waterFoot: geography.waterFoot,
         waterFill: geography.waterFill,
+        waterExit: geography.waterExit ?? null,
         waterStand: geography.waterStand,
         digSites: geography.digSites.map((d) => ({ ...d })),
       },
@@ -4158,7 +4175,7 @@ function ErrandVillagers({
               ? Math.min(1, task.dug / balance.bankFillSeconds)
               : null,
           yaw: yaws.current[i] ?? 0,
-          drawn: { squatY: g ? g.scale.y : null, handY, headAspect, mouthY, feetY: g ? g.position.y : null, groundY: groundHeight(p.x, p.z), gait, speed },
+          drawn: { squatY: g ? g.scale.y : null, handY, headAspect, mouthY, feetY: g ? g.position.y : null, groundY: groundHeight(p.x, p.z), wadeRing: wadeRingMeshes.current[i]?.visible ?? null, gait, speed },
           carry: carryOf(work, i),
           // how far a full jar has come up from his hand onto his head (jarLift.ts)
           lift: liftShares.current[i]?.current ?? 1,
@@ -4317,6 +4334,22 @@ function ErrandVillagers({
           <meshBasicMaterial color={FILL_RING_COLOR} transparent opacity={0} depthWrite={false} />
         </mesh>
       ))}
+      {people.map((_, i) => (
+        <mesh
+          key={`wade-ring-${i}`}
+          name="wade-ring"
+          visible={false}
+          rotation={[-Math.PI / 2, 0, 0]}
+          renderOrder={2}
+          ref={(el) => {
+            wadeRingMeshes.current[i] = el
+          }}
+        >
+          {/* Unit collar, scaled to the ring's radius by the frame loop. */}
+          <ringGeometry args={[WADE_RING_INNER, 1, 32]} />
+          <meshBasicMaterial color={FILL_RING_COLOR} transparent opacity={0} depthWrite={false} />
+        </mesh>
+      ))}
     </>
   )
 }
@@ -4348,6 +4381,9 @@ const JAR_BASE_R = 0.13
 /** The fill ring's band width as a fraction of its radius, its lift over the
  *  surface against z-fighting (m), and its colour: the river's own foam. */
 const FILL_RING_WIDTH = 0.16
+/** The wade ripple's inner edge as a fraction of its radius (art constant):
+ *  a band about 3 cm wide, a line on the water rather than a disc. */
+const WADE_RING_INNER = 0.85
 const FILL_RING_LIFT = 0.012
 const FILL_RING_COLOR = RIVER_WATER_TONES.foam
 /** How far below the rim the water stands in a full jar: brim-full. */
@@ -4801,10 +4837,11 @@ export function PlaceLife({
       waterHead: waterPath ? { x: waterPath.head.x, z: waterPath.head.z } : null,
       waterFoot: waterPath ? { x: waterPath.foot.x, z: waterPath.foot.z } : null,
       waterFill: waterPath ? { x: waterPath.fill.x, z: waterPath.fill.z } : null,
+      waterExit: waterPath && bank ? bankFillExit(bank, waterPath.fill) : null,
       waterStand: waterStand ? { x: waterStand.x, z: waterStand.z } : null,
       digSites,
     }),
-    [waterPath, waterStand, digSites],
+    [waterPath, waterStand, digSites, bank],
   )
 
   // WHERE they play comes from the LAYOUT (work-order 688): far enough from

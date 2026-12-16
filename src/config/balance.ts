@@ -88,6 +88,17 @@ interface BalanceConfig {
     /** Opacity of a newborn ring at the full dip; it fades as it spreads. */
     opacity: number
   }
+  /** The ring the surface shows round a villager's legs while the ground under
+   *  him lies below the water plane (point 1590): without it a figure standing
+   *  in the near-opaque shallows reads as standing ON the water. */
+  bankWadeRing: {
+    /** Outer radius round the figure's centre (m). */
+    radius: number
+    /** Opacity once the water is `fullDepth` deep or deeper. */
+    opacity: number
+    /** Depth (m) at which the ring reaches full opacity; it fades in below. */
+    fullDepth: number
+  }
   /** How far past the settlement's waterline the landscape backdrop turns map
    *  LAND into water, filling the gap between the drawn river and the map's
    *  own river course (work-order 1250), in place metres. */
@@ -112,6 +123,10 @@ interface BalanceConfig {
   /** Arrival tolerance at the fill spot in the river (work-order 1117), so the
    *  carrier dips ankle-deep rather than from the dry edge. */
   bankFillArrivalRadius: number
+  /** The carrier's first stop after the fill (point 1590): straight inland
+   *  from the fill spot to `inland` metres short of the waterline, reached
+   *  within `arrivalRadius`, before he turns for the stand. */
+  bankFillExit: { inland: number; arrivalRadius: number }
   /** The settlement edge painted on the ground (design.md §2.6, point 352/488):
    *  where the swept, trodden ground gives way to open land. The band's PLACE is
    *  never configured — it sits at the boundary the leave check reads
@@ -1929,6 +1944,10 @@ export const balance: BalanceConfig = {
   // mouth's own size to about a metre across in 0.9 s, so the 1.4 s fill shows
   // a ring born and a ring spreading.
   bankFillRing: { count: 2, period: 0.9, startRadius: 0.16, endRadius: 0.55, opacity: 0.55 },
+  // Calibratable (point 1590): a thin, faint ripple just round the two legs,
+  // at full strength from 6 cm of water. The surface itself cuts the legs off;
+  // the 0.26 m / 0.6 collar of the first try read as a white plate under them.
+  bankWadeRing: { radius: 0.2, opacity: 0.28, fullDepth: 0.06 },
   // Calibratable (work-order 1250): at the Bambara village the map's Niger
   // begins 5-29 m past the drawn waterline along the visible bank; 40 m covers
   // that gap with room, and a map river further off is left alone.
@@ -1953,6 +1972,10 @@ export const balance: BalanceConfig = {
   // Calibratable (work-order 1117): the fill spot lies only ~0.5 m past the
   // waterline, so the generic 1.1 m let the carrier dip from dry ground.
   bankFillArrivalRadius: 0.2,
+  // Calibratable (point 1590): back up to the top of the bank (the plate edge
+  // lies BANK_SHORE_HALF = 1.2 m inland of the waterline) before turning for the
+  // stand, released within 0.35 m so the step out reads as a step out.
+  bankFillExit: { inland: 1.2, arrivalRadius: 0.35 },
   placeEdgeBand: {
     // Calibratable: ~8 m of give-way at a slightly softened 0.8 strength —
     // tuned by the operator in play on 27.08.2026: the wider, gentler ramp

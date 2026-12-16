@@ -2376,22 +2376,44 @@ if (section('adult-errands')) {
         .then(() => true)
         .catch(() => false)
       check('the filmed errand adult sets off from its stop (point 1582)', setOff)
+      const legs = []
       for (const k of setOff ? [1, 2, 3, 4] : []) {
         await freezeLife(true)
         await page.evaluate(place, { a: anchor, s: side })
         const at = await page.evaluate((i) => {
           const v = window.__placeErrands().villagers[i]
-          return { x: v.x, z: v.z, gait: v.drawn.gait, speed: v.drawn.speed }
+          const r = window.__placeRiver ? window.__placeRiver() : null
+          const out = r ? v.x * r.normal.x + v.z * r.normal.z : null
+          const along = r ? v.x * r.downstream.x + v.z * r.downstream.z : null
+          return { x: v.x, z: v.z, gait: v.drawn.gait, speed: v.drawn.speed, feetY: v.drawn.feetY, groundY: v.drawn.groundY, out, along, waterline: r ? r.distance : null, walkEdge: r ? r.walkEdge : null, wadeRing: v.drawn.wadeRing }
         }, starter)
         const g = at.gait ? `walk ${at.gait.walk.toFixed(2)}` : 'no gait'
-        const label = `set-off capture ${k}/4: errand adult #${starter} (frame centre, camera 4 m off its flank at its stop) setting off — speed ${(at.speed ?? 0).toFixed(2)} m/s, ${g}, ${Math.hypot(at.x - anchor.x, at.z - anchor.z).toFixed(2)} m from the stop`
+        const y = (n) => (n == null ? '?' : n.toFixed(2))
+        const label = `set-off capture ${k}/4: errand adult #${starter} (frame centre, camera 4 m off its flank at its stop) setting off — speed ${(at.speed ?? 0).toFixed(2)} m/s, ${g}, ${Math.hypot(at.x - anchor.x, at.z - anchor.z).toFixed(2)} m from the stop, at (${at.x.toFixed(2)}, ${at.z.toFixed(2)}), feet y ${y(at.feetY)}, ground y ${y(at.groundY)}, ${y(at.out)} m out / ${y(at.along)} m along the bank (waterline ${y(at.waterline)}, plate edge ${y(at.walkEdge)})`
         console.log(label)
+        legs.push(at)
+        // Point 1590: no villager stands ON the water. Feet above the -0.25 m
+        // plane need land under them; feet below it need 5 cm of water over them
+        // and the wade ring showing the waterline at the legs.
+        const surface = -0.25
+        const onLand = at.groundY != null && at.groundY >= surface - 0.01
+        const covered = at.feetY != null && at.feetY <= surface - 0.05 && at.wadeRing === true
+        check(`the setting-off errand adult stands on land or wades with the water over the feet (point 1590) — ${label}`, onLand || covered)
         try {
           await frame(`1582-set-off-${k}${VERIFY_GL === 'webgl' ? '-webgl2' : ''}`, { local: { x: at.x, y: 0.9, z: at.z }, label })
         } finally {
           await freezeLife(false)
         }
         if (k < 4) await nextFrames(7)
+      }
+      // Point 1590: a set-off from a wading stop leaves the water by the
+      // shortest way — straight in toward the bank, not on along it through
+      // the shallows (the walk back's first leg is `bankFillExit`).
+      const [first, last] = [legs[0], legs[legs.length - 1]]
+      if (first && last && first.out != null && first.groundY != null && first.groundY < -0.25) {
+        const inward = first.out - last.out
+        const sideways = Math.abs(last.along - first.along)
+        check(`the errand adult setting off from the water walks straight in toward the bank (point 1590) — ${inward.toFixed(2)} m in, ${sideways.toFixed(2)} m along over the four frames`, inward > 0.2 && sideways < inward * 0.5)
       }
     }
     // NO VILLAGE ADULT FLIES (point 1404 oddity, frame 1 of 23.10.2026: a woman
