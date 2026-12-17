@@ -49451,3 +49451,28 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   quiet-machine verdict is HALT for a self-owned leftover, PROCEED for an unrelated busy
   machine, and PROCEED-MARKED under the override, with the pids named in every case.
   Criticality: medium, frequency HIGH (every killed session can leave one behind).
+
+- [x] 460. A red verification must be diagnosable without re-running it (30.07.2026; bundle
+  K). `runSuite` in `scripts/verify/run-all.mjs` captures each suite's complete output, prints
+  only the verdict line plus, on a failure, the `FAIL`/`ERR:` lines and a hardcoded 12-line
+  tail — and then DISCARDS the rest. So the context is already bounded; what is missing is the
+  EVIDENCE. Diagnosing a red suite today means running it again, and a browser suite on two
+  backends is the most expensive wall-clock item we have.
+  FINAL STATE: `runSuite` — and the preview and cross-browser paths — writes each suite's
+  complete captured output to `local/verify-logs/<run-stamp>/<suite>-<backend>.log` (`local/`
+  is git-ignored) and prints that path beside the verdict line, so a session reads the tail of
+  a NAMED file instead of re-running the suite. The failure tail length becomes calibratable
+  (`VERIFY_FAIL_TAIL`, default the current 12) and applies to EVERY failure, not only a crash.
+  What must NOT change: the SUITES' own stdout stays full — the runner parses `^PASS`/`^FAIL`
+  counts, `console errors: (\d+)` and `failedChecks` out of it, and condensing the suites
+  rather than the runner would blind exactly that parsing. A suite invoked DIRECTLY (`node
+  scripts/verify/render.mjs`, the render-verify-guard's per-backend runs) is out of scope; the
+  documented route for a condensed run is the runner's filter form, and
+  `scripts/verify/README.md` says so. NOT the mechanism: a context compaction — a lossy
+  summary of guard, lease and focus state is exactly what the point boundary was built to
+  avoid.
+  VERIFIABLE: the pure shaping (verdict line, the path line, the calibratable tail length,
+  what a green versus a red suite prints) is covered in the Vitest layer; the live path is
+  proven by an existing browser suite run writing its log file.
+  PRIORITY: behind 458 and 459 — it is a wall-clock and diagnosis saving, not the context
+  saving it was drafted for.
