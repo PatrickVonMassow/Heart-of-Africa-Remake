@@ -15,3 +15,5 @@
   half B). Output `local/triage-1673/union.json`; copy here, then
   `blind-merge.mjs --a … --b … --union … --merged-by "GPT-6.2 Sol" --fallback "<reason>"`
   must count every id, then apply.
+- Count balanced 11:39 (half B author named from its run log as GPT-6.2 Sol);
+  applied on main 979cd27f3 by `apply.mjs`; evidence in `EVIDENCE.md`. Next: land.
