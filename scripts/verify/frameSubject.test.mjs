@@ -368,7 +368,7 @@ const subjectFound = { ok: true, available: true, visible: true, onScreen: true,
 
 /** A buffer of readings that stand still over the whole quiet window. */
 function settledSamples(end = Date.now()) {
-  return Array.from({ length: 15 }, (_, i) => ({ t: end - (14 - i) * 500, drawCalls: 458, triangles: 2676537 }))
+  return Array.from({ length: 19 }, (_, i) => ({ t: end - (18 - i) * 500, frame: i, drawCalls: 458, triangles: 2676537 }))
 }
 
 describe('captureFrame waits for the picture to be drawn (point 489)', () => {
@@ -378,7 +378,7 @@ describe('captureFrame waits for the picture to be drawn (point 489)', () => {
     // container host draws while the terrain streams in.
     const scene = (n) =>
       n < 4
-        ? Array.from({ length: 15 }, (_, i) => ({ t: Date.now() - (14 - i) * 500, drawCalls: 99 + i * 8, triangles: 5500 + i * 50000 }))
+        ? Array.from({ length: 19 }, (_, i) => ({ t: Date.now() - (18 - i) * 500, frame: i, drawCalls: 99 + i * 8, triangles: 5500 + i * 50000 }))
         : settledSamples()
     await captureFrame(fakePage(calls, { scene }), 'out/', '12-worldmodel-lake-victoria', {
       world: { lat: -0.8, lon: 33 },
@@ -415,7 +415,7 @@ describe('captureFrame waits for the picture to be drawn (point 489)', () => {
   it('REFUSES the frame when the scene never settles, and writes nothing', async () => {
     const calls = []
     const climbing = () =>
-      Array.from({ length: 15 }, (_, i) => ({ t: Date.now() - (14 - i) * 500, drawCalls: 99 + i * 8, triangles: 5500 + i * 50000 }))
+      Array.from({ length: 19 }, (_, i) => ({ t: Date.now() - (18 - i) * 500, frame: i, drawCalls: 99 + i * 8, triangles: 5500 + i * 50000 }))
     const result = await captureFrame(fakePage(calls, { scene: climbing }), 'out/', '18-worldmodel-bambara-village-niger', {
       world: { lat: 12.6, lon: -8.0 },
       label: 'the Bambara village',
@@ -433,7 +433,7 @@ describe('captureFrame waits for the picture to be drawn (point 489)', () => {
     // shutter still checks that something is drawn, but never waits it out.
     const calls = []
     const moving = () =>
-      Array.from({ length: 15 }, (_, i) => ({ t: Date.now() - (14 - i) * 500, drawCalls: 300 + i * 20, triangles: 900000 + i * 80000 }))
+      Array.from({ length: 19 }, (_, i) => ({ t: Date.now() - (18 - i) * 500, frame: i, drawCalls: 300 + i * 20, triangles: 900000 + i * 80000 }))
     await captureFrame(fakePage(calls, { scene: moving }), 'out/', '131-burning-grass', {
       world: { lat: 13.5, lon: 5.0 },
       label: 'the Sahel fire line',

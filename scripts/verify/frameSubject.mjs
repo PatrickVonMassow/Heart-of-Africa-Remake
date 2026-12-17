@@ -192,7 +192,8 @@ export function sampleSceneCounts(cfg) {
   const w = window
   if (!w.__renderer) return null
   const read = () => {
-    const r = w.__renderer && w.__renderer.info && w.__renderer.info.render
+    const info = w.__renderer?.info
+    const r = info?.render
     if (!r) return null
     // The PER-FRAME counters. `info.render.calls` is cumulative (render passes
     // since start-up) and climbs on a finished scene as fast as on a building
@@ -201,6 +202,7 @@ export function sampleSceneCounts(cfg) {
     const p = typeof w.__shaderPipelines === 'function' ? w.__shaderPipelines() : null
     return {
       t: Date.now(),
+      frame: info.frame,
       drawCalls: r.drawCalls || 0,
       triangles: r.triangles || 0,
       ...(p ? { pending: p.pending, queued: p.queued } : {}),

@@ -30,11 +30,14 @@
 // in-page sampler, polling it, refusing the frame — lives in
 // `scripts/verify/frameSubject.mjs`.
 
+const MEASURED_STREAMING_PLATEAU_MS = 4000 // point 499, mid-build
+const PLATEAU_MARGIN_FACTOR = 2
+
 /**
  * Calibrated on the container host this point was measured on (05.08.2026);
  * every value is overridable per capture.
- * - `quietMs`   how long the counters must hold still. 5 s: the streaming curve
- *               plateaus for up to ~4 s mid-build (point 499).
+ * - `quietMs`   how long the counters must hold still: twice the longest
+ *               measured mid-build streaming plateau.
  * - `tolerance` relative spread that still counts as "standing still".
  * - `minTriangles` a floor no drawn scene falls below; the measured blank frame
  *               stood at 5.5k, every real one at 99k and up.
@@ -44,7 +47,7 @@
  *               picture, one that ends late only costs seconds.
  */
 export const SCENE_READY_DEFAULTS = {
-  quietMs: 5000,
+  quietMs: MEASURED_STREAMING_PLATEAU_MS * PLATEAU_MARGIN_FACTOR,
   tolerance: 0.1,
   minTriangles: 20000,
   minSamples: 4,
@@ -59,7 +62,7 @@ export const SCENE_READY_DEFAULTS = {
  *   'drawn'   a frame DELIBERATELY taken in motion (`settle: false` — the
  *             crocodile's lunge, the lioness over her cub, the fire line). It
  *             must not be empty paper, but it may not wait for the scene to
- *             stand still either: what it photographs is a moment, and a 5 s
+ *             stand still either: what it photographs is a moment, and a full
  *             quiet window would photograph the aftermath instead.
  *   'settled' everything else — the counts must have stopped moving.
  *
@@ -97,7 +100,7 @@ const round = (n) => Math.round(n)
 /**
  * Is the scene finished building?
  *
- * `samples` is the in-page buffer: `[{ t, drawCalls, triangles }, …]`, oldest
+ * `samples` is the in-page buffer: `[{ t, frame, drawCalls, triangles }, …]`, oldest
  * first, `t` in wall-clock ms. `null`/`undefined` means the page could not be
  * asked at all (no `window.__renderer` — a production build has no dev hook);
  * that is reported as `unavailable`, NOT as "not ready", because no amount of
@@ -175,6 +178,13 @@ export function judgeSceneReady(samples, opts = {}) {
       ready: false,
       reason: `the scene has stood still for only ${round(spanMs)} ms of the ${o.quietMs} ms the wait asks for (${win.length} reading(s))`,
     }
+  }
+  // Require a recent advance as well as a quiet history. A loop that stopped
+  // near the end of the window can still have different first and last IDs.
+  // Two polling intervals give the sampler room for a duplicate reading.
+  const recent = win.findLast((s) => s.t <= last.t - 2 * o.pollMs) ?? win[0]
+  if (!Number.isFinite(last.frame) || !Number.isFinite(recent.frame) || last.frame <= recent.frame) {
+    return { ...base, ready: false, reason: 'the renderer frame counter is not advancing' }
   }
   if (triangles.ratio > o.tolerance) {
     return {
