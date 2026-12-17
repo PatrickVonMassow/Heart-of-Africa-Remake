@@ -12,6 +12,7 @@ import { judgeStanceSlip } from './stanceSlip.mjs'
 import { judgeFlickerSeries } from './flickerSeries.mjs'
 import sharp from 'sharp'
 import { HEAD_MIN_ROWS, judgeSkylineHead, judgeTravelSphinx } from './sphinxSilhouette.mjs'
+import { compassVerdict, leaveCaptureVerdict } from './panorama-capture-verdict.mjs'
 import { section, check, probeSilhouetteFooting, page, frame, nextFrames, stepUntil, goToPlace, finishPolishSuite } from './_polish.mjs'
 
 // --- Field Sphinx pixel layers (work-order point 315) ---------------------------
@@ -1126,11 +1127,14 @@ if (section('travel-panorama-capture')) {
       cnv.height = img.height
       const ctx = cnv.getContext('2d')
       ctx.drawImage(img, 0, 0)
+      const all = ctx.getImageData(0, 0, img.width, img.height).data
+      let any = 0
+      for (let i = 3; i < all.length; i += 4) if (all[i] > 200) any++
       const data = ctx.getImageData(0, Math.floor(img.height * 0.75), img.width, Math.floor(img.height * 0.25)).data
       let opaque = 0
       const total = data.length / 4
       for (let i = 0; i < total; i++) if (data[i * 4 + 3] > 200) opaque++
-      return { frac: opaque / total }
+      return { frac: opaque / total, opaqueAny: any / (all.length / 4) }
     })
     // Point 387 — red on `main` at "bottom-quarter opaque 0.000", i.e. NOTHING
     // opaque in the band at all. VERDICT: the PRODUCT was wrong, and neither the
@@ -1143,11 +1147,10 @@ if (section('travel-panorama-capture')) {
     // MEASURED 07.08.2026, quiet machine: 1.000 on WebGL 2 and 1.000 on WebGPU —
     // the near ground fills the band's bottom quarter completely, so this
     // criterion is nowhere near its own edge either.
-    check(
-      'the leave capture bakes the surrounding terrain into the band (point 227)',
-      !!leaveBand && leaveBand.frac > 0.7,
-      leaveBand ? `bottom-quarter opaque ${leaveBand.frac.toFixed(3)}` : 'no maasai capture',
-    )
+    // Point 523: an all-transparent capture fails as EMPTY, never as a miss
+    // of the 0.7 bar (pure proof: panorama-capture-verdict.test.mjs).
+    const leaveVerdict = leaveCaptureVerdict(leaveBand)
+    check('the leave capture bakes the surrounding terrain into the band (point 227)', leaveVerdict.ok, leaveVerdict.detail)
   }
   // Compass probe (point 90): a magenta pillar is injected due WEST of the
   // capture point for exactly this capture — seed-independent orientation
@@ -1237,11 +1240,10 @@ if (section('travel-panorama-capture')) {
   // west 54236 px / east 0 px on WebGPU. The west readings differ by backend
   // (different pillar coverage at the same aim), but both are two orders of
   // magnitude above the bar with the east side at exactly zero.
-  check(
-    'the band is compass-true: a probe placed due west shows west, not east',
-    westProbe > 200 && eastProbe < westProbe / 10,
-    `west ${westProbe}px, east ${eastProbe}px`,
-  )
+  // Point 523: a blank band fails as EMPTY and a mirrored one as INVERTED
+  // (pure proof: panorama-capture-verdict.test.mjs).
+  const compass = compassVerdict(westProbe, eastProbe)
+  check('the band is compass-true: a probe placed due west shows west, not east', compass.ok, compass.detail)
 }
 
 // --- Silhouette footing in Cairo, capture active (point 181) -------------------
