@@ -9,7 +9,7 @@
 // Env: BASE_URL (dev server — the sweep drives the dev hooks), SWEEP_OUT (folder),
 // VERIFY_GL (webgl|webgpu).
 import { launchVerifyBrowser, assertBackend } from './_browser.mjs'
-import { frameShutter } from './frameSubject.mjs'
+import { frameShutter, jumpBeside } from './frameSubject.mjs'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { verifiedBase } from './server-stamp.mjs'
@@ -57,15 +57,14 @@ await page.waitForTimeout(2000)
 
 const shot = frameShutter(page, OUT)
 for (const [name, lat, lon, month] of SPOTS) {
-  await page.evaluate(
-    ([la, lo, mo]) => {
-      window.__game.getState().debugJumpTo(la, lo)
-      window.__ui.getState().setTravelZoom(0.5)
-      // The real month API (the first sweep's setDebugMonth was a silent no-op).
-      if (mo != null) window.__game.getState().debugJumpToMonth(mo)
-    },
-    [lat, lon, month],
-  )
+  // Start beside moving water so the current cannot carry the traveller
+  // out of sight before the filmstrip's first, geographically named frame.
+  if (!(await jumpBeside(page, lat, lon, `${name}-f0`))) continue
+  await page.evaluate((mo) => {
+    window.__ui.getState().setTravelZoom(0.5)
+    // The real month API (the first sweep's setDebugMonth was a silent no-op).
+    if (mo != null) window.__game.getState().debugJumpToMonth(mo)
+  }, month)
   await page.waitForTimeout(2500) // settle the jump lerp + let wildlife stream in
   // Drive a filmstrip: hold forward and grab a frame every ~1.8 s of wall clock so the
   // movement/streaming/emergent bugs (pop-in, jumping flora, pacing, snagging)
