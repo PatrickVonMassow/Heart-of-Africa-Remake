@@ -5,7 +5,7 @@
   "benchmark.mjs": 2,
   "collision.mjs": 9,
   "crossbrowser.mjs": 1,
-  "enrichments.mjs": 66,
+  "enrichments.mjs": 65,
   "events.mjs": 3,
   "flow.mjs": 28,
   "gamepad.mjs": 6,

@@ -3,9 +3,9 @@
 // A frame must wait for the PICTURE, not for the clock. The shutter (point 375)
 // proves the frame's SUBJECT is in the picture — but a subject projects into an
 // empty grey frame exactly as well as into a finished one, so the shutter alone
-// accepted frames the world had not been drawn into yet. Measured on the Linux
-// container host: after entering the travel scene the renderer climbed from 99
-// draw calls / 5.5k triangles at 5 s to 222 / 745k at 30 s. Two suites wrote
+// accepted frames the world had not been drawn into yet. After entering the
+// travel scene on the original Linux host, the renderer took 30 s to build up
+// to 222 draw calls and 745k triangles. Two suites wrote
 // blank frames through that gap and exited 0 — `world` a 47 kB empty village,
 // `collision` an empty `52-collision-port-wall.png` — because both waited on
 // something that an EMPTY scene satisfies FASTEST of all (a healthy frame rate).
@@ -30,21 +30,26 @@
 // in-page sampler, polling it, refusing the frame — lives in
 // `scripts/verify/frameSubject.mjs`.
 
+const MEASURED_STREAMING_PLATEAU_MS = 4000 // point 499, mid-build
+const PLATEAU_MARGIN_FACTOR = 2
+
 /**
  * Calibrated on the container host this point was measured on (05.08.2026);
  * every value is overridable per capture.
- * - `quietMs`   how long the counters must hold still. 5 s: the streaming curve
- *               plateaus for up to ~4 s mid-build (point 499).
+ * - `quietMs`   how long the counters must hold still: twice the longest
+ *               measured mid-build streaming plateau.
  * - `tolerance` relative spread that still counts as "standing still".
- * - `minTriangles` a floor no drawn scene falls below; the measured blank frame
- *               stood at 5.5k, every real one at 99k and up.
+ * - `minTriangles` rejects the initial wash. On the Cairo travel transition
+ *               with seed 42, a WebGL 2 wash held at 3,169 triangles and the
+ *               finished view reached 680,527 on both backends. The 20k floor
+ *               also allows for the earlier 14–16k wash recorded by world.mjs.
  * - `minSamples` fewer readings than this cannot describe a window.
  * - `pollMs`    how often the in-page buffer is read out.
  * - `timeoutMs` generous on purpose: a wait that ends too early writes a false
  *               picture, one that ends late only costs seconds.
  */
 export const SCENE_READY_DEFAULTS = {
-  quietMs: 5000,
+  quietMs: MEASURED_STREAMING_PLATEAU_MS * PLATEAU_MARGIN_FACTOR,
   tolerance: 0.1,
   minTriangles: 20000,
   minSamples: 4,
@@ -55,21 +60,19 @@ export const SCENE_READY_DEFAULTS = {
 /**
  * How much of the picture this frame has to wait for. Three answers:
  *
- *   'none'    a HUD `element` frame. Its subject is DOM, complete the moment it
- *             is on screen; waiting for the world behind it only costs time.
+ *   'none'    a clipped or locator-bound element frame.
  *   'drawn'   a frame DELIBERATELY taken in motion (`settle: false` — the
  *             crocodile's lunge, the lioness over her cub, the fire line). It
  *             must not be empty paper, but it may not wait for the scene to
- *             stand still either: what it photographs is a moment, and a 5 s
+ *             stand still either: what it photographs is a moment, and a full
  *             quiet window would photograph the aftermath instead.
  *   'settled' everything else — the counts must have stopped moving.
  *
- * `sceneReady: true|false` overrides: an element drawn over the scene can ask
- * for the full wait, and a page with no scene at all can waive it.
+ * `sceneReady: true|false` explicitly requests or waives the full wait.
  */
 export function sceneReadyMode(d) {
   if (typeof d?.sceneReady === 'boolean') return d.sceneReady ? 'settled' : 'none'
-  if (d?.kind === 'element') return 'none'
+  if (d?.kind === 'element' && (d.clip || d.locator)) return 'none'
   return d?.settle === false ? 'drawn' : 'settled'
 }
 
@@ -99,7 +102,7 @@ const round = (n) => Math.round(n)
 /**
  * Is the scene finished building?
  *
- * `samples` is the in-page buffer: `[{ t, drawCalls, triangles }, …]`, oldest
+ * `samples` is the in-page buffer: `[{ t, frame, drawCalls, triangles }, …]`, oldest
  * first, `t` in wall-clock ms. `null`/`undefined` means the page could not be
  * asked at all (no `window.__renderer` — a production build has no dev hook);
  * that is reported as `unavailable`, NOT as "not ready", because no amount of
@@ -177,6 +180,13 @@ export function judgeSceneReady(samples, opts = {}) {
       ready: false,
       reason: `the scene has stood still for only ${round(spanMs)} ms of the ${o.quietMs} ms the wait asks for (${win.length} reading(s))`,
     }
+  }
+  // Require a recent advance as well as a quiet history. A loop that stopped
+  // near the end of the window can still have different first and last IDs.
+  // Two polling intervals give the sampler room for a duplicate reading.
+  const recent = win.findLast((s) => s.t <= last.t - 2 * o.pollMs) ?? win[0]
+  if (!Number.isFinite(last.frame) || !Number.isFinite(recent.frame) || last.frame <= recent.frame) {
+    return { ...base, ready: false, reason: 'the renderer frame counter is not advancing' }
   }
   if (triangles.ratio > o.tolerance) {
     return {

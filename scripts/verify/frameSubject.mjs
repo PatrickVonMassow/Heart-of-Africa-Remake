@@ -19,9 +19,10 @@
 // subject projects into an empty grey frame exactly as well as into a finished
 // one, so proving the aim is not enough. The scene counts as drawn when the
 // renderer's own per-frame counters stand still (`sceneReady-core.mjs`); a frame
-// that never gets there is refused just as loudly as a mis-aimed one. A HUD
-// `element` frame skips the wait and a frame taken deliberately in motion
-// (`settle: false`) waits only for a picture to be there — see `sceneReadyMode`.
+// that never gets there is refused just as loudly as a mis-aimed one. A
+// clipped or locator-bound element frame skips the wait by default, and a
+// frame taken deliberately in motion (`settle: false`) waits only for a
+// picture to be there — see `sceneReadyMode`.
 //
 // Usage in a suite:
 //   import { frameShutter } from './frameSubject.mjs'
@@ -35,6 +36,7 @@
 //   const buf = await capturePixels(page, 'TRAA mean luma')
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { canvasRegion, judgeCanvasPixels, MAX_CANVAS_COLOUR_SHARE } from './frameCanvas-core.mjs'
 import {
   normaliseDeclaration,
   judgeFrameSubject,
@@ -191,7 +193,8 @@ export function sampleSceneCounts(cfg) {
   const w = window
   if (!w.__renderer) return null
   const read = () => {
-    const r = w.__renderer && w.__renderer.info && w.__renderer.info.render
+    const info = w.__renderer?.info
+    const r = info?.render
     if (!r) return null
     // The PER-FRAME counters. `info.render.calls` is cumulative (render passes
     // since start-up) and climbs on a finished scene as fast as on a building
@@ -200,6 +203,7 @@ export function sampleSceneCounts(cfg) {
     const p = typeof w.__shaderPipelines === 'function' ? w.__shaderPipelines() : null
     return {
       t: Date.now(),
+      frame: info.frame,
       drawCalls: r.drawCalls || 0,
       triangles: r.triangles || 0,
       ...(p ? { pending: p.pending, queued: p.queued } : {}),
@@ -225,6 +229,19 @@ export function sampleSceneCounts(cfg) {
   // shutter on an empty picture.
   w.__sampleSceneCounts()
   return w.__sceneReadySamples.slice()
+}
+
+/** Runs inside the page. The production preview has a canvas but no dev hook. */
+export function probeCaptureCanvas() {
+  const canvas = window.__renderer?.domElement ?? document.querySelector('.game-root > div > div > canvas')
+  if (!canvas?.isConnected || getComputedStyle(canvas).visibility !== 'visible') return null
+  const { x, y, width, height } = canvas.getBoundingClientRect()
+  if (width <= 0 || height <= 0) return null
+  return {
+    canvas: { x, y, width, height },
+    viewport: { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight },
+    scroll: { x: window.scrollX, y: window.scrollY },
+  }
 }
 
 /**
@@ -341,7 +358,12 @@ function recordRefusal(frame, reason) {
  * declared subject is not in the picture, or when the scene never finished
  * drawing. A refusal returns `null` and fails its check; it does not throw.
  */
-export async function captureFrame(page, outDir, name, decl, { timeout = DEFAULT_TIMEOUT, scene = {}, beforeCapture } = {}) {
+export async function captureFrame(page, outDir, name, decl, {
+  timeout = DEFAULT_TIMEOUT,
+  scene = {},
+  beforeCapture,
+  maxCanvasColourShare = MAX_CANVAS_COLOUR_SHARE,
+} = {}) {
   const d = normaliseDeclaration(name, decl)
   const started = Date.now()
   let probe = null
@@ -357,21 +379,20 @@ export async function captureFrame(page, outDir, name, decl, { timeout = DEFAULT
     }
   }
   if (probe) probe.waitedMs = Date.now() - started
-  const verdict = judgeFrameSubject(d, probe)
-  if (!verdict.ok) {
-    console.log(formatFrameFailure(d, probe, verdict))
+  const subjectAccepted = (reading) => {
+    const verdict = judgeFrameSubject(d, reading)
+    if (verdict.ok) return true
+    console.log(formatFrameFailure(d, reading, verdict))
     recordRefusal(d.frame, `its subject is not in the rendered picture — ${verdict.reason}`)
-    return null
+    return false
   }
-  // The AIM is judged first and the picture second, in that order on purpose: a
-  // mis-aimed frame is refused in seconds instead of after the (deliberately
-  // generous) readiness wait, and the aim cannot go stale while the world
-  // streams in — a settled camera stays put during the wait (a `settle: false`
-  // frame is shot in motion by choice).
+  if (!subjectAccepted(probe)) return null
+
+  // Refuse bad aim before the potentially long readiness wait.
   let sceneVerdict = null
   const mode = sceneReadyMode(d)
   if (mode !== 'none') {
-    sceneVerdict = await waitForSceneReady(page, { mode, ...scene })
+    sceneVerdict = await waitForSceneReady(page, { ...scene, mode })
     if (sceneVerdict.timedOut) {
       console.log(formatSceneReadyFailure(d.frame, sceneVerdict, scene))
       recordRefusal(d.frame, `the scene never finished drawing — ${sceneVerdict.reason}`)
@@ -381,13 +402,28 @@ export async function captureFrame(page, outDir, name, decl, { timeout = DEFAULT
   // A short live action starts only after readiness, so the readiness wait
   // cannot consume the very performance the frame is meant to show.
   if (beforeCapture) await beforeCapture()
+  const locator = d.locator ? page.locator(d.locator) : null
+  let region = null
+  if (!d.allowUniformCanvas) {
+    const budget = { timeout: CAPTURE_BUDGET_MS }
+    await locator?.scrollIntoViewIfNeeded(budget)
+    const locatorBox = await locator?.boundingBox(budget)
+    const layout = await page.evaluate(probeCaptureCanvas)
+    if (layout) region = canvasRegion(layout, d.clip, locatorBox)
+  }
+  // The traveller and camera can drift during the readiness wait. Judge the
+  // live projection again at the settled shutter, with no second wait.
+  if (mode === 'settled') {
+    probe = await page.evaluate(probeFrameSubject, { ...d, report: true })
+    if (!subjectAccepted(probe)) return null
+  }
   const path = `${outDir}${d.frame}.png`
-  const options = decl.clip
-    ? { clip: decl.clip, timeout: CAPTURE_BUDGET_MS }
+  const options = d.clip
+    ? { clip: d.clip, timeout: CAPTURE_BUDGET_MS }
     : { timeout: CAPTURE_BUDGET_MS }
   // Returns the PNG buffer, like `page.screenshot` itself — a few frames are
   // ALSO a pixel probe (settings.mjs reads the TRAA frame's mean luma).
-  const buffer = decl.locator ? await page.locator(decl.locator).screenshot(options) : await page.screenshot(options)
+  const buffer = locator ? await locator.screenshot(options) : await page.screenshot(options)
   // The earlier readiness reading can predate an action or a scene change.
   // Read the renderer again at capture and keep the PNG in memory until it
   // clears the check. A HUD subject can be complete with zero scene geometry.
@@ -400,9 +436,20 @@ export async function captureFrame(page, outDir, name, decl, { timeout = DEFAULT
       return null
     }
   }
+  if (region) {
+    const pixels = await judgeCanvasPixels(buffer, region, maxCanvasColourShare)
+    if (!pixels.ok) {
+      const percent = (share) => `${(share * 100).toFixed(2)}%`
+      const reason = `the captured canvas is ${percent(pixels.share)} ${pixels.colour} (limit ${percent(maxCanvasColourShare)})`
+      console.log(`FAIL  frame ${d.frame} — ${reason}\n      The frame was NOT written. Restore the scene and rerun its section or suite.`)
+      recordRefusal(d.frame, reason)
+      return null
+    }
+  }
   await mkdir(dirname(path), { recursive: true })
   await writeFile(path, buffer)
-  console.log(formatFramePass(d, probe) + formatSceneReadyPass(sceneVerdict))
+  const uniformNote = d.allowUniformCanvas ? ` [near-uniform canvas allowed: ${d.allowUniformCanvas}]` : ''
+  console.log(formatFramePass(d, probe) + formatSceneReadyPass(sceneVerdict) + uniformNote)
   return buffer
 }
 

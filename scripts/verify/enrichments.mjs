@@ -10713,9 +10713,9 @@ if (section('seasons')) {
   await shot('123-season-field-gezira-june', { world: { lat: 13.4, lon: 31.8 }, label: 'the Gezira fields in June' })
   await page.evaluate(() => window.__game.getState().debugJumpToMonth(7))
   await page.waitForTimeout(3000)
-  await page.evaluate(() => window.__game.getState().debugJumpTo(18.1, 33.9))
-  await page.waitForTimeout(1500)
-  await shot('124-season-field-nile-july', { world: { lat: 18.1, lon: 33.9 }, label: 'the Nile fields in July' })
+  if (await jumpBeside(page, 18.1, 33.9, '124-season-field-nile-july')) {
+    await shot('124-season-field-nile-july', { world: { lat: 18.1, lon: 33.9 }, label: 'the Nile fields in July' })
+  }
   // Restore the calendar for the downstream checks (state hygiene: the later
   // sections set their own months/overrides but must not START skewed).
   await page.evaluate(() => window.__game.getState().debugJumpToMonth(1))
@@ -10843,20 +10843,19 @@ if (section('seasons')) {
         rise: window.__rivers.floodRise(),
       }))
     }
-    // Each frame is taken FROM the reach it names. The traveller stands in the
-    // Nile here, and the current carries him downstream for as long as he stands
-    // there (CLAUDE §7.1 pt. 21) — over the month settle and the shutter's own
-    // readiness wait (point 489) that adds up, and the second frame's subject
-    // dropped off the bottom edge of the picture. Re-aiming costs one jump; the
-    // alternative is a frame that no longer shows the reach it claims.
-    const atAswan = () => page.evaluate(() => window.__game.getState().debugJumpTo(24.09, 32.9))
+    // Photograph the same reach from a stand clear of the current in both
+    // months. During readiness the river carried the traveller over 7° away,
+    // where the shutter refused both frames.
+    const aswan = { lat: 24.09, lon: 32.9 }
+    const shootAswan = async (name, label) => {
+      if (await jumpBeside(page, aswan.lat, aswan.lon, name)) {
+        await shot(name, { world: aswan, label })
+      }
+    }
     const apr = await surfAt(4)
-    await atAswan()
-    await shot('117-nile-low-april', { world: { lat: 24.09, lon: 32.9 }, label: 'the Aswan reach at low water' })
+    await shootAswan('117-nile-low-april', 'the Aswan reach at low water')
     const oct = await surfAt(10)
-    await atAswan()
-    await shot('118-nile-flood-october', { world: { lat: 24.09, lon: 32.9 }, label: 'the Aswan reach at the flood crest' })
-    console.log('shot 117-nile-low-april.png, 118-nile-flood-october.png')
+    await shootAswan('118-nile-flood-october', 'the Aswan reach at the flood crest')
     check(
       'the Nile crests in October and sits low in April (point 138, remote-fed)',
       oct.y !== null && apr.y !== null && oct.y - apr.y > 0.3,

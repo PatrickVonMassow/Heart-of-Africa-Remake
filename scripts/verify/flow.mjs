@@ -5,7 +5,7 @@
 // switched to at startup (the default game language is English); journal
 // entries are asserted by their language-neutral keys (design.md §17).
 import { launchVerifyBrowser, assertBackend } from './_browser.mjs'
-import { frameShutter } from './frameSubject.mjs'
+import { frameShutter, waitForSceneReady } from './frameSubject.mjs'
 import { sectionGate } from './sections.mjs'
 import { fileURLToPath } from 'node:url'
 import { installTtsCache } from './ttsCache.mjs'
@@ -512,6 +512,9 @@ if (section('core-loop')) {
   }
 
   // --- 6. The Nubian head man answers with nothing to send ---
+  // Let the village settle before triggering the short-lived answer toast.
+  const villageReady = await waitForSceneReady(page)
+  check('The village is ready before the chief answers', villageReady.ready, villageReady.reason)
   const journalBeforeChief = (await state()).journal.length
   await enterBuilding('chief')
   await page.waitForTimeout(300)
@@ -524,7 +527,7 @@ if (section('core-loop')) {
     return getStrings().toasts.chiefNoMessage
   })
   check('The Nubian chief answers with nothing to send', s.toast === noMessage)
-  await shot('04-chief-hut-meeting', { element: '.toast', label: 'the ordinary head-man response at the chief’s hut' })
+  await shot('04-chief-hut-meeting', { element: '.toast', label: 'the ordinary head-man response at the chief’s hut', settle: false })
   const walkEntries = s.journal.filter((e) => titleKey(e) === 'journal.titles.chiefWalk')
   check('Meeting the Nubian chief adds no follow-me journal entry', walkEntries.length === 0 &&
     s.journal.length === journalBeforeChief)
