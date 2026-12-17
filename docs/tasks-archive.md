@@ -49540,3 +49540,28 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   inconclusive; the reason string names the deciding measurement. Plus, on the process probe: a
   `claude -p "<prompt naming scripts/verify/run-all.mjs>"` argv is NOT load, a real
   `node scripts/verify/run-all.mjs polish` argv IS, and the session's own pid never counts.
+
+- [x] 603. The ground's micro-detail sits just under its own bar, and nobody owns it
+  (measured 10.08.2026 during the acceptance of the play-session packages; the triage point
+  of 04.08.2026 named this failure and closed without giving it an owner). The `settings`
+  check `first-person ground shows micro-detail (edge energy)` reads a Laplacian mean of
+  1.08–1.09 against a bar of 1.1 — red twice in a row on a QUIET machine, and
+  `baseline-classify` against the pre-merge commit calls it PRE-EXISTING / stale
+  assumption. It has therefore been red for days while every run charged it to "known",
+  which is precisely how a check stops being evidence.
+  WHAT MAKES IT WORTH A POINT rather than a threshold nudge: 1.08 against 1.1 is not a
+  wrong number, it is a number without a verdict. Either the ground genuinely lost the
+  grain that acceptance criterion 15 demands at eye height, or the crop the check measures
+  no longer contains the surface it was written for. On 04.08.2026 the same check read 0.00
+  with AND without the graphics card, which proved it was not the hardware and left the
+  question open.
+  FINAL STATE, decided BY THE PICTURE and never by the number (the triage point's own
+  rule): take the frame the check measures at the current head, look at it, and say which
+  of the two it is. If the ground lost its relief, that is a render defect and is fixed. If
+  the check crops somewhere the relief never was, the CHECK is corrected — with the reason
+  written into it — and never by lowering the bar until it passes. Whichever it is, the
+  check goes green on a quiet machine twice in a row, or it is deleted with its reason.
+  UNTIL THEN this point is where that red is charged, so an acceptance run can state its
+  reds honestly instead of carrying an unowned one.
+  Criticality: medium — no crash and nothing the player reports, but an unowned red inside
+  the everyday gate is a hole in the one signal every other point is judged by.
