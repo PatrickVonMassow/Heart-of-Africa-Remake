@@ -746,8 +746,9 @@ describe('the real docs/work-packages.md', () => {
     const placedThen = measured.placed.filter((n) => open.has(n))
     // The old reader placed 609 numbers, most of which were never points; what
     // matters is the OPEN ones, and there must still be a real set of them
-    // (71 after the 1463-plan cleanup of 20.11.2026 moved 253 points out).
-    expect(placedThen.length).toBeGreaterThan(40)
+    // (71 after the 1463-plan cleanup of 20.11.2026 moved 253 points out, 33
+    // after the four-eyes queue triage of 17.12.2026 merged and deleted more).
+    expect(placedThen.length).toBeGreaterThan(25)
 
     const bundles = parseBundles(md)
     const placedNow = new Set(parseUnbundled(md).points)
@@ -892,7 +893,10 @@ describe('the real docs/work-packages.md', () => {
     const withoutAuthority = []
     const wrong = []
     for (const n of [...open].sort((a, b) => a - b)) {
-      const named = /^\s*Bundle:\s*(.+?)\s*$/m.exec(blocks.get(n) ?? '')
+      // Only the point's own spec is its authority: a verbatim block merged in
+      // by a triage carries the Bundle line of the point it came from.
+      const own = (blocks.get(n) ?? '').split(/^\s*Merged from point /m)[0]
+      const named = /^\s*Bundle:\s*(.+?)\s*$/m.exec(own)
       // The line often runs on into prose about coupling, so the bundle is the
       // NAME it starts with.
       const spec = named ? bundles.find((b) => named[1].startsWith(b.name)) : null

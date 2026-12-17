@@ -1265,7 +1265,7 @@ describe('the armed recorder — the REAL wiring, not a stand-in', () => {
       crashed: false,
     })
     expect(record.reds.map((r) => r.name)).toContain('frame 11-worldmodel-khartoum-confluence')
-    expect(runVerdict(record, { openPoints: [627] })).toMatchObject({ status: 'accounted', covers: true })
+    expect(runVerdict(record, { openPoints: [514] })).toMatchObject({ status: 'accounted', covers: true })
   })
 
   it('requires the terminal verdict, backend assertion and recorded red before clearing a stderr crash candidate', async () => {
