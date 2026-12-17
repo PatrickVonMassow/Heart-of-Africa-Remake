@@ -73,7 +73,7 @@ import {
   IN_FLIGHT_PATH,
 } from './batch-singleton.mjs'
 import { readDeclaration } from './batch-in-flight.mjs'
-import { readMachine, listProcesses, repoMarker } from './verify/machine-load.mjs'
+import { readMachine, listProcesses, repoMarkers } from './verify/machine-load.mjs'
 import { COMMON_REPO_ROOT, REPO_ROOT, withoutGitLocalEnvironment } from './repo-paths.mjs'
 import { recordDoctorGateMeasurement } from './decision-log-core.mjs'
 import { writeJsonAtomic } from './atomic-write.mjs'
@@ -260,7 +260,7 @@ const staleGitLocks = gather('the git lock files', () => findStaleGitLocks({ git
 const worktrees = gather('the worktree list', () => findWorktreeTrouble({ repo: REPO, git, now: nowMs }), {})
 const strays = gather(
   'the process table',
-  () => findStrayVerifyProcesses({ processes: listProcesses(), pid: process.pid, repoMarker: repoMarker(REPO) }),
+  () => findStrayVerifyProcesses({ processes: listProcesses(), pid: process.pid, repoMarker: repoMarkers(REPO) }),
   [],
 )
 const tasksRecoverable = tasksParses ? false : gather('HEAD:TASKS.md', () => tasksRecoverableFromHead({ git }), false)
