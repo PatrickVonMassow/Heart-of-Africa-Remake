@@ -3,7 +3,7 @@
 // the wound level, wounded entries keep blood traces, a click finishes the
 // entry, and do-not-disturb writes silently. Dev server only.
 import { launchVerifyBrowser, assertBackend } from './_browser.mjs'
-import { frameShutter } from './frameSubject.mjs'
+import { frameShutter, waitForSceneReady } from './frameSubject.mjs'
 import { sectionGate } from './sections.mjs'
 import { fileURLToPath } from 'node:url'
 import { installTtsCache } from './ttsCache.mjs'
@@ -69,8 +69,16 @@ await page.waitForTimeout(400)
 
 const lastEntryText = () => page.evaluate(() => [...document.querySelectorAll('.journal .entry p')].at(-1)?.textContent ?? '')
 
+// The hand finishes writing within seconds. Warm the scene behind it before
+// starting the entry, then photograph the live animation in drawn-only mode.
+const readyForWriting = async () => {
+  const readiness = await waitForSceneReady(page)
+  check('the scene behind the journal is ready before the hand starts', readiness.ready, readiness.reason)
+}
+
 // --- A new entry is written by the hand, stroke by stroke -----------------------
 if (section('entry-written')) {
+  await readyForWriting()
   await page.evaluate(() =>
     window.__game.getState().addEntry({ key: 'journal.titles.foodLow' }, { key: 'journal.foodLow' }),
   )
@@ -105,7 +113,7 @@ if (section('entry-written')) {
     early.len > 0 && laterLen > early.len,
     `${early.len} → ${laterLen} chars`,
   )
-  await shot('81-handwriting', { element: '.journal .entry.writing', label: 'the entry being written' })
+  await shot('81-handwriting', { element: '.journal .entry.writing', label: 'the entry being written', settle: false })
   // The handwriting ships with the game: the entry must be drawn in the bundled face,
   // not a silent host fallback (this container has none of the host script fonts).
   const face = await page.evaluate(async () => {
@@ -150,6 +158,7 @@ if (section('entry-written')) {
 
 // --- The wounded hand and its blood traces ---------------------------------------
 if (section('wounded-hand')) {
+  await readyForWriting()
   await page.evaluate(() => {
     window.__game.getState().debugSetAffliction('wounds', 2)
     window.__game.getState().addEntry({ key: 'journal.titles.attack' }, { key: 'journal.healthPoor' })
@@ -161,7 +170,7 @@ if (section('wounded-hand')) {
   }))
   check('a severely wounded hand writes bloody', bloody.bloodyHand === 1, '')
   check('the entry carries blood traces', bloody.marks >= 3, `${bloody.marks} marks`)
-  await shot('82-handwriting-blood', { element: '.writing-hand.bloody', label: 'the bloody writing hand' })
+  await shot('82-handwriting-blood', { element: '.writing-hand.bloody', label: 'the bloody writing hand', settle: false })
 
   // A click finishes the handwriting immediately. DND is raised around the
   // click: it is the page's first user gesture and would otherwise start the
