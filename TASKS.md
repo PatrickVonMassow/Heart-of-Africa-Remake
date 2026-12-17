@@ -2590,12 +2590,9 @@ put it is the mistake this line exists to stop.
    frame, peregrine). burning-grass and calf-predation-drama run before the only changed block,
    so not the crocodile rebuild. Suspect: state leaking between sections on the shared page, or
    run-time load (31 instead of 16 min).
-  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U2): Replace load-sensitive timing with checks of simulation or scene state. Preserve the dressing-growth assertion and run the affected sections.
-  Merged from point 521: its full text stands verbatim in docs/tasks-archive.md (closed 17.12.2026 as merged into point 200); every requirement in it is open here.
-  Merged from point 1102: its full text stands verbatim in docs/tasks-archive.md (closed 17.12.2026 as merged into point 200); every requirement in it is open here.
-  Merged from point 1115: its full text stands verbatim in docs/tasks-archive.md (closed 17.12.2026 as merged into point 200); every requirement in it is open here.
-  Merged from point 1469: its full text stands verbatim in docs/tasks-archive.md (closed 17.12.2026 as merged into point 200); every requirement in it is open here.
+  Merged by point 1673 on 17.12.2026 (U2): Replace load-sensitive timing with checks of simulation or scene state. Preserve the dressing-growth assertion and run the affected sections.
 
+  Merged from points 521, 1102, 1115, 1469: full texts in docs/tasks-archive.md; all their requirements stay open here.
 - [ ] 523. The panorama leave-capture comes out empty, and two checks on `main`
   HAVE BEEN RED FOR IT (measured 05.08.2026 while closing point 480, on BOTH
   backends, and classified PRE-EXISTING on `main` by
@@ -4122,11 +4119,9 @@ put it is the mistake this line exists to stop.
   enrichments 753, 928, 946, 969, 1058, 1092, 1141, 1146, 1292, 1671+1690,
   1973, 2375, 3027, 4071, 4102, 4182, 4544, 4611, 4756, 5335; polish 270;
   settings 183, 277; flow 242; voice 56; touch 75) → 200.
-  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U1): Use one pre-tag audit to review existing assertions, exercise visual and liveness probes, and fix stale checks. Keep the stability gate on image diffs.
-  Merged from point 203: its full text stands verbatim in docs/tasks-archive.md (closed 17.12.2026 as merged into point 184); every requirement in it is open here.
-  Merged from point 207: its full text stands verbatim in docs/tasks-archive.md (closed 17.12.2026 as merged into point 184); every requirement in it is open here.
-  Merged from point 303: its full text stands verbatim in docs/tasks-archive.md (closed 17.12.2026 as merged into point 184); every requirement in it is open here.
+  Merged by point 1673 on 17.12.2026 (U1): Use one pre-tag audit to review existing assertions, exercise visual and liveness probes, and fix stale checks. Keep the stability gate on image diffs.
 
+  Merged from points 203, 207, 303: full texts in docs/tasks-archive.md; all their requirements stay open here.
 - [ ] 330. Full post-degradation assurance pass (user 25.07.2026, after three separate
   leftovers were found by chance:
   the board's broken umlauts, the board's inconsistency, and a whole night's work
