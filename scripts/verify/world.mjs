@@ -119,12 +119,12 @@ if (process.env.FRAME_SUBJECT_SELFTEST) {
 // straight out of the scene switch above, with nothing waiting in between — the
 // state in which this host drew empty paper. The traveller starts at Cairo, so
 // the Nile delta frame is the one that can be taken there, and its own bytes are
-// the evidence: measured on this host, the picture BEFORE the wait was 37-48 kB
-// (a dark frame, then a flat white wash, 14-16k triangles) and the finished one
-// 1008 kB (715k triangles). The floor is set about five times below the
-// finished picture and four times above the blank ones, so it separates the two
-// without pretending to be a golden-image comparison (point 361 — no frame is
-// compared against a reference here).
+// the evidence. The first calibration found 37–48 kB blank washes with 14–16k
+// triangles and a 1008 kB finished view with 715k triangles. With seed 42 the
+// WebGL 2 wash still measured 48 kB (3,169 triangles), and the finished view
+// reached 680,527 triangles on both backends. The shutter's 20k triangle
+// floor and quiet window cover that transition. The size check below exercises
+// this particular Cairo view as a smoke test.
 const BLANK_FRAME_BYTES = 200000
 if (section('first-travel-frame')) {
   const firstTravelFrame = await shot('10-worldmodel-nile-delta-cairo', {

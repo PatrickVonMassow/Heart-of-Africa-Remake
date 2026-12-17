@@ -3,9 +3,9 @@
 // A frame must wait for the PICTURE, not for the clock. The shutter (point 375)
 // proves the frame's SUBJECT is in the picture — but a subject projects into an
 // empty grey frame exactly as well as into a finished one, so the shutter alone
-// accepted frames the world had not been drawn into yet. Measured on the Linux
-// container host: after entering the travel scene the renderer climbed from 99
-// draw calls / 5.5k triangles at 5 s to 222 / 745k at 30 s. Two suites wrote
+// accepted frames the world had not been drawn into yet. After entering the
+// travel scene on the original Linux host, the renderer took 30 s to build up
+// to 222 draw calls and 745k triangles. Two suites wrote
 // blank frames through that gap and exited 0 — `world` a 47 kB empty village,
 // `collision` an empty `52-collision-port-wall.png` — because both waited on
 // something that an EMPTY scene satisfies FASTEST of all (a healthy frame rate).
@@ -39,8 +39,10 @@ const PLATEAU_MARGIN_FACTOR = 2
  * - `quietMs`   how long the counters must hold still: twice the longest
  *               measured mid-build streaming plateau.
  * - `tolerance` relative spread that still counts as "standing still".
- * - `minTriangles` a floor no drawn scene falls below; the measured blank frame
- *               stood at 5.5k, every real one at 99k and up.
+ * - `minTriangles` rejects the initial wash. On the Cairo travel transition
+ *               with seed 42, a WebGL 2 wash held at 3,169 triangles and the
+ *               finished view reached 680,527 on both backends. The 20k floor
+ *               also allows for the earlier 14–16k wash recorded by world.mjs.
  * - `minSamples` fewer readings than this cannot describe a window.
  * - `pollMs`    how often the in-page buffer is read out.
  * - `timeoutMs` generous on purpose: a wait that ends too early writes a false
