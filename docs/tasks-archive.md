@@ -49612,3 +49612,33 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   VERIFIABLE: pure Vitest on the stale-site comparison (served revision vs
   `main`) and on the two residuals of item 4, plus the one real deploy run of
   item 1 with its run id recorded.
+
+- [x] 510. The render-verify core counts a run that never confirmed its backend
+  (four-eyes review of point 505's gate change, 05.08.2026 — the reviewer cleared
+  that change and left these three beside it).
+  FINAL STATE:
+  1. `coveringRun` (`scripts/render-verify-core.mjs`) counts a run only when it
+     also CONFIRMED its backend. Today it reads the exit code alone, so a run that
+     never reached `assertBackend` covers — and since that call is what writes the
+     feature level, such a run carries neither signal and still passes. Vitest
+     pins both directions.
+  2. `coveringRun(runs, b, since, null)` no longer throws: the options default
+     catches `null` as well as `undefined`, or the totality test stops claiming
+     more than holds. The outer guard catches it fail-open today, so this is
+     honesty about the core's contract, not a live defect.
+  3. The CLOSING (§9) demands a core-level WebGPU sighting once per release, so a
+     compatibility-level lane never becomes the sole WebGPU evidence for a tag.
+     The turn gate stays level-agnostic — demanding core there would hard-block
+     every render change on a host whose only adapter is compat (point 505).
+  VERIFIABLE: Vitest — an unasserted run never covers, an asserted one does, and
+  the options default survives `null`; `scripts/closing-guard-core.mjs` carries the
+  core-level step and `--status` lists it.
+  RE-MEASURED 20.08.2026 (work-order review), because it was read elsewhere as delivered
+  by the backend-verification work: it is not. Clause 1 STANDS — `runVerdict` in
+  `scripts/render-verify-core.mjs` still returns `covers: true` on `Number(run.exit) === 0`
+  alone, and `coveringRun` only ever filters on `featureLevel` when a caller passes one, so
+  the `"asserted": true` the recorder already writes into every run of
+  `.claude/render-verify-state.json` is data no gate reads. Clause 3 stands too: no
+  core-level step appears in `CLOSING_STEPS`. Struck from clause 2 is only its behaviour
+  half — the options are destructured as `options ?? {}`, so `null` no longer throws; what
+  is left of it is the Vitest pin, which covers `undefined` and not `null` today.
