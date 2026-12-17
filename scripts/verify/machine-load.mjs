@@ -18,7 +18,7 @@
 // `ok: false`, which classifies as UNKNOWN — reported, never mistaken for quiet,
 // and never a reason to stop a run.
 import os from 'node:os'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync, readlinkSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -27,7 +27,7 @@ import { POLISH_THEME_SUITES } from './tiers.mjs'
 import {
   LEVEL, classifyLoad, cpuBusyFraction, decideRun, forcedLevel, formatLoadReport, gpuEngineUtilisation,
   onLoadMode, parseGpuCounterJson, parsePercentUtilisation, parsePsOutput, parseWindowsProcessJson,
-  strayProcesses,
+  classifyProcess, strayProcesses,
 } from './machine-load-core.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -160,6 +160,43 @@ export function readGpuUtilisation() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 /**
+ * The working directory of every INTERESTING process (point 567), read from
+ * `/proc` where it exists: a verify run started as `node scripts/verify/…` from a
+ * worktree names no path on its command line, so only its cwd says whose it is.
+ * Unreadable (another user, no /proc) leaves the row as it was.
+ */
+function withCwd(processes) {
+  return processes.map((p) => {
+    if (!classifyProcess(p)) return p
+    try {
+      return { ...p, cwd: readlinkSync(`/proc/${p.pid}/cwd`) }
+    } catch {
+      return p
+    }
+  })
+}
+
+/**
+ * EVERY checkout of this repository (point 567): the main root plus every
+ * registered worktree, lowercased with forward slashes. A leftover launched from
+ * an agent worktree outside the main root is as much ours as one from the main tree.
+ */
+export function repoMarkers(cwd = REPO) {
+  const markers = [repoMarker(cwd)]
+  try {
+    const res = spawnSync('git', ['worktree', 'list', '--porcelain'], { windowsHide: true, cwd, encoding: 'utf8', timeout: 5000 })
+    if (res.status === 0) {
+      for (const line of (res.stdout ?? '').split(/\r?\n/)) {
+        if (line.startsWith('worktree ')) markers.push(line.slice(9).trim().replace(/\\/g, '/').toLowerCase())
+      }
+    }
+  } catch {
+    /* the main root alone still covers every worktree beneath it */
+  }
+  return [...new Set(markers.filter(Boolean))]
+}
+
+/**
  * The MAIN worktree's root, lowercased with forward slashes — the marker that
  * decides `fromThisRepo`. Derived from the git COMMON dir so a leftover started
  * in the main tree is still recognised as ours while this code runs from a
@@ -198,7 +235,7 @@ export function listProcesses() {
       windowsHide: true,
       encoding: 'utf8', timeout: PS_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024,
     })
-    return parsePsOutput(res.stdout ?? '')
+    return withCwd(parsePsOutput(res.stdout ?? ''))
   } catch {
     return []
   }
@@ -224,7 +261,7 @@ export async function probeMachine({ sampleMs = SAMPLE_MS, pid = process.pid } =
     const cpu = cpuBusyFraction(before, after)
     const load = os.loadavg?.()?.[0] ?? 0
     const cores = os.cpus()?.length || 1
-    const strays = processes.length ? strayProcesses({ processes, pid, repoMarker: repoMarker() }) : []
+    const strays = processes.length ? strayProcesses({ processes, pid, repoMarker: repoMarkers() }) : []
     return {
       ok: cpu !== null || processes.length > 0 || gpu.fraction !== null,
       cpuBusyFraction: cpu,
@@ -271,7 +308,7 @@ if (isMainModule(import.meta.url)) {
   const suitesArg = (argv.find((a) => a.startsWith('--suites=')) ?? '').split('=')[1]
   const suites = suitesArg ? suitesArg.split(',').map((s) => s.trim()).filter(Boolean) : ['enrichments', ...POLISH_THEME_SUITES, 'settings']
   const load = await readMachine()
-  const decision = decideRun({ suites, level: load.level, mode: onLoadMode({ flags: argv, env: process.env.VERIFY_ON_LOAD }) })
+  const decision = decideRun({ suites, level: load.level, strays: load.strays, mode: onLoadMode({ flags: argv, env: process.env.VERIFY_ON_LOAD }) })
   if (argv.includes('--json')) {
     console.log(JSON.stringify({
       level: load.level,

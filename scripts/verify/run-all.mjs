@@ -226,16 +226,24 @@ const skipPreflight = process.env.RVA_SKIP_PREFLIGHT === '1'
 // verdict taken under load is labelled rather than reported as a plain red.
 // Default `flag` (never blocks); `--on-load=defer` / VERIFY_ON_LOAD=defer skips
 // such a run outright, `off` disables the check. Probed once here, before the
-// minutes of build/lint the preflight costs.
+// minutes of build/lint the preflight costs. This project's OWN leftovers (a
+// suite, dev server or automation browser from any checkout) HALT the run
+// (point 567) unless `--on-load=proceed`, which marks the result instead.
 const loadMode = onLoadMode({ flags, env: process.env.VERIFY_ON_LOAD })
 let machine = { level: LEVEL.unknown, strays: [] }
+let loadMarked = false
 if (loadMode !== 'off') {
   machine = await readMachine()
   const plannedSuites = suitesFor({ tier, filter, backend: VERIFY_GL, webglOnlyCovered: WEBGL_ONLY_COVERED })
-  const decision = decideRun({ suites: plannedSuites, level: machine.level, mode: loadMode })
+  const decision = decideRun({ suites: plannedSuites, level: machine.level, strays: machine.strays ?? [], mode: loadMode })
+  loadMarked = decision.marked === true
   for (const line of formatLoadReport({ load: machine, decision, mode: loadMode })) console.log(line)
   if (decision.action === 'defer') {
     console.log(`\nDEFERRED — not run (exit ${decision.exitCode}). Nothing failed; nothing was proven either.`)
+    process.exit(decision.exitCode)
+  }
+  if (decision.action === 'halt') {
+    console.log(`\nHALTED — not run (exit ${decision.exitCode}). Nothing failed; a run beside our own leftovers proves nothing.`)
     process.exit(decision.exitCode)
   }
 }
@@ -796,6 +804,7 @@ if (loadMode !== 'off') {
     strays: machine.strays ?? [],
     redSuites: redSuites.map((r) => r.suite),
     green: failed === 0,
+    marked: loadMarked,
   })) console.log(line)
 }
 process.exit(failed === 0 ? 0 : holds ? 1 : EXIT_NOT_HELD)

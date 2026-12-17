@@ -5,7 +5,7 @@
 // while a red does not.
 import { describe, it, expect } from 'vitest'
 import {
-  DEFERRED_EXIT, ELEVATED_CPU, ELEVATED_GPU, HEAVY_CPU, HEAVY_GPU, LEVEL, MAX_LISTED_STRAYS, ON_LOAD,
+  DEFERRED_EXIT, HALTED_EXIT, ELEVATED_CPU, ELEVATED_GPU, HEAVY_CPU, HEAVY_GPU, LEVEL, MAX_LISTED_STRAYS, ON_LOAD,
   STRAY_KIND, TIMING_SENSITIVE_SUITES,
   annotateResult, annotateStageFailure, classifyLoad, classifyProcess, cpuBusyFraction, decideRun,
   forcedLevel, formatLoadReport, gpuEngineUtilisation, isTimingSensitive, killAdvice, onLoadMode, ownTree,
@@ -560,5 +560,60 @@ describe('process-table parsing', () => {
   it('parses ps output with spaces in the argument list', () => {
     const rows = parsePsOutput('  123   1 node /usr/bin/node scripts/verify/run-all.mjs large\n  bad line\n')
     expect(rows).toEqual([{ pid: 123, ppid: 1, name: 'node', cmd: '/usr/bin/node scripts/verify/run-all.mjs large' }])
+  })
+})
+
+describe('own leftovers HALT a run (point 567)', () => {
+  const ours = [{ pid: 1641328, kind: STRAY_KIND.verifyRun, cmd: 'node scripts/verify/run-all.mjs polish', fromThisRepo: true }]
+  const stranger = [{ pid: 77, kind: STRAY_KIND.verifyRun, cmd: 'node /other/scripts/verify/x.mjs', fromThisRepo: false }]
+
+  it('HALT for a self-owned leftover, whatever the suites and the level, naming the pids', () => {
+    for (const level of [LEVEL.quiet, LEVEL.busy, LEVEL.loaded, LEVEL.unknown]) {
+      const d = decideRun({ suites: ['flow'], level, strays: ours })
+      expect(d.action).toBe('halt')
+      expect(d.exitCode).toBe(HALTED_EXIT)
+      expect(d.pids).toEqual([1641328])
+      expect(d.why).toContain('1641328')
+    }
+  })
+
+  it('PROCEED for an unrelated busy machine — a stranger is load, not a halt', () => {
+    const d = decideRun({ suites: ['flow'], level: LEVEL.loaded, strays: stranger })
+    expect(d.action).toBe('proceed')
+    expect(d.marked).toBeUndefined()
+  })
+
+  it('PROCEED-MARKED under --on-load=proceed, and the result says so even when green', () => {
+    expect(onLoadMode({ flags: ['--on-load=proceed'] })).toBe(ON_LOAD.proceed)
+    const d = decideRun({ suites: ['enrichments'], level: LEVEL.loaded, strays: ours, mode: ON_LOAD.proceed })
+    expect(d).toMatchObject({ action: 'proceed', marked: true, pids: [1641328] })
+    expect(d.why).toContain('TAKEN UNDER KNOWN LOAD')
+    const notes = annotateResult({ level: LEVEL.loaded, green: true, strays: ours, marked: true })
+    expect(notes[0]).toContain('TAKEN UNDER KNOWN LOAD')
+    expect(notes[0]).toContain('1641328')
+    expect(annotateResult({ level: LEVEL.quiet, green: true, strays: ours, marked: true })).toHaveLength(1)
+  })
+
+  it('a build or vitest of ours does not halt — gates may legitimately run one', () => {
+    const d = decideRun({ suites: ['flow'], level: LEVEL.busy, strays: [{ pid: 5, kind: STRAY_KIND.unitRun, cmd: 'vitest', fromThisRepo: true }] })
+    expect(d.action).toBe('proceed')
+  })
+
+  it('the halt report names the pids and the command that clears them', () => {
+    const d = decideRun({ suites: ['flow'], level: LEVEL.loaded, strays: ours })
+    const text = formatLoadReport({ load: { level: LEVEL.loaded, reasons: [], strays: ours }, decision: d }).join('\n')
+    expect(text).toContain('HALTED')
+    expect(text).toContain(killAdvice([1641328]))
+    expect(text).toContain('--on-load=proceed')
+  })
+
+  it('strayProcesses matches a worktree by cwd or by any of several markers', () => {
+    const processes = [
+      { pid: 1, ppid: 0, name: 'node', cmd: 'node scripts/verify/run-all.mjs polish', cwd: '/srv/wt/point-342' },
+      { pid: 2, ppid: 0, name: 'node', cmd: 'node /srv/wt/point-9/node_modules/.bin/vite' },
+      { pid: 3, ppid: 0, name: 'node', cmd: 'node scripts/verify/run-all.mjs polish', cwd: '/srv/wt/point-3420' },
+    ]
+    const found = strayProcesses({ processes, pid: 999, repoMarker: ['/workspace/hoa', '/srv/wt/point-342', '/srv/wt/point-9'] })
+    expect(found.map((s) => [s.pid, s.fromThisRepo])).toEqual([[1, true], [2, true], [3, false]])
   })
 })

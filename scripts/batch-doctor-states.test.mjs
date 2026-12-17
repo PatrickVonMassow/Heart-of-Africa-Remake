@@ -785,3 +785,30 @@ describe('the git repairs keep a live run\'s verification/ frames (temp repo)', 
   })
 })
 
+
+describe('findStrayVerifyProcesses covers EVERY checkout (point 567)', () => {
+  const main = '/workspace/hoa'
+  const outside = '/srv/agent-worktrees/point-342'
+  const oldEnough = () => NOW - STRAY_MIN_AGE_MS * 2
+  // A worktree run started with a RELATIVE command line: only its cwd says whose it is.
+  const table = [
+    { pid: 10, ppid: 1, name: 'node', cmd: 'node scripts/verify/run-all.mjs polish enrichments', cwd: outside },
+    { pid: 11, ppid: 1, name: 'node', cmd: 'node scripts/verify/run-all.mjs polish', cwd: '/home/someone/other-repo' },
+    { pid: 300, ppid: 0, name: 'node', cmd: 'node scripts/batch-doctor.mjs', cwd: main },
+  ]
+
+  it('finds a worktree-launched verify run when the worktree list contains it, and --repair plans its end', () => {
+    const strays = findStrayVerifyProcesses({ processes: table, pid: 300, repoMarker: [main, outside], now: NOW, startTime: oldEnough })
+    expect(strays.map((s) => s.pid)).toEqual([10])
+    const plan = planRemediation({
+      branch: 'main', mergeInProgress: false, dirtyFiles: [], conflictMarkers: false,
+      divergence: { ahead: 0, behind: 0 }, tasksParses: true, parallelDetected: false,
+      strayProcesses: strays, ownerAlive: false,
+    }).map((a) => a.action)
+    expect(plan).toContain('kill-stray-verify-processes')
+  })
+
+  it('misses it with the main root alone — the gap the point closes', () => {
+    expect(findStrayVerifyProcesses({ processes: table, pid: 300, repoMarker: main, now: NOW, startTime: oldEnough })).toEqual([])
+  })
+})

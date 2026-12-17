@@ -83,8 +83,9 @@ const HEAVY_LOADAVG = 1.0
 export const ELEVATED_GPU = 0.2
 export const HEAVY_GPU = 0.55
 
-/** What to do when the machine is not quiet. Default `flag` never blocks. */
-export const ON_LOAD = { flag: 'flag', defer: 'defer', off: 'off' }
+/** What to do when the machine is not quiet. Default `flag` never blocks a
+ *  STRANGER's load; this project's own leftovers HALT unless `proceed` (point 567). */
+export const ON_LOAD = { flag: 'flag', defer: 'defer', off: 'off', proceed: 'proceed' }
 
 /**
  * The self-test hook (`VERIFY_LOAD_FORCE=loaded`): pretend the machine is in a
@@ -230,7 +231,15 @@ export function ownTree({ processes = [], pid }) {
  */
 export function strayProcesses({ processes = [], pid, repoMarker = '' } = {}) {
   const own = ownTree({ processes, pid })
-  const marker = String(repoMarker).toLowerCase().replace(/\\/g, '/')
+  // EVERY CHECKOUT (point 567): the main tree plus every registered worktree. A
+  // relative command line (`node scripts/verify/run-all.mjs`) names no path, so
+  // the process's working directory (`cwd`, where the probe could read it) counts too.
+  const markers = (Array.isArray(repoMarker) ? repoMarker : [repoMarker])
+    .map((m) => String(m ?? '').toLowerCase().replace(/\\/g, '/').replace(/\/+$/, ''))
+    .filter(Boolean)
+  const marker = markers[0] ?? ''
+  const inCheckout = (cmd, cwd) =>
+    markers.some((m) => cmd.includes(m) || (cwd !== '' && (cwd === m || cwd.startsWith(`${m}/`))))
   const found = []
   for (const p of processes) {
     if (own.has(Number(p.pid))) continue
@@ -243,7 +252,7 @@ export function strayProcesses({ processes = [], pid, repoMarker = '' } = {}) {
       kind,
       name: String(p.name ?? ''),
       cmd: String(p.cmd ?? '').slice(0, 200),
-      fromThisRepo: marker.length > 0 && cmd.includes(marker),
+      fromThisRepo: inCheckout(cmd, String(p.cwd ?? '').toLowerCase().replace(/\\/g, '/')),
     })
   }
   // One line per stray TREE, not per process. A browser is five processes, and a
@@ -279,7 +288,7 @@ export function strayProcesses({ processes = [], pid, repoMarker = '' } = {}) {
     if (root === s) roots.push(s)
     else if (s.fromThisRepo) {
       root.fromThisRepo = true
-      if (marker && !root.cmd.toLowerCase().replace(/\\/g, '/').includes(marker)) root.cmd = s.cmd
+      if (marker && !markers.some((m) => root.cmd.toLowerCase().replace(/\\/g, '/').includes(m))) root.cmd = s.cmd
     }
   }
   return roots
@@ -530,6 +539,17 @@ export function classifyLoad({
 /** Exit code of a DEFERRED run: distinct from 1 (a failure), because nothing failed. */
 export const DEFERRED_EXIT = 3
 
+/** Exit code of a run HALTED on this project's own leftovers (point 567). */
+export const HALTED_EXIT = 4
+
+/** What a verification leaves running — the leftovers that halt a run and that
+ *  `batch-doctor --repair` may end. A build or a vitest run is absent: those are
+ *  short-lived and a gate may legitimately be running one. */
+export const LEFTOVER_KINDS = new Set([STRAY_KIND.verifyRun, STRAY_KIND.browser, STRAY_KIND.devServer])
+
+/** This project's own leftovers among `strays`. */
+export const ownLeftovers = (strays = []) => (strays ?? []).filter((s) => s.fromThisRepo && LEFTOVER_KINDS.has(s.kind))
+
 /**
  * What this invocation should do. `suites` is the pick that is about to run.
  *
@@ -540,10 +560,27 @@ export const DEFERRED_EXIT = 3
  *   defer   — do not run at all (opt-in `--on-load=defer` / VERIFY_ON_LOAD=defer):
  *             an unusable verdict costs more than the run it saves.
  */
-export function decideRun({ suites = [], level = LEVEL.unknown, mode = ON_LOAD.flag } = {}) {
+export function decideRun({ suites = [], level = LEVEL.unknown, mode: requested = ON_LOAD.flag, strays = [] } = {}) {
+  const mode = requested === ON_LOAD.proceed ? ON_LOAD.flag : requested
   const timing = (suites ?? []).filter(isTimingSensitive)
   const quiet = level === LEVEL.quiet
   if (mode === ON_LOAD.off) return { action: 'proceed', timing, why: 'the quiet-machine check is switched off (--on-load=off)' }
+  // SELF-INFLICTED LOAD HALTS (point 567). A run started beside this project's own
+  // leftover suite, dev server or automation browser produces evidence nobody may
+  // use, so it stops before its first frame — whatever the suites, whatever the level.
+  const pids = ownLeftovers(strays).map((s) => s.pid)
+  if (pids.length && requested === ON_LOAD.proceed) {
+    return {
+      action: 'proceed', marked: true, timing, pids,
+      why: `--on-load=proceed: running beside this project's own leftovers (pid ${pids.join(', ')}) — TAKEN UNDER KNOWN LOAD, its timing verdicts are not clean evidence`,
+    }
+  }
+  if (pids.length) {
+    return {
+      action: 'halt', timing, pids, exitCode: HALTED_EXIT,
+      why: `HALTED — this project's own leftovers are running (pid ${pids.join(', ')}); a run beside them is not evidence`,
+    }
+  }
   if (quiet) return { action: 'proceed', timing, why: 'the machine is quiet — a verdict from this run is evidence' }
   if (level === LEVEL.unknown) {
     return { action: 'proceed', timing, why: 'the machine could not be read — proceeding, but nothing here proves the run was quiet' }
@@ -605,6 +642,12 @@ export function formatLoadReport({ load, decision, mode = ON_LOAD.flag }) {
   if (decision.action === 'defer') {
     lines.push('      run it again on a quiet machine, or force it with --on-load=flag / --on-load=off')
   }
+  if (decision.action === 'halt') {
+    lines.push(
+      `      clear them: ${killAdvice(decision.pids ?? [])}`,
+      '      deliberate leftovers? run anyway with --on-load=proceed (the result is then marked TAKEN UNDER KNOWN LOAD)',
+    )
+  }
   if (mode === ON_LOAD.off) lines.push('      (the check is off — this is a report only)')
   return lines
 }
@@ -626,9 +669,11 @@ export function killAdvice(pids, platform = process.platform) {
  * handicap); a red from a timing-sensitive suite under load is not evidence and
  * must be re-run alone before anyone believes it.
  */
-export function annotateResult({ level = LEVEL.unknown, redSuites = [], green = false, strays = [] } = {}) {
-  if (level === LEVEL.quiet) return []
-  const lines = []
+export function annotateResult({ level = LEVEL.unknown, redSuites = [], green = false, strays = [], marked = false } = {}) {
+  const lines = marked
+    ? [`# TAKEN UNDER KNOWN LOAD (--on-load=proceed, point 567): own leftovers pid ${ownLeftovers(strays).map((s) => s.pid).join(', ')} ran beside it — its timing verdicts are NOT clean evidence.`]
+    : []
+  if (level === LEVEL.quiet) return lines
   const state = level === LEVEL.unknown ? 'a machine whose quiet could not be verified' : `a machine that was ${level}`
   if (green) {
     lines.push(
@@ -643,7 +688,7 @@ export function annotateResult({ level = LEVEL.unknown, redSuites = [], green = 
   // a lint finding (a unit stage that dies earlier is labelled by
   // annotateStageFailure instead). Load does not cause those, and labelling them "not
   // authoritative" would teach the reader to skip the label where it matters.
-  if (timing.length === 0 && other.length === 0) return []
+  if (timing.length === 0 && other.length === 0) return lines
   lines.push(`# UNDER LOAD — NOT AUTHORITATIVE: this red was taken on ${state}.`)
   if (timing.length) {
     lines.push(

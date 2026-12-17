@@ -1054,10 +1054,18 @@ and prints the command to re-run it alone. A failure with no red suite (a broken
 build, a lint finding) is left unlabelled — load did not cause it, and a label
 printed where it does not belong stops being read.
 
+**This project's own leftovers HALT the run (point 567).** A verify suite, Vite
+server or automation browser from ANY checkout — the main tree or a registered
+worktree, matched by command line or working directory — stops the run before
+its first frame (exit 4), naming the pids and the kill command.
+`--on-load=proceed` runs anyway and marks the result `TAKEN UNDER KNOWN LOAD`.
+`batch-doctor --repair` sweeps the same leftovers from every checkout.
+
 ```
 node scripts/verify/machine-load.mjs         # ask first: exit 0 quiet, 2 not quiet
 node scripts/verify/machine-load.mjs --json  # same, machine-readable
 npm test -- large --on-load=defer            # skip the run instead of flagging it
+npm test -- flow --on-load=proceed           # run beside own leftovers, result marked
 VERIFY_ON_LOAD=off npm test                  # switch the check off entirely
 VERIFY_LOAD_FORCE=loaded npm test -- docs    # self-test the wiring on a quiet machine
 ```
