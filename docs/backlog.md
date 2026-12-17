@@ -2724,3 +2724,5 @@ Remaining offenders (findings carrier, focus reconcile) are backlog candidates.
   `--point` is refused when the focus is `-`. Workaround: `focus.mjs set -`,
   publish the `board.mjs closing` card, then declare the wait (board stays
   stale). Infrastructure freeze: re-open only if it recurs.
+
+- **Aswan low-water and flood frames look alike from above** (17.12.2026, review of the shutter point): `117-nile-low-april` and `118-nile-flood-october` show the same river width on both backends; the flood rise is asserted only numerically (`oct.y - apr.y > 0.3`). Also: the canvas-dominance gate counts exact RGB, and the Cairo start-up wash measured only 63 % one colour, so a dithered haze passes it (the triangle floor catches it today).
