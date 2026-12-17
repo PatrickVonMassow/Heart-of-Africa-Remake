@@ -49642,3 +49642,117 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   core-level step appears in `CLOSING_STEPS`. Struck from clause 2 is only its behaviour
   half — the options are destructured as `options ?? {}`, so `null` no longer throws; what
   is left of it is the Vitest pin, which covers `undefined` and not `null` today.
+
+- [x] 518. The shutter judges its aim before the wait and never re-judges (found
+  05.08.2026 while closing point 489). `captureFrame` checks that the frame's
+  declared subject is in the picture, and only THEN waits up to 120 s for the scene
+  to finish drawing. Nothing re-judges the aim afterwards. Where the camera drifts
+  during that wait, the frame is written with its subject out of view while the
+  shutter reports it was in view — precisely the class of defect points 375 and 489
+  exist to prevent. The drift is not hypothetical: the Nile current carries the
+  traveller downstream for as long as he stands in the river (CLAUDE.md §7.1 pt. 21),
+  which is why frames 117/118 had to be re-aimed immediately before each shot rather
+  than once at the start.
+  FINAL STATE:
+  1. The subject check runs AGAIN after the readiness wait, immediately before the
+     shutter opens, and that second reading is the one that decides. A frame whose
+     subject left the picture during the wait FAILS LOUDLY, naming what was found
+     instead — the same message the first check already produces.
+  2. The re-probe costs nothing where nothing moved: it is the existing projection
+     read, not a second settle.
+  3. The re-aim that points 117/118 carry today is no longer the mechanism that
+     keeps a drifting frame honest — it may stay as an aim, but the guarantee comes
+     from the shutter.
+  TWO MORE FINDINGS FROM THE FOUR-EYES REVIEW OF 489 (Fable 5, 05.08.2026, verdict
+  merge-with-fixes — they belong here because they are the same gate and the same
+  file, and one verification round should close all three):
+  4. STILLNESS CONFLATES FINISHED WITH NOT-RENDERING. The readiness verdict reads
+     only the draw-call and triangle counts, so a render loop that has STALLED
+     freezes them exactly as a finished scene does — and the shutter opens on a
+     half-built frame. The wait must additionally demand that the frame counter is
+     ADVANCING, so "the numbers stopped moving" can only mean the scene settled,
+     never that drawing stopped.
+  5. THE QUIET WINDOW HAS ALMOST NO MARGIN. `quietMs` is 5 s against a plateau
+     measured at 4 s — one second of reserve on the host the wait was written for,
+     and this is the class of value that a slower host eats first. Set it from the
+     measured plateau with a stated factor, calibratable like every other such
+     value, rather than as a bare constant. The blank-frame FLOOR is re-measured in
+     the same pass: `sceneReady-core.mjs` states blank frames stand at 5.5k
+     triangles while `world.mjs` measured blank washes at 14–16k against a 20k
+     floor — two comments in the same change contradict each other, and the
+     surviving one is whichever the measurement supports.
+  6. `settle: false` IS UNREACHABLE FOR EVERY KIND BUT `world`.
+     `normaliseDeclaration` (`scripts/verify/frameSubject-core.mjs`) keeps the
+     `settle` field only for `world` frames and drops it silently for `general`,
+     `local` and `place`, so those can never ask for the drawn-only mode. The
+     measured consequence is in `scripts/verify/visualsweep.mjs`: its filmstrip
+     frames are `general` frames taken WHILE THE TRAVELLER DRIVES AWAY — the motion
+     IS the strip — and they now serve the full stand-still wait, which under
+     continuous streaming risks the 120 s timeout and in any case destroys the
+     1.8 s cadence the strip exists for. The mode must be reachable from every kind
+     whose frame can legitimately photograph a moment, and a dropped field must
+     never be the silent answer.
+  7. AN ELEMENT FRAME PHOTOGRAPHS THE WHOLE SCENE WITH NO WAIT AT ALL (measured
+     05.08.2026 on the point-394 branch: `verification/81-handwriting.png` showed a
+     BLACK settlement — no ground, no buildings, only floating labels — while the
+     same suite's later frame drew Cairo's alley completely; reproduced on a quiet
+     machine, so it is systematic, not load). `sceneReadyMode`
+     (`scripts/verify/sceneReady-core.mjs`) returns `'none'` for every
+     `kind: 'element'` frame, on the reasoning that a DOM subject is complete the
+     moment it is on screen — but `captureFrame` then takes a FULL-PAGE screenshot
+     unless the declaration carries `clip` or `locator`, so the whole 3-D scene
+     behind the element is photographed with no readiness wait at all. Measured
+     across `scripts/verify/*.mjs`: 22 element frames, 21 of them full-page, none
+     using the `sceneReady: true` escape hatch. The mode must follow the CAPTURE,
+     not the subject: an element frame that writes the full page serves the same
+     stand-still wait as any other scene frame, and only a clipped or locator-bound
+     capture keeps the no-wait mode. `scripts/verify/sceneReady.test.mjs` pins the
+     current rule (its "its subject is DOM" case) and changes with it.
+     REPRODUCED ON `main` (05.08.2026 21:25, both backends green): a plain `flow`
+     run rewrote `verification/02-port-cairo-trade.png` with the settlement behind
+     the trade dialog BLACK, where the committed frame shows Cairo's alley. So this
+     is not one branch's accident — every element frame in the set is one slow load
+     away from photographing an empty world, and the eight frames that run rewrote
+     were restored rather than committed.
+  8. NOTHING EVER ASKS WHETHER THE CANVAS DREW (found 09.08.2026 by the four-eyes
+     review of point 566). A `place` or `local` frame proves its subject through the
+     DOM labels, and those labels sit in the HUD layer — they are on screen whether
+     or not the scene behind them rendered. Measured: that branch rewrote
+     `verification/77-enrich-village-life.png` from a Maasai village (huts, fire,
+     inhabitants, 669 KB) to a BLACK canvas carrying only the HUD and the Market
+     Hut / Chief's Hut / Elder labels (31 KB), and the shutter opened on it and
+     exited 0. Item 7 closes the no-wait path that produces such a frame; this item
+     closes the ACCEPTANCE of one, which is the half that makes it evidence.
+     FINAL STATE: any capture that includes the canvas additionally requires the
+     canvas to have DRAWN — the written frame is sampled and REFUSED when one colour
+     occupies more than a calibratable share of it (start at 98 %: a rendered
+     African scene never approaches that, while a black or single-wash canvas
+     exceeds it immediately). The refusal names the dominant colour and its share,
+     in the same voice as the subject refusal. A frame that legitimately photographs
+     a near-uniform picture declares that intent explicitly rather than being
+     exempted by kind, so the exemption is visible in the declaration and not a
+     silent property of the mode. A clipped or locator-bound capture that never
+     includes the canvas is out of scope.
+     CORROBORATED 09.08.2026 by running each `enrichments` section alone: the fault
+     is not one frame and not only BLACK. `88-canoe-ride.png` collapsed 993 KB → 47 KB
+     as a uniform GREY HAZE at 11 FPS, `104-region-border-river.png` 1.39 MB → 51 KB
+     as a black canvas carrying only the HUD and its "Unknown waterfall"/"Unknown
+     lake" labels — both accepted, both exit 0. Most such captures pass `settle:
+     false`, whose readiness mode requires only THAT a picture exists. This is why
+     the measure is colour DOMINANCE and not file size: on identical code one
+     section's frame moved 261 KB ↔ 662 KB between two runs, so size decides
+     nothing and a reviewer must open the image.
+  The re-probe of item 1 applies in the STAND-STILL mode only: the drawn-only wait
+  is near zero, and re-probing there would add flake on exactly the fast-moving
+  subjects that mode serves. The stale comment in `frameSubject.mjs` claiming
+  nothing moves the camera during the wait is corrected in the same commit — commit
+  `02be8c7d` already falsifies it. The Vitest gap the review names is closed with
+  it: the readiness mode is currently tested on hand-built objects only, never
+  through `normaliseDeclaration`, which is what hid item 6.
+  VERIFIABLE: pure Vitest on the shutter's decision (subject in view before AND
+  after → written; in view before, gone after → refused with the second reading in
+  the message; a frame that needs no readiness wait behaves exactly as today; a
+  canvas-bearing frame whose picture is one colour past the share is refused naming
+  that colour, while a rendered frame and a declared near-uniform one pass; a
+  full-page element frame serves the stand-still wait while a clipped or
+  locator-bound one does not), and live the two Aswan frames stay green.
