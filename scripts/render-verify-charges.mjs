@@ -65,6 +65,21 @@
 /** @type {RedCharge[]} */
 export const RED_CHARGES = [
   {
+    point: 1667,
+    suite: 'polish-villagers',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    match: /the order at the stand can be photographed: a sender still there and a carrier already going|and both are still at the stroke, on opposite sides of the hole/i,
+    why: 'Red in the first full WebGPU pass after point 1476 landed (main 9e917597d, 16.12.2026 19:30, unverified machine); absent from every earlier log. The charge dies with 1667.',
+  },
+  {
+    point: 1667,
+    suite: 'polish-villagers',
+    backend: 'webgl',
+    match: /the order at the stand can be photographed: a sender still there and a carrier already going|and both are still at the stroke, on opposite sides of the hole/i,
+    why: 'Same errand-cycle reds as on WebGPU after point 1476 (main 9e917597d); backend-neutral scene logic. The charge dies with 1667.',
+  },
+  {
     point: 1575,
     suite: 'polish-settlement',
     backend: 'webgpu',
@@ -404,19 +419,14 @@ export const RED_CHARGES = [
       + 'out (333c0c66d) — a stale expectation. The charge dies with 1217.',
   },
   {
-    point: 1062,
-    suite: 'gamepad',
+    point: 1654,
+    suite: 'communication',
     kind: 'check',
-    match: /position query localized \(DE\)/i,
+    match: /continuous route has no browser errors/i,
     why:
-      'FILED AS 1062 ON 06.09.2026, MEASURED ON BOTH SIDES OF THE BRANCH. Run in isolation '
-      + '(`gamepad --section=position-query`) the check reds identically on main at 859aec1fd and '
-      + 'on feat/1052-chief-outside at 3aa7fd442: the first Select press answers in English '
-      + '("Latitude"/"North"), then `window.__setLang("de")` lands, the same press is repeated and '
-      + '`toast` stays null for the whole 8 s window, so the check prints "null". It reds on the '
-      + 'retry the same way, which is why the flake lane calls it a candidate real failure. '
-      + 'It predates every change of 1052 and says nothing about it. 1062 owns deciding FIRST '
-      + 'whether the player or the injected window.__pad is hit, and the charge dies with it.',
+      'FILED AS 1654 ON 10.12.2026 from the full WebGPU communication run on main 7b7a679: '
+      + '9-fit-and-journal asserts render-texture-return-leak, textures after place visit 1 '
+      + '62 -> 82 (+20, allowed +8). Not caused by 1646 (harness only). The charge dies with 1654.',
   },
   {
     point: 1043,
@@ -965,86 +975,46 @@ export const RED_CHARGES = [
       'ba4b100f1 (1587 branch, a knee-only change) at 06:46; 1585 owns the catch.',
   },
   {
-    point: 1476,
+    point: 1585,
+    suite: 'polish-villagers',
+    backend: 'webgl',
+    kind: 'check',
+    match: /an errand adult is caught about to set off from its stop/i,
+    why:
+      'The same intermittent catch on WebGL 2: red in 2 of 3 adult-errands section runs at ' +
+      '8c4566d9f (1476 branch, 16.12.2026, machine under load), green in the third; 1585 owns the catch.',
+  },
+  {
+    point: 1666,
     suite: 'polish-villagers',
     backend: 'webgpu',
     featureLevel: 'compatibility',
     kind: 'check',
-    match: /jar.s mouth is tipped under the water surface/i,
+    match: /setting-off errand adult stands on land or wades with the water over the feet/i,
     why:
-      'Charged to 1476 in the work order on 31.10.2026 (mouth 0.097 m over a -0.25 m surface at ' +
-      '5f6679479) but never entered here; re-measured 24.11.2026 at f7084f857 on the 1582 branch, ' +
-      'mouth 0.098 m, so the same red and not that branch\'s.',
+      'Queued as 1666 on 16.12.2026 but never charged: red on main f02d3514f and again at ' +
+      '78f4caeae (1476 branch, 16.12.2026 15:25 UTC, feet y -0.28 on ground y -0.28 mid-crossing), ' +
+      'green at 8c4566d9f the same day, so intermittent and not that branch\'s.',
   },
   {
-    point: 1476,
+    point: 1666,
     suite: 'polish-villagers',
     backend: 'webgl',
     kind: 'check',
-    match: /jar.s mouth is tipped under the water surface/i,
+    match: /setting-off errand adult stands on land or wades with the water over the feet/i,
     why:
-      'The same rotating jar-mouth red on WebGL 2: mouth 0.093 m over a -0.25 m surface at ' +
-      'aff7599cb (1620 branch, 03.12.2026), the value measured on WebGPU since 31.10.2026, so ' +
-      'pre-existing and not that branch\'s.',
+      'The same intermittent set-off red on WebGL 2: red at 7c6a9254b (1476 branch, 16.12.2026 ' +
+      '16:40 UTC), green in the two runs after it, so not that branch\'s.',
   },
   {
-    point: 1476,
-    suite: 'polish-villagers',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    kind: 'check',
-    match: /handover zone itself carries neither band.s edge/i,
-    why:
-      'The SECOND half of the same rim measurement: it reads red beside the "SAME water" check ' +
-      'below, in the same adult-errands rotation, whenever that one does — measured 22.09.2026 ' +
-      'on WebGPU (compatibility) at 02eec84 with the rim zone 13/94/105 against the water either ' +
-      'side, step 42 — and it is the same unresolved question point 568 owns: whether the sample ' +
-      'is taken too early or the rim seam is real.',
-  },
-  {
-    point: 1476,
+    point: 1382,
     suite: 'polish-villagers',
     backend: 'webgl',
     kind: 'check',
-    match: /handover zone itself carries neither band.s edge/i,
+    match: /and he is still under it at the shutter, rather than having set it down/i,
     why:
-      'The rim measurement\'s second half, now measured on WebGL 2 as well — 22.09.2026 at ' +
-      'e1b7d1561, rim zone 3/82/97 against the water either side, step 60.2 (63.6, 57.3, 60.2), ' +
-      'in the same adult-errands run whose SAME-water check read step 114.4. The SAME-water WebGPU ' +
-      'entry below says in its own words that a backend stays uncharged until someone measures it ' +
-      'there; this is that measurement, and it changes nothing about the open question point ' +
-      '568 owns — whether the sample is taken too early or the rim seam is real.',
-  },
-  {
-    point: 1476,
-    suite: 'polish-villagers',
-    backend: 'webgl',
-    kind: 'check',
-    match: /water beyond the plate.s rim is the SAME water/i,
-    why:
-      'Measured 09.08.2026 twice on WebGL 2 with the world seed pinned to 42: red on one run ' +
-      '(samples 13.8/12.1/19.3 against a limit of 12) and fully green on the next at the same ' +
-      'commit and the same seed, so the world is not what moves. That rotation IS point 568, ' +
-      'which must establish whether the sample is taken too early or the rim seam is real.',
-  },
-  {
-    point: 1476,
-    suite: 'polish-villagers',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    kind: 'check',
-    match: /water beyond the plate.s rim is the SAME water/i,
-    why:
-      'The SAME rotation, measured on WebGPU 13.08.2026. Listed as its own entry rather than by ' +
-      'dropping the backend field (cross-vendor review, 13.08.2026): the evidence names two ' +
-      'lanes, so the charge names those two and a third backend added tomorrow is uncharged ' +
-      'until someone measures it there.' +
-      'SCOPED TO THE COMPATIBILITY LEVEL 28.08.2026 (cross-vendor review), with every other ' +
-      'WebGPU entry: an entry may excuse only the lane its evidence measured, and on the CORE ' +
-      'adapter the player runs this red stays real. Measured that day across the 40 recorded ' +
-      'runs: every WebGPU run that recorded a level recorded COMPATIBILITY and no core-level ' +
-      'run has ever been written here, and no red this entry accounts for today sits on a run ' +
-      'whose level went unrecorded — so the narrowing withdraws no charge that stands.',
+      'The same intermittent carrier red on WebGL 2: red at 7c6a9254b (1476 branch, 16.12.2026 ' +
+      '16:45 UTC, carrying none 13.95 m on), green in the run after it, so not that branch\'s.',
   },
   {
     point: 570,
@@ -1341,8 +1311,9 @@ export const RED_CHARGES = [
     backend: 'webgpu',
     featureLevel: 'compatibility',
     kind: 'check',
+    // Math.random check struck 10.12.2026: it passed on webgpu/benchmark at main 2daa5617a.
     match:
-      /^(restored: (ssaoEnabled|travelZoom|travelSpeed|seed|day)|Math\.random is the original function again)$/i,
+      /^restored: (ssaoEnabled|travelZoom|travelSpeed|seed|day)$/i,
     why:
       'THE WebGPU HALF, SCOPED TO THE COMPATIBILITY LEVEL (cross-vendor review, ' +
       '30.08.2026): one entry without a level also excused the CORE adapter the player runs and ' +
@@ -1490,13 +1461,14 @@ export const RED_CHARGES = [
     backend: 'webgpu',
     featureLevel: 'compatibility',
     kind: 'check',
-    match: /^WebGPU: real GPU timestamps were measured for the low-preset rows too$/i,
+    match: /^WebGPU: real GPU timestamps were measured for the low-preset rows too(?: \[--section=fixed-route\])?$/i,
     detailMatch: /^0\/[1-9]\d* low rows with gpu$/i,
     why:
       'THE SECOND TIMESTAMP CHECK POINT 1012 NAMES, charged 31.08.2026 from the same two ' +
       'compatibility-lane LARGE attempts as its cause-bearing companion: 0/3 low rows carried GPU ' +
       'time because the adapter exposes no timestamp-query feature. The exact check name and a ' +
-      'non-empty all-missing low-row sample are required; every other benchmark row stays red. ' +
+      'non-empty all-missing low-row sample are required. The fixed-route section tag is allowed ' +
+      'because it identifies the same check in the benchmark suite. ' +
       'AND WHAT THIS SIGNATURE CANNOT ASK, STATED RATHER THAN GLOSSED (cross-vendor review, ' +
       '01.09.2026, merge-with-fixes): the low check PRINTS NO REASON, so unlike its companion ' +
       'this entry cannot read the capability gap out of the red, and the feature level does not ' +

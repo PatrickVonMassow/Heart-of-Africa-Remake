@@ -96,6 +96,36 @@ that cost.
 
 ## One-pass low-preset diagnosis
 
+The 9 December capture, `local/sehrLangsamerPC5.json` (build `7412602`),
+ended after 239 seconds in the savanna-standing DPR 0.4 sample. A single
+20,411 ms frame tripped the 20,000 ms no-frames watchdog. The run did not
+lose its device. It recorded 39 gaps above 500 ms, including earlier
+intervals of 12.1, 8.5, 8.3 and 7.9 seconds. Thirteen probes returned rows,
+all in savanna-standing.
+
+The low baseline was GPU-bound at 5.8 fps, with a GPU median of 173 ms and
+a CPU median of 16.6 ms. These are the measured GPU savings against it.
+
+| Probe | GPU ms saved |
+|---|---:|
+| Hide sea | 118 |
+| Flat sea | 99 |
+| DPR 0.5 | 88 |
+| Flat terrain | 84 |
+| DPR 0.6 | 70 |
+| Hide sky | 48 |
+| Hide rivers | 29 |
+| Hide landmarks | 15 |
+| Hide terrain | 1 |
+
+Variation between rows was about ±10 ms. Hiding natural sites cost 10 ms
+more than baseline. Hiding terrain leaves the sea plane to fill those pixels,
+while flattening terrain removes shader work. The sky dome shades the whole
+screen first at render order −10. The 720-unit transparent sea plane extends
+beyond the visible terrain, disables depth writes, and runs several fractal
+and Worley noise calls per pixel. The DPR and flat-material results point to
+per-pixel shader cost and make overdraw a candidate for direct measurement.
+
 On the Intel Gen 8 PC, open the game in Chrome with WebGPU and press
 **Shift+F8** from the running 3D view. Keep the tab in the foreground. The
 progress panel shows the current phase, probe and remaining time. Download
@@ -103,20 +133,41 @@ the JSON at the end, or press Esc to stop and download the completed probes.
 If the tab closes during the run, reopen the same game origin with
 `?lowDiagnosis=report` to retrieve its last saved checkpoint.
 
-The run takes 60 sampled frames per probe after settling. The fixed frame
-budget is about 14 minutes at 6 fps before readiness waits and readbacks.
+The extended run takes about 2–2.5 hours on the Intel Gen 8 PC. The run on
+9 December 2026 took 142 minutes and sampled 60 frames per probe after settling.
 Each phase ranks the probes by median frame time saved against its own
 low-preset baseline. The table gives measured FPS and CPU and GPU deltas.
 The rows include the counts above 30 fps and below 20 fps, and the report
 records frame gaps above 500 ms. Read GPU times alongside wall cadence when
-a probe reaches the display's refresh limit. A readiness timeout is marked
-on the affected row.
+a probe reaches the display's refresh limit. A probe that times out waiting for scene geometry or pipelines records a
+failed attempt. Only ready samples contribute to savings or the best result.
 
 The canvas-post probe keeps the scene target and a raw copy to the canvas
 while skipping grading, vignette and the output color transform. The
 empty-scene probe keeps the ordinary target and canvas path with the scene
 hidden. Cairo has its own buildings and figures probes. Its port layout has
 no separate local river draw.
+
+## Extended Intel Gen 8 capture
+
+The completed WebGPU run on build `7307dcf` saved 491 rows.
+Of those, 275 were flagged for readiness, including 101 of 151 in savanna
+standing and 96 of 148 in savanna driving. Some of those rows drew the same
+triangle count as the hide-sea control or drew only 1,217 triangles. Peak
+probe FPS from those rows cannot establish the target.
+
+In ready rows, flat sea measured about 42 ms GPU in desert standing and
+35 ms in savanna driving. Flat terrain measured about 41 and 36 ms there,
+respectively. The original low baselines measured about 102 and 108 ms.
+In Cairo, hiding buildings brought draw calls down to about 212 and CPU
+time to about 24 ms. The longest detailed gap marked as compiling was
+19.8 s. The report retains 128 detailed gaps out of 473 recorded.
+
+The low preset combines the simpler sea and terrain materials, fewer cloud
+noise octaves, a 0.5 DPR cap and batched settlement buildings. It warms
+mounted scene pipelines before player movement. Run the normal **F8**
+benchmark on the Intel Gen 8 PC to verify cadence in the three travel
+phases and Cairo.
 
 ## Proposed split
 

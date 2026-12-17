@@ -16,6 +16,8 @@ export interface RenderContext {
   /** R3F's frame clock: `getDelta()` is read once per frame and handed to
    *  every `useFrame` (benchmark.ts pins it for a deterministic run). */
   clock: THREE.Clock
+  /** Recreate the canvas if a restored game cannot submit a frame. */
+  restartDrawing?(): void
 }
 
 let context: RenderContext | null = null

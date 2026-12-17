@@ -9,7 +9,9 @@ import * as THREE from 'three/webgpu'
 import {
   RIVER_DRIFT_SPAN,
   RIVER_REACH,
+  RIM_RELIEF_FADE,
   buildBankShoreGeometry,
+  createPlaceRiverMaterial,
   buildGroundPlateGeometry,
   buildRiverFlecks,
   buildRiverSurfaceGeometry,
@@ -284,5 +286,15 @@ describe('the river floor closes the underside of the drawn water', () => {
   it('faces up, so it is drawn and lit from above', () => {
     const n = floor.getAttribute('normal')
     for (let i = 0; i < n.count; i++) expect(n.getY(i)).toBeGreaterThan(0.99)
+  })
+})
+
+describe('the water surface rim relief fade (work-order 1476)', () => {
+  it('fades inside the surface reach and leaves the near water bumped', () => {
+    expect(RIM_RELIEF_FADE).toBeGreaterThan(0)
+    expect(RIM_RELIEF_FADE).toBeLessThan(RIVER_REACH)
+  })
+  it('builds the river material with a normal node', () => {
+    expect(createPlaceRiverMaterial(2).normalNode).toBeTruthy()
   })
 })

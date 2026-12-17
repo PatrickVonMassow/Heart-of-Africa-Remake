@@ -57,12 +57,12 @@ beforeEach(() => {
   freshGame()
   useLocale.getState().setLang('en')
   useGame.setState({ hasCheckpoint: false })
-  useUi.setState({ benchProgress: null, benchReport: null, benchAbort: false, dialog: null, stateDumpOpen: false })
+  useUi.setState({ benchProgress: null, benchReport: null, benchAbort: false, diagnosisPicker: false, dialog: null, stateDumpOpen: false })
   startBenchmark.mockClear()
 })
 afterEach(() => {
   useLocale.getState().setLang('en')
-  useUi.setState({ benchProgress: null, benchReport: null, benchAbort: false })
+  useUi.setState({ benchProgress: null, benchReport: null, benchAbort: false, diagnosisPicker: false })
 })
 
 const keyDown = (code: string, shiftKey = false) => {
@@ -85,14 +85,53 @@ describe('F8 benchmark shortcut (design.md §21.1)', () => {
     expect(startBenchmark).toHaveBeenCalledExactlyOnceWith({})
   })
 
-  it('uses Shift+F8 for diagnosis without starting the regular sweep', async () => {
+  it('uses Shift+F8 to open the preset selection without starting any sweep', async () => {
     render(<Hud />)
     const event = keyDown('F8', true)
     expect(event.defaultPrevented).toBe(true)
     await act(async () => {
       await Promise.resolve()
     })
-    expect(startBenchmark).toHaveBeenCalledExactlyOnceWith({ diagnosis: true })
+    expect(useUi.getState().diagnosisPicker).toBe(true)
+    expect(startBenchmark).not.toHaveBeenCalled()
+  })
+
+  it('starts one diagnosis over every checked preset in run order', async () => {
+    useUi.setState({ detailLevel: 'medium' })
+    render(<><Hud /><BenchmarkOverlay /></>)
+    keyDown('F8', true)
+    const box = (name: string) => document.querySelector<HTMLInputElement>(`.bench-picker input[name="${name}"]`)!
+    expect(box('medium').checked).toBe(true)
+    expect(box('low').checked).toBe(false)
+    act(() => box('high').click())
+    act(() => document.querySelector<HTMLButtonElement>('.bench-picker-start')!.click())
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(startBenchmark).toHaveBeenCalledExactlyOnceWith({ diagnosis: true, presets: ['medium', 'high'] })
+    expect(useUi.getState().diagnosisPicker).toBe(false)
+  })
+
+  it('refuses to start with no preset checked, and Esc or cancel closes the selection', () => {
+    useUi.setState({ detailLevel: 'low' })
+    render(<><Hud /><BenchmarkOverlay /></>)
+    keyDown('F8', true)
+    act(() => document.querySelector<HTMLInputElement>('.bench-picker input[name="low"]')!.click())
+    expect(document.querySelector<HTMLButtonElement>('.bench-picker-start')!.disabled).toBe(true)
+    keyDown('Escape')
+    expect(document.querySelector('.bench-picker')).toBeNull()
+    keyDown('F8', true)
+    act(() => document.querySelector<HTMLButtonElement>('.bench-picker-cancel')!.click())
+    expect(useUi.getState().diagnosisPicker).toBe(false)
+    expect(startBenchmark).not.toHaveBeenCalled()
+  })
+
+  it('labels the selection in German', () => {
+    useLocale.getState().setLang('de')
+    useUi.setState({ diagnosisPicker: true })
+    render(<BenchmarkOverlay />)
+    expect(document.querySelector('.bench-picker h3')!.textContent).toBe(de.benchmark.diagnosisPicker.title)
+    expect(document.querySelector('.bench-picker')!.textContent).toContain('Mittel')
   })
 
   it('does not start a second run while one is in progress or its report is up', async () => {
@@ -248,4 +287,60 @@ describe('benchmark overlay (design.md §21.1, §17.4)', () => {
     expect(useUi.getState().benchReport).toBeNull()
     expect(document.querySelector('.bench-report')).toBeNull()
   })
+})
+
+it('offers one media download for a saved diagnosis with captures', () => {
+  render(<BenchmarkOverlay />)
+  act(() => useUi.getState().setBenchReport({ ...reportFile(), diagnosis: true,
+    json: JSON.stringify({ recovery: { media: [{ file: 'high/settlement-standing/sunDiscGain.png' }] } }),
+  }))
+  expect(document.querySelector('.bench-media')?.textContent).toBe(en.benchmark.diagnosisMedia)
+  act(() => useUi.getState().setBenchReport(reportFile()))
+  expect(document.querySelector('.bench-media')).toBeNull()
+})
+
+it('renders diagnosis analysis in the current locale even when the saved report is English', () => {
+  const section = {
+    preset: 'medium', analysisSummary: { start: 1, count: 1 },
+    analysis: {
+      attribution: [{
+        phase: 'night-campfire',
+        baselines: [{
+          probe: 'medium-baseline-middle',
+          shares: { over: { 10: 1 }, hitchesPerMinute: 0 },
+          attribution: { byCause: { 'gpu-pass': 1 }, unattributedShare: 0, overheadMedianMs: 0.1 },
+        }],
+      }],
+      hitches: [], hitchesUnattributed: 0, hitchFixes: [], coldCosts: [], invalidRows: [],
+      followUps: {
+        budgetMs: 120_000,
+        planned: [{ rule: 'promising-repeat', route: 'night-campfire', probe: 'sky-last-long',
+          reasonArgs: ['2.00 ms', '10.00 ms', '3'], measured: true }],
+        unmeasured: [{ rule: 'winner-second-route', route: 'dense-herd', probe: 'winner-night-campfire', exclusion: 'route' }],
+      },
+      interactions: [{ route: 'night-campfire', pair: 'pair-a+b', complete: true, interaction: 1, additive: false }],
+      environment: { drifted: false },
+    },
+  }
+  useUi.setState({ benchReport: { ...reportFile(), diagnosis: true,
+    json: JSON.stringify({ summary: ['Header', 'English digest'], sections: [section] }) } })
+  render(<BenchmarkOverlay />)
+  const summary = document.querySelector('.bench-summary')!
+  expect(summary.textContent).toContain('follow-ups: 1 planned (1 measured)')
+  act(() => useLocale.getState().setLang('de'))
+  expect(summary.textContent).toContain('Nächtliches Lagerfeuer im Dorf mit bewegten Figuren · Zeitbudgets')
+  expect(summary.textContent).toContain('Ursachen langsamer Bilder: GPU-Durchlauf 1')
+  expect(summary.textContent).toContain('Nachmessungen: 1 geplant (1 gemessen), 1 offen')
+  expect(summary.textContent).toContain('Spart 2.00 ms von 10.00 ms')
+  expect(summary.textContent).toContain('Die zweite Strecke gehört nicht zu diesem Lauf')
+  expect(summary.textContent).toContain('Wechselwirkung 1.00 ms')
+})
+
+it('keeps the diagnosis progress bar below 100% while one sample remains', () => {
+  useUi.setState({ benchProgress: { ...progress, diagnosis: true, framesDone: 2999 } })
+  render(<BenchmarkOverlay />)
+  const bar = document.querySelector<HTMLElement>('.bench-bar-fill')!
+  expect(bar.style.width).toBe('99%')
+  act(() => useUi.setState({ benchProgress: { ...progress, diagnosis: true, framesDone: 3000 } }))
+  expect(bar.style.width).toBe('100%')
 })

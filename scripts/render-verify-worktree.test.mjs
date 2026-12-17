@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -99,6 +99,12 @@ describe('verification evidence belongs to the repository', () => {
     expect(result.absolute).toBe(join(main, 'absolute'))
     expect(existsSync(join(linked, '.claude/render-verify-state.json'))).toBe(false)
     expect(existsSync(join(linked, 'local/verify-logs'))).toBe(false)
+    // Both directions: a `.git` FILE (linked worktree) resolves to the main
+    // tree; an ordinary `.git` directory keeps its own checkout.
+    expect(statSync(join(linked, '.git')).isFile()).toBe(true)
+    expect(statSync(join(main, '.git')).isDirectory()).toBe(true)
+    expect(node(main, `import { RENDER_STATE_PATH } from ${JSON.stringify(stateModule)}; console.log(RENDER_STATE_PATH)`))
+      .toBe(join(main, '.claude/render-verify-state.json'))
     cleanup(main, linked)
     expect(JSON.parse(readFileSync(result.state, 'utf8')).runs).toHaveLength(1)
     expect(JSON.parse(readFileSync(`${result.log}.run.json`, 'utf8')).log).toBe(result.log)
@@ -173,6 +179,9 @@ describe('coverage follows the verified commit', () => {
     expect(state.runs).toHaveLength(3)
     expect(state.runs[0]).toMatchObject({ head: verified, dirty: false, partial: true, section: 'evidence' })
     expect(state.runs.every(r => r.head === verified && r.dirty === false)).toBe(true)
+    // Each record names the tree it was taken on, so a branch run stays
+    // distinguishable from a main run in the one repository-wide ledger.
+    expect(state.runs.every(r => r.checkout === realpathSync(linked))).toBe(true)
     expect(existsSync(join(linked, 'local/verify-logs'))).toBe(false)
     git('merge', '--no-ff', '-qm', 'merge fixture', 'fixture')
     expect(cleanup(main, linked)).toContain('removed worktree')

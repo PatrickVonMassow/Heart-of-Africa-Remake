@@ -44,10 +44,15 @@ async function harness(webgpu = true, initialMode: 'travel' | 'place' = 'travel'
   const go = (mode: 'travel' | 'place', placeId: string | null = null) => useGame.setState({ mode, placeId })
   const asserts = () =>
     ((window as unknown as { __assertLog?: Array<{ code: string }> }).__assertLog ?? []).map((e) => e.code)
-  const state = () =>
-    (window as unknown as { __renderLeak: { state: () => Record<string, { history: unknown[] }> } }).__renderLeak.state()
+  const probe = (window as unknown as {
+    __renderLeak: {
+      state: () => Record<string, { history: unknown[] }>
+      pipelineCensus: () => unknown
+    }
+  }).__renderLeak
+  const state = () => probe.state()
   tick()
-  return { gl, go, tick, asserts, state, useUi }
+  return { gl, go, tick, asserts, state, probe, useGame, useUi }
 }
 
 beforeEach(() => {
@@ -64,6 +69,40 @@ afterEach(() => {
 })
 
 describe('render leak watch, live', () => {
+  it('takes separate WebGPU cache snapshots with keys, labels and shader names', async () => {
+    const h = await harness()
+    const render = { usedTimes: 2, vertexProgram: { name: 'Ground' }, fragmentProgram: { name: 'Ground' } }
+    const compute = { usedTimes: 1, computeProgram: { name: 'Exposure' } }
+    const caches = new Map<string, typeof render | typeof compute>([
+      ['render-key', render],
+      ['compute-key', compute],
+    ])
+    h.gl._pipelines = { caches }
+    Object.assign(h.gl.backend, {
+      data: new WeakMap([[render, { pipeline: { label: 'renderPipeline_Ground_4' } }]]),
+    })
+
+    const before = h.probe.pipelineCensus()
+    caches.delete('render-key')
+    compute.usedTimes++
+    expect(before).toEqual([
+      { key: 'render-key', label: 'renderPipeline_Ground_4', vertex: 'Ground', fragment: 'Ground', compute: null, usedTimes: 2 },
+      { key: 'compute-key', label: null, vertex: null, fragment: null, compute: 'Exposure', usedTimes: 1 },
+    ])
+    expect(h.probe.pipelineCensus()).toEqual([
+      { key: 'compute-key', label: null, vertex: null, fragment: null, compute: 'Exposure', usedTimes: 2 },
+    ])
+  })
+
+  it('reports an unavailable census without a WebGPU cache', async () => {
+    const h = await harness(false)
+    h.gl._pipelines = { caches: new Map() }
+    expect(h.probe.pipelineCensus()).toBeNull()
+    h.gl.backend.isWebGPUBackend = true
+    h.gl._pipelines = undefined
+    expect(h.probe.pipelineCensus()).toBeNull()
+  })
+
   it('ends a hop chain on the bird\'s-eye view: per-trip hop growth that every exit frees never adds up', async () => {
     const h = await harness()
     for (let trip = 0; trip < 4; trip++) {
@@ -108,6 +147,53 @@ describe('render leak watch, live', () => {
     h.tick()
     h.go('travel')
     h.gl.info.memory.textures = 105 + 10 // the pending uploads landed; nothing left behind
+    h.tick()
+    expect(h.state().textureReturn.history).toHaveLength(0)
+    expect(h.asserts()).not.toContain('render-texture-return-leak')
+  })
+
+  it('does not use the old travel view when a route jumps straight into Giza', async () => {
+    const h = await harness()
+    h.useGame.getState().debugJumpTo(-2.5, 34)
+    h.tick()
+    h.useGame.getState().debugJumpTo(29.98, 30.59)
+    h.go('place', 'giza')
+    h.tick()
+    h.go('travel')
+    h.gl.info.memory.textures = 120
+    h.tick()
+    expect(h.state().textureReturn.history).toHaveLength(0)
+    expect(h.asserts()).not.toContain('render-texture-return-leak')
+
+    h.go('place', 'giza')
+    h.tick()
+    h.go('travel')
+    h.gl.info.memory.textures = 130
+    h.tick()
+    expect(h.state().textureReturn.history).toEqual([expect.objectContaining({ entry: 120, back: 130, verdict: 'leak' })])
+  })
+
+  it('does not charge new travel scenery that streams in after leaving Giza to the visit', async () => {
+    const h = await harness()
+    h.useGame.getState().debugJumpTo(29.98, 30.59)
+    h.tick()
+    h.go('place', 'giza')
+    h.tick()
+    h.go('travel')
+    h.tick(2)
+    h.useGame.getState().debugJumpTo(-2.5, 34)
+    h.gl.info.memory.textures = 120
+    h.tick()
+    expect(h.state().textureReturn.history).toHaveLength(0)
+    expect(h.asserts()).not.toContain('render-texture-return-leak')
+  })
+
+  it('discards the pending return when diagnosis restores the player world', async () => {
+    const h = await harness()
+    h.go('place', 'giza')
+    h.tick()
+    h.useGame.setState(({ seed }) => ({ mode: 'travel', placeId: null, seed: seed + 1 }))
+    h.gl.info.memory.textures = 120
     h.tick()
     expect(h.state().textureReturn.history).toHaveLength(0)
     expect(h.asserts()).not.toContain('render-texture-return-leak')

@@ -22,7 +22,7 @@ import { createHash } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { REFUSALS, judgeTarget, normPath } from './worktree-cleanup-core.mjs'
 import { cleanupWorktree } from './worktree-cleanup.mjs'
-import { strayProcesses, STRAY_KIND } from './verify/machine-load-core.mjs'
+import { strayProcesses, LEFTOVER_KINDS } from './verify/machine-load-core.mjs'
 import { processStartTime } from './batch-singleton.mjs'
 import { MANDATE_MAX_AGE_MS, mandateMarkerVerdict, quarantineStashArgs } from './batch-doctor-core.mjs'
 
@@ -261,14 +261,14 @@ export function removeOrphanWorktrees(dirs = [], { git } = {}) {
 //
 // MATCHED BY COMMAND LINE, NEVER BY NAME. `strayProcesses` (verify/machine-load-
 // core.mjs, built on `classifyProcess`) is the shared matcher, and `fromThisRepo`
-// narrows it to leftovers of
-// THIS checkout: a stranger's chrome is neither ours to kill nor usually the
+// narrows it to leftovers of any checkout of this repository — the main tree or
+// any registered worktree (point 567): a stranger's chrome is neither ours to kill nor usually the
 // cause. The sweep is additionally gated on there being no live session that could
 // own them — that condition lives in the pure planner.
 
 /** What a verification leaves running. A build or a vitest run is deliberately
  *  absent: those are short-lived and a gate may legitimately be running one. */
-export const KILLABLE_STRAY_KINDS = new Set([STRAY_KIND.verifyRun, STRAY_KIND.browser, STRAY_KIND.devServer])
+export const KILLABLE_STRAY_KINDS = LEFTOVER_KINDS
 
 /**
  * AGE IS EVIDENCE HERE TOO (four-eyes finding F2). Locks get ten minutes and

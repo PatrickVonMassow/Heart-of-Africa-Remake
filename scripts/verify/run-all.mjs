@@ -39,7 +39,8 @@ import { LADDER_STATUS, formatLadderRefusal } from './ladder-core.mjs'
 import { ladderCheck } from './ladder.mjs'
 import { SECTION_ENV, listSections, planSectionRun, resolveSelection, sectionOfLine } from './sections.mjs'
 import { isSectionName, sectionTag } from '../section-tag-core.mjs'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { failTailLength, failureEcho, logPathLine, runStamp, suiteLogPath } from './suite-log-core.mjs'
 import { EXIT_NOT_HELD, formatOwnershipVerdict, wantsBaseline } from './red-ownership-core.mjs'
 import { laneSkips } from './load-proof-core.mjs'
 import { benchmarkTimingLines } from './benchmark-route.mjs'
@@ -226,16 +227,24 @@ const skipPreflight = process.env.RVA_SKIP_PREFLIGHT === '1'
 // verdict taken under load is labelled rather than reported as a plain red.
 // Default `flag` (never blocks); `--on-load=defer` / VERIFY_ON_LOAD=defer skips
 // such a run outright, `off` disables the check. Probed once here, before the
-// minutes of build/lint the preflight costs.
+// minutes of build/lint the preflight costs. This project's OWN leftovers (a
+// suite, dev server or automation browser from any checkout) HALT the run
+// (point 567) unless `--on-load=proceed`, which marks the result instead.
 const loadMode = onLoadMode({ flags, env: process.env.VERIFY_ON_LOAD })
 let machine = { level: LEVEL.unknown, strays: [] }
+let loadMarked = false
 if (loadMode !== 'off') {
   machine = await readMachine()
   const plannedSuites = suitesFor({ tier, filter, backend: VERIFY_GL, webglOnlyCovered: WEBGL_ONLY_COVERED })
-  const decision = decideRun({ suites: plannedSuites, level: machine.level, mode: loadMode })
+  const decision = decideRun({ suites: plannedSuites, level: machine.level, strays: machine.strays ?? [], mode: loadMode })
+  loadMarked = decision.marked === true
   for (const line of formatLoadReport({ load: machine, decision, mode: loadMode })) console.log(line)
   if (decision.action === 'defer') {
     console.log(`\nDEFERRED — not run (exit ${decision.exitCode}). Nothing failed; nothing was proven either.`)
+    process.exit(decision.exitCode)
+  }
+  if (decision.action === 'halt') {
+    console.log(`\nHALTED — not run (exit ${decision.exitCode}). Nothing failed; a run beside our own leftovers proves nothing.`)
     process.exit(decision.exitCode)
   }
 }
@@ -251,6 +260,21 @@ const SUITE_TIMEOUT_MS = Number(process.env.VERIFY_SUITE_TIMEOUT_MS) || 45 * 60 
  *  of its own: `RETRY_ENV` is written BLANK so a stale export in the calling
  *  shell cannot stamp this first attempt SUSPECT, and a HAND retry of the
  *  smallest affected check stays the diagnosis (CLAUDE.md §7.2). */
+// SUITE EVIDENCE LOGS (point 460): every suite's complete output is kept in a
+// named file under one stamp per runner invocation, and its path is printed
+// beside the verdict. Fail soft: an unwritable log never fails the run.
+const RUN_STAMP = runStamp()
+const FAIL_TAIL = failTailLength()
+function writeSuiteLog(suite, backend, out) {
+  const path = suiteLogPath(join(HERE, '..', '..'), RUN_STAMP, suite, backend)
+  try {
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, out ?? '')
+    console.log(logPathLine(path))
+  } catch (err) {
+    console.log(`      log: not written (${err?.message ?? err})`)
+  }
+}
 /** Lane skips (point 642), summed over every suite this pass ran. */
 const laneSkipRows = []
 function runSuite(name, baseUrl) {
@@ -285,6 +309,7 @@ function runSuite(name, baseUrl) {
     const lastSection = sectionOfLine(marker)
     if (lastSection) console.log(`# Last section started by ${name}${sectionTag(lastSection)}`)
     console.log(`FAIL  ${name.padEnd(12)} — KILLED after ${Math.round(SUITE_TIMEOUT_MS / 60000)} min wall timeout (raise VERIFY_SUITE_TIMEOUT_MS for a confirmed slow pass)`)
+    writeSuiteLog(name, laneFor(name, VERIFY_GL), (res.stdout ?? '') + (res.stderr ?? ''))
     return { ok: false, out: '', unresolved: true, allOwned: false, points: [], partial: false, rows: [], stale: [] }
   }
   const out = (res.stdout ?? '') + (res.stderr ?? '')
@@ -295,6 +320,7 @@ function runSuite(name, baseUrl) {
   const consoleErrors = countedConsoleErrors(out)
   const ok = res.status === 0 && fail === 0 && consoleErrors === 0
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(12)} ${pass} pass, ${fail} fail, ${consoleErrors} console-errors (exit ${res.status})`)
+  writeSuiteLog(name, laneFor(name, VERIFY_GL), out)
   if (name === 'benchmark') for (const line of benchmarkTimingLines(out)) console.log(line)
   // A NON-PREDICTIVE PASS MUST BE SEEN (point 1086). Only the summary above
   // leaves this child, so a marker sitting on a passing line would die here —
@@ -314,14 +340,9 @@ function runSuite(name, baseUrl) {
     console.log(`UNMEASURED  ${name.padEnd(12)} ${u.name} — ${u.reason}`)
     laneSkipRows.push({ suite: name, ...u })
   }
-  if (!ok) {
-    for (const line of out.split('\n')) if (/^FAIL\s{2,}\S|^ERR:/.test(line)) console.log('      ' + line)
-    // A non-zero exit without any FAIL line is a CRASH (uncaught exception,
-    // timeout throw): echo the tail so the cause is not swallowed.
-    if (res.status !== 0 && fail === 0) {
-      for (const line of out.split('\n').filter((l) => l.trim()).slice(-12)) console.log('      | ' + line)
-    }
-  }
+  // A red echoes its FAIL/ERR lines and a VERIFY_FAIL_TAIL-line tail (point
+  // 460: every failure, not only a crash); the whole output is in the log above.
+  for (const line of failureEcho(out, ok, FAIL_TAIL)) console.log(line)
   // Read the child's own complete record: output parsing alone loses feature
   // level, capture cuts and repeated identities with different measurements.
   // Never borrow a previous or concurrent run's charges to skip this attempt.
@@ -563,6 +584,7 @@ function runCrossBrowser(baseUrl, depth) {
   const countedErrors = countedConsoleErrors(out)
   const ok = res.status === 0 && failing.length === 0 && countedErrors === 0
   console.log(`${ok ? 'PASS' : 'FAIL'}  crossbrowser  ${pass} pass, ${fail} fail, ${skip} skip (${depth}, exit ${res.status})`)
+  writeSuiteLog('crossbrowser', 'engines', out)
   // Always surface the per-engine backend + any skips; on failure also the FAILs.
   for (const line of out.split('\n')) {
     if (/backend:|^SKIP/.test(line)) console.log('      ' + line.trim())
@@ -796,6 +818,7 @@ if (loadMode !== 'off') {
     strays: machine.strays ?? [],
     redSuites: redSuites.map((r) => r.suite),
     green: failed === 0,
+    marked: loadMarked,
   })) console.log(line)
 }
 process.exit(failed === 0 ? 0 : holds ? 1 : EXIT_NOT_HELD)

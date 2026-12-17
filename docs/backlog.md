@@ -2689,3 +2689,38 @@ Remaining offenders (findings carrier, focus reconcile) are backlog candidates.
   carrier): the section listing of the collision suite throws rather than
   printing the available slugs. Tooling only, no player impact; a plain
   `--section=<slug>` still works.
+- Low diagnosis review residuals (10.12.2026, point 1632 review round 3,
+  passes 1-6): (a) hide/flat/reduced-lighting probes traverse the scene in
+  the timed render-submit every frame, the baseline does not, so their CPU
+  savings read slightly low (`diagnosisRender.ts` render()); (b) Use/Guess/U
+  keys and touch-look are not gated while the Low pipeline warmup runs;
+  (c) Low building batches are frozen copies and release sets every piece
+  visible again (`buildingBatches.ts`), safe only while settlement buildings
+  stay static; (d) the warmup's offscreen list is taken once, so meshes that
+  stream in later still compile on first view (`lowPipelineWarmup.ts`);
+  (e) a drive probe that streams in a new pipeline errors without reload
+  (`benchmarkRun.ts` sampling check), untested; (f) `quality.test.ts` does
+  not pin `batchSettlementBuildings`/`pipelineWarmup*` for medium/high.
+  None makes a false approval or a player-visible defect; re-check (d) if
+  the user's Gen-8 rerun still shows multi-second gaps.
+- Board has no command to card an already-landed point (10.12.2026, findings
+  carrier, two duplicate entries): after a context handover 1657 was ticked
+  with no board card; `board.mjs done/now/queue` refuse a point that is
+  nowhere on the board, so `attest` stayed red (erledigt-missing) until the
+  card was inserted by hand in the Erledigt format. Infrastructure freeze: no
+  new mechanism unless it recurs.
+
+- Pre-push unit gate names no failing test and keeps no log (10.12.2026): a red unit step costs a second full run (~12 min) to find the cause. Print the FAIL lines or keep the log.
+- F8 settlement probes rebuild 68 pipelines after each scene reset
+  (14.12.2026, measured on the 1661 short reports): every Cairo diagnosis
+  configuration now remounts the place, 12.1-14.9 s readiness per probe on
+  both backends (savanna 1.7-2.9 s). Simplification candidate: keep compiled
+  pipelines across the benchmark remount while still resetting scene state.
+  Re-open only if a full preset diagnosis becomes impractically long.
+- board-publish refuses while the owner focus or an in-flight wait names a
+  just-ticked point (16.12.2026, 1243 landing): `focus.mjs set <N>` and
+  `batch-in-flight --waiting-on … --point <N>` both make the now-section
+  unresolvable ("names point N, which is not open"), and a wait without
+  `--point` is refused when the focus is `-`. Workaround: `focus.mjs set -`,
+  publish the `board.mjs closing` card, then declare the wait (board stays
+  stale). Infrastructure freeze: re-open only if it recurs.

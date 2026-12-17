@@ -6,32 +6,21 @@ import { registerRangedCaster, updateRangedCasters } from '../../render/shadowCa
 import { CASCADE_SELECT_PRIORITY, updateCascadeSkip } from '../../render/cascadeSkip'
 import { monumentGlyph, villageGlyph, type GlyphPart } from '../../render/placeMarkerGlyphs'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { benchmarkSceneRevision, benchmarkTerrainOverride } from '../../state/benchmarkScene'
 import { addAfterEffect, addEffect, useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { TalusSocket } from './TalusSocket'
 import { FieldSphinx } from '../../render/sphinxProbe'
 import * as THREE from 'three/webgpu'
-import {
-  attribute,
-  float,
-  mix,
-  mx_fractal_noise_float,
-  normalMap,
-  normalWorldGeometry,
-  positionWorld,
-  smoothstep,
-  texture,
-  vec2,
-  vec3,
-  vec4,
-  vertexColor,
-} from 'three/tsl'
+import { vertexColor } from 'three/tsl'
 import { travelBlockedAt, useGame } from '../../state/store'
 import {
   useUi,
   effectiveShadows,
   effectiveShadowResolution,
   effectiveTerrainRefine,
+  effectiveSimpleSea,
+  effectiveSimpleTerrain,
   effectiveTerrainBuildBudgetMs,
   effectiveTerrainBuildSliced,
   effectiveTerrainBaseScale,
@@ -79,13 +68,11 @@ import { CULTURAL_LANDMARKS, ELEPHANT_GRAVEYARD, MOUNTAINS, NATURAL_SITES, WATER
 import { consumeTouchLook, consumeTouchPinch, moveAxes, onKeyPress, wheelTargetsScene } from '../../systems/input'
 import { resolveTravelMove } from '../../systems/movement'
 import { CURRENT_WEATHER, nileFloodAt, okavangoFloodAt, seasonalSnowAt, sunDimFactor } from '../../systems/season'
-import { crownCollapse, drynessFromTint, FLORA_COLOR_LIFT, groundSprout, seasonTintNode, wetGroundColor, wetGroundRoughness } from '../../render/seasonTint'
-import { seasonalSnowNode, setSeasonalSnow } from '../../render/seasonalSnow'
-import { bloodGroundColor, bloodGroundRoughness, groundStainMask } from '../../render/groundStains'
-import { burnEmberEmissive, burnScarColor, burnScarMask } from './burnScarNode'
+import { crownCollapse, drynessFromTint, FLORA_COLOR_LIFT, groundSprout, seasonTintNode } from '../../render/seasonTint'
+import { setSeasonalSnow } from '../../render/seasonalSnow'
 import { RiversAndLakes } from './Rivers'
 import { NILE_FLOOD, waterSurfaceY } from './waterSurface'
-import { seasonFieldGreens, seasonFieldTintAt, seasonFieldTintAttrNode, seasonFieldTintNode, seasonFieldUV, updateSeasonField } from '../../render/seasonField'
+import { seasonFieldGreens, seasonFieldTintAt, seasonFieldTintAttrNode, seasonFieldUV, updateSeasonField } from '../../render/seasonField'
 import { capturePanorama, hasPanoramaCapture } from './panoramaCapture'
 import { CAMERA_OFFSET, TRAVEL_CAMERA_FOV_DEG, followAt, followPose, southReachShift, stepFollow, type FollowState } from './followCamera'
 import {
@@ -107,6 +94,7 @@ import { SWIM_IMMERSION, travellerPose } from './travellerPose'
 import { inReedBelt, solidDressingAllowed } from './waterEdgeRules'
 import { chunkOffsetsByDistance, floraAmortiseMaxStep, floraChunkRange, floraFillBatchSize, floraFogFar, floraInSpawnCircle, floraKeptAtDensity, floraShouldRebuild, floraSpawnRadius } from './floraStreaming'
 import { farTerrainColor } from './farColor'
+import { useTravelTerrainMaterial } from './travelTerrainMaterial'
 import { FIGURE_LIMBS, TRAVELLER_PACK } from '../../render/figures'
 import { FIGURE_STATURE } from '../../render/figureBody'
 import { gaitCadence, gaitPhase } from '../../render/fauna'
@@ -138,6 +126,7 @@ import { buildMeroePyramids, buildGizaPyramids, buildStoneCity, buildRockChurche
 import { mulberry32, hashChunk } from '../../world/noise'
 import { PERF, maxFrameMs, recordBurst, recordCpuFrame, recordFrame, resetPerf } from './perfProbe'
 import { closeFrameWindow, markFrameWork, resetFrameWindow, takeFrameLedger } from '../../systems/longFrame'
+import { lowSceneWarming } from '../../render/lowPipelineWarmup'
 import { useTimedFrame } from '../../render/useTimedFrame'
 import { markInstancesForUpload } from '../../render/instanceUpload'
 import { Climate } from './Climate'
@@ -151,7 +140,8 @@ import { collidableAnimalsNear } from './wildlifeCollision'
 import { UNSTUCK_KEY_CODE, UNSTUCK_KEY_LABEL, escapeOutcome, findFreeSpot, newStallState, stuckHintDue, updateStall } from '../../systems/unstuck'
 
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
-import { releaseCascadeShadowMaps, type CascadedShadowNode } from '../../render/shadowRelease'
+import { observeDiagnosisTerrain, recordDiagnosisTerrain } from '../../render/diagnosisWork'
+import { releaseCascadeShadows } from '../../render/shadowRelease'
 
 /** The bird's-eye traveller's own collision radius, in world units. */
 const TRAVEL_PLAYER_RADIUS = 0.5
@@ -559,7 +549,7 @@ export class ChunkGeometryBuild {
 // must reuse the same material instances, or the renderer builds ~100 fresh
 // programs per visit cycle and the first draw after leavePlace() links them
 // synchronously (~7-10 s main-thread freeze, CDP-profiled).
-let terrainMaterialCache: THREE.MeshStandardNodeMaterial | null = null
+let simpleWaterHandleCache: ReturnType<typeof createWaterMaterial> | null = null
 let waterHandleCache: ReturnType<typeof createWaterMaterial> | null = null
 // The far ring carries the same horizon-map terms as the near chunks (design.md
 // §2.7), or a shadowed slope would change brightness at the ring's seam when the
@@ -572,6 +562,8 @@ const FAR_TERRAIN_MATERIAL = (() => {
   m.aoNode = horizonSkyOcclusionNode()
   return m
 })()
+const SIMPLE_FAR_TERRAIN_MATERIAL = new THREE.MeshLambertNodeMaterial({ vertexColors: true })
+
 const REMAINS_MATERIAL = new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true })
 const REMAINS_IVORY_MATERIAL = new THREE.MeshStandardMaterial({ roughness: 0.65, vertexColors: true })
 const LANDMARK_MATERIAL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })
@@ -579,6 +571,7 @@ const LANDMARK_MATERIAL = new THREE.MeshStandardMaterial({ vertexColors: true, r
 // The water plane's geometry, shared across mounts (point 96): larger than
 // the fog far distance so its edge is never visible.
 const WATER_PLANE_GEOMETRY = new THREE.PlaneGeometry(SEA_PLANE_SIZE, SEA_PLANE_SIZE, SEA_PLANE_SEGMENTS, SEA_PLANE_SEGMENTS)
+const FLAT_WATER_PLANE_GEOMETRY = new THREE.PlaneGeometry(SEA_PLANE_SIZE, SEA_PLANE_SIZE)
 
 // Elephant-graveyard remains (point 96: built once per seed, not per mount;
 // point 1498: bones and ivory, never whole bodies).
@@ -592,97 +585,6 @@ function getGraveyardGeos(seed: number, layout: GraveyardLayout) {
   graveyardGeoCache = { seed, ...buildGraveyardRemains(layout) }
   return graveyardGeoCache
 }
-/**
- * Terrain material (design.md §3): biome vertex tint over splatted tileable
- * PBR ground textures (scripts/generate-terrain-textures.mjs), with detail
- * normal maps and bi-planar rock on steep slopes.
- */
-function createTerrainMaterial(): THREE.MeshStandardNodeMaterial {
-  if (terrainMaterialCache) return terrainMaterialCache
-  const base = import.meta.env.BASE_URL
-  const loader = new THREE.TextureLoader()
-  const load = (name: string, srgb: boolean) => {
-    const t = loader.load(`${base}geodata/tex/${name}.png`)
-    t.wrapS = THREE.RepeatWrapping
-    t.wrapT = THREE.RepeatWrapping
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace
-    return t
-  }
-  const albedos = [load('sand_a', true), load('grass_a', true), load('rock_a', true), load('forest_a', true)]
-  const normalsTex = [load('sand_n', false), load('grass_n', false), load('rock_n', false), load('forest_n', false)]
-
-  const mat = new THREE.MeshStandardNodeMaterial()
-  mat.metalness = 0
-  mat.side = THREE.DoubleSide // skirts + steep slopes
-  mat.vertexColors = false
-
-  // Cast: the TSL typings do not carry the attribute's vec4 type through.
-  const w = attribute('splat', 'vec4') as unknown as ReturnType<typeof vec4>
-
-  const uvTop = positionWorld.xz.mul(0.5)
-
-  let albedo = texture(albedos[0], uvTop).rgb.mul(w.x)
-  albedo = albedo.add(texture(albedos[1], uvTop).rgb.mul(w.y))
-  albedo = albedo.add(texture(albedos[2], uvTop).rgb.mul(w.z))
-  albedo = albedo.add(texture(albedos[3], uvTop).rgb.mul(w.w))
-
-  // Steep slopes turn rocky; bi-planar side projection avoids stretching.
-  const ny = normalWorldGeometry.y
-  const slopeW = smoothstep(float(0.86), float(0.62), ny)
-  const nx = normalWorldGeometry.x.abs()
-  const nz = normalWorldGeometry.z.abs()
-  const sideBlend = nx.div(nx.add(nz).add(1e-4))
-  const rockZY = texture(albedos[2], positionWorld.zy.mul(0.5)).rgb
-  const rockXY = texture(albedos[2], positionWorld.xy.mul(0.5)).rgb
-  albedo = mix(albedo, mix(rockXY, rockZY, sideBlend), slopeW)
-
-  // Vertex tint carries biome/region hue; boost recenters the mid-gray
-  // detail albedo around 1.0.
-  // Ground tint by the GROUND's own position (point 151): the chunk vertices
-  // carry seasonUV into the shared field — never the player's tint.
-  mat.colorNode = seasonalSnowNode(seasonTintNode(vertexColor().rgb, seasonFieldTintNode()).mul(albedo.mul(2.6)))
-
-  // Blended detail normal map (top projection).
-  let nrm = texture(normalsTex[0], uvTop).rgb.mul(w.x)
-  nrm = nrm.add(texture(normalsTex[1], uvTop).rgb.mul(w.y))
-  nrm = nrm.add(texture(normalsTex[2], uvTop).rgb.mul(w.z.add(slopeW)))
-  nrm = nrm.add(texture(normalsTex[3], uvTop).rgb.mul(w.w))
-  mat.normalNode = normalMap(vec4(nrm, 1), vec2(0.55, 0.55))
-
-  // Blood soaks the GROUND (design.md §19.5, point 267): the kill/trample
-  // stains are a shading term of the terrain itself, so the red patch follows
-  // the relief exactly instead of floating over it as a disc the rising ground
-  // pokes through. One mask node, shared by the colour and the roughness below.
-  const stainMask = groundStainMask()
-
-  // Per-material roughness, pulled toward a wet sheen as the rain soaks the
-  // ground (design.md §19.13, point 225 — shared GROUND_WET_U uniform), and
-  // down again where fresh blood glistens.
-  mat.roughnessNode = bloodGroundRoughness(wetGroundRoughness(w.dot(vec4(0.95, 0.92, 0.85, 0.9))), stainMask)
-
-  // Large-scale brightness variation keeps distant terrain from tiling.
-  const macro = mx_fractal_noise_float(vec3(positionWorld.xz.mul(0.05), 1.0), 3).mul(0.5).add(0.5)
-  // Rain darkens the terrain toward damp (point 225), applied last over the tint,
-  // splat albedo and macro variation so the whole ground reads wet together —
-  // and the blood over all of it, so a stain neither bleaches with the season
-  // nor washes out in the rain.
-  // The grass fire's burn scar soots the ground under the blood (design.md
-  // §19.8/§19.13): like the blood it is a term of the terrain itself, so it
-  // follows the relief; the ember band at the burning line glows emissive.
-  const scarMask = burnScarMask()
-  // The land's own shadow and the sky its hollows cannot see (design.md §2.7,
-  // render/horizonMaps.ts): both exactly 1 until the baked maps are loaded,
-  // and never loaded at the low level.
-  mat.colorNode = bloodGroundColor(
-    burnScarColor(wetGroundColor(mat.colorNode.mul(macro.mul(0.3).add(0.85))), scarMask),
-    stainMask,
-  ).mul(horizonShadeNode())
-  mat.aoNode = horizonSkyOcclusionNode()
-  mat.emissiveNode = burnEmberEmissive()
-  terrainMaterialCache = mat
-  return mat
-}
-
 // The chunk-geometry cache is MODULE state (point 96): the chunk meshes opt out
 // of disposal (`dispose={null}` on each), so a per-mount cache would leak every visited chunk's
 // GPU buffers on each place visit; the module cache instead REUSES them on
@@ -722,7 +624,7 @@ function TerrainChunks() {
   const [active, setActive] = useState<string[]>([])
   const activeSig = useRef('')
   const lastCenter = useRef<string | null>(null)
-  const material = useMemo(() => createTerrainMaterial(), [])
+  const material = useTravelTerrainMaterial()
   // Horizon maps (design.md §2.7): the fetch follows the EFFECTIVE level — none
   // at low, one when it rises — and the shading follows the scene sun.
   const horizonWanted = useUi(effectiveHorizonMaps)
@@ -743,9 +645,27 @@ function TerrainChunks() {
   const prevPos = useRef<{ x: number; z: number } | null>(null)
   const sliced = useRef(newSlicedDrainState<ChunkJob>())
 
-  // Reset the cache when a new run (seed) starts — NOT on remount.
-  useEffect(() => {
-    if (chunkCacheSeed === seed) return
+  useEffect(() => observeDiagnosisTerrain(() => {
+    // All driving CPU arms start with the live window resident. Exclude
+    // prefetched geometry left behind by a previous pass along this route.
+    const keep = new Set(desiredRef.current.map(({ key }) => key))
+    for (const [chunk, key] of chunkLatestKey) {
+      if (keep.has(key)) continue
+      chunkLatestKey.delete(chunk)
+    }
+    for (const [key, geometry] of cache.current) {
+      if (keep.has(key)) continue
+      geometry.dispose()
+      cache.current.delete(key)
+    }
+    prefetchRef.current = null
+    prevPos.current = null
+    sliced.current = newSlicedDrainState<ChunkJob>()
+  }), [])
+
+  // Ordinary remounts retain streamed chunks. F8 starts each row cold.
+  useLayoutEffect(() => {
+    if (chunkCacheSeed === seed && benchmarkSceneRevision() === 0) return
     chunkCacheSeed = seed
     cache.current.forEach((g) => g.dispose())
     cache.current.clear()
@@ -766,7 +686,7 @@ function TerrainChunks() {
   // segment counts rather than waiting for a chunk crossing. Medium/high keep it
   // enabled — the shipped default, picture-identical to today.
   useEffect(() => {
-    setTerrainRefine({ enabled: terrainRefine })
+    setTerrainRefine({ enabled: terrainRefine, ...benchmarkTerrainOverride() })
     lastCenter.current = null
     return () => {
       // On unmount restore the shipped default so a later benchmark/scene is clean.
@@ -889,7 +809,9 @@ function TerrainChunks() {
     // Drain under the frame budget: the current window first (it fills real
     // gaps), then the prefetch queue.
     const q = queueRef.current.length > 0 ? queueRef.current : (prefetchRef.current?.queue ?? [])
-    if (q.length > 0 || sliced.current.current !== null) {
+    const backlog = q.length + Number(sliced.current.current !== null)
+    recordDiagnosisTerrain(backlog, backlog > 0)
+    if (backlog > 0) {
       const completed = drainSlicedQueue(
         q,
         sliced.current,
@@ -961,7 +883,10 @@ function TerrainChunks() {
 /** Animated water surface at sea level, following the player. */
 function WaterPlane() {
   const ref = useRef<THREE.Mesh>(null)
-  const { material, offset, calm, planeScale } = useMemo(() => (waterHandleCache ??= createWaterMaterial()), [])
+  const simple = useUi(effectiveSimpleSea)
+  const { material, offset, calm, planeScale } = simple
+    ? (simpleWaterHandleCache ??= createWaterMaterial(true))
+    : (waterHandleCache ??= createWaterMaterial())
   useTimedFrame('scene-misc', () => {
     const pos = useGame.getState().pos
     const zoom = useUi.getState().travelZoom
@@ -1000,7 +925,7 @@ function WaterPlane() {
   return (
     // Geometry and material are module singletons; the whole element opts out
     // of auto-dispose (point 96).
-    <mesh ref={ref} rotation={[-Math.PI / 2, 0, 0]} geometry={WATER_PLANE_GEOMETRY} material={material} dispose={null} />
+    <mesh ref={ref} rotation={[-Math.PI / 2, 0, 0]} geometry={simple ? FLAT_WATER_PLANE_GEOMETRY : WATER_PLANE_GEOMETRY} material={material} dispose={null} />
   )
 }
 
@@ -1066,7 +991,7 @@ function FarTerrain() {
   const seed = useGame((s) => s.seed)
   const zoom = useUi((s) => s.travelZoom)
   const [geo, setGeo] = useState<THREE.BufferGeometry | null>(null)
-  const material = FAR_TERRAIN_MATERIAL
+  const material = useUi(effectiveSimpleTerrain) ? SIMPLE_FAR_TERRAIN_MATERIAL : FAR_TERRAIN_MATERIAL
 
   // Reset on a new game (the biome warp is seeded).
   useEffect(() => {
@@ -1125,13 +1050,15 @@ class StableCSMShadowNode extends CSMShadowNode {
 }
 
 const SUN_BASE_INTENSITY = 2.4
-let sunSingleton: {
+interface TravelSun {
   light: THREE.DirectionalLight
   target: THREE.Object3D
   csm: StableCSMShadowNode
-} | null = null
-function getSun() {
-  if (sunSingleton) return sunSingleton
+}
+const travelSuns = new Map<number, TravelSun>()
+function getSun(cascades: number): TravelSun {
+  const existing = travelSuns.get(cascades)
+  if (existing) return existing
   const light = new THREE.DirectionalLight('#fff1da', SUN_BASE_INTENSITY)
   light.castShadow = true
   light.shadow.mapSize.set(2048, 2048)
@@ -1140,11 +1067,12 @@ function getSun() {
   light.shadow.bias = -0.0004
   const target = new THREE.Object3D()
   light.target = target
-  const csm = new StableCSMShadowNode(light, { cascades: 3, maxFar: 240, mode: 'practical' })
+  const csm = new StableCSMShadowNode(light, { cascades, maxFar: 240, mode: 'practical' })
   csm.fade = true
   ;(light.shadow as unknown as { shadowNode: unknown }).shadowNode = csm
-  sunSingleton = { light, target, csm }
-  return sunSingleton
+  const sun = { light, target, csm }
+  travelSuns.set(cascades, sun)
+  return sun
 }
 
 /**
@@ -1152,24 +1080,19 @@ function getSun() {
  * high resolution near the camera, softer/coarser further out.
  */
 function Sun() {
-  const { light, target, csm } = getSun()
+  const cascades = useUi((s) => s.diagnosisRender?.sunCascades ?? 3)
+  const { light, target, csm } = getSun(cascades)
   // Re-derived on date/latitude change only; the per-frame follow below reads
   // the memoised vector.
   const sunDir = useSceneSun().light
   // Live check (enrichments --section=solar-sun): the light that casts the shadows.
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sunLight = light
 
-  // Give the cascade shadow maps back when the bird's-eye view is left (point
-  // 546). The light and its CSM node are singletons, so three never disposes
-  // them and their three render targets stayed resident for the whole session
-  // — every settlement visit after the first bird's-eye frame then read three
-  // render targets above the same settlement seen before it, which is what the
-  // render-resource-leak invariant reported. Only the targets go; the node
-  // graph is untouched, so the point-96 re-link does not come back, and three
-  // re-creates them on the first bird's-eye frame after the settlement.
+  // The cached CSM node survives scene switches to preserve its shader graph.
+  // Release its render targets and detach its lights when travel unmounts.
   useEffect(() => {
     return () => {
-      releaseCascadeShadowMaps(csm as unknown as CascadedShadowNode)
+      releaseCascadeShadows(csm)
     }
   }, [csm])
   // Sun shadow-map resolution follows the graphics level (design.md §21, point
@@ -1198,8 +1121,19 @@ function Sun() {
   // Only the cascades the view can sample re-render (point 1524), selected on
   // THIS frame's camera: after the follow (priority 0), before the post render.
   // The travel ground never lies below sea level, the plane measured against.
-  useTimedFrame('scene-misc', ({ camera }) => {
-    const cascadesInUse = updateCascadeSkip(csm, camera as THREE.PerspectiveCamera, 0)
+  useTimedFrame('scene-misc', ({ camera, clock, gl }, delta) => {
+    const interval = useUi.getState().diagnosisRender?.sunShadowInterval ?? 1
+    const frame = benchmarkSceneRevision() === 0 ? (gl as unknown as THREE.WebGPURenderer).info.frame :
+      Math.round(clock.elapsedTime / delta)
+    const cascadesInUse = updateCascadeSkip(csm, camera as THREE.PerspectiveCamera, 0, frame % interval === 0)
+    // CSM copies the source shadow into its own lights at initialization.
+    // Resolution changes on subsequent probes must reach those copies too.
+    for (const cascade of csm.lights) {
+      const shadow = cascade.shadow
+      if (!shadow || shadow.mapSize.x === shadowSize) continue
+      shadow.mapSize.set(shadowSize, shadowSize)
+      shadow.needsUpdate = true
+    }
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__cascadesInUse = cascadesInUse
   }, CASCADE_SELECT_PRIORITY)
 
@@ -2922,6 +2856,7 @@ function Player() {
         <LimbDetailContext.Provider value={limbSegments}>
           <FigureLookContext.Provider value={look}>
             <Figure
+              benchmarkId="traveller"
               cloth={TRAVELLER_LOOK.khaki}
               skin={TRAVELLER_LOOK.skin}
               sex="male"
@@ -2987,6 +2922,10 @@ export function TravelScene() {
   const travelStall = useRef(newStallState(useGame.getState().pos.x, useGame.getState().pos.z))
   /** The smoothed point the bird's-eye camera hangs from and aims at (point 1286). */
   const follow = useRef<FollowState>(followAt(useGame.getState().pos.x, useGame.getState().pos.z, useUi.getState().travelZoom))
+
+  useLayoutEffect(() => {
+    if (benchmarkSceneRevision() !== 0) floraChunkCache.clear()
+  }, [])
 
   // Snap the camera to the follow pose on mount (no visible flight from the
   // previous first-person pose). On unmount the near plane returns to the
@@ -3225,7 +3164,7 @@ export function TravelScene() {
     return off
   }, [])
 
-  useTimedFrame('travel-core', (_, rawDt) => {
+  useTimedFrame('travel-core', ({ scene }, rawDt) => {
     if (import.meta.env.DEV) {
       const now = performance.now()
       recordFrame(now, rawDt * 1000)
@@ -3238,9 +3177,9 @@ export function TravelScene() {
 
     // Movement: screen up = north (-z). The open journal (even while it is
     // being read aloud) no longer freezes travel (design.md §16); only a modal
-    // dialog blocks movement.
+    // dialog and Low pipeline warmup block locomotion.
     let movingInput = false
-    if (!useUi.getState().dialog) {
+    if (!useUi.getState().dialog && !lowSceneWarming(scene)) {
       const beforeX = s.pos.x // position before this frame's move (s is the pre-move snapshot)
       const beforeZ = s.pos.z
       const a = moveAxes()
@@ -3423,7 +3362,7 @@ export function TravelScene() {
           the person-scale horizon — the capture keeps terrain, water,
           mountains and the cultural landmarks. */}
       <group name="travel-dressing">
-        <Vegetation />
+        <group name="travel-flora-batches"><Vegetation /></group>
         <Wildlife />
         <CommunicationRock />
       </group>

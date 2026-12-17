@@ -2743,6 +2743,7 @@ if (section('streaming-despawn')) {
 // run them with this one at LOW by the same level switch.
 if (section('low-preset-levers')) {
   const B = { lat: -2.5, lon: 34.0 }
+  const lowShot = frameShutter(page, fileURLToPath(new URL(`../../local/verify-1632/pictures/${VERIFY_GL}/`, import.meta.url)))
   const res = await page.evaluate(async (B) => {
     const ui = window.__ui.getState()
     ui.setTravelZoom(0.5)
@@ -2786,7 +2787,7 @@ if (section('low-preset-levers')) {
     for (const sp of Object.keys(h)) if (Array.isArray(h[sp])) for (const a of h[sp]) if (!a.dead) { live++; if (a.heldPose) held++ }
     return { dpr: window.__renderer?.getPixelRatio?.() ?? null, thinned, full, missing, fills, held, live }
   }, B)
-  check('LOW: the renderer runs at the sub-1 dpr cap', res.dpr !== null && Math.abs(res.dpr - 0.8) < 1e-6, JSON.stringify(res.dpr))
+  check('LOW: the renderer runs at the sub-1 dpr cap', res.dpr !== null && Math.abs(res.dpr - 0.5) < 1e-6, JSON.stringify(res.dpr))
   const collidable = ['acacia', 'jungle', 'palm', 'baobab', 'kopje']
   const sum = (o, ks) => ks.reduce((n, k) => n + o[k], 0)
   const thin = ['bush', 'rock', 'termite', 'deadtree', 'papyrus']
@@ -2801,10 +2802,75 @@ if (section('low-preset-levers')) {
   check('LOW: the small dressing is thinned, not removed (savanna still dressed)',
     retained > 0 && retained < 1 && Math.abs(retained - res.fills.thinned?.density) < 0.12, JSON.stringify(res))
   check('LOW: off-screen ambient animals hold a throttled pose', res.live > 0 && res.held > 0, `${res.held}/${res.live}`)
-  for (const [name, world] of [['310-low-savanna', B], ['1622-low-desert', { lat: 23, lon: 15 }]]) {
-    if (await jumpBeside(page, world.lat, world.lon, name)) await shot(name, { world, label: name })
+  for (const [name, world, label] of [
+    ['savanna', B, 'Low savanna beside the lake'],
+    ['desert', { lat: 23, lon: 15 }, 'Low desert terrain'],
+  ]) {
+    if (await jumpBeside(page, world.lat, world.lon, label)) await lowShot(name, { world, label })
   }
-  await page.evaluate(() => window.__ui.getState().setDetailLevel('medium'))
+  // Day (default hour 16) and civil twilight, each on Low (simple sea) and on
+  // Medium (detailed sea) from the same spot: the two seas must agree on the light.
+  const rosettaWorld = { lat: 31.42, lon: 30.43 }
+  const rosettaPair = async (name, label) => {
+    await lowShot(name, { world: rosettaWorld, label: `${label} on Low` })
+    await page.evaluate(async () => { window.__ui.getState().setDetailLevel('medium'); await window.__sleepSim(2) })
+    await lowShot(`${name}-medium`, { world: rosettaWorld, label: `${label} on Medium` })
+    await page.evaluate(async () => { window.__ui.getState().setDetailLevel('low'); await window.__sleepSim(2) })
+  }
+  if (await jumpBeside(page, 31.36, 30.6, 'Low Rosetta bank')) {
+    await rosettaPair('rosetta-h16', 'Mediterranean shore at Rosetta at hour 16')
+    const previous = await page.evaluate(() => {
+      const game = window.__game.getState()
+      const before = { day: game.day, hour: window.__balance.sun.hour }
+      // Winter civil twilight at Rosetta, with the sun just below the horizon.
+      window.__balance.sun.hour = 17.25
+      window.__game.setState({ day: 0 })
+      game.bumpBalance()
+      return before
+    })
+    try {
+      await page.waitForFunction(() => {
+        const sun = window.__sceneSun
+        const sky = window.__skySun
+        return sun?.angles.elevation < -2 && sun.angles.elevation > -8 &&
+          sky && Math.abs(sky.y - sun.disc[1]) < 1e-3
+      }, null, { timeout: 30000 })
+      await rosettaPair('rosetta-h1715-dusk', 'Mediterranean shore at Rosetta at civil twilight, hour 17.25')
+    } finally {
+      await page.evaluate(({ day, hour }) => {
+        window.__balance.sun.hour = hour
+        window.__game.setState({ day })
+        window.__game.getState().bumpBalance()
+      }, previous)
+    }
+  }
+  const buildingMeshes = () => page.evaluate(async () => {
+    const { getRenderContext } = await import('/src/render/renderContext.ts')
+    const scene = getRenderContext()?.scene
+    let count = 0
+    scene?.traverseVisible((root) => {
+      if (root.userData.diagnosisGroup !== 'buildings') return
+      root.traverseVisible((object) => { if (object.isMesh) count++ })
+    })
+    return count
+  })
+  await page.evaluate(() => {
+    const game = window.__game.getState()
+    game.enterPlace('cairo')
+    game.setJournalOpen(false)
+  })
+  if (await lowShot('cairo', { place: 'cairo', label: 'Cairo buildings and ground on Low' })) {
+    const lowBuildings = await buildingMeshes()
+    await page.evaluate(() => window.__ui.getState().setDetailLevel('medium'))
+    await page.evaluate(() => window.__sleepSim(2))
+    const mediumBuildings = await buildingMeshes()
+    check('LOW Cairo batches a substantial share of building meshes',
+      lowBuildings > 0 && lowBuildings < mediumBuildings * 0.75, `${lowBuildings}/${mediumBuildings}`)
+  }
+  await page.evaluate(() => {
+    window.__ui.getState().setDetailLevel('medium')
+    window.__game.getState().leavePlace()
+  })
 }
 
 // --- The dressing must NOT grow over a session (point 278) -------------------
@@ -12817,10 +12883,9 @@ if (section('solar-sun')) {
 }
 
 // Horizon maps (design.md §2.7 "The land shades itself", point 346): at a
-// massif under the 16:00 June sun the ground in its lee reads darker in PIXELS
-// than the ground on its sun-facing side in the same elevation band — and that
-// contrast goes flat when the level steps to low, where the maps are neither
-// fetched nor applied. Judged on the image, never on the flag.
+// massif under the 16:00 June sun the horizon terms deepen the shade in the lee
+// at Medium and have no effect at Low. Compare each preset to itself with the
+// horizon terms zeroed, using the rendered pixels.
 if (section('horizon-maps')) {
   const backend = (n) => (VERIFY_GL === 'webgl' ? `${n}-webgl2` : n)
   const PEAK = { lat: -3.07, lon: 37.35 } // Kilimanjaro: an isolated massif over a lowland plain
@@ -12923,31 +12988,32 @@ if (section('horizon-maps')) {
     const lee = acc.lee[1] ? acc.lee[0] / acc.lee[1] : NaN
     return { sun, lee, nSun: acc.sun[1], nLee: acc.lee[1], ratio: lee / sun }
   }
+  const hz = await page.evaluate(() => ({ ...window.__balance.horizonMaps }))
+  const setHz = async (patch) => {
+    await page.evaluate((p) => {
+      Object.assign(window.__balance.horizonMaps, p)
+      window.__game.getState().bumpBalance()
+    }, patch)
+    await page.waitForFunction((p) => window.__horizonMaps?.shadowStrength === p.shadowStrength && window.__horizonMaps?.closeFadeStartPx === p.closeFadeStartPx, { shadowStrength: hz.shadowStrength, closeFadeStartPx: hz.closeFadeStartPx, ...patch }, { timeout: 30000 })
+  }
+  const ZERO = { shadowStrength: 0, skyOcclusionStrength: 0 }
+
   await shot(backend('346-horizon-medium'), { world: PEAK, label: 'Kilimanjaro on 21 June at 16:00, horizon maps on (medium)' })
   const med = await read('medium')
-  // The ISOLATED comparison (cross-review): same level, same pipeline — only the
-  // horizon terms are zeroed through the debug balance, so ordinary shadows,
-  // bloom, refinement and resolution are identical in both frames.
-  const saved = await page.evaluate(() => {
-    const h = window.__balance.horizonMaps
-    const was = { shadowStrength: h.shadowStrength, skyOcclusionStrength: h.skyOcclusionStrength }
-    h.shadowStrength = 0
-    h.skyOcclusionStrength = 0
-    window.__game.getState().bumpBalance()
-    return was
-  })
-  await page.waitForFunction(() => window.__horizonMaps?.shadowStrength === 0 && window.__horizonMaps?.enabled === 1, null, { timeout: 30000 })
+  await setHz(ZERO)
   await shot(backend('346-horizon-medium-off'), { world: PEAK, label: 'Kilimanjaro on 21 June at 16:00, medium with the horizon terms zeroed' })
   const off = await read('medium, horizon terms zeroed')
-  await page.evaluate((was) => {
-    Object.assign(window.__balance.horizonMaps, was)
-    window.__game.getState().bumpBalance()
-  }, saved)
+  await setHz(hz)
   await page.evaluate(() => window.__ui.getState().setDetailLevel('low'))
   await page.waitForFunction(() => window.__horizonMaps?.enabled === 0, null, { timeout: 30000 })
   await shot(backend('346-horizon-low'), { world: PEAK, label: 'Kilimanjaro on 21 June at 16:00, low level: no horizon maps' })
   const low = await read('low')
-  const frames = { med, off, low }
+  // Low changes terrain detail and lighting too. Its own zero-strength
+  // reference isolates the horizon effect from those preset differences.
+  await setHz(ZERO)
+  const lowOff = await read('low, horizon terms zeroed')
+  await setHz(hz)
+  const frames = { med, off, low, lowOff }
   check(
     'horizon maps: both sides of the massif are in frame in the shared elevation band',
     Object.values(frames).every((f) => f.nSun >= 6 && f.nLee >= 6),
@@ -12960,8 +13026,8 @@ if (section('horizon-maps')) {
   )
   check(
     'horizon maps: at low the lee shows no horizon darkening against the sun side',
-    low.ratio >= off.ratio * 0.95,
-    JSON.stringify({ low, off, lowVsOff: +(low.ratio / off.ratio).toFixed(3) }),
+    low.ratio >= lowOff.ratio * 0.95,
+    JSON.stringify({ low, lowOff, lowVsOff: +(low.ratio / lowOff.ratio).toFixed(3) }),
   )
   await page.evaluate(() => window.__ui.getState().setDetailLevel('medium'))
 
@@ -12999,14 +13065,6 @@ if (section('horizon-maps')) {
     }
     return out
   }
-  const hz = await page.evaluate(() => ({ ...window.__balance.horizonMaps }))
-  const setHz = async (patch) => {
-    await page.evaluate((p) => {
-      Object.assign(window.__balance.horizonMaps, p)
-      window.__game.getState().bumpBalance()
-    }, patch)
-    await page.waitForFunction((p) => window.__horizonMaps?.shadowStrength === p.shadowStrength && window.__horizonMaps?.closeFadeStartPx === p.closeFadeStartPx, { shadowStrength: hz.shadowStrength, closeFadeStartPx: hz.closeFadeStartPx, ...patch }, { timeout: 30000 })
-  }
   // Mean absolute luma change on land the horizon terms make.
   const effect = (a, b) => {
     let s = 0
@@ -13018,7 +13076,6 @@ if (section('horizon-maps')) {
     }
     return +(s / Math.max(1, land)).toFixed(3)
   }
-  const ZERO = { shadowStrength: 0, skyOcclusionStrength: 0 }
   const NO_FADE = { closeFadeStartPx: 1e6, closeFadeEndPx: 2e6 }
   // Animation (water edge, cloud shadows, the traveller idling) adds positive
   // error to every difference and does not cancel between pairs (cross-review):

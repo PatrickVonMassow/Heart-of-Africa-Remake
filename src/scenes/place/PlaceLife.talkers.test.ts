@@ -30,7 +30,7 @@ describe('conversing pair', () => {
     // the skinned body's idle clip, real gestures and the capped glance at the
     // traveller (design.md §19.10, noticeGlance.ts) move the pair now.
     const body = talkersSource()
-    expect(body.match(/useFrame\s*\(/g) ?? []).toHaveLength(1)
+    expect(body.match(/usePlaceFrame\s*\(/g) ?? []).toHaveLength(1)
     expect(body).toMatch(/glanceYaw\(/)
     expect(body.match(/\.rotation\.y\s*=[^\n]*/g) ?? []).toEqual(['.rotation.y = pairYaws.current[k]'])
     expect(body).not.toMatch(/\.position\.y\s*=/)

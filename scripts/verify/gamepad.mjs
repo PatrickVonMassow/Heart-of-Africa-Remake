@@ -211,18 +211,46 @@ if (section('interact-chief')) {
 // --- Position query (P / Select) in both languages -------------------------------------------
 if (section('position-query')) {
   await enterNubianVillage()
-  // Hold the button until the toast appears (like a real press): a slow frame
-  // can outlast a short tap, so a fixed 150 ms window may fall between two rAF
-  // ticks of the poller.
+  // Count FRAMES, not milliseconds (point 1062). Measured: on the WebGPU lane rAF
+  // can deliver no frame for 4.6-12.3 s after the village is built, so an 8 s toast
+  // window expired with the poller never run, and a 150 ms release pause falling
+  // into such a stall left gamepadButtonDown[8] true, so the next press was no edge.
+  // Both waits therefore advance only on frames the poller actually got; the 60 s
+  // wall cap only keeps a dead page from hanging the suite.
+  const toastWithinFrames = (frames) =>
+    page.evaluate(
+      (n) =>
+        new Promise((resolve) => {
+          let left = n
+          const done = (v) => {
+            clearTimeout(cap)
+            resolve(v)
+          }
+          const cap = setTimeout(() => done(window.__game.getState().toast ?? null), 60000)
+          const tick = () => {
+            const t = window.__game.getState().toast
+            if (t) done(t)
+            else if (left-- <= 0) done(null)
+            else requestAnimationFrame(tick)
+          }
+          requestAnimationFrame(tick)
+        }),
+      frames,
+    )
+  const setSelect = (pressed) =>
+    page.evaluate(
+      (p) => (window.__pad.buttons[8] = { pressed: p, touched: p, value: p ? 1 : 0 }),
+      pressed,
+    )
   const queryToast = async () => {
+    // The poller must have SEEN the button up, or the press is no edge.
+    await setSelect(false)
+    await nextFrames(3)
     await page.evaluate(() => window.__game.getState().setToast(null))
-    await page.evaluate(() => (window.__pad.buttons[8] = { pressed: true, touched: true, value: 1 }))
-    const toast = await page
-      .waitForFunction(() => window.__game.getState().toast, null, { timeout: 8000 })
-      .then((h) => h.jsonValue())
-      .catch(() => null)
-    await page.evaluate(() => (window.__pad.buttons[8] = { pressed: false, touched: false, value: 0 }))
-    await page.waitForTimeout(150)
+    await setSelect(true)
+    const toast = await toastWithinFrames(240)
+    await setSelect(false)
+    await nextFrames(3)
     return toast
   }
   let toast = await queryToast()

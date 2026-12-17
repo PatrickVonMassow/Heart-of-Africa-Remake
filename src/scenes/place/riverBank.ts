@@ -259,6 +259,21 @@ export function bankFillSpot(
   return alongBank(bank, a, outAtDepth(bank, balance.bankFillDepth) / Math.cos(a))
 }
 
+/**
+ * WHERE THE CARRIER STEPS BACK ONTO LAND after the fill (point 1590): straight
+ * inland from the fill spot, `balance.bankFillExit.inland` metres short of the
+ * waterline. The walk back used to head for the stand at once and ran on
+ * through the shallows along the bank; leaving by the shortest way first keeps
+ * the only wading the ankle-deep stand itself.
+ */
+export function bankFillExit(
+  bank: Pick<PlaceRiverBank, 'nx' | 'nz' | 'distance'>,
+  fill: BankPoint,
+): BankPoint {
+  const out = fill.x * bank.nx + fill.z * bank.nz
+  return inland(bank, fill, out - (bank.distance - balance.bankFillExit.inland))
+}
+
 /** The two play rocks of a bank: the ends of the children's stretch, upstream
  *  and downstream, each drawn `BANK_PLAY_ROCK_INSET` straight inland along the
  *  bank normal — so the pair keeps the stretch's own along-bank span wherever

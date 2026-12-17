@@ -29,6 +29,7 @@
 //
 // Pure logic: the scene draws and speaks what this decides.
 
+import { gameRandom } from '../../systems/gameRandom'
 import { balance } from '../../config/balance'
 import {
   basketAt,
@@ -350,7 +351,7 @@ export function stepCanoe(
   view: CanoeView,
   dt: number,
   cfg: CanoeConfig = balance.villageLife.canoe,
-  rand: () => number = Math.random,
+  rand: () => number = gameRandom,
 ): CanoeWord | null {
   const upYaw = yawOf(-lane.fx, -lane.fz)
   const downYaw = yawOf(lane.fx, lane.fz)

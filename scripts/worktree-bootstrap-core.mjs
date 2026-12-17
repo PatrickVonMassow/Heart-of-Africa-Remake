@@ -33,11 +33,36 @@ export const ACTIONS = {
 
 /** The reasons, spelled once so the CLI and the tests share the wording. */
 export const REASONS = {
-  present: 'this checkout already has node_modules',
+  present: 'this checkout already has node_modules with real dependencies',
+  cacheOnly: 'this checkout\'s node_modules holds only cache directories, no package and no .bin',
   lockMatch: "the main checkout's lockfile is identical, so its node_modules fits",
   lockDiffers: 'the lockfile differs from the main checkout — linking would test against the wrong dependency tree',
   noDonor: 'the main checkout has no node_modules to lend',
   noMainCheckout: 'no main checkout could be derived from the git common directory',
+}
+
+/** Directories Vite and npm create without installing anything. */
+export const CACHE_ONLY_ENTRIES = new Set(['.tmp', '.vite', '.vite-temp', '.cache', '.package-lock.json'])
+
+/** Whether a node_modules listing holds a REAL dependency: `.bin` or a package
+ *  directory. A node_modules of cache directories alone (measured 10.08.2026:
+ *  `.tmp`, `.vite`, `.vite-temp`) is not one — resolution then walks up past it. */
+export function hasRealDependencies(entries) {
+  if (!Array.isArray(entries)) return false
+  return entries.some((name) => name === '.bin' || (!name.startsWith('.') && !CACHE_ONLY_ENTRIES.has(name)))
+}
+
+/** The first directory, from `root` upwards, whose node_modules holds real
+ *  dependencies — where Node's resolution actually lands — or null.
+ *  `hasDepsAt(dir)` is injected so this stays pure. */
+export function resolutionLanding(root, hasDepsAt, parentOf) {
+  let dir = root
+  for (;;) {
+    if (hasDepsAt(dir)) return dir
+    const up = parentOf(dir)
+    if (!up || up === dir) return null
+    dir = up
+  }
 }
 
 /** sha256 of a lockfile's bytes; null for absent content, so a missing lockfile
@@ -51,14 +76,21 @@ export function lockDigest(text) {
  * What this checkout needs.
  *
  * @param {object} state
- * @param {boolean} state.hasOwnDeps        node_modules exists in this checkout
+ * @param {boolean} state.hasOwnDeps        node_modules here holds real dependencies
+ * @param {boolean} state.ownCacheOnly      node_modules here exists but holds only caches
  * @param {string|null} state.mainCheckout  the main working tree, or null
  * @param {boolean} state.mainHasDeps       node_modules exists over there
  * @param {string|null} state.ownLock       this checkout's package-lock.json text
  * @param {string|null} state.mainLock      the main checkout's package-lock.json text
- * @returns {{ action: string, reason: string, from: string|null }}
+ * @returns {{ action: string, reason: string, from: string|null, clearCache?: boolean }}
  */
-export function planBootstrap({
+export function planBootstrap(state = {}) {
+  const plan = decide(state)
+  // The cache-only directory must go before a link or install can take its place.
+  return state.ownCacheOnly && !state.hasOwnDeps ? { ...plan, reason: `${REASONS.cacheOnly}; ${plan.reason}`, clearCache: true } : plan
+}
+
+function decide({
   hasOwnDeps = false,
   mainCheckout = null,
   mainHasDeps = false,
@@ -84,4 +116,7 @@ export function planBootstrap({
 export const formatPlan = (plan, checkoutRoot) =>
   `worktree-bootstrap: ${plan.action.toUpperCase()} — ${plan.reason}` +
   (plan.from ? `\n  donor:    ${plan.from}` : '') +
-  (checkoutRoot ? `\n  checkout: ${checkoutRoot}` : '')
+  (checkoutRoot ? `\n  checkout: ${checkoutRoot}` : '') +
+  (plan.resolvesTo !== undefined
+    ? `\n  resolves: ${plan.resolvesTo === null ? 'NOWHERE — no node_modules with dependencies on the way up' : `${plan.resolvesTo} (node_modules)`}`
+    : '')

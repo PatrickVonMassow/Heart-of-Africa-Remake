@@ -3,6 +3,9 @@
 // defeat overlays and the debug menu. All player-visible
 // text comes from the language files (design.md §17 localization).
 
+import { DIAGNOSIS_RESTART } from '../systems/diagnosisCheckpoint'
+import { requestDiagnosisStartupAbort } from '../systems/diagnosisStartup'
+
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { healthState, listCheckpoints, canCampHere, useGame, type EquipmentId } from '../state/store'
 import { TREASURE_IDS } from '../systems/economy'
@@ -25,7 +28,7 @@ import { StateDump } from './StateDump'
 import { BenchmarkOverlay } from './BenchmarkOverlay'
 import { TouchControls } from './TouchControls'
 import { dispatchSyntheticKey, keyPressSource, onKeyPress, onTouchEngage } from '../systems/input'
-import { benchmarkFromUrl, openDiagnosisCheckpoint, startBenchmarkSafely } from '../systems/startBenchmark'
+import { benchmarkFromUrl, openDiagnosisCheckpoint, resumeBenchmarkDiagnosis, startBenchmarkSafely } from '../systems/startBenchmark'
 import { getStrings, useStrings } from '../i18n'
 import { UNSTUCK_KEY_CODE, UNSTUCK_KEY_LABEL } from '../systems/unstuck'
 import { planCursorHint, type HintPlacement } from './cursorHintPlacement'
@@ -680,7 +683,9 @@ export function Hud() {
     // of the eager startup chunks (like the TTS stack).
     const offF8 = onKeyPress('F8', (event) => {
       if (event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-        void startBenchmarkSafely({ diagnosis: true })
+        // Shift+F8 first asks which presets the diagnosis runs.
+        const ui = useUi.getState()
+        if (!ui.benchProgress && !ui.benchReport) ui.setDiagnosisPicker(true)
       } else {
         void startBenchmarkSafely()
       }
@@ -722,7 +727,9 @@ export function Hud() {
       // A running benchmark comes first: Esc aborts it and the runner restores
       // every setting it changed (design.md §21.1).
       if (useUi.getState().benchProgress) useUi.getState().requestBenchAbort()
+      else if (requestDiagnosisStartupAbort()) return
       else if (useUi.getState().benchReport) useUi.getState().setBenchReport(null)
+      else if (useUi.getState().diagnosisPicker) useUi.getState().setDiagnosisPicker(false)
       else if (useUi.getState().stateDumpOpen) useUi.getState().toggleStateDump()
       else if (useUi.getState().dialog) setDialog(null)
       else if (useUi.getState().mapOpen) useUi.getState().toggleMap()
@@ -762,11 +769,21 @@ export function Hud() {
   // entry point to hand a remote tester as a link. Fires once, after a short
   // settle so the scene and its streamed chunks are up.
   useEffect(() => {
-    if (openDiagnosisCheckpoint(window.location.search)) return
-    const { start, short } = benchmarkFromUrl(window.location.search)
-    if (!start) return
-    const timer = window.setTimeout(() => void startBenchmarkSafely({ short }), 4000)
-    return () => window.clearTimeout(timer)
+    let unmounted = false
+    let timer: number | undefined
+    const restart = () => { void resumeBenchmarkDiagnosis(() => unmounted) }
+    window.addEventListener(DIAGNOSIS_RESTART, restart)
+    void (async () => {
+      if (await resumeBenchmarkDiagnosis(() => unmounted) || unmounted) return
+      if (await openDiagnosisCheckpoint(window.location.search) || unmounted) return
+      const { start, short } = benchmarkFromUrl(window.location.search)
+      if (start) timer = window.setTimeout(() => void startBenchmarkSafely({ short }), 4000)
+    })()
+    return () => {
+      unmounted = true
+      window.removeEventListener(DIAGNOSIS_RESTART, restart)
+      window.clearTimeout(timer)
+    }
   }, [])
 
   return (

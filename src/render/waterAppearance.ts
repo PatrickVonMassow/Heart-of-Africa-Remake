@@ -124,6 +124,7 @@ interface RiverWaterInput {
   /** Fractal octaves of the moving detail — the `waterDetailOctaves` quality
    *  lever, applied to BOTH halves so a frugal level can never part them. */
   octaves: number
+  detailOff?: boolean
   /** Optional 0..1 weight on the fine octave (default 1). The panorama passes
    *  0 where its heightfield leaves the water plane (the tucked inner rim): a
    *  1-3 m grain mapped in world x/z onto those tilted facets smears into a
@@ -136,7 +137,7 @@ interface RiverWaterInput {
  * the ripple it rides. The near mesh displaces its vertices by the
  * ripple; the panorama, a compressed heightfield, only shades.
  */
-export function riverWaterSurface({ along, across, octaves, fineWeight = 1 }: RiverWaterInput) {
+export function riverWaterSurface({ along, across, octaves, fineWeight = 1, detailOff = false }: RiverWaterInput) {
   const u = float(along as never)
   const v = float(across as never)
   // ONE distance resolve for both halves: at the rim they stand at the same
@@ -151,7 +152,7 @@ export function riverWaterSurface({ along, across, octaves, fineWeight = 1 }: Ri
   // tell the same story. Fading toward 0.5 — the field's own mean — is what
   // "resolved by distance" means here: the far sheet keeps the near water's
   // mean base colour, it just stops carrying the pattern and its streak foam.
-  const streakField = mx_fractal_noise_float(
+  const streakField = detailOff ? float(0) : mx_fractal_noise_float(
     vec3(flowing.mul(STREAK_ALONG), v.mul(STREAK_ACROSS), 1.0),
     Math.max(1, Math.round(octaves)),
   )
@@ -168,7 +169,7 @@ export function riverWaterSurface({ along, across, octaves, fineWeight = 1 }: Ri
   const fineFade = smoothstep(float(FINE_FOOTPRINT_FULL), float(FINE_FOOTPRINT_GONE), footprint)
     .oneMinus()
     .mul(detailFade(FINE_DETAIL_NEAR, FINE_DETAIL_FAR))
-  const fine = mx_fractal_noise_float(fineAt, Math.min(2, Math.max(1, Math.round(octaves))))
+  const fine = detailOff ? float(0) : mx_fractal_noise_float(fineAt, Math.min(2, Math.max(1, Math.round(octaves))))
     .mul(fineFade)
     .mul(float(fineWeight as never))
 
@@ -203,7 +204,7 @@ export function riverWaterSurface({ along, across, octaves, fineWeight = 1 }: Ri
      *  surface that bumps its normal with it — the drawn mesh at the bank. */
     relief: fine.mul(FINE_RELIEF),
     /** Vertical ripple in metres (design.md §11: only slight movement). */
-    ripple: mx_fractal_noise_float(
+    ripple: detailOff ? float(0) : mx_fractal_noise_float(
       vec3(flowing.mul(0.22), v.mul(0.9), time.mul(0.12)),
       Math.max(1, Math.round(octaves) - 1),
     )

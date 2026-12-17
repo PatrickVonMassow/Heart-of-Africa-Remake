@@ -3724,10 +3724,13 @@ describe('the shipped charge ledger', () => {
       expect(
         chargeFor({ ...restored, name: 'after F8, Math.random is the original function again' }, { suite: 'benchmark', ...scope }),
       ).toBeNull()
-      // While every one of the six charges, on both measured lanes.
+      // While every one of the six charges, on both measured lanes — except the
+      // Math.random check on WebGPU, struck 10.12.2026 after it passed there.
       for (const name of ['restored: ssaoEnabled', 'restored: travelZoom', 'restored: travelSpeed',
         'restored: seed', 'restored: day', 'Math.random is the original function again']) {
-        expect(chargeFor({ ...restored, name }, { suite: 'benchmark', ...scope }).point, name).toBe(1009)
+        const struck = scope.backend === 'webgpu' && name.startsWith('Math.random')
+        if (struck) expect(chargeFor({ ...restored, name }, { suite: 'benchmark', ...scope }), name).toBeNull()
+        else expect(chargeFor({ ...restored, name }, { suite: 'benchmark', ...scope }).point, name).toBe(1009)
       }
     }
   })
@@ -3936,6 +3939,9 @@ describe('the shipped charge ledger', () => {
     expect(chargeFor(withDetail('WebGPU: real GPU timestamps were measured for every row', '0/33 rows, reason "the pass recorded no queries"'), scoped)).toBeNull()
     const low = withDetail('WebGPU: real GPU timestamps were measured for the low-preset rows too', '0/3 low rows with gpu')
     expect(chargeFor(low, scoped)?.point).toBe(1012)
+    const [tagged] = failedChecks('FAIL  WebGPU: real GPU timestamps were measured for the low-preset rows too [--section=fixed-route] — 0/4 low rows with gpu')
+    expect(chargeFor(tagged, scoped)?.point).toBe(1012)
+    expect(chargeFor({ ...tagged, name: tagged.name.replace('fixed-route', 'low-diagnosis') }, scoped)).toBeNull()
     // Point 1012 names this exact companion row. Its entry does not absorb a
     // neighbouring preset, an empty sample, or the player's core lane.
     expect(chargeFor(withDetail('WebGPU: real GPU timestamps were measured for the high-preset rows too', '0/3 high rows with gpu'), scoped)).toBeNull()

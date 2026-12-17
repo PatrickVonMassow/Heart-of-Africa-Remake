@@ -135,7 +135,8 @@ export function benchNativePixelRatio(devicePixelRatio: number | undefined): num
 /** Preset order: low before the lever sweep, high and medium afterwards. */
 export const BENCH_PRESET_LEVELS = ['low', 'high', 'medium'] as const satisfies readonly DetailLevel[]
 
-export type BenchPhaseName = 'savanna-standing' | 'desert-standing' | 'savanna-driving' | 'settlement-standing'
+export type BenchPhaseName = 'savanna-standing' | 'desert-standing' | 'savanna-driving' | 'settlement-standing' |
+  import('./diagnosisRoutes').DiagnosisRouteName
 
 export interface BenchPhase {
   name: BenchPhaseName
@@ -196,8 +197,8 @@ export function benchFrameCounts(short: boolean): BenchFrameCounts {
 /** Settlement readiness (point 1561): after the fixed settle the settlement
  *  phase keeps running UNMEASURED frames until the drawn triangle count has
  *  held within `tolerance` for `stableFrames` frames — a half-built walkable
- *  scene must never be sampled. `maxFrames` caps the wait; a row that hit it is
- *  flagged `readyTimeout`. Calibratable estimates. */
+ *  scene must never be sampled. `maxFrames` caps the wait; a phase that hits it
+ *  is recorded as a failure. Calibratable estimates. */
 export function benchReadyBudget(short: boolean): { stableFrames: number; tolerance: number; maxFrames: number } {
   return short ? { stableFrames: 6, tolerance: 0.02, maxFrames: 180 } : { stableFrames: 12, tolerance: 0.02, maxFrames: 600 }
 }
@@ -210,6 +211,14 @@ export function benchTrisStable(history: readonly number[], stableFrames: number
   const max = Math.max(...tail)
   const min = Math.min(...tail)
   return min > 0 && max - min <= max * tolerance
+}
+
+/** Standing-probe readiness. An empty probe draws no geometry, so it is
+ *  ready after `stableFrames` consecutive warm frames rather than on a
+ *  non-zero triangle count (which it may never reach). Pure. */
+export function benchStandingReady(history: readonly number[], warmFrames: number, empty: boolean,
+  stableFrames: number, tolerance: number): boolean {
+  return empty ? warmFrames >= stableFrames : benchTrisStable(history, stableFrames, tolerance)
 }
 
 /** One readiness reading: while shader pipelines still compile, the renderer
@@ -340,7 +349,10 @@ interface FixedClockTarget {
  * `dt` per rendered frame, whatever the frame really took. Returns the restore
  * function; the runner calls it in a `finally`.
  */
-export function installFixedClock(clock: FixedClockTarget, dt: number = BENCH_DT): () => void {
+export function installFixedClock(
+  clock: FixedClockTarget, dt: number = BENCH_DT,
+  shaderClock?: { time: number; deltaTime: number; update(): void },
+): () => void {
   const originalDelta = clock.getDelta
   const originalElapsed = clock.getElapsedTime
   const originalTime = clock.elapsedTime
@@ -355,10 +367,27 @@ export function installFixedClock(clock: FixedClockTarget, dt: number = BENCH_DT
   clock.getElapsedTime = function fixedElapsed(this: FixedClockTarget): number {
     return this.elapsedTime
   }
+  // Three's TSL animation uniforms have their own wall clock. Preserve its
+  // frame bookkeeping while giving water, smoke and fire the simulation time.
+  const updateShaderClock = shaderClock?.update
+  const shaderTime = shaderClock?.time
+  const shaderDelta = shaderClock?.deltaTime
+  if (shaderClock && updateShaderClock) {
+    shaderClock.update = () => {
+      updateShaderClock.call(shaderClock)
+      shaderClock.time = clock.elapsedTime
+      shaderClock.deltaTime = dt
+    }
+  }
   return () => {
     clock.getDelta = originalDelta
     clock.getElapsedTime = originalElapsed
     clock.elapsedTime = originalTime
+    if (shaderClock && updateShaderClock && shaderTime !== undefined && shaderDelta !== undefined) {
+      shaderClock.update = updateShaderClock
+      shaderClock.time = shaderTime
+      shaderClock.deltaTime = shaderDelta
+    }
   }
 }
 
@@ -425,6 +454,21 @@ export function sceneTriangleBreakdown(root: BenchSceneNode): Record<string, Ben
   return out
 }
 
+/** Compact scene inventory for diagnosis, whose report repeats rows in its comparisons. */
+export function sceneTriangleTotals(root: BenchSceneNode): BenchTriGroup {
+  const totals = { tris: 0, meshes: 0 }
+  const walk = (node: BenchSceneNode): void => {
+    if (node.visible === false) return
+    if (node.isMesh) {
+      totals.tris += nodeTriangles(node)
+      totals.meshes++
+    }
+    for (const child of node.children ?? []) walk(child)
+  }
+  walk(root)
+  return totals
+}
+
 // --- Report -----------------------------------------------------------------
 
 interface BenchEnvironment {
@@ -472,8 +516,30 @@ export interface BenchRow {
    *  that answers the geometry question. null where unavailable (WebGL 2, or
    *  an adapter without `timestamp-query`); never fabricated. */
   gpu: FrameStats | null
-  /** Distribution against the low-diagnosis FPS targets. */
+  /** Wall-clock interval counts against 30 / 20 fps (refresh-capped). */
   cadence?: { above30Fps: number; below20Fps: number }
+  /** Diagnosis rows: the per-frame cost (max of CPU and GPU time, wall
+   *  interval where no GPU time is paired) and its frame counts above /
+   *  below / dropping below the reported fps levels, keyed by fps. */
+  budget?: {
+    basis: 'cpu-gpu' | 'mixed' | 'wall'
+    gpuPaired: number
+    cost: FrameStats
+    above: Record<string, number>
+    below: Record<string, number>
+    drops: Record<string, number>
+  }
+  /** Diagnosis rows: the graphics preset the probe was measured in. */
+  diagnosisPreset?: DetailLevel
+  diagnosisPass?: number
+  diagnosisWork?: import('../render/diagnosisWork').DiagnosisWork
+  /** Shift+F8: geometry uploads per sampled frame by scene group, and the
+   *  largest sources with their kind (item B2). */
+  uploads?: {
+    bytesPerFrame: Record<string, number>
+    causes: Array<import('./benchmarkUploads').UploadCause & { bytesPerFrame: number }>
+  }
+  verification?: { status: 'already-in-effect' | 'different-state'; reason: string }
   /** Per-pass split of the measured GPU frames, in pass order (point 1549).
    *  null where the breakdown is unavailable; absent in older reports. */
   gpuPasses?: BenchGpuPassBreakdown | null
@@ -493,11 +559,27 @@ export interface BenchRow {
   /** Settlement rows: true when the readiness wait hit its cap and the sample
    *  may still show a half-built scene (point 1561). */
   readyTimeout?: boolean
+  /** Shift+F8: slow-frame attribution, budget shares and attributed hitches of the sampled frames. */
+  analysis?: import('./diagnosisAnalysis').DiagnosisRowAnalysis
   /** Settlement rows: journal entries added and money gained by the entry
    *  itself — 0/0 is the proof of the later-entry path (point 1561). */
   entryCost?: { journal: number; money: number }
   /** Scene-graph triangles per system at the end of the sample. */
   sceneTriangles: Record<string, BenchTriGroup>
+}
+
+export type BenchStage = 'setup' | 'warmup' | 'settle' | 'readiness' | 'sample' | 'gpu-readback' | 'remount' | 'restore'
+
+export interface BenchIssue {
+  status: 'failed' | 'aborted' | 'warning'
+  reason: string
+  config: string | null
+  phase: BenchPhaseName | null
+  stage: BenchStage
+  warmupPass: boolean
+  /** Time since the run began, in ms, of the last frame with draw calls. */
+  lastGoodFrameMs: number | null
+  deviceLost: { api: string; reason: string; message: string; at: string } | null
 }
 
 export interface BenchReport {
@@ -527,9 +609,9 @@ export interface BenchReport {
   /** Wall-clock duration of the whole sweep (ms). */
   durationMs: number
   aborted: boolean
-  /** Set when the run was declared INVALID (point 507): a lost GPU device or
-   *  a measured phase that drew nothing. Its rows are then dropped — frames
-   *  that drew nothing are never published as fps. Absent in older reports. */
+  /** Absent in reports from builds predating phase recovery. */
+  issues?: BenchIssue[]
+  /** Set when loss invalidated the sweep or no valid measurements remain. */
   invalidReason?: string
 }
 
@@ -706,6 +788,8 @@ export function benchSummaryLines(report: BenchReport): string[] {
   const lines = [
     `${report.app} — render benchmark${report.short ? ' (short mode)' : ''}${report.invalidReason ? ' — INVALID' : report.aborted ? ' — ABORTED' : ''}`,
     ...(report.invalidReason ? [`INVALID RUN — ${report.invalidReason}; no rows were recorded.`] : []),
+    ...(report.issues ?? []).map((issue) =>
+      `${issue.status.toUpperCase()} — ${[issue.config, issue.phase, issue.stage].filter(Boolean).join(' / ')}: ${issue.reason}`),
     `${e.startedAt} · ${e.backend} · ${e.viewport.width}x${e.viewport.height} @dpr ${e.devicePixelRatio} · build ${e.build} ${e.commit}`,
     `fixed timestep ${report.dt.toFixed(5)}s · ${report.frames.sample} sampled frames per phase · seed ${report.seed} · day ${report.day}`,
     // An INVALID run measured nothing, so no timing series is the headline.

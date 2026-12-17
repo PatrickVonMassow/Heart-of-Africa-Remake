@@ -140,6 +140,53 @@ finding. The WebGPU and WebGL 2 `walker-dust` and `inhabitants-glance`
 captures show the first dust puff, the figures and their shadows without
 pop-in.
 
+## Live shadow switch profile
+
+The follow-up profiled `0621a2ebd` on WebGPU compatibility at 2752 × 1152
+and native DPR 1.25. Cairo stayed mounted while the shadow flags changed.
+Playwright recorded the R3F before/after frame span, Three.js node-builder
+calls, and native WebGPU allocation and pipeline calls. The table shows the
+slowest CPU frame in the first 50 frames after each change.
+
+| Change at High | Frame CPU (ms) | Synchronous node builds | Build time (ms) | Native texture allocation (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Full to half resolution | 35.6 | 0 | 0 | 0 |
+| Shadows off | 602.3 | 37 | 510.7 | 0 |
+| Shadows on at full resolution | 815.7 | 70 | 664.6 | 0.1 |
+
+When shadows were re-enabled, the 56 native asynchronous pipeline requests
+spent 8.1 ms on the CPU in that frame. The main cost was synchronous shader
+node generation. Frames 6–50 stayed within 37 ms after the off switch and
+29 ms after re-enabling shadows. The actual Low-to-High preset change peaked
+at 942.0 ms, including 760.9 ms in node builds. A resolution-only switch
+preserved the light and did not reproduce the half-second CPU stall.
+
+In the current short F8 sweep at 1440 × 900 and DPR 1.25 the Cairo CPU maxima
+were 14.1 ms for `shadows-off`, 16.8 ms for `shadow-half`, 13.5 ms for
+`all-off`, and 22.8 ms for `high-preset`. Every Cairo row reached readiness.
+The 313.8 ms frame interval in `shadows-off` was outside the measured CPU
+span. The browser receipt was red for two GPU timestamp checks charged to
+point 1012 because the adapter lacked `timestamp-query`.
+
+A second Playwright run used full-length phases at 2752 × 1152, DPR 1.25, and
+the four original route phases. It narrowed the sweep to the affected
+configurations, the baseline and Low. All 24 rows completed without a
+reported issue. Each Cairo row included 149 CPU samples.
+
+| F8 configuration | Peak node-build time before sampling (ms) | Standing CPU max (ms) |
+| --- | ---: | ---: |
+| `baseline` | 701.7 | 20.6 |
+| `shadows-off` | 546.9 | 23.6 |
+| `shadow-half` | 702.3 | 20.4 |
+| `all-off` | 556.8 | 16.5 |
+| `high-preset` | 687.1 | 21.3 |
+
+These are Cairo entry rebuilds. F8 applies each config in travel before the
+settlement entry. No node builds appeared in the Cairo sampling windows.
+The benchmark now records a failed phase if readiness reaches its cap and
+omits that phase's standing sample. The live setting change still incurs the
+one-off shader-node rebuild.
+
 ## Acceptance evidence pending
 
 - User lane. Repeat the full sweep on schnellerPC at the original 2752 × 1152

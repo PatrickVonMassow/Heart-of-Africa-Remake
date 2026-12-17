@@ -8,6 +8,9 @@
 // plunge-pool foam, and rivers rising in open land get a 3D welling spring.
 // Lakes are flat polygon surfaces just above their highest interior bed sample.
 
+import { registerDiagnosisVariant } from '../../render/diagnosisRender'
+import type { DiagnosisLever } from '../../systems/presetDiagnosis'
+
 import { useEffect, useMemo, useRef } from 'react'
 import { useTimedFrame } from '../../render/useTimedFrame'
 import * as THREE from 'three/webgpu'
@@ -55,7 +58,9 @@ import {
   edgeIsInterior,
   buildBankIndex,
   buildJuniorPairs,
-  mergeFactorAt,
+  rowMergeFactors,
+  axisCaps,
+  RIBBON_COLUMNS,
   BANK_PROBE_DEG,
   type BankAxisSample,
 } from './riverBanks'
@@ -113,7 +118,11 @@ function buildRivers(seed: number): {
   const built = RIVERS_DATA.map((river) => ({ river, rows: riverAxisRows(river, seed) }))
   const bankSamples: BankAxisSample[] = []
   for (const { river, rows } of built) {
-    rows.forEach((p, i) => bankSamples.push({ riverId: river.id, index: i, lat: p.lat, lon: p.lon }))
+    const caps = axisCaps(rows)
+    rows.forEach((p, i) => bankSamples.push({
+      riverId: river.id, index: i, lat: p.lat, lon: p.lon,
+      cap: i === 0 ? caps.first : i === rows.length - 1 ? caps.last : undefined,
+    }))
   }
   const bankIndex = buildBankIndex(bankSamples)
   // Point 233: at each junction exactly one arm draws the shared water — the
@@ -241,14 +250,10 @@ function buildRivers(seed: number): {
       px *= inv
       pz *= inv
       const vi = positions.length / 3
-      positions.push(world[i].x - px, surf[i], world[i].z - pz, world[i].x + px, surf[i], world[i].z + pz)
-      uvs.push(arc, 0, arc, 1)
       const f = flowAt(i)
-      flows.push(f, f)
       // Sea rows never ride the flood (point 234): the mouth bridge must
       // stay under the sea sheet at flood peak.
       const fk = river.id === 'nile' && !isOcean ? 1 : 0
-      floodK.push(fk, fk)
       // A mouth-bridge vertex sits in the sea: no real bank, and it must not count
       // as an interior edge (the bank/foam metric stays about land banks only).
       const bankL = isOcean ? 0 : bankAt(world[i].x - px * PROBE, world[i].z - pz * PROBE, i)
@@ -256,17 +261,33 @@ function buildRivers(seed: number): {
       // The interior-edge metric counts every edge whose outside probe is not a
       // land bank — a junction band, a lake or the ocean beside the ribbon.
       if (!isOcean) interiorEdges += (1 - bankL) + (1 - bankR)
-      banks.push(bankL, bankR)
       // Point 233: per-vertex junction hand-over — a junior arm's water fades
       // out inside its senior partner's band so the shared region blends once.
-      const qL = worldToLatLon(world[i].x - px, world[i].z - pz)
-      const qR = worldToLatLon(world[i].x + px, world[i].z + pz)
-      merges.push(
-        mergeFactorAt(qL.lat, qL.lon, river.id, bankIndex, RIVER_WIDTH_DEG, juniorPairs),
-        mergeFactorAt(qR.lat, qR.lon, river.id, bankIndex, RIVER_WIDTH_DEG, juniorPairs),
+      // Point 1243: sampled at every column, not only at the two edges.
+      const rowMerges = rowMergeFactors(
+        worldToLatLon(world[i].x - px, world[i].z - pz),
+        worldToLatLon(world[i].x + px, world[i].z + pz),
+        RIBBON_COLUMNS, river.id, bankIndex, RIVER_WIDTH_DEG, juniorPairs,
       )
-      seaFades.push(seaness[i], seaness[i])
-      if (plan.connected[i]) indices.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1)
+      for (let c = 0; c <= RIBBON_COLUMNS; c++) {
+        const t = c / RIBBON_COLUMNS
+        const k = 2 * t - 1
+        positions.push(world[i].x + px * k, surf[i], world[i].z + pz * k)
+        uvs.push(arc, t)
+        flows.push(f)
+        floodK.push(fk)
+        // Foam is gated to the edges by the uv distance, so a linear bank
+        // value across the interior columns only matters at each edge.
+        banks.push(bankL + (bankR - bankL) * t)
+        merges.push(rowMerges[c])
+        seaFades.push(seaness[i])
+      }
+      if (plan.connected[i]) {
+        const prev = vi - (RIBBON_COLUMNS + 1)
+        for (let c = 0; c < RIBBON_COLUMNS; c++) {
+          indices.push(prev + c, vi + c, prev + c + 1, prev + c + 1, vi + c, vi + c + 1)
+        }
+      }
     }
     report[river.id] = { strips: plan.strips, buried, interiorEdges }
   }
@@ -306,101 +327,120 @@ const NILE_FLOOD_U = uniform(0)
  */
 function createRiverMaterial(): THREE.MeshStandardNodeMaterial {
   if (riverMaterialCache) return riverMaterialCache
-  const m = riverMaterialCache = new THREE.MeshStandardNodeMaterial()
-  m.transparent = true
-  // Point 233: overlapping junction arms crossfade by the merge attribute —
-  // depth writes would let the first-drawn arm's transparent fragments cull
-  // the senior arm underneath and punch a hole where the junior fades out.
-  m.depthWrite = false
-  m.roughness = 0.14
-  m.metalness = 0.02
-  m.side = THREE.DoubleSide
+  const build = (levers: ReadonlySet<DiagnosisLever>) => {
+    const detail = !levers.has('river-detail-off')
+    const cheapOctaves = levers.has('water-octaves-1')
+    const m = new THREE.MeshStandardNodeMaterial()
+    m.transparent = true
+    // Point 233: overlapping junction arms crossfade by the merge attribute —
+    // depth writes would let the first-drawn arm's transparent fragments cull
+    // the senior arm underneath and punch a hole where the junior fades out.
+    m.depthWrite = false
+    m.roughness = 0.14
+    m.metalness = 0.02
+    m.side = THREE.DoubleSide
 
-  const u = uv().x
-  const v = uv().y
-  // Cast: the TSL typings do not carry the attribute's float type through.
-  const flow = attribute('flow', 'float') as unknown as ReturnType<typeof float>
-  // 1 at real banks, 0 where the edge lies inside the joined water body
-  // (confluences, lake mouths, the sea) — no bank foam across open water.
-  const bank = attribute('bank', 'float') as unknown as ReturnType<typeof float>
-  // 0 where a junior junction arm hands the shared water to its senior
-  // (point 233) — the overlap is drawn once, never alpha-doubled.
-  const merge = attribute('merge', 'float') as unknown as ReturnType<typeof float>
-  // 0 upstream → 1 at a sea mouth (point 234): the ribbon's colour slides to
-  // the sea sheet's nearshore tone and its opacity dissolves, so the river
-  // fades into the sea with no recognizable boundary.
-  const seaFade = attribute('seaFade', 'float') as unknown as ReturnType<typeof float>
+    const u = uv().x
+    const v = uv().y
+    // Cast: the TSL typings do not carry the attribute's float type through.
+    const flow = attribute('flow', 'float') as unknown as ReturnType<typeof float>
+    // 1 at real banks, 0 where the edge lies inside the joined water body
+    // (confluences, lake mouths, the sea) — no bank foam across open water.
+    const bank = attribute('bank', 'float') as unknown as ReturnType<typeof float>
+    // 0 where a junior junction arm hands the shared water to its senior
+    // (point 233) — the overlap is drawn once, never alpha-doubled.
+    const merge = attribute('merge', 'float') as unknown as ReturnType<typeof float>
+    // 0 upstream → 1 at a sea mouth (point 234): the ribbon's colour slides to
+    // the sea sheet's nearshore tone and its opacity dissolves, so the river
+    // fades into the sea with no recognizable boundary.
+    const seaFade = attribute('seaFade', 'float') as unknown as ReturnType<typeof float>
 
 
-  // Streaks elongated along the flow, scrolling downstream with the current.
-  const streak = mx_fractal_noise_float(
-    vec3(u.mul(0.55).sub(time.mul(flow).mul(0.5)), v.mul(4.5), 1.0),
-    3,
-  )
-    .mul(0.5)
-    .add(0.5)
+    // Streaks elongated along the flow, scrolling downstream with the current.
+    const streak = !detail ? float(0.5) : mx_fractal_noise_float(
+      vec3(u.mul(0.55).sub(time.mul(flow).mul(0.5)), v.mul(4.5), 1.0),
+      cheapOctaves ? 1 : 3,
+    )
+      .mul(0.5)
+      .add(0.5)
 
-  const base = mix(color('#2c6285'), color('#4189a4'), streak.mul(0.45))
-  const edgeD = min(v, v.oneMinus())
-  // Point 314: the streak field alone is a few world units long, so a hard
-  // threshold of it painted the foam as flat, uniform white slabs — "plastic
-  // plates" drifting down the river. A finer fleck field, carried at the SAME
-  // drift speed (its phase scaled by FLECK_ALONG / 0.55), frays every foam
-  // patch into froth with water showing through, and the bank band is
-  // narrowed to a fringe along the edge.
-  const FLECK_ALONG = 2.6
-  const fleck = mx_fractal_noise_float(
-    vec3(u.mul(FLECK_ALONG).sub(time.mul(flow).mul(0.5 * (FLECK_ALONG / 0.55))), v.mul(22), time.mul(0.05)),
-    2,
-  )
-    .mul(0.5)
-    .add(0.5)
-  const froth = smoothstep(float(0.42), float(0.66), fleck)
-  const bankFoam = smoothstep(float(0.09), float(0.015), edgeD)
-    .mul(smoothstep(float(0.35), float(0.7), streak))
-    .mul(froth)
-    .mul(bank)
-  const rapidFoam = smoothstep(float(1.7), float(3.0), flow)
-    .mul(smoothstep(float(0.3), float(0.62), streak))
-    .mul(froth)
-  const foam = max(bankFoam, rapidFoam).mul(0.85)
-  // The sea-mouth crossfade is applied LAST, over base and foam alike, so
-  // streaks and whitewater dissolve along with the ribbon ('#1c5c86' is the
-  // sea sheet's nearshore mid tone, render/water.ts).
-  m.colorNode = mix(mix(base, color('#eef6f7'), foam.mul(0.9)), color('#1c5c86'), seaFade)
+    const base = mix(color('#2c6285'), color('#4189a4'), streak.mul(0.45))
+    const edgeD = min(v, v.oneMinus())
+    // Point 314: the streak field alone is a few world units long, so a hard
+    // threshold of it painted the foam as flat, uniform white slabs — "plastic
+    // plates" drifting down the river. A finer fleck field, carried at the SAME
+    // drift speed (its phase scaled by FLECK_ALONG / 0.55), frays every foam
+    // patch into froth with water showing through, and the bank band is
+    // narrowed to a fringe along the edge.
+    const FLECK_ALONG = 2.6
+    const fleck = !detail ? float(0.5) : mx_fractal_noise_float(
+      vec3(u.mul(FLECK_ALONG).sub(time.mul(flow).mul(0.5 * (FLECK_ALONG / 0.55))), v.mul(22), time.mul(0.05)),
+      cheapOctaves ? 1 : 2,
+    )
+      .mul(0.5)
+      .add(0.5)
+    const froth = smoothstep(float(0.42), float(0.66), fleck)
+    const bankFoam = smoothstep(float(0.09), float(0.015), edgeD)
+      .mul(smoothstep(float(0.35), float(0.7), streak))
+      .mul(froth)
+      .mul(bank)
+    const rapidFoam = smoothstep(float(1.7), float(3.0), flow)
+      .mul(smoothstep(float(0.3), float(0.62), streak))
+      .mul(froth)
+    const foam = max(bankFoam, rapidFoam).mul(0.85)
+    // The sea-mouth crossfade is applied LAST, over base and foam alike, so
+    // streaks and whitewater dissolve along with the ribbon ('#1c5c86' is the
+    // sea sheet's nearshore mid tone, render/water.ts).
+    m.colorNode = mix(mix(base, color('#eef6f7'), foam.mul(0.9)), color('#1c5c86'), seaFade)
 
-  // Only slight movement on the surface (design.md §11): a tiny ripple, no
-  // wave field.
-  const ripple = mx_fractal_noise_float(vec3(u.mul(1.3).sub(time.mul(flow).mul(0.45)), v.mul(3), time.mul(0.1)), 2)
-  // The Nile rides its flood (point 138): a vertical rise on its own vertices
-  // (floodK = 1), matching the CPU float height exactly. Vertical ONLY — the
-  // ribbon keeps its width, so the flood cannot reach new ground.
-  const floodRise = (attribute('floodK', 'float') as unknown as ReturnType<typeof float>).mul(NILE_FLOOD_U)
-  m.positionNode = positionLocal.add(vec3(0, ripple.mul(0.035).add(floodRise), 0))
+    // Only slight movement on the surface (design.md §11): a tiny ripple, no
+    // wave field.
+    const ripple = !detail ? float(0) : mx_fractal_noise_float(vec3(u.mul(1.3).sub(time.mul(flow).mul(0.45)), v.mul(3), time.mul(0.1)), cheapOctaves ? 1 : 2)
+    // The Nile rides its flood (point 138): a vertical rise on its own vertices
+    // (floodK = 1), matching the CPU float height exactly. Vertical ONLY — the
+    // ribbon keeps its width, so the flood cannot reach new ground.
+    const floodRise = (attribute('floodK', 'float') as unknown as ReturnType<typeof float>).mul(NILE_FLOOD_U)
+    m.positionNode = positionLocal.add(vec3(0, ripple.mul(0.035).add(floodRise), 0))
 
-  // Point 314: the ribbon dissolves only where the sea sheet really draws.
-  // Over its final approach the widened channel still lies on terrain LAND,
-  // where the sheet is masked out — fading there left neither surface, and the
-  // bare carved bed showed through as pale, greenish, blocky patches rimmed by
-  // the sheet's shore foam (the Rosetta mouth). Its colour still slides to
-  // the sea tone, so the hand-over at the waterline stays seamless.
-  const sheetHere = seaSheetCover(positionWorld.x.div(10), positionWorld.z.negate().div(10))
-  m.opacityNode = merge.mul(seaFade.mul(sheetHere).oneMinus()).mul(0.9)
-  m.roughnessNode = foam.mul(0.6).add(0.12)
+    // Point 314: the ribbon dissolves only where the sea sheet really draws.
+    // Over its final approach the widened channel still lies on terrain LAND,
+    // where the sheet is masked out — fading there left neither surface, and the
+    // bare carved bed showed through as pale, greenish, blocky patches rimmed by
+    // the sheet's shore foam (the Rosetta mouth). Its colour still slides to
+    // the sea tone, so the hand-over at the waterline stays seamless.
+    const sheetHere = seaSheetCover(positionWorld.x.div(10), positionWorld.z.negate().div(10))
+    // Point 1243: full opacity inside the ribbon. At 0.9 a single strip let
+    // 10 % sand through and two overlapping strips only 1 %, so every overlap
+    // (the Khartoum confluence) read as a darker, straight-edged wedge.
+    m.opacityNode = merge.mul(seaFade.mul(sheetHere).oneMinus())
+    m.roughnessNode = foam.mul(0.6).add(0.12)
+    return m
+  }
+  const m = riverMaterialCache = build(new Set())
+  registerDiagnosisVariant(m, (levers) =>
+    levers.has('river-detail-off') || levers.has('water-octaves-1') ? build(levers) : null)
   return m
 }
 
 /** Calm lake surface: soft ripple, sky gloss, no current. */
 function createLakeMaterial(): THREE.MeshStandardNodeMaterial {
   if (lakeMaterialCache) return lakeMaterialCache
-  const m = lakeMaterialCache = new THREE.MeshStandardNodeMaterial()
-  m.transparent = true
-  m.roughness = 0.1
-  m.metalness = 0.02
-  const wp = positionLocal.xz
-  const ripple = mx_fractal_noise_float(vec3(wp.mul(0.3), time.mul(0.08)), 3).mul(0.5).add(0.5)
-  m.colorNode = mix(color('#25607f'), color('#3f8fa8'), ripple.mul(0.4))
-  m.opacityNode = float(0.92)
+  const build = (levers: ReadonlySet<DiagnosisLever>) => {
+    const detail = !levers.has('river-detail-off')
+    const cheapOctaves = levers.has('water-octaves-1')
+    const m = new THREE.MeshStandardNodeMaterial()
+    m.transparent = true
+    m.roughness = 0.1
+    m.metalness = 0.02
+    const wp = positionLocal.xz
+    const ripple = !detail ? float(0) : mx_fractal_noise_float(vec3(wp.mul(0.3), time.mul(0.08)), cheapOctaves ? 1 : 3).mul(0.5).add(0.5)
+    m.colorNode = mix(color('#25607f'), color('#3f8fa8'), ripple.mul(0.4))
+    m.opacityNode = float(0.92)
+    return m
+  }
+  const m = lakeMaterialCache = build(new Set())
+  registerDiagnosisVariant(m, (levers) =>
+    levers.has('river-detail-off') || levers.has('water-octaves-1') ? build(levers) : null)
   return m
 }
 

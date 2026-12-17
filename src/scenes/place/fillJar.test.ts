@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu'
 import { balance } from '../../config/balance'
 import { FIGURE_LIMBS } from '../../render/figures'
 import { FILL_CARRY_SIDE, fillPose, fillSquat } from '../../render/gesture'
-import { JAR_HEIGHT, fillJarPlacement, fillJarPoint, fillJarTiltFromVertical, fillRings } from './fillJar'
+import { JAR_HEIGHT, fillJarPlacement, fillJarPoint, fillJarTiltFromVertical, fillRings, wadeRing } from './fillJar'
 
 const across = (n = 40) => Array.from({ length: n + 1 }, (_, i) => i / n)
 
@@ -96,5 +96,17 @@ describe('the surface answers the dip with a spreading ring', () => {
       expect(r.radius).toBeGreaterThanOrEqual(balance.bankFillRing.startRadius)
       expect(r.radius).toBeLessThanOrEqual(balance.bankFillRing.endRadius)
     }
+  })
+})
+
+describe('the wade ring marks the waterline at a wading villager (point 1590)', () => {
+  it('is absent on dry ground and at the water plane', () => {
+    expect(wadeRing(0)).toBeNull()
+    expect(wadeRing(-0.1)).toBeNull()
+  })
+  it('fades in with depth and holds full opacity from fullDepth', () => {
+    const { opacity, fullDepth, radius } = balance.bankWadeRing
+    expect(wadeRing(fullDepth / 2)?.opacity).toBeCloseTo(opacity / 2, 6)
+    expect(wadeRing(balance.bankFillDepth)).toEqual({ radius, opacity })
   })
 })

@@ -82,7 +82,7 @@ interface CascadeNode {
  * ground plane sits `groundDrop` below the traveller's ground, so lower relief
  * in view can never fall outside the kept cascades. Returns the count in use.
  */
-export function updateCascadeSkip(csm: unknown, camera: THREE.PerspectiveCamera, groundY: number): number {
+export function updateCascadeSkip(csm: unknown, camera: THREE.PerspectiveCamera, groundY: number, update = true): number {
   const node = csm as CascadeNode
   if (!Array.isArray(node.breaks) || !Array.isArray(node.lights) || node.breaks.length !== node.lights.length) return 0
   const cfg = balance.shadowCascadeSkip
@@ -95,6 +95,6 @@ export function updateCascadeSkip(csm: unknown, camera: THREE.PerspectiveCamera,
     const linear = Number.isFinite(depth) ? (depth - camera.near) / (far - camera.near) : Infinity
     inUse = cascadesInUse(node.breaks, linear, cfg.safety)
   }
-  for (let i = 0; i < node.lights.length; i++) node.lights[i].shadow.autoUpdate = i < inUse
+  for (let i = 0; i < node.lights.length; i++) node.lights[i].shadow.autoUpdate = update && i < inUse
   return inUse
 }

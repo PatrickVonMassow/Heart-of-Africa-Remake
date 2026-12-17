@@ -2,7 +2,8 @@
 // way in, and on the user's machine that key never reached the page at all —
 // so the paths that cannot be intercepted are pinned here.
 import { describe, it, expect } from 'vitest'
-import { benchmarkFromUrl } from './startBenchmark'
+import { benchmarkFromUrl, startBenchmarkSafely } from './startBenchmark'
+import { useUi } from '../state/ui'
 
 describe('benchmark URL entry point', () => {
   it('does not start when the parameter is absent', () => {
@@ -27,4 +28,19 @@ describe('benchmark URL entry point', () => {
     expect(benchmarkFromUrl('?bench=0').start).toBe(false)
     expect(benchmarkFromUrl('?bench=false').start).toBe(false)
   })
+})
+
+it('offers a downloadable failure report when F8 has no renderer', async () => {
+  try {
+    await startBenchmarkSafely({ short: true })
+    const file = useUi.getState().benchReport
+    expect(file).toMatchObject({ aborted: true, filename: expect.stringMatching(/^hoa-bench-.*-unknown\.json$/) })
+    expect(JSON.parse(file!.json)).toMatchObject({
+      kind: 'render-benchmark', short: true, rows: [],
+      issues: [{ status: 'aborted', stage: 'setup', reason: expect.any(String),
+        config: null, phase: null, lastGoodFrameMs: null, deviceLost: null }],
+    })
+  } finally {
+    useUi.getState().setBenchReport(null)
+  }
 })

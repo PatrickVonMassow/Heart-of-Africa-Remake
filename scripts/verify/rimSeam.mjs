@@ -20,6 +20,7 @@ export const RIM_ZONE_M = 2
 export const FROTH_REACH_M = 3
 /** The drawn water's height (−BANK_WATER_DROP). */
 export const WATER_Y = -0.25
+export const BAND_ROWS_MIN = 4
 
 /**
  * World points of the three band lines, on the camera's forward line.
@@ -42,4 +43,57 @@ export function rimSeamPoints(river, camera) {
     top: at(edge + RIM_ZONE_M, WATER_Y),
     bottom: at(edge, WATER_Y), froth: at(distance + FROTH_REACH_M, WATER_Y),
   }
+}
+
+const CHANNELS = [0, 1, 2]
+
+function colorGradient(rows) {
+  const middle = (rows.length - 1) / 2
+  const spread = rows.reduce((sum, _, i) => sum + (i - middle) ** 2, 0)
+  return CHANNELS.map((channel) => rows.reduce((sum, row, i) => sum + (i - middle) * row[channel], 0) / spread)
+}
+
+/** Read the water tone beneath bright streaks by taking the lower tenth of
+ *  the residuals after removing the shared screen-space gradient. */
+function bandTone(rows, firstRow, gradient) {
+  return CHANNELS.map((channel) => {
+    const slope = gradient[channel]
+    const residuals = rows.map((row, i) => row[channel] - slope * (i + firstRow)).sort((a, b) => a - b)
+    const base = residuals[Math.floor(rows.length * 0.1)]
+    return (y) => base + slope * y
+  })
+}
+
+/** Compare the two water surfaces at the same row, then test the intervening
+ *  pixels against the tone between them. The sky reflection brightens toward
+ *  the horizon even on a continuous sheet of water. Estimate the local gradient
+ *  from the far band, where the ripples resolve toward a flat sheet. Apply it
+ *  to equal windows on both sides so a near-band streak cannot tilt the fit. */
+export function rimColorSteps(captures, margin) {
+  const mean = (band) => captures[0][band].map((_, i) => CHANNELS.map((channel) =>
+    captures.reduce((sum, capture) => sum + capture[band][i][channel], 0) / captures.length,
+  ))
+  const farRows = mean('far')
+  const nearRows = mean('near')
+  const zone = mean('zone')
+  const count = Math.min(farRows.length, nearRows.length)
+  const last = zone.length - 1
+  const midpoint = last / 2
+  const farWindow = farRows.slice(-count)
+  const gradient = colorGradient(farWindow)
+  const farTone = bandTone(farWindow, 1 - margin - count, gradient)
+  const nearTone = bandTone(nearRows.slice(0, count), last + margin, gradient)
+  const far = farTone.map((tone) => tone(midpoint))
+  const near = nearTone.map((tone) => tone(midpoint))
+  const step = Math.max(...CHANNELS.map((channel) => Math.abs(far[channel] - near[channel])))
+  const zoneStep = Math.max(...CHANNELS.map((channel) => {
+    const top = farTone[channel](0)
+    const bottom = nearTone[channel](last)
+    const deviations = zone.map((row, i) => {
+      const progress = last === 0 ? 0.5 : i / last
+      return Math.abs(row[channel] - (top + (bottom - top) * progress))
+    }).sort((a, b) => a - b)
+    return deviations[Math.floor(zone.length * 0.9)]
+  }))
+  return { far, near, step, zoneStep }
 }

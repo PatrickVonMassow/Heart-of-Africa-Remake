@@ -335,6 +335,7 @@ export function Pounder({ x, z, yaw: yawIn, cloth, duo: duoIn, dumpId = 'pounder
         <group key={i} name={`village-pounder-${i}`} position={[0, 0, i === 0 ? -cfg.standOff : cfg.standOff]} rotation={[0, i === 0 ? 0 : Math.PI, 0]}>
           <group ref={(el) => { figures.current[i] = el }}>
             <Figure
+              benchmarkId={`${dumpId}/${i}`}
               cloth={cloth[i % cloth.length]}
               sex="female"
               age={i === 0 ? 'adult' : 'youth'}

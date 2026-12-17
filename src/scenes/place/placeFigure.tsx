@@ -4,8 +4,8 @@
 // the rest of the village is drawn with. Its contexts and hooks are in
 // `placeFigureContext.ts`.
 
+import { usePlaceFrame } from '../../systems/placeFrame'
 import { useContext, useEffect, useId, useMemo, useRef, type ReactNode, type RefObject } from 'react'
-import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three/webgpu'
 import { gaitBodyLift, legSwingAngle } from '../../render/fauna'
 import { FIGURE_LIMBS, TESSELLATION } from '../../render/figures'
@@ -30,6 +30,9 @@ import { isLifeFrozen } from './lifeFreeze'
 import { ColdCloaksContext, FigureLookContext, LimbDetailContext, REST_POSE_ARMS, type FigureWork } from './placeFigureContext'
 import { SkinnedFigure } from './skinnedFigure'
 import type { AgeGroup, DressLayer, Sex } from '../../systems/appearance'
+import { benchmarkSceneRevision } from '../../state/benchmarkScene'
+import { useGame } from '../../state/store'
+import { benchmarkFigureKey } from './figureIdentity'
 
 type FigureProps = Parameters<typeof PrimitiveFigure>[0] & {
   /** Who this villager is, when the vignette knows (the pounding women, the
@@ -44,6 +47,8 @@ type FigureProps = Parameters<typeof PrimitiveFigure>[0] & {
   /** DEV lineup only (dressLineup.tsx): the skinned body's forced outfit and build. */
   dress?: readonly DressLayer[]
   build?: number
+  /** Stable roster slot for a benchmark replay of this scene. */
+  benchmarkId?: string
 }
 
 /**
@@ -53,11 +58,14 @@ type FigureProps = Parameters<typeof PrimitiveFigure>[0] & {
  * below, unchanged (user decision 04.10.2026). Both take the same props and
  * publish the same pivots, so a vignette never knows which one it drew.
  */
-export function Figure({ sex, age, work, office, dress, build, ...props }: FigureProps) {
+export function Figure({ sex, age, work, office, dress, build, benchmarkId, ...props }: FigureProps) {
   const look = useContext(FigureLookContext)
   // Who this villager is, keyed HERE: this component stays mounted when the
   // detail level swaps the drawn body, so medium → low → medium keeps the person.
-  const identityKey = useId()
+  const mountedId = useId()
+  const identityKey = benchmarkId && benchmarkSceneRevision() !== 0
+    ? benchmarkFigureKey(useGame.getState(), benchmarkId)
+    : mountedId
   return look ? (
     <SkinnedFigure look={look} sex={sex} age={age} identityKey={identityKey} work={work} office={office} dress={dress} build={build} {...props} />
   ) : (
@@ -269,7 +277,7 @@ function PrimitiveFigure({
     if (actor) actor.height = n.labelHeight
   }
 
-  useFrame((_, rawDt) => {
+  usePlaceFrame('place-figures', (_, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
     const wanted = kneel || !!kneeling?.current
     // The dev life freeze holds a transition where it is, for the camera.

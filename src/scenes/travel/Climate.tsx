@@ -129,6 +129,10 @@ export function setClimateHazeEnabled(enabled: boolean): void {
   hazeEnabled = enabled
 }
 
+export function getClimateHazeEnabled(): boolean {
+  return hazeEnabled
+}
+
 export function Climate() {
   const scene = useThree((s) => s.scene)
   const hazeGroup = useRef<THREE.Group>(null)

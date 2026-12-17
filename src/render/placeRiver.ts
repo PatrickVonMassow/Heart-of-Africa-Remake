@@ -17,6 +17,8 @@
 // positions — which is what lets a verification MEASURE the direction instead of
 // assuming it.
 
+import { registerDiagnosisVariant } from './diagnosisRender'
+
 import * as THREE from 'three/webgpu'
 import { float, instanceIndex, mx_fractal_noise_float, positionLocal, smoothstep, time, uv, vec3 } from 'three/tsl'
 import {
@@ -42,6 +44,11 @@ import {
  *  ground plate's rim, where the panorama backdrop takes the river over. It is
  *  the bank profile's own reach (`riverBank.ts`), so water and bed end together. */
 export const RIVER_REACH = BANK_BED_REACH
+
+/** Metres before the water surface's outer rim over which its fine relief
+ *  fades to flat, so the rim meets the flat backdrop water without a reflection
+ *  step. Calibratable render estimate. */
+export const RIM_RELIEF_FADE = 6
 /** Half-length of the drawn water along the bank; the plate and the backdrop
  *  hide whatever of it lies past the bank window. */
 export const RIVER_HALF_LENGTH = 42
@@ -223,25 +230,38 @@ const riverMaterialCache = new Map<number, THREE.MeshStandardNodeMaterial>()
 export function createPlaceRiverMaterial(octaves: number): THREE.MeshStandardNodeMaterial {
   const cached = riverMaterialCache.get(octaves)
   if (cached) return cached
-  const m = new THREE.MeshStandardNodeMaterial()
-  m.transparent = true
-  m.depthWrite = false
-  m.roughness = WATER_ROUGHNESS
-  m.metalness = WATER_METALNESS
-  m.side = THREE.DoubleSide
+  const build = (count: number, detailOff: boolean) => {
+    const m = new THREE.MeshStandardNodeMaterial()
+    m.transparent = true
+    m.depthWrite = false
+    m.roughness = WATER_ROUGHNESS
+    m.metalness = WATER_METALNESS
+    m.side = THREE.DoubleSide
 
-  // Metres along the current, and metres out from the waterline.
-  const water = riverWaterSurface({ along: uv().x, across: uv().y, octaves })
-  m.colorNode = water.color
-  // Only slight movement on the surface (design.md §11): a ripple riding the
-  // same current, no wave field.
-  m.positionNode = positionLocal.add(vec3(0, water.ripple, 0))
-  m.opacityNode = water.opacity
-  m.roughnessNode = water.roughness
-  // The fine cells tilt the normal a little, so the sky's reflection glints on
-  // them and slides downstream with them (work-order 1280). Their relief is 0
-  // wherever the fine octave has faded, so the far surface keeps a flat normal.
-  m.normalNode = proceduralBump(water.relief, 1)
+    // Metres along the current, and metres out from the waterline.
+    const water = riverWaterSurface({ along: uv().x, across: uv().y, octaves: count, detailOff })
+    m.colorNode = water.color
+    // Only slight movement on the surface (design.md §11): a ripple riding the
+    // same current, no wave field.
+    m.positionNode = positionLocal.add(vec3(0, water.ripple, 0))
+    m.opacityNode = water.opacity
+    m.roughnessNode = water.roughness
+    // The fine cells tilt the normal a little, so the sky's reflection glints on
+    // them and slides downstream with them (work-order 1280). Their relief is 0
+    // wherever the fine octave has faded, so the far surface keeps a flat normal.
+    // Toward the outer rim the relief also fades to flat: the backdrop water
+    // beyond it is flat world-up, and on WebGPU the bumped normal reflected
+    // the sky as a pale band ending in a straight seam at the rim (work-order 1476).
+    const rimFade = float(1).sub(smoothstep(float(RIVER_REACH - RIM_RELIEF_FADE), float(RIVER_REACH), uv().y))
+    m.normalNode = proceduralBump(water.relief.mul(rimFade), 1)
+    return m
+  }
+  const m = build(octaves, false)
+  registerDiagnosisVariant(m, (levers) => {
+    const count = levers.has('water-octaves-1') ? 1 : octaves
+    const detailOff = levers.has('river-detail-off')
+    return count !== octaves || detailOff ? build(count, detailOff) : null
+  })
   riverMaterialCache.set(octaves, m)
   return m
 }
@@ -291,25 +311,34 @@ let foamMaterial: THREE.MeshStandardNodeMaterial | null = null
 /** The foam patches' material, a module singleton like the river's (point 96). */
 export function createRiverFoamMaterial(): THREE.MeshStandardNodeMaterial {
   if (foamMaterial) return foamMaterial
-  const m = new THREE.MeshStandardNodeMaterial()
-  m.transparent = true
-  m.depthWrite = false
-  m.color = new THREE.Color(RIVER_WATER_TONES.foam)
-  m.roughness = WATER_ROUGHNESS + WATER_FOAM_ROUGHNESS
-  m.metalness = WATER_METALNESS
-  // Normalised distance from the patch centre (CircleGeometry's UV centre is
-  // 0.5, its rim radius 0.5), pushed in and out by a noise that differs per
-  // patch and churns slowly, so no two patches share an outline.
-  const r = uv().sub(0.5).length().mul(2)
-  const churn = mx_fractal_noise_float(
-    vec3(uv().mul(3.5), float(instanceIndex).mul(1.37).add(time.mul(0.15))),
-    2,
-  )
-  const edge = r.add(churn.mul(FOAM_PATCH_FRAY))
-  // Same formula as foamPatchOpacity.
-  const fray = smoothstep(float(FOAM_PATCH_CORE), float(1), edge).oneMinus()
-  const guard = smoothstep(float(1 - FOAM_PATCH_RIM), float(1), r).oneMinus()
-  m.opacityNode = fray.mul(guard).mul(FOAM_PATCH_OPACITY)
+  const build = (octaves: number, detailOff: boolean) => {
+    const m = new THREE.MeshStandardNodeMaterial()
+    m.transparent = true
+    m.depthWrite = false
+    m.color = new THREE.Color(RIVER_WATER_TONES.foam)
+    m.roughness = WATER_ROUGHNESS + WATER_FOAM_ROUGHNESS
+    m.metalness = WATER_METALNESS
+    // Normalised distance from the patch centre (CircleGeometry's UV centre is
+    // 0.5, its rim radius 0.5), pushed in and out by a noise that differs per
+    // patch and churns slowly, so no two patches share an outline.
+    const r = uv().sub(0.5).length().mul(2)
+    const churn = detailOff ? float(0) : mx_fractal_noise_float(
+      vec3(uv().mul(3.5), float(instanceIndex).mul(1.37).add(time.mul(0.15))),
+      octaves,
+    )
+    const edge = r.add(churn.mul(FOAM_PATCH_FRAY))
+    // Same formula as foamPatchOpacity.
+    const fray = smoothstep(float(FOAM_PATCH_CORE), float(1), edge).oneMinus()
+    const guard = smoothstep(float(1 - FOAM_PATCH_RIM), float(1), r).oneMinus()
+    m.opacityNode = fray.mul(guard).mul(FOAM_PATCH_OPACITY)
+    return m
+  }
+  const m = build(2, false)
+  registerDiagnosisVariant(m, (levers) => {
+    const octaves = levers.has('water-octaves-1') ? 1 : 2
+    const detailOff = levers.has('river-detail-off')
+    return octaves !== 2 || detailOff ? build(octaves, detailOff) : null
+  })
   foamMaterial = m
   return m
 }

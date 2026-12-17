@@ -15,7 +15,9 @@ interface NodeManagerLike {
 
 /** Arm the watch on `renderer`; returns the restore function, or null when the
  *  renderer has no node manager of the expected shape. */
-export function watchProgramBuilds(renderer: unknown): (() => void) | null {
+export function watchProgramBuilds(
+  renderer: unknown, onBuild: (ms: number) => void = (ms) => markFrameWork('shader-programs', ms),
+): (() => void) | null {
   const nodes = (renderer as { _nodes?: NodeManagerLike })._nodes
   if (!nodes || typeof nodes.getForRender !== 'function' || !(nodes.nodeBuilderCache instanceof Map)) return null
   const original = nodes.getForRender
@@ -23,7 +25,7 @@ export function watchProgramBuilds(renderer: unknown): (() => void) | null {
     const before = nodes.nodeBuilderCache.size
     const t0 = performance.now()
     const result = original.call(this, renderObject, useAsync)
-    if (nodes.nodeBuilderCache.size !== before) markFrameWork('shader-programs', performance.now() - t0)
+    if (nodes.nodeBuilderCache.size !== before) onBuild(performance.now() - t0)
     return result
   }
   nodes.getForRender = wrapped
