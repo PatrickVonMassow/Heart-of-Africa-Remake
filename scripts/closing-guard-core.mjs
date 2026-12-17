@@ -53,6 +53,13 @@ export const CLOSING_STEPS = [
       'Second full LARGE regression on BOTH backends, AFTER the last cleanup commit — the evidence ' +
       'names the commit it ran ON ("on <sha>") or a time after the cleanup, and it is a SECOND run',
   },
+  {
+    id: 'webgpu-core-sighting',
+    title:
+      'A WebGPU run at feature level CORE (not compatibility) passed this release — the evidence ' +
+      'names the run; the turn gate stays level-agnostic (point 505), so this is the only place ' +
+      'a compat-only lane is kept from being the sole WebGPU evidence for a tag',
+  },
   { id: 'impl-sections', title: 'Implementation sections current — peoples-1890 §8, climate-1890 §9' },
   { id: 'graphics-detail-doc', title: 'docs/graphics-detail-levels.md matches QUALITY_PRESETS' },
   { id: 'acceptance-criteria', title: '§7.1 acceptance criteria confirmed with evidence' },

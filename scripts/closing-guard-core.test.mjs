@@ -54,6 +54,10 @@ describe('constants', () => {
     // every step has a title
     for (const s of CLOSING_STEPS) expect(typeof s.title).toBe('string')
   })
+  it('demands a core-level WebGPU sighting once per release (point 510)', () => {
+    expect(STEP_IDS.has('webgpu-core-sighting')).toBe(true)
+    expect(CLOSING_STEPS.find((s) => s.id === 'webgpu-core-sighting').title).toMatch(/CORE/)
+  })
 })
 
 describe('isVersionTagCommand', () => {
