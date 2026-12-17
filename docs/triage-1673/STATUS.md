@@ -6,7 +6,7 @@
   commit 2bef9f2 instead of the worktree head; inputs differ from the head only
   in the position of this point in TASKS.md.
 - Half A (Opus 5.5, headless `claude -p --safe-mode`): done 17.12.2026 11:20 after a first run 10:57 blocked by the Stop hooks; both halves are now committed in this folder.
-- Next: copy both halves into this folder, `node scripts/blind-merge.mjs --a A --b B`,
+- Next: (done: candidates in merge-candidates.txt, 35 pairs, 0 identical) `node scripts/blind-merge.mjs --a A --b B`,
   write the union (merger: no untainted model while the scarce lane is OFF, so the
   recorded two-model fallback applies), count, then apply to TASKS.md, backlog and
   docs/tasks-archive.md, and record the evidence named in the point.

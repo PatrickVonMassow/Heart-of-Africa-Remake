@@ -1,0 +1,121 @@
+list A authorship: UNVERIFIED — no transcript path was recorded
+list B authorship: UNVERIFIED — no transcript path was recorded
+A: 55 entries (claude-opus-5-5)  B: 72 entries (GPT-6)
+
+identical, collapsed for free — no decision needed (0):
+
+CANDIDATE PAIRS — the only thing the merging model decides (35):
+  A37 ↔ B57  (same file)
+      A37: TASKS.md#1111 — MERGE 1111+1171+1225+backlog:The guard's own unit file sits close enough to the per-test cap to red under load (measured 10.09.2026)+backlog:A unit test spends twenty seconds reading the live review history (14.09.2026): same defect class: unit tests near the 20 s cap red the gate under load
+      B57: TASKS.md#1111 — MERGE 1111+backlog:The guard's own unit file sits close enough to the per-test cap to red under load (measured 10.09.2026)+backlog:A unit test spends twenty seconds reading the live review history (14.09.2026): Remove the two slow guard cases' dependency on live review history and measure the replacement fixture once.
+  A53 ↔ B38  (same file)
+      A53: TASKS.md#422 — MERGE 422+backlog:The beginner guide has no room left for a new lesson+backlog:The beginner guide is missing the ceiling a green run cannot show (13.09.2026): same document: the full beginner guide and its waiting lessons
+      B38: TASKS.md#422 — MERGE 422+backlog:The beginner guide has no room left for a new lesson+backlog:The beginner guide is missing the ceiling a green run cannot show (13.09.2026): Fit the remaining lessons into one beginner-guide revision and settle the guard budget once.
+  A27 ↔ B44  (same file)
+      A27: TASKS.md#622 — MERGE 622+1192+backlog:`run-logged.mjs --help` starts a full LARGE run instead of printing help (measured 10.09.2026)+backlog:`--help` startet auf den beiden schwersten Einstiegen einen vollen Prüflauf (16.09.2026): same parseArgs hole: zero suites reads GREEN and unknown/--help flags run everything
+      B44: TASKS.md#622 — MERGE 622+1192+backlog:`run-logged.mjs --help` starts a full LARGE run instead of printing help (measured 10.09.2026)+backlog:`--help` startet auf den beiden schwersten Einstiegen einen vollen Prüflauf (16.09.2026): Validate suite selection and help before expensive work and reject empty selections before they can produce a green receipt.
+  A44 ↔ B66  (same file)
+      A44: TASKS.md#1453 — MERGE 1453+backlog:Near/far speech-note judge trusts CSS no product path writes (03.10.2026): same section: polish-speech speech-distance-scale
+      B66: TASKS.md#1453 — MERGE 1453+backlog:Near/far speech-note judge trusts CSS no product path writes (03.10.2026): Repair the speech-distance figure read and check the same shot against the known clipping and inner-transform false positives.
+  A42 ↔ B61  (same file)
+      A42: TASKS.md#1222 — MERGE 1222+1296: duplicate: world suite click intercepted by the dialog backdrop on WebGPU
+      B61: TASKS.md#1222 — MERGE 1222+1296: Fix and test the same WebGPU world-suite interruption at the rock-relief click behind the dialog.
+  A43 ↔ B62  (same file)
+      A43: TASKS.md#1236 — MERGE 1236+1449+1539+1636: same staging: calf crossing / calf-shield-river reds in enrichments
+      B62: TASKS.md#1236 — MERGE 1236+1449+1528+1539+1636: Use the same calf-river staging, bank-resolution and shielding fixtures to distinguish bad stands from real crossing behaviour.
+  A46 ↔ B68  (same file)
+      A46: TASKS.md#1525 — MERGE 1525+1533: duplicate: full polish-settlement suite hangs on WebGPU
+      B68: TASKS.md#1525 — MERGE 1525+1533: Diagnose the same full WebGPU settlement-suite hang after inhabitants-glance with one instrumented run.
+  A23 ↔ B40  (same file)
+      A23: TASKS.md#523 — MERGE 523+548+1502: same mechanism: travel panorama capture (panoramaCapture.ts) and its polish-panorama checks
+      B40: TASKS.md#523 — MERGE 523+548+1502: Test the capture lifecycle, renderer ownership and Nile and compass pixel evidence in the same panorama harness.
+  A48 ↔ B69  (same file)
+      A48: TASKS.md#1572 — MERGE 1572+1606: same check: low-preset kneeling primitive figure in village-walk
+      B69: TASKS.md#1572 — MERGE 1572+1606: Stage actual low-preset kneel samples and prove the same primitive pose under both backends.
+  A40 ↔ B59  (same file)
+      A40: TASKS.md#1172 — MERGE 1172+1471+1585+1666+1667+backlog:`polish` adult-errands: die Montage-Wartebedingung akzeptiert veraltete Hooks (22.09.2026)+backlog:`polish --section=adult-errands` fails at exactly the earshot boundary (11.09.2026)+backlog:Das Wasserpaar findet im ersten Anlauf nicht zusammen (14.09.2026): same section: adult-errands captures and checks
+      B59: TASKS.md#1172 — MERGE 1172+1666+1667+backlog:`polish` adult-errands: die Montage-Wartebedingung akzeptiert veraltete Hooks (22.09.2026): Fix adult-errand readiness and the shot predicates together. Verify the dig pair, the shoreline set-off and the post-rim-water water order.
+  A38 ↔ B6  (same file)
+      A38: TASKS.md#1114 — MERGE 1114+backlog:First-person ground micro-detail fails on both `main` and every branch (12.09.2026): same red: settings ground-detail edge-energy check
+      B6: TASKS.md#1114 — OBSOLETE: Archived point 603 closed the same first-person ground micro-detail edge-energy failure.
+  A39 ↔ B58  (same file)
+      A39: TASKS.md#1119 — MERGE 1119+1268+1428+1470+1553: same section: polish-children children-bank-game check reds
+      B58: TASKS.md#1119 — MERGE 1119+1268+1428: Verify the arriving runner's stone contact and the announcement's pointing gesture in the same bank-game replay.
+  A26 ↔ B43  (same file)
+      A26: TASKS.md#620 — MERGE 620+1647+backlog:A verification frame passed with nothing drawn in it (measured 08.09.2026): same defect class: a frame shutter accepts an empty/undrawn scene
+      B43: TASKS.md#620 — MERGE 620+1647+backlog:A verification frame passed with nothing drawn in it (measured 08.09.2026)+backlog:The `settlement-fabric` frames shoot before the scene has drawn (11.09.2026)+backlog:Ein `--section`-Lauf überschreibt die Vollpass-Bilder mit Kaltstart-Bildern (21.09.2026): Test for blank scene backgrounds and verify transient UI subjects at the shutter, including the cold-start speech-guess case.
+  A29 ↔ B46  (same file)
+      A29: TASKS.md#698 — MERGE 698+1046: same game behaviour: bank round rarely carries children past the traveller/middle
+      B46: TASKS.md#698 — MERGE 698+1046+1553: Calibrate bank-round crossing density and catcher regrouping together using the same timed round replay.
+  A31 ↔ B49  (same file)
+      A31: TASKS.md#909 — MERGE 909+948: same defect: red vitest type-check reaching main unnoticed
+      B49: TASKS.md#909 — MERGE 909+948: Make the existing test type check visible in a routine landing or CI gate and use the same bad-commit evidence to verify classification.
+  A32 ↔ B52  (same file)
+      A32: TASKS.md#951 — MERGE 951+1203: same cause: verify suites depending on the Kokoro/huggingface network download
+      B52: TASKS.md#951 — MERGE 951+1203: Exercise cold and cached Kokoro requests once, verify that a complete cache serves the suites, and distinguish CDN failure from a product red.
+  A41 ↔ B60  (same file)
+      A41: TASKS.md#1187 — MERGE 1187+1197+1266+1300+1571+1607+backlog:Die Webstuhl-Hilfsperson hat keine Arbeitsanimation, und beide Kettenenden sehen gleich aus (22.09.2026): same subject: the village loom station, its weaver and its plaza/river checks
+      B60: TASKS.md#1187 — MERGE 1187+1197+1266+1300+1571+1607: Recheck the parked loom's plaza composition, river and hand readings together and keep the mute-shore case from 1300 in the covering villager run.
+  A52 ↔ B72  (same file)
+      A52: TASKS.md#1651 — MERGE 1651+1652+backlog:Erledigt-Karten des Boards behaupten pauschal ausstehende Abschlussarbeiten (14.09.2026): same mechanism: Erledigt card measures text
+      B72: TASKS.md#1651 — MERGE 1651+1652: Repair the 658 card and tighten the existing measures-text check using that card's placeholder as the regression case.
+  A6 ↔ B8  (same file)
+      A6: TASKS.md#1223 — OBSOLETE: subject gone: the monolithic polish suite was split into polish-* suites; per-suite timeouts are owned by 1382/1525
+      B8: TASKS.md#1223 — OBSOLETE: Point 1129 replaced the monolithic polish suite with thematic suites. Current thematic stalls have separate owners.
+  A34 ↔ B54  (same file)
+      A34: TASKS.md#1009 — MERGE 1009+1565: same suite: benchmark teardown leaves world/Math.random unrestored
+      B54: TASKS.md#1009 — MERGE 1009+1012: Verify benchmark teardown on failure and accurate reporting when GPU timestamps are unavailable in the same both-backend run.
+  A8 ↔ B13  (same file)
+      A8: docs/backlog.md#NUTZER-AUFTRAG 07.09.2026: Brunnen komplett aus dem Dorf entfernen (07.09.2026) — EINGEREIHT als Punkt 1092 (10.09.2026), dort in der Fassung des Nutzers vom 10.09.: nur bambara-village, die anderen Doerfer behalten den Brunnen — OBSOLETE: promoted and closed as point 1092 (archived)
+      B13: docs/backlog.md#NUTZER-AUFTRAG 07.09.2026: Brunnen komplett aus dem Dorf entfernen (07.09.2026) — EINGEREIHT als Punkt 1092 (10.09.2026), dort in der Fassung des Nutzers vom 10.09.: nur bambara-village, die anderen Doerfer behalten den Brunnen — OBSOLETE: Point 1092 removed the well from Bambara village under the later user decision.
+  A21 ↔ B35  (same file)
+      A21: TASKS.md#184 — MERGE 184+203+207: one systematic pre-tag quality/bug-finder programme: 203 extends 184 and 207 adds methods to the same net
+      B35: TASKS.md#184 — MERGE 184+203+207+303: Use one systematic hardening pass for the overlapping test audit, visual sweep and behavioural probes, with the existing stability gate on image diffs.
+  A10 ↔ B15  (same file)
+      A10: docs/backlog.md#Clipping trifft die Kommunikationslehre nicht — 1045 tut es (07.09.2026) — OBSOLETE: its subject point 1045 is closed (archived)
+      B15: docs/backlog.md#Clipping trifft die Kommunikationslehre nicht — 1045 tut es (07.09.2026) — OBSOLETE: Point 1045 resolved the missing water path and point 1143 resolved the fixed-prop clipping cited by this historical comparison.
+  A11 ↔ B11  (same file)
+      A11: docs/backlog.md#stallSeconds der Erwachsenen-Errands wird nirgends gelesen (07.09.2026) — OBSOLETE: fixed: adultWork.ts:615 now reads cfg.stallSeconds
+      B11: docs/backlog.md#stallSeconds der Erwachsenen-Errands wird nirgends gelesen (07.09.2026) — OBSOLETE: Point 1182 implemented progress-based errand stall detection using cfg.stallSeconds.
+  A12 ↔ B27  (same file)
+      A12: docs/backlog.md#Der deckende Lauf stirbt mit seinem Arbeitsverzeichnis (15.09.2026) — OBSOLETE: marked ERLEDIGT: ran as point 1142 (archived)
+      B27: docs/backlog.md#Der deckende Lauf stirbt mit seinem Arbeitsverzeichnis (15.09.2026) — OBSOLETE: The entry records its own resolution in point 1142, which moved covering run records and logs to the main checkout.
+  A24 ↔ B39  (same file)
+      A24: TASKS.md#514 — MERGE 514+1011+1012: same lane: reds that only the WebGPU compatibility featureLevel produces
+      B39: TASKS.md#514 — MERGE 514+627+926+1224: Reproduce Victoria Falls framing in world and enrichments on both graphics lanes and retain the other compatibility-lane failures as separate cases in the same verification pass.
+  A33 ↔ B53  (same file)
+      A33: TASKS.md#991 — MERGE 991+996: same file and origin: render-verify-recorder run identity findings from point 734 rounds
+      B53: TASKS.md#991 — MERGE 991+996: Handle distinct run identities and malformed result records together at the receipt and ingestion boundary.
+  A13 ↔ B30  (same file)
+      A13: docs/backlog.md#Die Spiegelregel der Trommelsprache ist nicht eindeutig: RIVER und CHIEF (21.09.2026) — OBSOLETE: continued as point 1174, which is closed (archived)
+      B30: docs/backlog.md#Die Spiegelregel der Trommelsprache ist nicht eindeutig: RIVER und CHIEF (21.09.2026) — OBSOLETE: Point 1174 rolled the vocabulary per run under rules that protect the direction pair. The entry records the earlier count as background.
+  A30 ↔ B47  (same file)
+      A30: TASKS.md#699 — MERGE 699+1466: same mechanism: Ctrl label declutter (actor vs landmark labels, fused labels)
+      B47: TASKS.md#699 — MERGE 699+1270+1466+backlog:Speech bubble crosses the viewport edge (30.09.2026): Measure label overlap, anchor ownership and edge readability in one label layout and picture pass.
+  A36 ↔ B56  (same file)
+      A36: TASKS.md#1074 — MERGE 1074+1123+backlog:Die Lastmessung starb mit der Sitzung, die sie gestartet hatte: same mechanism: long runs die with or are orphaned by the session that started them
+      B56: TASKS.md#1074 — MERGE 1074+1123+backlog:The handover card claims nothing is running while an adopted run runs (12.09.2026): Exercise run survival, adoption, receipt and the board's description of the live run in one handover drill.
+  A9 ↔ B14  (same file)
+      A9: docs/backlog.md#NUTZER-AUFTRAG 07.09.2026: eigener spaeterer Task fuer das Clipping von Lebens-Requisiten (07.09.2026) — EINGEREIHT als Punkt 1093 (10.09.2026) — OBSOLETE: promoted and closed as point 1093 (archived)
+      B14: docs/backlog.md#NUTZER-AUFTRAG 07.09.2026: eigener spaeterer Task fuer das Clipping von Lebens-Requisiten (07.09.2026) — EINGEREIHT als Punkt 1093 (10.09.2026) — OBSOLETE: Points 1093 and 1143 delivered the prop and fence clearances, with multi-seed layout coverage.
+  A22 ↔ B36  (same file)
+      A22: TASKS.md#200 — MERGE 200+521+1102+1469: same defect class: verify checks aimed or waited by wall clock instead of sim clock/condition
+      B36: TASKS.md#200 — MERGE 200+1115+1460+1469: Resolve the named load-sensitive staging and dressing-growth checks, then use one both-backend enrichments pass for the outstanding coverage.
+  A54 ↔ B21  (same file)
+      A54: docs/backlog.md#The polish suite's recorded cost is a quarter of what it measures (measured 08.09.2026) — MERGE backlog:The polish suite's recorded cost is a quarter of what it measures (measured 08.09.2026)+backlog:The polish runtime expectation is a quarter of the measured one (measured 08.09.2026): duplicate: stale polish runtime constant in run-wait-core
+      B21: docs/backlog.md#The polish suite's recorded cost is a quarter of what it measures (measured 08.09.2026) — OBSOLETE: Point 1129 retired the single polish suite. The 340.9-second entry now describes only that historical suite.
+  A5 ↔ B50  (same file)
+      A5: TASKS.md#917 — OBSOLETE: resolved: the point-834 worktree and feat/834 branch no longer exist, and branch-hygiene-guard is the standing backstop (CLAUDE.md §6)
+      B50: TASKS.md#917 — MERGE 917+1483+1484+backlog:Fünf `feat/`-Branches überleben ihren Merge, zwei davon mit ungemergter Arbeit+backlog:Fünf verwaiste Autor-Arbeitsbäume stehen ohne Eintrag irgendwo (21.09.2026)+backlog:Fünf verwaiste Worktrees, einer davon ein offener Punkt (22.09.2026): Use the real remote tip and live author state for cleanup and takeover, with the historical branch inventories as replay cases.
+  A35 ↔ B5  (same file)
+      A35: TASKS.md#1044 — MERGE 1044+1177: same defect class: crashed/uncaught-exception suite records without a usable death log
+      B5: TASKS.md#1044 — OBSOLETE: The current runner keeps full per-suite stdout and stderr and echoes the failure tail even when the suite prints a FAIL before crashing.
+
+MERGING MODEL — GPT-6.2 Sol (it wrote neither half; node scripts/lane-switch.mjs --status)
+
+These pairs are a RANKING, not the merge: read BOTH lists in full and pair anything
+that means the same, whether it is listed above or not — the ranking only saves you
+the obvious ones. Write the union as { "mergedBy": "<model>", "entries": [ { "id":
+"U1", "from": ["A1","B2"], "defect": "what the merged finding is" } ] } — one entry
+per finding KEPT, `from` naming the input entries it stands for, and a `defect` line
+on every fold — then check it with --union.
