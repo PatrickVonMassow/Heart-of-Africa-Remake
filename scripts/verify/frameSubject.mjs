@@ -36,6 +36,7 @@
 //   const buf = await capturePixels(page, 'TRAA mean luma')
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { canvasRegion, judgeCanvasPixels, MAX_CANVAS_COLOUR_SHARE } from './frameCanvas-core.mjs'
 import {
   normaliseDeclaration,
   judgeFrameSubject,
@@ -230,6 +231,19 @@ export function sampleSceneCounts(cfg) {
   return w.__sceneReadySamples.slice()
 }
 
+/** Runs inside the page. The production preview has a canvas but no dev hook. */
+export function probeCaptureCanvas() {
+  const canvas = window.__renderer?.domElement ?? document.querySelector('.game-root > div > div > canvas')
+  if (!canvas?.isConnected || getComputedStyle(canvas).visibility !== 'visible') return null
+  const { x, y, width, height } = canvas.getBoundingClientRect()
+  if (width <= 0 || height <= 0) return null
+  return {
+    canvas: { x, y, width, height },
+    viewport: { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight },
+    scroll: { x: window.scrollX, y: window.scrollY },
+  }
+}
+
 /**
  * Wait until the scene has finished drawing (point 489). Returns the verdict;
  * the caller decides what a timeout means. Never waits for a page that has no
@@ -344,7 +358,12 @@ function recordRefusal(frame, reason) {
  * declared subject is not in the picture, or when the scene never finished
  * drawing. A refusal returns `null` and fails its check; it does not throw.
  */
-export async function captureFrame(page, outDir, name, decl, { timeout = DEFAULT_TIMEOUT, scene = {}, beforeCapture } = {}) {
+export async function captureFrame(page, outDir, name, decl, {
+  timeout = DEFAULT_TIMEOUT,
+  scene = {},
+  beforeCapture,
+  maxCanvasColourShare = MAX_CANVAS_COLOUR_SHARE,
+} = {}) {
   const d = normaliseDeclaration(name, decl)
   const started = Date.now()
   let probe = null
@@ -383,6 +402,15 @@ export async function captureFrame(page, outDir, name, decl, { timeout = DEFAULT
   // A short live action starts only after readiness, so the readiness wait
   // cannot consume the very performance the frame is meant to show.
   if (beforeCapture) await beforeCapture()
+  const locator = d.locator ? page.locator(d.locator) : null
+  let region = null
+  if (!d.allowUniformCanvas) {
+    const budget = { timeout: CAPTURE_BUDGET_MS }
+    await locator?.scrollIntoViewIfNeeded(budget)
+    const locatorBox = await locator?.boundingBox(budget)
+    const layout = await page.evaluate(probeCaptureCanvas)
+    if (layout) region = canvasRegion(layout, d.clip, locatorBox)
+  }
   // The traveller and camera can drift during the readiness wait. Judge the
   // live projection again at the settled shutter, with no second wait.
   if (mode === 'settled') {
@@ -395,7 +423,7 @@ export async function captureFrame(page, outDir, name, decl, { timeout = DEFAULT
     : { timeout: CAPTURE_BUDGET_MS }
   // Returns the PNG buffer, like `page.screenshot` itself — a few frames are
   // ALSO a pixel probe (settings.mjs reads the TRAA frame's mean luma).
-  const buffer = d.locator ? await page.locator(d.locator).screenshot(options) : await page.screenshot(options)
+  const buffer = locator ? await locator.screenshot(options) : await page.screenshot(options)
   // The earlier readiness reading can predate an action or a scene change.
   // Read the renderer again at capture and keep the PNG in memory until it
   // clears the check. A HUD subject can be complete with zero scene geometry.
@@ -408,9 +436,20 @@ export async function captureFrame(page, outDir, name, decl, { timeout = DEFAULT
       return null
     }
   }
+  if (region) {
+    const pixels = await judgeCanvasPixels(buffer, region, maxCanvasColourShare)
+    if (!pixels.ok) {
+      const percent = (share) => `${(share * 100).toFixed(2)}%`
+      const reason = `the captured canvas is ${percent(pixels.share)} ${pixels.colour} (limit ${percent(maxCanvasColourShare)})`
+      console.log(`FAIL  frame ${d.frame} — ${reason}\n      The frame was NOT written. Restore the scene and rerun its section or suite.`)
+      recordRefusal(d.frame, reason)
+      return null
+    }
+  }
   await mkdir(dirname(path), { recursive: true })
   await writeFile(path, buffer)
-  console.log(formatFramePass(d, probe) + formatSceneReadyPass(sceneVerdict))
+  const uniformNote = d.allowUniformCanvas ? ` [near-uniform canvas allowed: ${d.allowUniformCanvas}]` : ''
+  console.log(formatFramePass(d, probe) + formatSceneReadyPass(sceneVerdict) + uniformNote)
   return buffer
 }
 

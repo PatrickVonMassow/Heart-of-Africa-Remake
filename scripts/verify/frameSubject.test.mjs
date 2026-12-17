@@ -10,6 +10,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import sharp from 'sharp'
 import {
   UNITS_PER_DEGREE,
   worldPointOf,
@@ -32,6 +33,7 @@ import {
   expectRefusal,
   jumpBeside,
   probeFrameSubject,
+  probeCaptureCanvas,
   refusedFrames,
   sampleSceneCounts,
   standCandidates,
@@ -335,7 +337,14 @@ describe('findUnbudgetedCaptures', () => {
  *  scene sampler (point 489). `scene` is the sample buffer it hands back — the
  *  default is a settled one, so a capture that is not ABOUT the wait writes at
  *  once. */
-const fakePage = (calls, { scene = settledSamples(), captured = scene?.at?.(-1) ?? null, reprobe = subjectFound } = {}) => ({
+const fakePage = (calls, {
+  scene = settledSamples(),
+  captured = scene?.at?.(-1) ?? null,
+  reprobe = subjectFound,
+  layout = null,
+  locatorBox = null,
+  png = Buffer.alloc(0),
+} = {}) => ({
   evaluate: async (fn, config) => {
     if (fn === sampleSceneCounts) {
       if (!config) {
@@ -345,6 +354,7 @@ const fakePage = (calls, { scene = settledSamples(), captured = scene?.at?.(-1) 
       calls.push({ via: 'scene-sample' })
       return typeof scene === 'function' ? scene(calls.filter((c) => c.via === 'scene-sample').length) : scene
     }
+    if (fn === probeCaptureCanvas) return layout
     calls.push({ via: 'subject-read' })
     return { ...reprobe }
   },
@@ -354,12 +364,14 @@ const fakePage = (calls, { scene = settledSamples(), captured = scene?.at?.(-1) 
   waitForTimeout: async (ms) => calls.push({ via: 'sleep', ms }),
   screenshot: async (options) => {
     calls.push({ via: 'page', options })
-    return Buffer.alloc(0)
+    return png
   },
   locator: (selector) => ({
+    scrollIntoViewIfNeeded: async () => {},
+    boundingBox: async () => locatorBox,
     screenshot: async (options) => {
       calls.push({ via: 'locator', selector, options })
-      return Buffer.alloc(0)
+      return png
     },
   }),
 })
@@ -491,6 +503,98 @@ describe('captureFrame waits for the picture to be drawn (point 489)', () => {
     } finally {
       log.mockRestore()
     }
+  })
+})
+
+describe('captureFrame judges canvas pixels in the written image', () => {
+  const box = (x, y, width, height) => ({ x, y, width, height })
+  const layout = { canvas: box(5, 0, 10, 10), viewport: box(0, 0, 20, 10), scroll: { x: 0, y: 0 } }
+  const grey = 0x888888
+
+  async function picture(width, canvasStart, canvasEnd, differentPixels = 1) {
+    const data = Buffer.alloc(width * 10 * 3)
+    let replaced = 0
+    for (let y = 0; y < 10; y++) {
+      for (let x = 0; x < width; x++) {
+        const onCanvas = x >= canvasStart && x < canvasEnd
+        const colour = onCanvas && replaced++ >= differentPixels ? grey : 0x253621 + 10 * x + y
+        data.writeUIntBE(colour, (y * width + x) * 3, 3)
+      }
+    }
+    return sharp(data, { raw: { width, height: 10, channels: 3 } }).png().toBuffer()
+  }
+
+  it('finds the production scene canvas without a renderer hook', () => {
+    const host = document.createElement('div')
+    host.innerHTML = '<div class="game-root"><div><div><canvas></canvas></div></div></div>'
+    document.body.append(host)
+    try {
+      const canvas = host.querySelector('canvas')
+      canvas.getBoundingClientRect = () => box(5, 0, 10, 10)
+      expect(probeCaptureCanvas()?.canvas).toEqual(layout.canvas)
+      canvas.style.visibility = 'hidden'
+      expect(probeCaptureCanvas()).toBeNull()
+    } finally {
+      host.remove()
+    }
+  })
+
+  it('refuses a 99% grey canvas even when the pixels around it vary', async () => {
+    const png = await picture(20, 5, 15)
+    const result = await captureFrame(fakePage([], { layout, png }), 'out/', 'grey-scene', {
+      local: { x: 1, z: 2 }, settle: false,
+    })
+    expect(result).toBeNull()
+    expect(expectRefusal('grey-scene')).toBe('the captured canvas is 99.00% #888888 (limit 98.00%)')
+    expect(writeFile).not.toHaveBeenCalled()
+  })
+
+  it.each([2, 60])('accepts a canvas with %i varied pixels out of 100', async (differentPixels) => {
+    const png = await picture(20, 5, 15, differentPixels)
+    await expect(captureFrame(fakePage([], { layout, png }), 'out/', 'varied-scene', {
+      element: '.hud',
+    })).resolves.toBe(png)
+    expect(writeFile).toHaveBeenCalledWith('out/varied-scene.png', png)
+  })
+
+  it('accepts a uniform canvas when the declaration explains it', async () => {
+    const png = await picture(20, 5, 15, 0)
+    await expect(captureFrame(fakePage([], { layout, png }), 'out/', 'wash', {
+      general: 'the intentional grey fade',
+      allowUniformCanvas: 'the screen is fading to grey',
+    })).resolves.toBe(png)
+    expect(writeFile).toHaveBeenCalledOnce()
+  })
+
+  it('rejects a uniform-canvas allowance without a reason', () => {
+    expect(() => normaliseDeclaration('wash', { element: '.hud', allowUniformCanvas: true }))
+      .toThrow(/must give a reason/)
+  })
+
+  it.each([
+    { clip: box(0, 0, 4, 10) },
+    { locator: '.hud' },
+  ])('skips the pixel check when the capture bounds miss the canvas (%j)', async (bounds) => {
+    const png = await picture(4, 0, 4, 0)
+    const page = fakePage([], { layout, locatorBox: box(0, 0, 4, 10), png })
+    await expect(captureFrame(page, 'out/', 'outside-canvas', { element: '.hud', ...bounds })).resolves.toBe(png)
+  })
+
+  it.each([
+    { clip: box(2, 0, 10, 10) },
+    { locator: '.hud' },
+  ])('checks only the intersecting region of a bounded capture (%j)', async (bounds) => {
+    const png = await picture(10, 3, 10, 0)
+    const page = fakePage([], { layout, locatorBox: box(2, 0, 10, 10), png })
+    await expect(captureFrame(page, 'out/', 'partial-canvas', { element: '.hud', ...bounds })).resolves.toBeNull()
+    expect(expectRefusal('partial-canvas')).toMatch(/100.00% #888888/)
+  })
+
+  it('accepts a share at the configured threshold', async () => {
+    const png = await picture(20, 5, 15)
+    await expect(captureFrame(fakePage([], { layout, png }), 'out/', 'calibrated-limit', {
+      element: '.hud',
+    }, { maxCanvasColourShare: 0.99 })).resolves.toBe(png)
   })
 })
 

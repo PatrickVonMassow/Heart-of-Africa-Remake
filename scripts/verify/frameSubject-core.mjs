@@ -75,6 +75,9 @@ export function normaliseDeclaration(frame, decl) {
   if (kinds.length > 1) {
     throw new Error(`captureFrame: frame "${name}" declares more than one subject (${kinds.join(' + ')}) — a frame has one subject.`)
   }
+  if (decl.allowUniformCanvas != null && (typeof decl.allowUniformCanvas !== 'string' || !decl.allowUniformCanvas.trim())) {
+    throw new Error(`captureFrame: frame "${name}" must give a reason for allowing a near-uniform canvas.`)
+  }
   const kind = kinds[0]
   const out = {
     frame: name,
@@ -83,6 +86,7 @@ export function normaliseDeclaration(frame, decl) {
     scene: decl.scene ?? null,
     ...(decl.clip ? { clip: decl.clip } : {}),
     ...(decl.locator ? { locator: decl.locator } : {}),
+    ...(decl.allowUniformCanvas ? { allowUniformCanvas: decl.allowUniformCanvas.trim() } : {}),
     ...(typeof decl.settle === 'boolean' || kind === 'world' ? { settle: decl.settle !== false } : {}),
     ...(typeof decl.sceneReady === 'boolean' ? { sceneReady: decl.sceneReady } : {}),
   }
