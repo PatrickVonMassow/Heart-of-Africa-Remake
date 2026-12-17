@@ -10,3 +10,8 @@
   write the union (merger: no untainted model while the scarce lane is OFF, so the
   recorded two-model fallback applies), count, then apply to TASKS.md, backlog and
   docs/tasks-archive.md, and record the evidence named in the point.
+- Merge: GPT-6.2 Sol via `codex exec -s read-only`, started 11:22, with the
+  decorrelated merge framing (two-model fallback: scarce lane OFF, merger wrote
+  half B). Output `local/triage-1673/union.json`; copy here, then
+  `blind-merge.mjs --a … --b … --union … --merged-by "GPT-6.2 Sol" --fallback "<reason>"`
+  must count every id, then apply.
