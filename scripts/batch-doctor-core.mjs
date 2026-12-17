@@ -498,21 +498,71 @@ export function mandateMarkerVerdict({ raw = null, now = Date.now(), maxAgeMs = 
 export const GATE_COMMANDS = ['npm run test:unit', 'npm run build', 'npm run lint']
 
 /**
+ * How recent a worktree's newest edit must be for it to count as a LIVE agent
+ * (point 455). A parked branch whose newest edit is hours or days old is debris,
+ * not load. Calibratable: one gate command may run up to 15 min.
+ */
+export const LIVE_WORKTREE_WINDOW_MS = 15 * 60 * 1000
+
+const ageText = (ms) => {
+  const min = Math.round(ms / 60000)
+  if (min < 60) return `${min} min`
+  const h = Math.round(min / 60)
+  return h < 48 ? `${h} h` : `${Math.round(h / 24)} d`
+}
+
+/**
+ * LIVE OR IDLE, BY THE WORKTREE'S OWN EDITS. PURE.
+ *
+ * `worktrees` is [{ path, at }] with `at` the newest writer edit
+ * (`worktreeActiveAt` of scripts/batch-in-flight.mjs) or null where it could
+ * not be dated. Load must be SHOWN: an undatable worktree is nothing known, and
+ * nothing known is not load. Returns { live, idle }, each [{ path, ageMs }].
+ */
+export function splitWorktreesByEdit({ worktrees = [], now = Date.now(), windowMs = LIVE_WORKTREE_WINDOW_MS } = {}) {
+  const live = []
+  const idle = []
+  for (const w of worktrees ?? []) {
+    const at = typeof w?.at === 'number' && Number.isFinite(w.at) ? w.at : null
+    const entry = { path: String(w?.path ?? ''), ageMs: at === null ? null : Math.max(0, now - at) }
+    if (entry.ageMs !== null && entry.ageMs <= windowMs) live.push(entry)
+    else idle.push(entry)
+  }
+  return { live, idle }
+}
+
+const worktreeText = (w) =>
+  typeof w === 'string' ? w : `${w.path} (newest edit ${w.ageMs === null ? 'undatable' : `${ageText(w.ageMs)} ago`})`
+
+/**
+ * Is the machine reading QUIET for the gate? PURE.
+ *
+ * A measured-quiet reading qualifies, and so does one that only lost its quiet
+ * to the missing GPU counter (`unmeasuredOnly: 'gpu'`, CPU and run queue read
+ * clean): unit/build/lint never draw on the GPU, and on a host without that
+ * counter the strict reading could never be quiet at all (measured 27.08. and
+ * 17.12.2026). Any reading that SHOWED load, or read nothing, stays unquiet.
+ */
+export function gateReadingQuiet({ level, unmeasuredOnly = null } = {}) {
+  return level === 'quiet' || (level === 'unknown' && unmeasuredOnly === 'gpu')
+}
+
+/**
  * Is a verdict from this reading EVIDENCE? PURE.
  *
- * Only a measured-quiet machine with no live agent worktree qualifies. An
- * UNKNOWN reading is deliberately not evidence: the whole point of the quiet
- * check is that an unmeasured machine was believed once already.
+ * A quiet gate reading (above) with no LIVE agent worktree. `agentWorktrees`
+ * holds only the live ones (`splitWorktreesByEdit(...).live`); an idle parked
+ * branch never reaches it.
  */
-export function isEvidenceGrade({ level, agentWorktrees = [] } = {}) {
-  return level === 'quiet' && (agentWorktrees?.length ?? 0) === 0
+export function isEvidenceGrade({ level, unmeasuredOnly = null, agentWorktrees = [] } = {}) {
+  return gateReadingQuiet({ level, unmeasuredOnly }) && (agentWorktrees?.length ?? 0) === 0
 }
 
 /** What was competing, in one clause — never a list of the user's windows. */
 export function describeLoad({ level, reasons = [], agentWorktrees = [] } = {}) {
   const parts = []
   if ((agentWorktrees?.length ?? 0) > 0) {
-    parts.push(`${agentWorktrees.length} live agent worktree(s): ${agentWorktrees.join(', ')}`)
+    parts.push(`${agentWorktrees.length} live agent worktree(s): ${agentWorktrees.map(worktreeText).join(', ')}`)
   }
   const load = (reasons ?? []).filter(Boolean)
   if (load.length) parts.push(load.join('; '))
@@ -520,11 +570,25 @@ export function describeLoad({ level, reasons = [], agentWorktrees = [] } = {}) 
   return parts.join(' — ')
 }
 
+/** The measurement a CONVICTING verdict rests on, in one clause. PURE. */
+export function describeEvidence({ level, cpuBusyFraction = null, idleWorktrees = [] } = {}) {
+  const cpu = typeof cpuBusyFraction === 'number' ? `CPU ${Math.round(cpuBusyFraction * 100)} %` : 'CPU ?'
+  const parts = [
+    level === 'quiet'
+      ? `machine measured quiet (${cpu})`
+      : `machine quiet by CPU and run queue (${cpu}; GPU not read — the gate does not draw on it)`,
+  ]
+  if ((idleWorktrees?.length ?? 0) > 0) {
+    parts.push(`${idleWorktrees.length} idle worktree(s) not counted as load: ${idleWorktrees.map(worktreeText).join(', ')}`)
+  } else parts.push('no live agent worktree')
+  return parts.join('; ')
+}
+
 /**
  * THE GATE'S VERDICT. PURE.
  *
  * `results` is one entry per command actually run:
- *   { cmd, failed, level, reasons, agentWorktrees }
+ *   { cmd, failed, level, reasons, unmeasuredOnly, cpuBusyFraction, agentWorktrees, idleWorktrees }
  * where `level`/`reasons`/`agentWorktrees` describe the machine as read just
  * BEFORE that command, so a run that went quiet halfway is judged per command
  * rather than as a lump.
@@ -532,8 +596,8 @@ export function describeLoad({ level, reasons = [], agentWorktrees = [] } = {}) 
  * Returns { broken, inconclusive, ordered, lines }:
  *   broken       — at least one failure on a quiet machine. Today's wording, and
  *                  today's stop order.
- *   inconclusive — failures, none on a measured-quiet machine (busy, unknown
- *                  reading or live agent worktree). NOT a stop order.
+ *   inconclusive — failures, none on a quiet gate reading (load shown, nothing
+ *                  read, or a live agent worktree). NOT a stop order.
  *   ordered      — the failures, EVIDENCE FIRST. A reader must see which verdict
  *                  is evidence before the one that is not; the noisy line first
  *                  is how three afternoons were spent on the wrong suspect.
@@ -548,7 +612,8 @@ export function judgeGateRun(results = []) {
 
   const lines = ordered.map((r) =>
     r.evidence
-      ? `gate: ${r.cmd} FAILED — the concurrent writes (or the current head) broke it; fix before continuing the batch`
+      ? `gate: ${r.cmd} FAILED — the concurrent writes (or the current head) broke it; fix before continuing the batch ` +
+        `[${describeEvidence(r)}]`
       : `gate: ${r.cmd} FAILED but the verdict is INCONCLUSIVE (load) — ${describeLoad(r)}. ` +
         'A red under load is not evidence of a broken tree (retrospective §3.22/§3.48). ' +
         'Repeat the gate once the agent pool is idle; do NOT stop the batch on this.',

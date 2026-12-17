@@ -32,6 +32,7 @@ import {
   repairActionAllowed,
   GATE_COMMANDS,
   judgeGateRun,
+  splitWorktreesByEdit,
   gateKey,
   otherSessionsIn,
   shouldRecordSatisfaction,
@@ -72,7 +73,7 @@ import {
   DOCTOR_STATE_PATH,
   IN_FLIGHT_PATH,
 } from './batch-singleton.mjs'
-import { readDeclaration } from './batch-in-flight.mjs'
+import { readDeclaration, worktreeActiveAt } from './batch-in-flight.mjs'
 import { readMachine, listProcesses, repoMarkers } from './verify/machine-load.mjs'
 import { COMMON_REPO_ROOT, REPO_ROOT, withoutGitLocalEnvironment } from './repo-paths.mjs'
 import { recordDoctorGateMeasurement } from './decision-log-core.mjs'
@@ -444,7 +445,7 @@ if (gate) {
     // beside a delegated agent's build and finished after it drained must not
     // charge the quiet half with the noisy half's verdict.
     const load = await readMachine()
-    const worktrees = liveAgentWorktrees()
+    const { live, idle } = splitWorktreesByEdit({ worktrees: datedAgentWorktrees(), now: Date.now() })
     let failed = false
     try {
       log(`gate: running ${cmd} …`)
@@ -453,7 +454,16 @@ if (gate) {
     } catch {
       failed = true
     }
-    results.push({ cmd, failed, level: load.level, reasons: load.reasons, agentWorktrees: worktrees })
+    results.push({
+      cmd,
+      failed,
+      level: load.level,
+      reasons: load.reasons,
+      unmeasuredOnly: load.unmeasuredOnly ?? null,
+      cpuBusyFraction: load.cpuBusyFraction ?? null,
+      agentWorktrees: live,
+      idleWorktrees: idle,
+    })
   }
   // EVIDENCE FIRST in the log: a reader must see which red is evidence before
   // the one that is not.
@@ -464,9 +474,9 @@ if (gate) {
 }
 
 /** Registered worktrees under a `worktrees/` directory, other than the main
- *  checkout — idle or not, since a build in one of them competes for the machine
- *  as surely as a busy CPU does. */
-function liveAgentWorktrees() {
+ *  checkout, each dated by its newest writer edit (point 455): only a recent
+ *  edit makes one LIVE load; a parked branch is debris (splitWorktreesByEdit). */
+function datedAgentWorktrees() {
   try {
     return git(['worktree', 'list', '--porcelain'])
       .split(/\r?\n/)
@@ -474,6 +484,7 @@ function liveAgentWorktrees() {
       .map((l) => l.slice(9).trim())
       .slice(1)
       .filter((p) => /[\\/]worktrees[\\/]/.test(p))
+      .map((path) => ({ path, at: worktreeActiveAt(path)?.at ?? null }))
   } catch {
     return []
   }

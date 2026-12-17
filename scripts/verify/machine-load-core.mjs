@@ -520,16 +520,23 @@ export function classifyLoad({
   // confident "QUIET, CPU 4 %" was believed while the device was busy. Where some
   // OTHER signal already found load, that finding is the more useful answer and
   // keeps its level; only an otherwise-clean reading loses its certificate.
+  // `unmeasuredOnly` says WHICH missing counter alone cost a clean reading its
+  // quiet (point 455): a consumer whose work never touches that device — the
+  // doctor's unit/build/lint gate — may rest a quiet verdict on the rest.
+  let unmeasuredOnly = null
   if (gpuUnreadable) {
     reasons.push(`GPU load NOT measured (${gpuUnreadable}) — the device the render suites draw with was not read`)
-    if (level === LEVEL.quiet) level = LEVEL.unknown
+    if (level === LEVEL.quiet) {
+      level = LEVEL.unknown
+      if (typeof cpu === 'number') unmeasuredOnly = 'gpu'
+    }
   }
   if (level === LEVEL.quiet) {
     reasons.push(
       `quiet: CPU ${typeof cpu === 'number' ? pct(cpu) : '?'}${typeof gpu === 'number' ? `, GPU ${pct(gpu)}` : ''}, no competing run or leftover found`,
     )
   }
-  return { level, reasons, strays, cpuBusyFraction: cpu, gpuBusyFraction: typeof gpu === 'number' ? gpu : null }
+  return { level, reasons, strays, cpuBusyFraction: cpu, gpuBusyFraction: typeof gpu === 'number' ? gpu : null, unmeasuredOnly }
 }
 
 // ---------------------------------------------------------------------------

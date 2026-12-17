@@ -617,3 +617,27 @@ describe('own leftovers HALT a run (point 567)', () => {
     expect(found.map((s) => [s.pid, s.fromThisRepo])).toEqual([[1, true], [2, true], [3, false]])
   })
 })
+
+// Point 455: the process probe judges the PROGRAM, never a prompt's text, and
+// never counts the session's own process tree as load against itself.
+describe('point 455 — load is a running suite, not a quoted one', () => {
+  it('a claude -p prompt naming run-all.mjs is not load; a real run-all argv is', () => {
+    expect(classifyProcess({ name: 'claude', cmd: 'claude -p "Starte node scripts/verify/run-all.mjs polish nie von Hand"' })).toBeNull()
+    expect(classifyProcess({ name: 'node', cmd: 'node scripts/verify/run-all.mjs polish' })).toBe(STRAY_KIND.verifyRun)
+  })
+
+  it('the session\'s own pid and its descendants never count', () => {
+    const table = [
+      { pid: 10, ppid: 1, name: 'node', cmd: 'node scripts/verify/run-all.mjs polish' },
+      { pid: 11, ppid: 10, name: 'node', cmd: 'node scripts/verify/run-all.mjs settings' },
+      { pid: 20, ppid: 1, name: 'node', cmd: 'node scripts/verify/run-all.mjs polish' },
+    ]
+    expect(strayProcesses({ processes: table, pid: 10 }).map((s) => s.pid)).toEqual([20])
+  })
+
+  it('a clean reading that only lacks the GPU counter says so in unmeasuredOnly', () => {
+    expect(classifyLoad({ cpuBusyFraction: 0.01, gpuUnreadable: 'no counter' }).unmeasuredOnly).toBe('gpu')
+    expect(classifyLoad({ cpuBusyFraction: 0.9, gpuUnreadable: 'no counter' }).unmeasuredOnly).toBeNull()
+    expect(classifyLoad({ cpuBusyFraction: null, gpuUnreadable: 'no counter' }).unmeasuredOnly).toBeNull()
+  })
+})
