@@ -335,7 +335,7 @@ describe('findUnbudgetedCaptures', () => {
  *  scene sampler (point 489). `scene` is the sample buffer it hands back — the
  *  default is a settled one, so a capture that is not ABOUT the wait writes at
  *  once. */
-const fakePage = (calls, { scene = settledSamples(), captured = scene?.at?.(-1) ?? null } = {}) => ({
+const fakePage = (calls, { scene = settledSamples(), captured = scene?.at?.(-1) ?? null, reprobe = subjectFound } = {}) => ({
   evaluate: async (fn, config) => {
     if (fn === sampleSceneCounts) {
       if (!config) {
@@ -345,7 +345,8 @@ const fakePage = (calls, { scene = settledSamples(), captured = scene?.at?.(-1) 
       calls.push({ via: 'scene-sample' })
       return typeof scene === 'function' ? scene(calls.filter((c) => c.via === 'scene-sample').length) : scene
     }
-    return subjectFound
+    calls.push({ via: 'subject-read' })
+    return { ...reprobe }
   },
   // The subject is in the picture in every case here; what these tests are about
   // is what happens between proving that and opening the shutter.
@@ -386,8 +387,29 @@ describe('captureFrame waits for the picture to be drawn (point 489)', () => {
     const order = calls.map((c) => c.via)
     expect(order.filter((v) => v === 'scene-sample').length).toBe(4)
     expect(order.filter((v) => v === 'sleep').length).toBe(3)
-    expect(order.slice(-2)).toEqual(['page', 'capture-sample'])
+    expect(order.slice(-3)).toEqual(['subject-read', 'page', 'capture-sample'])
     expect(writeFile).toHaveBeenCalledOnce()
+  })
+
+  it('refuses the frame using the projection after readiness and the live action', async () => {
+    const calls = []
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const result = await captureFrame(fakePage(calls, {
+        reprobe: { ...subjectFound, ok: false, onScreen: false, ndc: { x: 2, y: 0, z: 0 } },
+      }), 'out/', 'aswan', {
+        world: { lat: 24.09, lon: 32.9 },
+        label: 'the Aswan reach',
+      }, { beforeCapture: () => calls.push({ via: 'action' }) })
+
+      expect(result).toBeNull()
+      expect(expectRefusal('aswan')).toMatch(/its subject is not in the rendered picture/)
+      expect(calls.map((c) => c.via)).toEqual(['scene-sample', 'action', 'subject-read'])
+      expect(writeFile).not.toHaveBeenCalled()
+      expect(log).toHaveBeenCalledWith(expect.stringMatching(/found:.*ndc \(2\.00, 0\.00, 0\.00\)/))
+    } finally {
+      log.mockRestore()
+    }
   })
 
   it('REFUSES the frame when the scene never settles, and writes nothing', async () => {
@@ -418,14 +440,21 @@ describe('captureFrame waits for the picture to be drawn (point 489)', () => {
       settle: false,
     })
     expect(calls.filter((c) => c.via === 'scene-sample').length).toBe(1)
-    expect(calls.some((c) => c.via === 'sleep')).toBe(false)
-    expect(calls.some((c) => c.via === 'page')).toBe(true)
+    expect(calls.map((c) => c.via)).toEqual(['scene-sample', 'page', 'capture-sample'])
   })
 
-  it('does not hold up a HUD element frame — its subject is DOM, not the world', async () => {
+  it('waits for the scene behind an element in a viewport capture', async () => {
+    const calls = []
+    await captureFrame(fakePage(calls), 'out/', '84-movement-penalty', { element: '.movement-penalty' })
+    expect(calls.map((c) => c.via)).toEqual(['scene-sample', 'subject-read', 'page', 'capture-sample'])
+    expect(writeFile).toHaveBeenCalledOnce()
+  })
+
+  it('opens the shutter immediately for a clipped element', async () => {
     const calls = []
     await captureFrame(fakePage(calls, { captured: { drawCalls: 0, triangles: 0 } }), 'out/', '84-movement-penalty', {
       element: '.movement-penalty',
+      clip: { x: 0, y: 0, width: 20, height: 10 },
     })
     expect(calls.map((c) => c.via)).toEqual(['page'])
     expect(writeFile).toHaveBeenCalledOnce()
@@ -455,8 +484,8 @@ describe('captureFrame waits for the picture to be drawn (point 489)', () => {
       }, { beforeCapture: () => calls.push({ via: 'action' }) })
       expect(result).toBeNull()
       expect(expectRefusal('52-collision-port-wall')).toMatch(/drew no geometry/)
-      expect(calls.map((c) => c.via)).toEqual(['scene-sample', 'action', 'page', 'capture-sample'])
-      expect(calls[2].options.path).toBeUndefined()
+      expect(calls.map((c) => c.via)).toEqual(['scene-sample', 'action', 'subject-read', 'page', 'capture-sample'])
+      expect(calls[3].options.path).toBeUndefined()
       expect(writeFile).not.toHaveBeenCalled()
       expect(log).toHaveBeenCalledWith(expect.stringMatching(/FAIL  frame 52-collision-port-wall.*\n.*Restore the scene/))
     } finally {
@@ -628,7 +657,7 @@ describe('a live action at the shutter', () => {
     await captureFrame(fakePage(calls), 'out/', '150-artefact-chiefs-answer', {
       local: { x: 1, z: 2 }, label: 'the drummer answering beside the chief',
     }, { beforeCapture: async () => calls.push({ via: 'live-action' }) })
-    expect(calls.map((c) => c.via)).toEqual(['scene-sample', 'live-action', 'page', 'capture-sample'])
+    expect(calls.map((c) => c.via)).toEqual(['scene-sample', 'live-action', 'subject-read', 'page', 'capture-sample'])
   })
 
   it('writes no frame if the live state refuses the shutter', async () => {

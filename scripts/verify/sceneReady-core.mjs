@@ -55,8 +55,7 @@ export const SCENE_READY_DEFAULTS = {
 /**
  * How much of the picture this frame has to wait for. Three answers:
  *
- *   'none'    a HUD `element` frame. Its subject is DOM, complete the moment it
- *             is on screen; waiting for the world behind it only costs time.
+ *   'none'    a clipped or locator-bound element frame.
  *   'drawn'   a frame DELIBERATELY taken in motion (`settle: false` — the
  *             crocodile's lunge, the lioness over her cub, the fire line). It
  *             must not be empty paper, but it may not wait for the scene to
@@ -64,12 +63,11 @@ export const SCENE_READY_DEFAULTS = {
  *             quiet window would photograph the aftermath instead.
  *   'settled' everything else — the counts must have stopped moving.
  *
- * `sceneReady: true|false` overrides: an element drawn over the scene can ask
- * for the full wait, and a page with no scene at all can waive it.
+ * `sceneReady: true|false` explicitly requests or waives the full wait.
  */
 export function sceneReadyMode(d) {
   if (typeof d?.sceneReady === 'boolean') return d.sceneReady ? 'settled' : 'none'
-  if (d?.kind === 'element') return 'none'
+  if (d?.kind === 'element' && (d.clip || d.locator)) return 'none'
   return d?.settle === false ? 'drawn' : 'settled'
 }
 

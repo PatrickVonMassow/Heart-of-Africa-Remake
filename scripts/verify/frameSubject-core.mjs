@@ -81,7 +81,9 @@ export function normaliseDeclaration(frame, decl) {
     kind,
     label: typeof decl.label === 'string' && decl.label.trim() ? decl.label.trim() : null,
     scene: decl.scene ?? null,
-    // Point 489: only an explicit boolean overrides the kind's own answer.
+    ...(decl.clip ? { clip: decl.clip } : {}),
+    ...(decl.locator ? { locator: decl.locator } : {}),
+    ...(typeof decl.settle === 'boolean' || kind === 'world' ? { settle: decl.settle !== false } : {}),
     ...(typeof decl.sceneReady === 'boolean' ? { sceneReady: decl.sceneReady } : {}),
   }
   if (kind === 'world') {
@@ -98,11 +100,6 @@ export function normaliseDeclaration(frame, decl) {
       ? { lat, lon, y: isNum(y) ? y : 0 }
       : { lat: -out.point.z / UNITS_PER_DEGREE, lon: out.point.x / UNITS_PER_DEGREE, y: isNum(y) ? y : 0 }
     out.scene = out.scene ?? 'travel'
-    // The bird's-eye camera eases toward its target over a fixed number of
-    // frames, so a frame taken mid-lerp shows a different picture than the one
-    // the name promises. Waiting for `__camera.settled()` is the default; a
-    // frame that is DELIBERATELY taken in motion opts out with `settle: false`.
-    out.settle = decl.settle !== false
   } else if (kind === 'local') {
     const { x, z, y } = decl.local
     if (!isNum(x) || !isNum(z)) throw new Error(`captureFrame: frame "${name}" declares a settlement subject without a finite x/z.`)

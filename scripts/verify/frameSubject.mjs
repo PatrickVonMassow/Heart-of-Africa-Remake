@@ -19,9 +19,10 @@
 // subject projects into an empty grey frame exactly as well as into a finished
 // one, so proving the aim is not enough. The scene counts as drawn when the
 // renderer's own per-frame counters stand still (`sceneReady-core.mjs`); a frame
-// that never gets there is refused just as loudly as a mis-aimed one. A HUD
-// `element` frame skips the wait and a frame taken deliberately in motion
-// (`settle: false`) waits only for a picture to be there — see `sceneReadyMode`.
+// that never gets there is refused just as loudly as a mis-aimed one. A
+// clipped or locator-bound element frame skips the wait by default, and a
+// frame taken deliberately in motion (`settle: false`) waits only for a
+// picture to be there — see `sceneReadyMode`.
 //
 // Usage in a suite:
 //   import { frameShutter } from './frameSubject.mjs'
@@ -357,21 +358,20 @@ export async function captureFrame(page, outDir, name, decl, { timeout = DEFAULT
     }
   }
   if (probe) probe.waitedMs = Date.now() - started
-  const verdict = judgeFrameSubject(d, probe)
-  if (!verdict.ok) {
-    console.log(formatFrameFailure(d, probe, verdict))
+  const subjectAccepted = (reading) => {
+    const verdict = judgeFrameSubject(d, reading)
+    if (verdict.ok) return true
+    console.log(formatFrameFailure(d, reading, verdict))
     recordRefusal(d.frame, `its subject is not in the rendered picture — ${verdict.reason}`)
-    return null
+    return false
   }
-  // The AIM is judged first and the picture second, in that order on purpose: a
-  // mis-aimed frame is refused in seconds instead of after the (deliberately
-  // generous) readiness wait, and the aim cannot go stale while the world
-  // streams in — a settled camera stays put during the wait (a `settle: false`
-  // frame is shot in motion by choice).
+  if (!subjectAccepted(probe)) return null
+
+  // Refuse bad aim before the potentially long readiness wait.
   let sceneVerdict = null
   const mode = sceneReadyMode(d)
   if (mode !== 'none') {
-    sceneVerdict = await waitForSceneReady(page, { mode, ...scene })
+    sceneVerdict = await waitForSceneReady(page, { ...scene, mode })
     if (sceneVerdict.timedOut) {
       console.log(formatSceneReadyFailure(d.frame, sceneVerdict, scene))
       recordRefusal(d.frame, `the scene never finished drawing — ${sceneVerdict.reason}`)
@@ -381,13 +381,19 @@ export async function captureFrame(page, outDir, name, decl, { timeout = DEFAULT
   // A short live action starts only after readiness, so the readiness wait
   // cannot consume the very performance the frame is meant to show.
   if (beforeCapture) await beforeCapture()
+  // The traveller and camera can drift during the readiness wait. Judge the
+  // live projection again at the settled shutter, with no second wait.
+  if (mode === 'settled') {
+    probe = await page.evaluate(probeFrameSubject, { ...d, report: true })
+    if (!subjectAccepted(probe)) return null
+  }
   const path = `${outDir}${d.frame}.png`
-  const options = decl.clip
-    ? { clip: decl.clip, timeout: CAPTURE_BUDGET_MS }
+  const options = d.clip
+    ? { clip: d.clip, timeout: CAPTURE_BUDGET_MS }
     : { timeout: CAPTURE_BUDGET_MS }
   // Returns the PNG buffer, like `page.screenshot` itself — a few frames are
   // ALSO a pixel probe (settings.mjs reads the TRAA frame's mean luma).
-  const buffer = decl.locator ? await page.locator(decl.locator).screenshot(options) : await page.screenshot(options)
+  const buffer = d.locator ? await page.locator(d.locator).screenshot(options) : await page.screenshot(options)
   // The earlier readiness reading can predate an action or a scene change.
   // Read the renderer again at capture and keep the PNG in memory until it
   // clears the check. A HUD subject can be complete with zero scene geometry.

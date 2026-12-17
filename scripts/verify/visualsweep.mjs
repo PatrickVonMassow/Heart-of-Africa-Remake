@@ -83,7 +83,7 @@ for (const [name, lat, lon, month] of SPOTS) {
       `${name}-f${f}`,
       f === 0
         ? { world: { lat, lon }, label: name, settle: false }
-        : { general: `frame ${f} of the ${name} filmstrip — the traveller is deliberately driving away from the spot` },
+        : { general: `frame ${f} of the ${name} filmstrip — the traveller is deliberately driving away from the spot`, settle: false },
     )
   }
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', key: 'w' })))

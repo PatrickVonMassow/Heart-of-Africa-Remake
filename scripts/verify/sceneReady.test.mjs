@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { normaliseDeclaration } from './frameSubject-core.mjs'
 import {
   SCENE_READY_DEFAULTS,
   awaitSceneReady,
@@ -25,26 +26,34 @@ function series({ end = 100000, stepMs = 500, count = 20, drawCalls, triangles }
 }
 
 describe('sceneReadyMode', () => {
-  it('asks a settled scene of every subject that lives in it', () => {
-    for (const kind of ['world', 'local', 'place', 'general']) expect(sceneReadyMode({ kind })).toBe('settled')
+  const declarations = [
+    { world: { lat: 24, lon: 33 } },
+    { local: { x: 1, z: 2 } },
+    { place: 'cairo' },
+    { general: 'the landscape as a whole' },
+    { element: '.hud' },
+  ]
+  const mode = (decl) => sceneReadyMode(normaliseDeclaration('frame', decl))
+
+  it.each(declarations)('waits for the whole viewport to settle with %j', (declaration) => {
+    expect(mode(declaration)).toBe('settled')
   })
 
-  it('does not hold up a HUD element frame', () => {
-    expect(sceneReadyMode({ kind: 'element' })).toBe('none')
-    expect(needsSceneReady({ kind: 'element' })).toBe(false)
+  it.each([
+    { clip: { x: 0, y: 0, width: 100, height: 100 } },
+    { locator: '.hud' },
+  ])('skips the wait for an element capture bounded by %j', (bounds) => {
+    expect(mode({ element: '.hud', ...bounds })).toBe('none')
   })
 
-  it('asks a frame taken deliberately in motion only for a picture', () => {
-    // The lunge, the fire line, the lioness over her cub: waiting for the scene
-    // to stand still would photograph the aftermath.
-    expect(sceneReadyMode({ kind: 'world', settle: false })).toBe('drawn')
-    expect(needsSceneReady({ kind: 'world', settle: false })).toBe(true)
+  it.each(declarations)('preserves drawn-only mode with %j', (declaration) => {
+    expect(mode({ ...declaration, settle: false })).toBe('drawn')
   })
 
-  it('lets a frame state it either way', () => {
-    expect(sceneReadyMode({ kind: 'element', sceneReady: true })).toBe('settled')
-    expect(sceneReadyMode({ kind: 'world', sceneReady: false })).toBe('none')
-    expect(sceneReadyMode({ kind: 'world', settle: false, sceneReady: true })).toBe('settled')
+  it('honours explicit readiness overrides', () => {
+    expect(mode({ element: '.hud', locator: '.hud', sceneReady: true })).toBe('settled')
+    expect(mode({ world: { lat: 0, lon: 0 }, sceneReady: false })).toBe('none')
+    expect(mode({ general: 'the scene as a whole', settle: false, sceneReady: true })).toBe('settled')
   })
 
   it('is total on missing input', () => {
