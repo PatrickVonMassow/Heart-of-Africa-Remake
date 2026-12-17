@@ -14,6 +14,9 @@ import {
   isEvidenceGrade,
   describeLoad,
   judgeGateRun,
+  splitWorktreesByEdit,
+  gateReadingQuiet,
+  LIVE_WORKTREE_WINDOW_MS,
   gateKey,
   gateDemandSatisfied,
   shouldRecordSatisfaction,
@@ -249,12 +252,12 @@ describe('judgeGateRun — load vs defect', () => {
     expect(v.lines[0]).toContain('wt/agent-a1')
   })
 
-  it("RED on a QUIET machine keeps today's wording and today's stop order", () => {
+  it("RED on a QUIET machine keeps today's wording and stop order, plus the deciding measurement (455)", () => {
     const v = judgeGateRun([{ cmd: 'npm run test:unit', failed: true, ...quiet }])
     expect(v.broken).toBe(true)
     expect(v.inconclusive).toBe(false)
-    expect(v.lines[0]).toBe(
-      'gate: npm run test:unit FAILED — the concurrent writes (or the current head) broke it; fix before continuing the batch',
+    expect(v.lines[0]).toMatch(
+      /^gate: npm run test:unit FAILED — the concurrent writes \(or the current head\) broke it; fix before continuing the batch \[machine measured quiet/,
     )
   })
 
@@ -783,3 +786,50 @@ describe('quarantine spares the frames of a live declared verification run', () 
   })
 })
 
+
+// Point 455: load must be SHOWN. Measured 27.08. and 17.12.2026 — every gate red
+// was INCONCLUSIVE because parked worktrees days old counted as live agents and
+// the host's missing GPU counter made every reading "unknown".
+describe('point 455 — a red is evidence unless load was shown', () => {
+  const now = Date.parse('2026-12-17T03:00:00Z')
+  const hour = 60 * 60 * 1000
+  const gpuOnly = { level: 'unknown', unmeasuredOnly: 'gpu', cpuBusyFraction: 0.04, reasons: ['GPU load NOT measured'] }
+
+  it('a worktree whose newest edit is hours old is idle; one edited a minute ago is live', () => {
+    const { live, idle } = splitWorktreesByEdit({
+      now,
+      worktrees: [
+        { path: 'wt/point-603', at: now - 9 * 24 * hour },
+        { path: 'wt/point-455', at: now - 60 * 1000 },
+        { path: 'wt/gone', at: null },
+      ],
+    })
+    expect(live.map((w) => w.path)).toEqual(['wt/point-455'])
+    expect(idle.map((w) => w.path)).toEqual(['wt/point-603', 'wt/gone'])
+    expect(LIVE_WORKTREE_WINDOW_MS).toBeGreaterThan(60 * 1000)
+  })
+
+  it('a red beside a worktree edited hours ago is BROKEN, and the line names the deciding measurement', () => {
+    const { live, idle } = splitWorktreesByEdit({ now, worktrees: [{ path: 'wt/point-603', at: now - 3 * hour }] })
+    const v = judgeGateRun([{ cmd: 'npm run test:unit', failed: true, ...gpuOnly, agentWorktrees: live, idleWorktrees: idle }])
+    expect(v.broken).toBe(true)
+    expect(v.inconclusive).toBe(false)
+    expect(v.lines[0]).toContain('CPU 4 %')
+    expect(v.lines[0]).toContain('wt/point-603 (newest edit 3 h ago)')
+  })
+
+  it('a red beside a worktree edited a minute ago stays INCONCLUSIVE and names that worktree and its age', () => {
+    const { live, idle } = splitWorktreesByEdit({ now, worktrees: [{ path: 'wt/point-455', at: now - 60 * 1000 }] })
+    const v = judgeGateRun([{ cmd: 'npm run lint', failed: true, level: 'quiet', reasons: [], agentWorktrees: live, idleWorktrees: idle }])
+    expect(v.broken).toBe(false)
+    expect(v.inconclusive).toBe(true)
+    expect(v.lines[0]).toContain('wt/point-455 (newest edit 1 min ago)')
+  })
+
+  it('a reading that lost its quiet ONLY to the missing GPU counter is quiet for the gate; one that read nothing is not', () => {
+    expect(gateReadingQuiet(gpuOnly)).toBe(true)
+    expect(gateReadingQuiet({ level: 'unknown' })).toBe(false)
+    expect(gateReadingQuiet({ level: 'busy', unmeasuredOnly: 'gpu' })).toBe(false)
+    expect(isEvidenceGrade({ ...gpuOnly, agentWorktrees: [] })).toBe(true)
+  })
+})
