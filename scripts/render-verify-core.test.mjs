@@ -3157,7 +3157,6 @@ describe('the shipped charge ledger', () => {
   })
 
   it.each([
-    [603, 'settings', 'first-person ground shows micro-detail (edge energy)', 'laplacian mean 1.01'],
     [521, 'enrichments', 'frame 72-water-victoria-falls', 'subject is not in the rendered picture'],
     [1102, 'polish-speech', 'the drums were still speaking when the picture was taken', 'the drums had stopped'],
   ])('keeps the measured WebGL red owned by open point %i: %s / %s', (point, suite, name, detail) => {
@@ -3611,7 +3610,7 @@ describe('the shipped charge ledger', () => {
     expect(tagged('the archive carries a screenshot', 'no PNG member  [--section=bug-report-archive]', gpuReport).point).toBe(927)
   })
 
-  it('charges the four measured reds with measurement and section stored separately', () => {
+  it('records measurements and sections separately for charged and uncharged reds', () => {
     // THE HALVES COME FROM THE RECORDER, not from a hand-built object
     // (cross-vendor finding, 01.09.2026: the case bypassed recorder
     // provenance). Writing `detail` and `section` as separate fields proves the
@@ -3651,7 +3650,7 @@ describe('the shipped charge ledger', () => {
         { suite: 'settings', backend: 'webgl' },
       ),
     ]
-    expect(records.map((record) => record.point)).toEqual([927, 698, 603])
+    expect(records.map((record) => record.point)).toEqual([927, 698, null])
     expect(records.map((record) => record.section)).toEqual([
       'bug-report-archive',
       'children-bank-game',
@@ -3660,54 +3659,13 @@ describe('the shipped charge ledger', () => {
     for (const record of records) expect(record.detail).not.toContain('[--section=')
   })
 
-  // THE THREE ENTRIES WHOSE ONLY PIN WAS A TAGGED READ (cross-vendor review,
-  // the main fallback, 30.08.2026, soft flag). Point 603 was
-  // exercised solely inside the deleted section-tag block, and that deletion was
-  // right — a tagged detail charges nothing now — but it left these entries with
-  // the ledger-wide structural cases and no evidence of their own. Here they
-  // charge the measurement they were opened for, on the lane they were measured
-  // on, and nowhere else.
-  it('charges the ground detail on its own lanes and no others', () => {
-    const at = (name, scope, kind = 'check') => chargeFor({ name, kind, detail: '' }, scope)
-    const ground = 'first-person ground shows micro-detail (edge energy)'
-    const settings = (scope) => at(ground, { suite: 'settings', ...scope })
-    // POINT 603 IS THE WebGL HALF, and its own words say the WebGPU half of the
-    // same red is point 514 — so the two lanes must answer to different points.
-    expect(settings({ backend: 'webgl' }).point).toBe(603)
-    expect(settings({ backend: 'webgpu', featureLevel: 'compatibility' }).point).toBe(514)
-    expect(settings({ backend: 'webgpu', featureLevel: 'core' })).toBeNull()
-    expect(at(ground, { suite: 'polish-children', backend: 'webgl' })).toBeNull()
-    expect(at(ground, { suite: 'settings', backend: 'webgl' }, 'console')).toBeNull()
-    // AND THE DETAIL IS READ VERBATIM, TAG AND ALL (cross-vendor review,
-    // 8f3f23d): these two entries are name-only, so a tagged detail must
-    // change nothing for them — while the composite entry that DOES read a
-    // detail must stay refused with the tag on it, which is the loud state the
-    // withdrawn stripper was refused for. Both halves are asserted here so this
-    // block cannot pass while a reverse reader is put back.
-    const tagged = (detail) => `${detail}  [--section=bug-report-archive]`
-    const members = archiveMemberDetail(
-      archiveMemberNames('hoa-state-2026-08-30-42', ARCHIVE_MEMBER_SUFFIXES.filter((x) => x !== ARCHIVE_PICTURE_SUFFIX)),
-    )
-    const composite = { name: 'the archive holds picture, state, overlay and description', kind: 'check' }
-    const gpuReport = { suite: 'report', backend: 'webgpu', featureLevel: 'compatibility' }
-    expect(chargeFor({ ...composite, detail: members }, gpuReport).point).toBe(927)
-    expect(chargeFor({ ...composite, detail: tagged(members) }, gpuReport)).toBeNull()
-
-    // POINT 603 IS ASKED WITH A TAGGED DETAIL TOO (cross-vendor review,
-    // 8f3f23d): exercising it only with an empty detail would leave this
-    // block green even if the entry grew a `detailMatch` of its own, which would
-    // contradict the name-only behaviour it is here to pin.
-    expect(chargeFor({ name: ground, kind: 'check', detail: tagged('laplacian mean 1.07') }, { suite: 'settings', backend: 'webgl' }).point).toBe(603)
-    expect(
-      chargeFor({ name: ground, kind: 'check', detail: tagged('laplacian mean 1.07') }, { suite: 'settings', backend: 'webgpu', featureLevel: 'compatibility' }).point,
-    ).toBe(514)
-
-    // NAMED RATHER THAN LEFT UNSAID: the 603 pattern carries no leading anchor,
-    // so text in FRONT of the name still charges.
-    // Pinned as it stands, not as it ought to be: narrowing a shipped entry is
-    // its own change with its own evidence, and this case exists to make the
-    // difference visible rather than to hide it.
-    expect(at(`after F8, ${ground}`, { suite: 'settings', backend: 'webgl' }).point).toBe(603)
+  it.each([
+    { backend: 'webgl' },
+    { backend: 'webgpu', featureLevel: 'compatibility' },
+    { backend: 'webgpu', featureLevel: 'core' },
+  ])('leaves fresh ground-detail failures uncharged on %j', (lane) => {
+    const ground = red('first-person ground shows micro-detail (edge energy)')
+    expect(chargeFor({ ...ground, detail: 'laplacian mean 1.07' }, { suite: 'settings', ...lane })).toBeNull()
   })
 
   // RESTORED AFTER A REVIEW FINDING, TWICE INDEPENDENTLY (the cross lane on

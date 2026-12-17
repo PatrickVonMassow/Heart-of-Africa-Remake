@@ -15,10 +15,11 @@
 // frame check), the graphics levels, the debug-panel wheel zoom, the keyboard
 // lock, the render-leak watch, the screenshots and the console-error gate.
 // Dev server only (dev hooks).
-import { launchVerifyBrowser, assertBackend, waitForSceneBuilt } from './_browser.mjs'
+import { launchVerifyBrowser, assertBackend, waitForSceneBuilt, VERIFY_GL } from './_browser.mjs'
 import { frameShutter, capturePixels, captureFrame } from './frameSubject.mjs'
 import { leakVerdict } from './textureLeak.mjs'
 import { SETTINGS_VIEWPORT, SETTINGS_SCENE_LUMA_MIN, settingsSceneLuma } from './settingsSceneLuma.mjs'
+import { settingsGroundEdgeEnergy } from './settingsGroundDetail.mjs'
 import { settingsPipelineState, startSettingsFrameTiming, stopSettingsFrameTiming } from './settingsPipelineState.mjs'
 import { sectionGate } from './sections.mjs'
 import { fileURLToPath } from 'node:url'
@@ -206,31 +207,22 @@ if (section('eye-height')) {
 }
 
 // --- First-person surface detail (§7.1 pt. 11/15, design.md §2.6) -------------
-// The ground at eye height must carry visible micro-structure (grain, pebble
-// relief), not a soft wash: measure the mean edge energy (Laplacian) of a
-// ground crop from the start position. Reference points: the flat pre-detail
-// ground measured ~0.5; the normal-map surface relief at the SHIPPED DEFAULT
-// (medium, SSAO off per point 276) measures ~1.23 — clearly structured, ~2.5x
-// the flat floor. (Screen-space AO, high-only now, adds contact-shadow
-// contrast that used to push this above 1.5; the bar tracks the default look,
-// not the AO bonus.) The threshold guards "structured vs soft wash" at the
-// level the player actually ships with.
+// Measure grain on the earth beside the Cairo spawn lane at the shipped
+// graphics default (medium, SSAO off). Use the same pixels as the review
+// frame so the ground detail reading can be checked against its subject.
 if (section('ground-detail')) {
-  const shot = await capturePixels(page, 'ground micro-relief contrast')
-  const crop = await sharp(shot).extract({ left: 500, top: 700, width: 600, height: 170 }).greyscale().raw().toBuffer({ resolveWithObject: true })
-  const { data, info } = crop
-  let energy = 0
-  let n = 0
-  for (let y = 1; y < info.height - 1; y++) {
-    for (let x = 1; x < info.width - 1; x++) {
-      const i = y * info.width + x
-      const lap = 4 * data[i] - data[i - 1] - data[i + 1] - data[i - info.width] - data[i + info.width]
-      energy += Math.abs(lap)
-      n++
-    }
+  const local = await page.evaluate(() => {
+    const layout = window.__placeLayout
+    return { x: (layout.spawnX ?? 0) - 2.2, y: 0, z: layout.spawnZ - 4.4 }
+  })
+  const frame = await shot(`603-cairo-ground-detail-${VERIFY_GL}`, {
+    local,
+    label: 'the textured foreground earth left of the Cairo spawn lane',
+  })
+  if (frame) {
+    const mean = await settingsGroundEdgeEnergy(frame)
+    check('first-person ground shows micro-detail (edge energy)', mean > 1.1, `laplacian mean ${mean.toFixed(2)}`)
   }
-  const mean = energy / n
-  check('first-person ground shows micro-detail (edge energy)', mean > 1.1, `laplacian mean ${mean.toFixed(2)}`)
 }
 
 // --- Temporal stability of the distant ground (§7.1 pt. 15) -------------------
