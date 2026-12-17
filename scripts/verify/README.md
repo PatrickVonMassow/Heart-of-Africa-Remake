@@ -211,6 +211,17 @@ when the suite ENDS, so it now also prints a `# → <suite>` line before it star
 one. A log standing still at `# → polish` for forty minutes is the suite working —
 up to the 45-minute ceiling.
 
+**The suite log (point 460).** `run-all.mjs` keeps each suite's COMPLETE captured
+output in `local/verify-logs/<run-stamp>/<suite>-<backend>.log` (one stamp per
+runner invocation; cross-browser writes `crossbrowser-engines.log`) and prints
+`log: <path>` beside the verdict. A red suite additionally echoes its
+`FAIL`/`ERR:` lines and a tail of `VERIFY_FAIL_TAIL` lines (default 12) — for
+every failure, not only a crash. Diagnose a red by reading the tail of that
+named file, never by re-running the suite. The suites' own stdout stays full,
+because the runner parses its counts from it. A suite invoked DIRECTLY
+(`node scripts/verify/<suite>.mjs`) prints everything and writes no such log;
+the condensed, logged route is the runner's filter form (`npm test -- <suite>`).
+
 **The receipt.** `run-logged.mjs` writes a RUN RECORD beside the log
 (`<log>.run.json`) before it spawns anything and closes it with a structured
 receipt: exit code, the backend(s) read off the run's own banners, the suites,

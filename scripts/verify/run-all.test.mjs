@@ -11,6 +11,7 @@ import * as sections from './sections.mjs'
 import * as ownership from './red-ownership-core.mjs'
 import * as tagCore from '../section-tag-core.mjs'
 import * as loadProof from './load-proof-core.mjs'
+import * as suiteLog from './suite-log-core.mjs'
 
 const { chargeReds, RETRY_ENV, runVerdict } = core
 const ground = 'first-person ground shows micro-detail (edge energy)'
@@ -31,6 +32,7 @@ async function run({ outputs = [known], records = [{}], tasks = '- [ ] 603. grou
   let exitCode
   const saved = [...previous]
   const attempts = []
+  const logs = {}
   const spawnSync = (cmd, args, options) => {
     // The preflight stages are SHELL calls — `spawnSync('npm run build', opts)` —
     // so `args` is the options object there, not an argv array. They fail, which
@@ -51,8 +53,9 @@ async function run({ outputs = [known], records = [{}], tasks = '- [ ] 603. grou
     return { status, stdout: out, stderr: '', error: spawnError }
   }
   const context = {
-    ...core, ...classify, ...tiers, ...load, ...sections, ...ownership, ...tagCore, ...loadProof,
+    ...core, ...classify, ...tiers, ...load, ...sections, ...ownership, ...tagCore, ...loadProof, ...suiteLog,
     spawnSync, dirname, join, fileURLToPath, readFileSync,
+    mkdirSync: () => {}, writeFileSync: (path, text) => { logs[path] = text },
     readRenderState: () => ({ runs: saved }), readTasksAll: () => tasks,
     launchServer: async () => ({ base: 'http://test', child: null }), killTree: () => {},
     needsGpuBackendProbe: () => false,
@@ -73,7 +76,7 @@ async function run({ outputs = [known], records = [{}], tasks = '- [ ] 603. grou
   }
   try { await runInNewContext(`(async () => {${source}\n})()`, context) }
   catch (error) { if (error !== exit) throw error }
-  return { attempts, saved, log: printed.join('\n'), status: exitCode }
+  return { attempts, saved, logs, log: printed.join('\n'), status: exitCode }
 }
 
 describe('the log says which suite is running (point 1137)', () => {
@@ -84,6 +87,23 @@ describe('the log says which suite is running (point 1137)', () => {
     expect(arrow).toBeGreaterThanOrEqual(0)
     expect(arrow).toBeLessThan(verdict)
     expect(result.log).toContain('its PASS/FAIL line arrives when the suite ENDS')
+  })
+})
+
+describe('every suite leaves its complete output in a named log (point 460)', () => {
+  const logLine = (log) => log.split('\n').find((l) => l.trim().startsWith('log: '))
+  it('a green suite prints the verdict and the log path, and no tail', async () => {
+    const result = await run({ suite: 'settings', outputs: ['noise line\nPASS  a check'] })
+    const path = logLine(result.log)?.trim().slice('log: '.length)
+    expect(path).toMatch(/local\/verify-logs\/[^/]+\/settings-webgl\.log$/)
+    expect(result.logs[path]).toBe('noise line\nPASS  a check')
+    expect(result.log).not.toContain('      | ')
+  })
+  it('a red suite with a FAIL line also echoes the failure tail, not only a crash', async () => {
+    const result = await run({ suite: 'settings', outputs: [`context before\n${unknown}`] })
+    expect(logLine(result.log)).toBeDefined()
+    expect(result.log).toContain('      | context before')
+    expect(Object.values(result.logs)).toContain(`context before\n${unknown}`)
   })
 })
 
