@@ -1231,6 +1231,9 @@ function sawCodeSince(run, since) {
  * the query is level-agnostic and the answer is exactly what it always was; the guard
  * itself asks that way, so a compat lane still proves the WebGPU picture rather than
  * blocking every render change on a host that has no core adapter.
+ *
+ * Only a run that CONFIRMED its backend (`asserted: true`) covers: a run that
+ * exited 0 without reaching assertBackend carries no backend signal.
  */
 export function coveringRun(runs, backend, since, options) {
   const { featureLevel = null, openPoints = null, matchesTree = null } = options ?? {}
@@ -1239,6 +1242,9 @@ export function coveringRun(runs, backend, since, options) {
   for (const r of runs) {
     if (!r || r.backend !== backend) continue
     if (!runVerdict(r, { openPoints }).covers) continue
+    // A run that never reached assertBackend confirmed neither its backend nor
+    // its feature level, so its exit code alone proves nothing (point 510).
+    if (r.asserted !== true) continue
     if (featureLevel && r.featureLevel !== featureLevel) continue
     if (matchesTree ? !matchesTree(r) : !sawCodeSince(r, since)) continue
     // RANKED BY THE STAMP A RUN CAN BE NAMED BY (review finding, 28.08.2026,

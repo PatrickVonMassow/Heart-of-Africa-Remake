@@ -178,6 +178,18 @@ describe('coveringRun', () => {
   it('never crosses backends', () => {
     expect(coveringRun([run('webgl', 2000)], 'webgpu', 1000)).toBeNull()
   })
+  it('counts only a run that confirmed its backend (point 510)', () => {
+    expect(coveringRun([run('webgpu', 2000, { asserted: false })], 'webgpu', 1000)).toBeNull()
+    const { asserted: _dropped, ...unasserted } = run('webgpu', 2000)
+    expect(coveringRun([unasserted], 'webgpu', 1000)).toBeNull()
+    expect(coveringRun([run('webgpu', 2000, { asserted: true })], 'webgpu', 1000)).not.toBeNull()
+    // An unasserted newer run never displaces the asserted one.
+    const runs = [run('webgpu', 2000), run('webgpu', 3000, { asserted: false })]
+    expect(coveringRun(runs, 'webgpu', 1000).at).toBe(2000)
+  })
+  it('survives a null options bag (point 510)', () => {
+    expect(coveringRun([run('webgpu', 2000)], 'webgpu', 1000, null).at).toBe(2000)
+  })
   it('is total on garbage', () => {
     expect(coveringRun(null, 'webgpu', 0)).toBeNull()
     expect(coveringRun([null, {}, 'x'], 'webgpu', 0)).toBeNull()

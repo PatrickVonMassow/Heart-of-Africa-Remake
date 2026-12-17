@@ -199,6 +199,10 @@ Cheap automated classes first, then the visual sweep:
   must also run in the sequence's own order (first regression before the cleanup,
   second after it), and the two regressions must be two RUNS, not one evidence text
   used twice. A tag would otherwise carry changes nothing ever tested.
+- WebGPU at feature level CORE (closing step `webgpu-core-sighting`): at least one
+  passing WebGPU run of the release recorded `featureLevel: core`. The turn gate
+  stays level-agnostic, so a compat-only lane must not be a tag's sole WebGPU
+  evidence.
 - **Cross-browser & mobile smoke at `thorough` depth** (point 213): the
   `crossbrowser.mjs` functional smoke on Firefox + WebKit (desktop) AND the touch
   layer on WebKit-iOS + Chromium-Android (mobile/tablet) — NEVER the whole suite
