@@ -40,6 +40,15 @@ picture to `balance.startup.pictureFreezeBudgetMs` on both backends, so a load
 counts only where a picture is actually PAINTED — a served document that never
 reaches the player is not a start.
 
+Live deploy path (point 528, measured 17.12.2026): Pages run 49976878119 for
+`main` 252e123 ran its `deploy` job on a real runner (04:37:07–04:37:27 UTC,
+first attempt succeeded, retry skipped), and its `Verdict` step printed
+`Pages deployment succeeded (first attempt: success, retry: skipped).` Right
+after, `node scripts/deploy-staleness.mjs --quiet --no-dispatch` read the
+site's build marker as 252e123 — verdict `current`, the served build is `main`.
+A site that lags `main` is caught by that same watchdog, which the launcher
+runs each tick: it names both revisions and re-dispatches the deploy.
+
 ## 2. Two perspectives.
 
 Verifiable: an automated
