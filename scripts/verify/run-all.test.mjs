@@ -173,10 +173,10 @@ describe('one pass per suite (point 1135)', () => {
       'FAIL  the settlement offers a figure in clear view to speak over — none in view',
       'FAIL  the settlement offers a figure in clear view to speak over — none in view twice',
     ].join('\n')
-    const result = await run({ suite: 'polish-speech', outputs: [out], tasks: '- [ ] 1043. figure in view\n- [ ] 1102. drums' })
+    const result = await run({ suite: 'polish-speech', outputs: [out], tasks: '- [ ] 1043. figure in view\n- [ ] 200. drums' })
     expect(result.attempts).toHaveLength(1)
-    expect(result.log).toContain('every red is charged to open point(s) 1043, 1102; suite stays red')
-    expect(result.log).toContain('1 SUITE(S) FAILED — 1 suites run — reds charged to open points 1043, 1102')
+    expect(result.log).toContain('every red is charged to open point(s) 200, 1043; suite stays red')
+    expect(result.log).toContain('1 SUITE(S) FAILED — 1 suites run — reds charged to open points 200, 1043')
   })
 
   it('does not describe a partial record as accounted-for coverage', async () => {
