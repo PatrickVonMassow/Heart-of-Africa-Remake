@@ -1155,6 +1155,10 @@ if (section('travel-panorama-capture')) {
   // Compass probe (point 90): a magenta pillar is injected due WEST of the
   // capture point for exactly this capture — seed-independent orientation
   // proof (real water shifts with each seed's dune cover).
+  // Point 523 checked the suspicion that hasPanoramaCapture short-circuits this
+  // re-capture: REFUTED at the code. panoramaCapture.ts caches ONE capture
+  // (`current`), which the maasai leave capture above holds, so nubian-village
+  // has none and the probe enters a capture really taken.
   await page.evaluate(() => { window.__panoProbeOffset = { dx: -8, dz: 0 } })
   await page.waitForTimeout(2500) // travel scene mounts, frame loop runs
   await page.evaluate(() => { delete window.__placePanorama }) // fresh capture signal

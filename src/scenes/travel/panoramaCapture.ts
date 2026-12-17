@@ -194,6 +194,7 @@ export function capturePanorama(
     void (async () => {
       try {
         const fractions: number[] = []
+        let opaque = 0
         for (let k = 0; k < CAPTURE_SECTORS; k++) {
           const buf = (await renderer.readRenderTargetPixelsAsync(
             target,
@@ -206,9 +207,13 @@ export function capturePanorama(
           const total = SECTOR_PX * SECTOR_PX
           for (let i = 0; i < total; i++) {
             if (isWaterPixel(buf[i * 4], buf[i * 4 + 1], buf[i * 4 + 2])) water++
+            if (buf[i * 4 + 3] > 200) opaque++
           }
           fractions.push(water / total)
         }
+        // Point 523: a capture that drew nothing says so instead of silently
+        // standing as a blank band.
+        if (opaque === 0) console.warn(`[panorama] EMPTY capture for ${placeId}: no opaque pixel in the band`)
         if (current && current.placeId === placeId) {
           current.waterFractions = fractions
           const w = window as unknown as Record<string, unknown>
