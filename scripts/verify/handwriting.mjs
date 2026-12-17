@@ -226,6 +226,7 @@ if (section('autoscroll')) {
     g.setJournalOpen(true)
   })
   await page.waitForTimeout(400)
+  await readyForWriting()
   await page.evaluate(() =>
     window.__game.getState().addEntry({ key: 'journal.titles.attack' }, { key: 'journal.healthPoor' }),
   )
@@ -247,7 +248,7 @@ if (section('autoscroll')) {
     scroll.bottomGap < 10 && scroll.writingVisible,
     `bottomGap ${scroll.bottomGap.toFixed(0)}px, writingVisible ${scroll.writingVisible}`,
   )
-  await shot('83-handwriting-autoscroll', { element: '.journal .entry.writing', label: 'the still-writing entry the journal scrolled to' })
+  await shot('83-handwriting-autoscroll', { element: '.journal .entry.writing', label: 'the still-writing entry the journal scrolled to', settle: false })
 }
 
 // A selected section that never executed is a FAILURE, not a quiet pass: it is
