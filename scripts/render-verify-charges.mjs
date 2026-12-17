@@ -65,7 +65,7 @@
 /** @type {RedCharge[]} */
 export const RED_CHARGES = [
   {
-    point: 1667,
+    point: 1172,
     suite: 'polish-villagers',
     backend: 'webgpu',
     featureLevel: 'compatibility',
@@ -73,7 +73,7 @@ export const RED_CHARGES = [
     why: 'Red in the first full WebGPU pass after point 1476 landed (main 9e917597d, 16.12.2026 19:30, unverified machine); absent from every earlier log. The charge dies with 1667.',
   },
   {
-    point: 1667,
+    point: 1172,
     suite: 'polish-villagers',
     backend: 'webgl',
     match: /the order at the stand can be photographed: a sender still there and a carrier already going|and both are still at the stroke, on opposite sides of the hole/i,
@@ -103,7 +103,7 @@ export const RED_CHARGES = [
     why: 'Red on WebGL 2, 24.11.2026 (feat/1396, 16ad520ad, log 2026-11-24T09-06-40-717): the same census signature, kneeling 0 of 20 figures. The charge dies with 1572.',
   },
   {
-    point: 1571,
+    point: 1187,
     suite: 'polish-villagers',
     backend: 'webgpu',
     featureLevel: 'compatibility',
@@ -111,7 +111,7 @@ export const RED_CHARGES = [
     why: 'Red on WebGPU in three polish-villagers runs of 21.11.2026, the last on main baseline e45b6baa7 (pre-existing); all 9 water points inFrame. The charge dies with 1571.',
   },
   {
-    point: 1533,
+    point: 1525,
     suite: 'polish-settlement',
     backend: 'webgpu',
     featureLevel: 'compatibility',
@@ -275,14 +275,14 @@ export const RED_CHARGES = [
     why: 'Full WebGPU polish-villagers runs on feat/1415 d3201e61c, 26.10.2026 (logs 05-21 crashed run, 06-39-00-663): red only in the long full run, green on the merge-base and in three --section=figure-micro runs. Charged to the full-run load point until it measures them. The charge dies with it.',
   },
   {
-    point: 1434,
+    point: 694,
     suite: 'polish-children',
     kind: 'check',
     match: /the children are photographed from a standpoint in the open/i,
     why: 'Full WebGL 2 run on main ac714e5cf, 23.10.2026 (log 10-51-21-476), owned by no point until filed as 1434. The charge dies with it.',
   },
   {
-    point: 1434,
+    point: 694,
     suite: 'polish-children',
     kind: 'check',
     backend: 'webgl',
@@ -291,7 +291,7 @@ export const RED_CHARGES = [
     why: 'Full WebGL 2 run on main ac714e5cf, 23.10.2026 (log 10-51-21-476), owned by no point until filed as 1434; only this measured composition, every other one stays uncovered. The charge dies with it.',
   },
   {
-    point: 1434,
+    point: 694,
     suite: 'polish-children',
     kind: 'check',
     backend: 'webgpu',
@@ -306,7 +306,7 @@ export const RED_CHARGES = [
       'composition. The charge dies with point 1434.',
   },
   {
-    point: 1434,
+    point: 694,
     suite: 'polish-children',
     kind: 'check',
     backend: 'webgpu',
@@ -318,7 +318,7 @@ export const RED_CHARGES = [
       'measured composition. The charge dies with point 1434.',
   },
   {
-    point: 1493,
+    point: 1470,
     suite: 'polish-children',
     kind: 'check',
     backend: 'webgpu',
@@ -327,7 +327,7 @@ export const RED_CHARGES = [
     why: 'Full WebGPU polish-children run on feat/680-place-life-dump a75df90ca under load, 09.11.2026 (log 12-08-14-648); --section=tag-catch ran green alone at the same head. Owned by no point until filed as 1493. The charge dies with it.',
   },
   {
-    point: 1493,
+    point: 1470,
     suite: 'polish-children',
     kind: 'check',
     backend: 'webgpu',
@@ -336,7 +336,7 @@ export const RED_CHARGES = [
     why: 'WebGPU polish-children --section=tag-catch on feat/680-place-life-dump a17e2f8e1, 09.11.2026 06:38, a run that then died (crash signed off); same catcher-hand family and section as 1493, unfixed since. The charge dies with it.',
   },
   {
-    point: 1493,
+    point: 1470,
     suite: 'polish-children',
     kind: 'check',
     backend: 'webgpu',
@@ -345,7 +345,7 @@ export const RED_CHARGES = [
     why: 'Same crashed WebGPU polish-children --section=tag-catch run on feat/680-place-life-dump a17e2f8e1, 09.11.2026 06:38; the catch beat of the same tag-catch section 1493 owns, unfixed since. The charge dies with it.',
   },
   {
-    point: 1553,
+    point: 698,
     suite: 'polish-children',
     kind: 'check',
     backend: 'webgpu',
@@ -374,7 +374,7 @@ export const RED_CHARGES = [
       + 'that branch does not touch the traveller figure. 1468 owns the reading and its bound. The charge dies with 1468.',
   },
   {
-    point: 1469,
+    point: 200,
     suite: 'touch',
     kind: 'check',
     match: /^lifting the stick stops the walk/i,
@@ -392,7 +392,7 @@ export const RED_CHARGES = [
       + 'LARGE (WebGL 2); a frame-acquisition red seen before on WebGPU. The charge dies with 1470.',
   },
   {
-    point: 1471,
+    point: 1172,
     suite: 'polish-villagers',
     kind: 'check',
     match: /^the filmed errand adult walks on between moving-capture frames 1 and 2/i,
@@ -419,7 +419,7 @@ export const RED_CHARGES = [
       + 'out (333c0c66d) — a stale expectation. The charge dies with 1217.',
   },
   {
-    point: 1654,
+    point: 285,
     suite: 'communication',
     kind: 'check',
     match: /continuous route has no browser errors/i,
@@ -963,7 +963,7 @@ export const RED_CHARGES = [
       'though the same measured failure then reads as unowned.',
   },
   {
-    point: 1585,
+    point: 1172,
     suite: 'polish-villagers',
     backend: 'webgpu',
     featureLevel: 'compatibility',
@@ -975,7 +975,7 @@ export const RED_CHARGES = [
       'ba4b100f1 (1587 branch, a knee-only change) at 06:46; 1585 owns the catch.',
   },
   {
-    point: 1585,
+    point: 1172,
     suite: 'polish-villagers',
     backend: 'webgl',
     kind: 'check',
@@ -985,7 +985,7 @@ export const RED_CHARGES = [
       '8c4566d9f (1476 branch, 16.12.2026, machine under load), green in the third; 1585 owns the catch.',
   },
   {
-    point: 1666,
+    point: 1172,
     suite: 'polish-villagers',
     backend: 'webgpu',
     featureLevel: 'compatibility',
@@ -997,7 +997,7 @@ export const RED_CHARGES = [
       'green at 8c4566d9f the same day, so intermittent and not that branch\'s.',
   },
   {
-    point: 1666,
+    point: 1172,
     suite: 'polish-villagers',
     backend: 'webgl',
     kind: 'check',
@@ -1017,7 +1017,7 @@ export const RED_CHARGES = [
       '16:45 UTC, carrying none 13.95 m on), green in the run after it, so not that branch\'s.',
   },
   {
-    point: 570,
+    point: 563,
     suite: 'polish-children',
     backend: 'webgl',
     kind: 'check',
@@ -1029,7 +1029,7 @@ export const RED_CHARGES = [
       'children genuinely regressed or the check rotates.',
   },
   {
-    point: 627,
+    point: 514,
     suite: 'world',
     backend: 'webgpu',
     featureLevel: 'compatibility',
@@ -1058,7 +1058,7 @@ export const RED_CHARGES = [
       'whose level went unrecorded — so the narrowing withdraws no charge that stands.',
   },
   {
-    point: 627,
+    point: 514,
     suite: 'world',
     backend: 'webgpu',
     featureLevel: 'compatibility',
@@ -1233,7 +1233,7 @@ export const RED_CHARGES = [
       + 'arrival hold itself.',
   },
   {
-    point: 1102,
+    point: 200,
     suite: 'polish-speech',
     kind: 'check',
     match: /^the drums were still speaking when the picture was taken/i,
@@ -1253,7 +1253,7 @@ export const RED_CHARGES = [
       + 'holds instead of on a duration.',
   },
   {
-    point: 521,
+    point: 200,
     suite: 'enrichments',
     backend: 'webgl',
     kind: 'check',
@@ -1275,69 +1275,6 @@ export const RED_CHARGES = [
       'MISSED ITS SUBJECT, and a future failure of the same frame for another reason stays a real ' +
       'red. The charge dies with point 521, which replaces the stopwatch with a wait on the ' +
       'camera actually arriving.',
-  },
-  {
-    point: 1009,
-    suite: 'benchmark',
-    backend: 'webgl',
-    kind: 'check',
-    match:
-      /^(restored: (ssaoEnabled|travelZoom|travelSpeed|seed|day)|Math\.random is the original function again)$/i,
-    why:
-      'THE WebGL 2 HALF. ' +
-      'FILED AS 1009 ON 29.08.2026, the day the six were classified. Measured in the LARGE run on ' +
-      'feat/687-roam-bound-fixes (WebGL 2) and classified with baseline-classify against the ' +
-      'merge-base 4acf6039abe0: ALL SIX are already red on the baseline, so none of them is the ' +
-      'communication rebuild\'s. Before that classification NOTHING owned them — no open point ' +
-      'named them and this table held no benchmark entry at all — so they reddened every full ' +
-      'regression with no owner, which is the one thing CLAUDE.md 7.2 forbids and the reason a ' +
-      'LARGE could not go green for any point. The defect they report is real and 1009 holds it: ' +
-      'the F8 measurement run borrows the world — a pinned seed and day, a fixed travel zoom and ' +
-      'speed, the SSAO switch, and Math.random replaced so a frame draws the same way twice — and ' +
-      'returns none of it. THIS IS THE WebGL 2 HALF OF A CHARGE THAT USED TO CARRY NO BACKEND ' +
-      'AT ALL, split into two measured halves (cross-vendor review, ' +
-      '30.08.2026, which rightly refused the earlier argument): the unscoped entry ' +
-      'used to rest on the reasoning that the restore path is plain JavaScript state and has ' +
-      'nothing to do with which renderer drew the rows — but reasoning is not a measurement, and ' +
-      'a WebGPU red would have been excused on an argument. The LARGE run of 30.08.2026 supplies ' +
-      'what was missing: all six read red on webgl/benchmark and again on webgpu/benchmark at ' +
-      'recorded featureLevel=compatibility, twice on each lane. The two WebGPU timestamp rows of ' +
-      'the same run fail for their own reasons and are NOT covered here. The charge dies with ' +
-      'the point.',
-  },
-  {
-    point: 1009,
-    suite: 'benchmark',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    kind: 'check',
-    // Math.random check struck 10.12.2026: it passed on webgpu/benchmark at main 2daa5617a.
-    match:
-      /^restored: (ssaoEnabled|travelZoom|travelSpeed|seed|day)$/i,
-    why:
-      'THE WebGPU HALF, SCOPED TO THE COMPATIBILITY LEVEL (cross-vendor review, ' +
-      '30.08.2026): one entry without a level also excused the CORE adapter the player runs and ' +
-      'a run that recorded no level at all, neither of which this evidence measured. Both ' +
-      'recorded WebGPU readings of 30.08.2026 carry featureLevel=compatibility. ' +
-      'FILED AS 1009 ON 29.08.2026, the day the six were classified. Measured in the LARGE run on ' +
-      'feat/687-roam-bound-fixes (WebGL 2) and classified with baseline-classify against the ' +
-      'merge-base 4acf6039abe0: ALL SIX are already red on the baseline, so none of them is the ' +
-      'communication rebuild\'s. Before that classification NOTHING owned them — no open point ' +
-      'named them and this table held no benchmark entry at all — so they reddened every full ' +
-      'regression with no owner, which is the one thing CLAUDE.md 7.2 forbids and the reason a ' +
-      'LARGE could not go green for any point. The defect they report is real and 1009 holds it: ' +
-      'the F8 measurement run borrows the world — a pinned seed and day, a fixed travel zoom and ' +
-      'speed, the SSAO switch, and Math.random replaced so a frame draws the same way twice — and ' +
-      'returns none of it. THIS IS THE WebGPU HALF OF A CHARGE THAT USED TO CARRY NO BACKEND ' +
-      'AT ALL, split into two measured halves (cross-vendor review, ' +
-      '30.08.2026, which rightly refused the earlier argument): the unscoped entry ' +
-      'used to rest on the reasoning that the restore path is plain JavaScript state and has ' +
-      'nothing to do with which renderer drew the rows — but reasoning is not a measurement, and ' +
-      'a WebGPU red would have been excused on an argument. The LARGE run of 30.08.2026 supplies ' +
-      'what was missing: all six read red on webgl/benchmark and again on webgpu/benchmark at ' +
-      'recorded featureLevel=compatibility, twice on each lane. The two WebGPU timestamp rows of ' +
-      'the same run fail for their own reasons and are NOT covered here. The charge dies with ' +
-      'the point.',
   },
   {
     point: 698,
@@ -1594,7 +1531,7 @@ export const RED_CHARGES = [
       'lands.',
   },
   {
-    point: 1576,
+    point: 694,
     suite: 'polish-children',
     backend: 'webgl',
     kind: 'check',
@@ -1770,7 +1707,7 @@ export const RED_CHARGES = [
       + 'section (12/12) on the same state and on main. The charge dies with point 1187.',
   },
   {
-    point: 1244,
+    point: 563,
     suite: 'polish-children',
     kind: 'check',
     match: /^frame 648-village-children\b/i,
@@ -1781,7 +1718,7 @@ export const RED_CHARGES = [
       + 'into a failed check; point 1244, split out of it, owns the framing. The charge dies with it.',
   },
   ...['polish-settlement', 'polish-villagers'].map((suite) => ({
-    point: 1197,
+    point: 1187,
     suite,
     kind: 'console',
     match: /^console error: \[ASSERT\] loom-unseen-from-plaza — hausa-village@1838110026:/i,
@@ -1791,7 +1728,7 @@ export const RED_CHARGES = [
       + 'loom-unseen-from-plaza. Pure layout, so no backend is excluded. The charge dies with point 1197.',
   })),
   {
-    point: 1203,
+    point: 951,
     suite: 'voice',
     kind: 'check',
     match: /^TTS assets recorded into the local cache\b/i,
@@ -1836,7 +1773,7 @@ export const RED_CHARGES = [
       + 'carrier was no longer on the walk once life was held, the same carrier-state timing. The charge dies with 1580.',
   },
   {
-    point: 1607,
+    point: 1187,
     suite: 'polish-villagers',
     kind: 'check',
     match: /^the river is in the captured frame, read at the projected water points$/i,
@@ -1846,7 +1783,7 @@ export const RED_CHARGES = [
       + 'this village-loom river red on both backends. The charge dies with 1607.',
   },
   {
-    point: 1266,
+    point: 1187,
     suite: 'polish-villagers',
     kind: 'check',
     match: /^from the plaza the station stands at least \d+ px tall on the screen$/i,
@@ -1880,7 +1817,7 @@ export const RED_CHARGES = [
       + 'all recorded logs; point 1267 owns the boundary read. The charge dies with point 1267.',
   },
   {
-    point: 1268,
+    point: 1119,
     suite: 'polish-children',
     kind: 'check',
     match: /^and the same child POINTS it/i,
@@ -1890,7 +1827,7 @@ export const RED_CHARGES = [
       + 'occurrence in all recorded logs; point 1268 owns the voice/arm pairing. The charge dies with point 1268.',
   },
   {
-    point: 1270,
+    point: 699,
     suite: 'polish-speech',
     backend: 'webgl',
     kind: 'check',
@@ -1903,7 +1840,7 @@ export const RED_CHARGES = [
       + '(point 1465), so the charge holds on both backends. The charge dies with point 1270.',
   },
   {
-    point: 1270,
+    point: 699,
     suite: 'polish-speech',
     backend: 'webgpu',
     featureLevel: 'compatibility',
@@ -1917,7 +1854,7 @@ export const RED_CHARGES = [
       + '(point 1465), so the charge holds on both backends. The charge dies with point 1270.',
   },
   {
-    point: 1466,
+    point: 699,
     suite: 'polish-speech',
     backend: 'webgl',
     kind: 'check',
@@ -1941,7 +1878,7 @@ export const RED_CHARGES = [
       + 'point 1472. The charge dies with point 1472.',
   },
   {
-    point: 1612,
+    point: 1435,
     suite: 'communication',
     kind: 'check',
     match: /^continuous route at [^:]+: continuous route has no browser errors — \[ASSERT\] adult-atom-lost — bambara-village: water-back\b/i,
@@ -1951,7 +1888,7 @@ export const RED_CHARGES = [
       + 'self-diagnosing; the fix moved to point 1612. The charge dies with point 1612.',
   },
   {
-    point: 1502,
+    point: 523,
     suite: 'polish-panorama',
     kind: 'check',
     match: /^the Nile shows as a water signal in the band$/i,
@@ -1993,7 +1930,7 @@ export const RED_CHARGES = [
     /^every ending resolves on a bank within the crossing deadline\b/i,
     /^the forced drive-off leaves parent and calf alive, both on a bank\b/i,
   ].map((match) => ({
-    point: 1528,
+    point: 1236,
     suite: 'wildlife',
     backend: 'webgl',
     kind: 'check',
@@ -2011,7 +1948,7 @@ export const RED_CHARGES = [
     /^the lion reaches the shielding parent first and takes it, never the calf past it \(calf-at-far-bank\)/i,
     /^the feeding lion is drawn at the body it reached, without snapping across to it \(calf-at-far-bank\)/i,
   ].map((match) => ({
-    point: 1539,
+    point: 1236,
     suite: 'enrichments',
     kind: 'check',
     match,

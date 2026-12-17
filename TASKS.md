@@ -4102,8 +4102,7 @@ put it is the mistake this line exists to stop.
   audited, found, fixed and the residual risk. Docs: quality/process point; adds a
   CLAUDE 7.1 verifiable line for the new invariant suite and updates the CLAUDE 5/7.2
   test architecture; the 172/177 disciplines. (Requested 19.07.2026 — "be
-  significantly more thorough". The "only THEN the v0.2 tag" ordering was struck
-  20.08.2026 with the gate above.)
+  significantly more thorough"; tag ordering struck 20.08.2026.)
   PILLAR-2 FINDING LOG (read phase complete, harvested 20.07.2026; full "why"
   texts in the workflow journal wf_716721d3-a95). 51 deduped findings; the
   agent-verify phase was stopped on the user's token concern — each finding is
