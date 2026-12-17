@@ -136,6 +136,7 @@ export const NON_RENDER_VERIFY = new Set([
   'run-all.mjs',
   'sphinxSilhouette.mjs', // the field Sphinx's pixel verdicts; polish-panorama hands it the pixels
   'run-digest-core.mjs', // which of a run's OUTPUT lines the caller reads; it draws nothing
+  'suite-log-core.mjs', // a suite's evidence-log path and failure echo (point 460); it draws nothing
   'run-logged-args.mjs', // pure CLI parsing and output-line caps for the logging wrapper
   'run-green-cache.mjs', // receipt lookup; starts no browser
   'large-run-wait.mjs', // process-table admission; starts no browser
