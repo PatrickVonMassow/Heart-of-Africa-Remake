@@ -4119,3 +4119,15 @@ put it is the mistake this line exists to stop.
   Test: Vitest on the suite verdict with a zero-check output.
   Source: agent finding via the findings carrier, 18.12.2026 11:22 UTC.
   Bundle: Modell & Wächter.
+- [ ] 1675. The settlement panorama band shows needle-sharp terrain spires
+  Picture check 18.12.2026 of the point-523 leave capture (`local/verify-measure/523-leave-band-{webgpu,webgl}.png`,
+  feat/523 at abee6cc95, both backends identical): the band is no longer empty, but the surroundings of
+  maasai-village render as tall, needle-thin cones (one near-centre cone fills the whole band height) that
+  read as implausible landforms to a person.
+  Final state: the cause is measured first — the capture eye height/projection versus the travel terrain's
+  vertical scale or heightfield — by comparing the band against the live travel view at the same spot on
+  both backends; then the band shows landforms a person accepts as plausible for that place.
+  Player impact: the backdrop band behind settlement edges, wherever huts do not occlude it.
+  Test: a picture check of the leave band on both backends; a pure test for whichever scale is corrected.
+  Source: agent finding via the findings carrier, 18.12.2026 13:28 UTC.
+  Bundle: Siedlungsgeometrie.
