@@ -107,6 +107,7 @@ function buildRivers(seed: number): {
   const merges: number[] = [] // point 233: 0 where a junior arm hands the junction water to its senior
   const seaFades: number[] = [] // point 234: 0 upstream → 1 at the mouth, the ribbon dissolving into the sea
   const lakeBlends: number[] = []
+  const lakeTips: number[] = []
   const floodK: number[] = [] // 1 on the Nile: its vertices ride the flood uniform
   const indices: number[] = []
   const falls: FallDef[] = []
@@ -244,6 +245,7 @@ function buildRivers(seed: number): {
       if (!plan.emitted[i]) continue
       const isOcean = rows[i].ocean
       const lakeContact = plan.lakeContact[i]
+      const lakeBlend = rows[i].lakeBlend
       if (!isOcean && !lakeContact && surf[i] < rows[i].bed - 0.05) buried++
       const a = world[Math.max(0, i - 1)]
       const b = world[Math.min(world.length - 1, i + 1)]
@@ -285,9 +287,9 @@ function buildRivers(seed: number): {
         // Foam is gated to the edges by the uv distance, so a linear bank
         // value across the interior columns only matters at each edge.
         banks.push(bankL + (bankR - bankL) * t)
-        // Fade the ribbon tip into the lake sheet at the flat contact.
-        merges.push(lakeContact ? 0.5 * (1 - rows[i].lakeBlend) * rowMerges[c] : rowMerges[c])
-        lakeBlends.push(rows[i].lakeBlend)
+        merges.push(lakeContact && lakeBlend === 0 ? 0.5 * rowMerges[c] : rowMerges[c])
+        lakeBlends.push(lakeBlend)
+        lakeTips.push(lakeContact ? lakeBlend : 0)
         seaFades.push(seaness[i])
       }
       if (plan.connected[i]) {
@@ -306,6 +308,7 @@ function buildRivers(seed: number): {
   geometry.setAttribute('flow', new THREE.BufferAttribute(new Float32Array(flows), 1))
   geometry.setAttribute('bank', new THREE.BufferAttribute(new Float32Array(banks), 1))
   geometry.setAttribute('merge', new THREE.BufferAttribute(new Float32Array(merges), 1))
+  geometry.setAttribute('lakeTip', new THREE.BufferAttribute(new Float32Array(lakeTips), 1))
   geometry.setAttribute('lakeBlend', new THREE.BufferAttribute(new Float32Array(lakeBlends), 1))
   geometry.setAttribute('seaFade', new THREE.BufferAttribute(new Float32Array(seaFades), 1))
   geometry.setAttribute('floodK', new THREE.BufferAttribute(new Float32Array(floodK), 1))
@@ -364,6 +367,9 @@ function createRiverMaterial(): THREE.MeshStandardNodeMaterial {
     // fades into the sea with no recognizable boundary.
     const seaFade = attribute('seaFade', 'float') as unknown as ReturnType<typeof float>
     const riverDetail = (attribute('lakeBlend', 'float') as unknown as ReturnType<typeof float>).oneMinus()
+    const lakeTip = attribute('lakeTip', 'float') as unknown as ReturnType<typeof float>
+    // The lake covers the tip. Start the fade late so the ribbon stays visible over the shore bed.
+    const lakeOpacity = smoothstep(float(balance.river.junction.lakeContactFadeStart), float(1), lakeTip).oneMinus()
 
 
     // Streaks elongated along the flow, scrolling downstream with the current.
@@ -422,7 +428,7 @@ function createRiverMaterial(): THREE.MeshStandardNodeMaterial {
     // Point 1243: full opacity inside the ribbon. At 0.9 a single strip let
     // 10 % sand through and two overlapping strips only 1 %, so every overlap
     // (the Khartoum confluence) read as a darker, straight-edged wedge.
-    m.opacityNode = merge.mul(seaFade.mul(sheetHere).oneMinus())
+    m.opacityNode = merge.mul(seaFade.mul(sheetHere).oneMinus()).mul(lakeOpacity)
     m.roughnessNode = foam.mul(0.6).add(0.12)
     return m
   }

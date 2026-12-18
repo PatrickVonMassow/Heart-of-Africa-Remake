@@ -966,6 +966,7 @@ interface BalanceConfig {
       widthBlendDeg: number
       narrowWidthFactor: number
       lakeContactWidthFactor: number
+      lakeContactFadeStart: number
       /** Flat reach and taper around the Lake Albert shore contacts. */
       levelRadiusDeg: number
       levelBlendDeg: number
@@ -2429,6 +2430,8 @@ export const balance: BalanceConfig = {
       widthBlendDeg: 0.36,
       narrowWidthFactor: 0.5,
       lakeContactWidthFactor: 0.5,
+      // Calibratable: carry opaque river water to the shoreline before fading the tip.
+      lakeContactFadeStart: 0.8,
       // Calibratable: taper sooner to the east to keep the drop at Murchison Falls.
       levelRadiusDeg: 0.26,
       levelBlendDeg: 0.30,

@@ -562,6 +562,30 @@ if (section('lake-albert-junction')) {
   if (await jumpBeside(page, 2.35, 31.0, name)) {
     await shot(name, { world, label: 'Lake Albert’s northern shore with the Victoria Nile inlet and White Nile outlet' })
   }
+  const flatTips = await page.evaluate(async () => {
+    const { LAKE_ALBERT_INDEX } = await import('/src/world/data/lakes.ts')
+    const geometry = window.__scenePass?.scene.getObjectByName('rivers-ribbon')?.geometry
+    const sheet = window.__rivers?.lakeInfo[LAKE_ALBERT_INDEX]?.y
+    if (!geometry?.hasAttribute('lakeTip') || sheet === undefined) return null
+    const tip = geometry.getAttribute('lakeTip')
+    const blend = geometry.getAttribute('lakeBlend')
+    const position = geometry.getAttribute('position')
+    const uv = geometry.getAttribute('uv')
+    const rows = new Set()
+    let maxStep = 0
+    let minCalm = 1
+    for (let i = 0; i < tip.count; i++) {
+      if (tip.getX(i) === 0) continue
+      rows.add(uv.getX(i))
+      maxStep = Math.max(maxStep, Math.abs(position.getY(i) - sheet))
+      minCalm = Math.min(minCalm, blend.getX(i))
+    }
+    return { rows: rows.size, maxStep, minCalm }
+  })
+  const flat = flatTips?.rows === 2 && flatTips.maxStep < 1e-5 && flatTips.minCalm === 1
+  const contactDetail = `both rendered ribbon tips meet the lake at its surface height without whitewater — ${JSON.stringify(flatTips)}`
+  console.log(`${flat ? 'PASS' : 'FAIL'}  ${contactDetail}${sections.tag()}`)
+  if (!flat) errors.push(contactDetail)
   await page.evaluate((zoom) => window.__ui.getState().setTravelZoom(zoom), ui)
 }
 
