@@ -88,13 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1672. The Bandiagara landmark lacks the village at the foot of the cliff its own clue describes
-  The clue journal text (`src/i18n/en.ts` fit entry) speaks of the settlement at the cliff foot, but the cliff builder in `src/render/landmarks.ts` draws only cliff granaries and burial places; the Dogon villages of the escarpment lie on the talus below (UNESCO World Heritage List 516).
-  Final state: a small occupied cluster stands beside the talus, clear of the socket in `src/world/forms.ts`, visibly distinct from the cliff granaries and burial places.
-  Verifiable: picture check on both backends; a unit case asserting the cluster does not overlap the socket.
-  Source: point 205 audit, 16.12.2026.
-  Bundle: Siedlungsgeometrie.
-
 - [ ] 1472. Continuous route's downstream step finds no route from a water standpoint near Bandiagara
   Source: v0.3.1 closing LARGE on aed84aa2f, WebGPU (`local/verify-logs/2026-10-30T06-59-46-060-large.log`,
   30.10.2026): communication `continuous-route` "continuous route at 8-downstream-destination: No

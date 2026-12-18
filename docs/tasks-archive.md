@@ -51712,3 +51712,10 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   Verifiable: a Vitest geometry case asserting both river contacts with the lake polygon; picture check of the junction on both backends.
   Source: point 205 audit, 16.12.2026.
   Bundle: Wetter & Wasser.
+
+- [x] 1672. The Bandiagara landmark lacks the village at the foot of the cliff its own clue describes
+  The clue journal text (`src/i18n/en.ts` fit entry) speaks of the settlement at the cliff foot, but the cliff builder in `src/render/landmarks.ts` draws only cliff granaries and burial places; the Dogon villages of the escarpment lie on the talus below (UNESCO World Heritage List 516).
+  Final state: a small occupied cluster stands beside the talus, clear of the socket in `src/world/forms.ts`, visibly distinct from the cliff granaries and burial places.
+  Verifiable: picture check on both backends; a unit case asserting the cluster does not overlap the socket.
+  Source: point 205 audit, 16.12.2026.
+  Bundle: Siedlungsgeometrie.
