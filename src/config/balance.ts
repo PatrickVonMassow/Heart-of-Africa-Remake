@@ -2590,9 +2590,10 @@ export const balance: BalanceConfig = {
   panoramaCapture: {
     // Longest frame gap from the leave capture through the enter (point 548).
     // Measured 18.12.2026 on the container host, section runs: WebGPU 5017 and
-    // 5050 ms (the cold capture), WebGL 2 5083 ms (the settlement mount; capture
-    // 2933 ms). 6 s keeps ~18 % headroom over that host and still catches a growth.
-    enterStallBudgetMs: 6000, // calibratable, debug-editable
+    // 5050 ms (the cold capture; 4900 after), WebGL 2 5083 and 5483 ms (the
+    // settlement mount; capture ~3 s). 6.5 s keeps ~19 % headroom over the worst
+    // reading on that host and still catches a growth.
+    enterStallBudgetMs: 6500, // calibratable, debug-editable
   },
   shadowCasterRange: {
     // groundReach of the zoom-1 follow camera (42 up, 24 back, fov 50): ~35

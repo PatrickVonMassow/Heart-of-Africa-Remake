@@ -11,6 +11,7 @@ import { judgeFootingSeries, judgePitchSeries, MIN_SLOPED_SAMPLES } from './foot
 import { judgeStanceSlip } from './stanceSlip.mjs'
 import { judgeFlickerSeries } from './flickerSeries.mjs'
 import sharp from 'sharp'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { HEAD_MIN_ROWS, judgeSkylineHead, judgeTravelSphinx } from './sphinxSilhouette.mjs'
 import { compassVerdict, leaveCaptureVerdict, nileVerdict } from './panorama-capture-verdict.mjs'
 import { section, check, probeSilhouetteFooting, page, frame, nextFrames, stepUntil, goToPlace, finishPolishSuite } from './_polish.mjs'
@@ -1155,8 +1156,13 @@ if (section('travel-panorama-capture')) {
       let opaque = 0
       const total = data.length / 4
       for (let i = 0; i < total; i++) if (data[i * 4 + 3] > 200) opaque++
-      return { frac: opaque / total, opaqueAny: any / (all.length / 4) }
+      return { frac: opaque / total, opaqueAny: any / (all.length / 4), url }
     })
+    // Point 523: keep the leave band as a picture for the eye, not only a number.
+    if (leaveBand?.url) {
+      mkdirSync('local/verify-measure', { recursive: true })
+      writeFileSync(`local/verify-measure/523-leave-band-${VERIFY_GL}.png`, Buffer.from(leaveBand.url.split(',')[1], 'base64'))
+    }
     // Point 387 — red on `main` at "bottom-quarter opaque 0.000", i.e. NOTHING
     // opaque in the band at all. VERDICT: the PRODUCT was wrong, and neither the
     // bar nor the staging. The band really was empty: point 545 found the shot
