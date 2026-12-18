@@ -403,11 +403,11 @@ describe('a command line that would run nothing or the wrong thing is refused (p
 
   // The real entrypoints, end to end: each answers before the ladder, a log or a build.
   const script = (name) => fileURLToPath(new URL(`./${name}`, import.meta.url))
-  const run = (name, args) => spawnSync(process.execPath, [script(name), ...args], { encoding: 'utf8', timeout: 20_000 })
+  const run = (name, args) => spawnSync(process.execPath, [script(name), ...args], { encoding: 'utf8', timeout: 20_000, windowsHide: true })
 
   it('run-all.mjs: an empty backend pass never exits 0, even with a hand-set pass env (round 3)', () => {
     const env = { ...process.env, RVA_RAN_BOTH: '1', RVA_SKIP_PREFLIGHT: '1', RVA_WEBGL_COVERED: '1', RVA_LADDER_ASKED: '1', VERIFY_GL: 'webgpu' }
-    const pass = spawnSync(process.execPath, [script('run-all.mjs'), 'large', 'build', '--on-load=off'], { encoding: 'utf8', timeout: 20_000, env })
+    const pass = spawnSync(process.execPath, [script('run-all.mjs'), 'large', 'build', '--on-load=off'], { encoding: 'utf8', timeout: 20_000, env, windowsHide: true })
     expect(pass.status).toBe(EXIT_EMPTY_PASS)
     expect(pass.stdout).not.toMatch(/ALL GREEN/)
   })
