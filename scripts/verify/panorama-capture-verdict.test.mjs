@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compassVerdict, leaveCaptureVerdict } from './panorama-capture-verdict.mjs'
+import { compassVerdict, leaveCaptureVerdict, nileVerdict } from './panorama-capture-verdict.mjs'
 
 describe('leave-capture verdict', () => {
   it('fails an all-transparent capture as EMPTY, not as a threshold miss', () => {
@@ -37,5 +37,22 @@ describe('compass verdict', () => {
   })
   it('fails a probe that shows on both sides', () => {
     expect(compassVerdict(5000, 4000).ok).toBe(false)
+  })
+})
+
+describe('Nile water verdict (point 1502)', () => {
+  it('passes the lowest recorded real capture with margin', () => {
+    expect(nileVerdict([0.001, 0, 0.0002, 0.0016]).ok).toBe(true)
+  })
+  it('passes a typical capture', () => {
+    expect(nileVerdict([0.0054, 0, 0.0011, 0.0016]).ok).toBe(true)
+  })
+  it('fails the all-zero signature by name', () => {
+    const v = nileVerdict([0, 0, 0, 0])
+    expect(v.ok).toBe(false)
+    expect(v.detail).toMatch(/^NO WATER/)
+  })
+  it('fails a missing capture', () => {
+    expect(nileVerdict(null).ok).toBe(false)
   })
 })

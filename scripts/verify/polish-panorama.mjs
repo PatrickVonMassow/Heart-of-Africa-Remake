@@ -12,7 +12,7 @@ import { judgeStanceSlip } from './stanceSlip.mjs'
 import { judgeFlickerSeries } from './flickerSeries.mjs'
 import sharp from 'sharp'
 import { HEAD_MIN_ROWS, judgeSkylineHead, judgeTravelSphinx } from './sphinxSilhouette.mjs'
-import { compassVerdict, leaveCaptureVerdict } from './panorama-capture-verdict.mjs'
+import { compassVerdict, leaveCaptureVerdict, nileVerdict } from './panorama-capture-verdict.mjs'
 import { section, check, probeSilhouetteFooting, page, frame, nextFrames, stepUntil, goToPlace, finishPolishSuite } from './_polish.mjs'
 
 // --- Field Sphinx pixel layers (work-order point 315) ---------------------------
@@ -1188,16 +1188,11 @@ if (section('travel-panorama-capture')) {
   // pixels overall with one leading sector (no sector is required to be dry;
   // which way the river bends around the village depends on the run's
   // camera height over the bank dunes — the geography itself is fixed).
-  const total = f ? f.reduce((a, b) => a + b, 0) : 0
-  const max = f ? Math.max(...f) : 0
-  const min = f ? Math.min(...f) : 1
   // Water present with a leading sector; the strict east-west proof lives in
-  // the rendered-pixel check below.
-  check(
-    'the Nile shows as a water signal in the band',
-    !!f && total > 0.003 && max > total * 0.3 && min >= 0,
-    `sectors ${f ? f.map((x) => x.toFixed(4)).join('/') : 'n/a'}`,
-  )
+  // the rendered-pixel check below. Point 1502: the bar is calibrated from
+  // recorded totals and an all-zero band fails by name (nileVerdict).
+  const nile = nileVerdict(f)
+  check('the Nile shows as a water signal in the band', nile.ok, nile.detail)
   await page.evaluate(() => { const p = window.__placePlayer; p.x = 0; p.z = 0; p.yaw = 0; p.pitch = 0.02 })
   await page.waitForTimeout(700)
   await frame('99-travel-panorama', { place: 'nubian-village', label: 'the surroundings panorama' })
