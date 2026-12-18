@@ -631,7 +631,7 @@ function buildEventContext(
   // The current region's predator roster (point 208 A3): the event system fires
   // a predator attack only where that species actually roams.
   const regionPredators = REGION_PREDATORS[regionAt(lat, lon)] ?? []
-  return { terrain, inWater, nearWaterfall, wetland, protectedByFriends, regionPredators, equipment: s.equipment }
+  return { terrain, lat, lon, inWater, nearWaterfall, wetland, protectedByFriends, regionPredators, equipment: s.equipment }
 }
 
 let nextEntryId = 2

@@ -1482,7 +1482,7 @@ function spawnChunk(herds: Record<Species, Animal[]>, ccx: number, ccz: number, 
         const z = az + (hash(ccx, ccz, 31 + i * 2, seed) - 0.5) * 8
         const cll = worldToLatLon(x, z)
         const ct = sampleTerrain(cll.lat, cll.lon, seed)
-        if (!crocodileAllowedAt(ct.type)) continue
+        if (!crocodileAllowedAt(ct.type, cll.lat, cll.lon)) continue
         // Anchor to the RENDERED water sheet, not the carved bed (point 187 —
         // the point-152 class): the hidden pose offsets from a.y so only the eye
         // knobs break the surface; anchored to the bed the whole crocodile sat
@@ -4227,7 +4227,7 @@ function Herds() {
       // a crocodile's home is a water cell and nothing else (crocodileAllowedAt).
       const isWaterAt = (x: number, z: number): boolean => {
         const ll = worldToLatLon(x, z)
-        return crocodileAllowedAt(sampleTerrain(ll.lat, ll.lon, seed).type)
+        return crocodileAllowedAt(sampleTerrain(ll.lat, ll.lon, seed).type, ll.lat, ll.lon)
       }
       // Re-seat a crocodile that just moved onto the DRAWN water sheet at its
       // new spot (the same derivation the resting re-anchor uses — never the
@@ -4280,7 +4280,7 @@ function Herds() {
         // a lunging/gripping croc is left to its working attack, never relocated.
         if (!c.lunge) {
           const cll = worldToLatLon(c.x, c.z)
-          if (crocodileNeedsReanchor(sampleTerrain(cll.lat, cll.lon, seed).type)) {
+          if (crocodileNeedsReanchor(sampleTerrain(cll.lat, cll.lon, seed).type, cll.lat, cll.lon)) {
             const w = findWaterNear(c.x, c.z, seed)
             if (w) {
               c.x = w.x

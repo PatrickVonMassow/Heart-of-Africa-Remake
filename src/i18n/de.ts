@@ -813,6 +813,7 @@ export const de: Strings = {
     crocDragSeconds: 'Krokodil: Zieh-Deadline (s)',
     crocGripSeconds: 'Krokodil: Griff-Deadline (s)',
     crocDriveOffRest: 'Krokodil: Ruhe nach Vertreiben (s)',
+    crocEstuaryReach: 'Krokodil: Ästuar-Reichweite vor einer Mündung (°)',
     huntLeaveOvertime: 'Jagd: Abzugs-Überzeit (s)',
     waterCrossMax: 'Wasser-Querung: max. Breite',
     waterCrossChance: 'Wasser-Querung: Chance',

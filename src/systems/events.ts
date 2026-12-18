@@ -7,6 +7,7 @@
 // wherever the rifle does not.
 
 import { balance } from '../config/balance'
+import { crocodileHabitatAt } from '../world/crocodileHabitat'
 import type { EquipmentId } from '../state/store'
 
 export type EventKind =
@@ -31,6 +32,10 @@ export const EVENT_KINDS: EventKind[] = [
 
 export interface EventContext {
   terrain: string
+  /** The expedition's position (point 1670): the crocodile event asks the
+   *  shared, coordinate-aware habitat predicate (estuary vs open ocean). */
+  lat: number
+  lon: number
   inWater: boolean
   nearWaterfall: boolean
   /** Jungle or close to a river/lake: fever country (design.md §14). */
@@ -104,7 +109,9 @@ export function eventChance(kind: EventKind, ctx: EventContext): number {
     case 'robberAttack':
       return !ctx.inWater ? r.robberAttack * weaponProtection(ctx) : 0
     case 'crocodileAttack': {
-      if (!ctx.inWater) return 0
+      // The same habitat rule as the drawn ambush (point 1670): rivers, lakes
+      // and estuaries — never the open ocean.
+      if (!crocodileHabitatAt(ctx.terrain, ctx.lat, ctx.lon)) return 0
       // Crocodiles strike swimmers; a canoe cuts the risk sharply. The rifle
       // only works from the canoe (otherwise wet) and is then the best guard;
       // the machete helps wherever the rifle does not — including from the

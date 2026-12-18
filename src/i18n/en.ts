@@ -813,6 +813,7 @@ export const en: Strings = {
     crocDragSeconds: 'Crocodile: drag deadline (s)',
     crocGripSeconds: 'Crocodile: grip deadline (s)',
     crocDriveOffRest: 'Crocodile: rest after being driven off (s)',
+    crocEstuaryReach: 'Crocodile: estuary reach off a sea mouth (°)',
     huntLeaveOvertime: 'Hunt: walk-off overtime (s)',
     waterCrossMax: 'Water crossing: max width',
     waterCrossChance: 'Water crossing: chance',

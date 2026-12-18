@@ -6,6 +6,7 @@ import type { RegionId } from '../../world/geo'
 import { vultureLandedBox, vultureLandedCorners } from '../../render/vultureShape'
 import { nileFloodAt, okavangoFloodAt } from '../../systems/season'
 import { NATURAL_SITES } from '../../world/data/landmarks'
+import { crocodileHabitatAt } from '../../world/crocodileHabitat'
 
 // Heading convention across the wildlife sim: a heading `h` points in the
 // direction `(sin h, cos h)` in world (x, z), so `Math.atan2(dx, dz)` yields the
@@ -1742,17 +1743,19 @@ export function grassFireEligible(zone: string, wetness: number): boolean {
  * and lake — the Nile through Egypt and Sudan, the Niger and Senegal, the
  * Congo basin, the eastern lakes and the Zambezi south. Every region carries
  * such water, so the region list is complete; the REAL restriction is the
- * water itself — a crocodile lives only IN river/lake water (leaving it only
- * for the brief ambush burst onto the bank), never in the waterless desert
+ * water itself — a crocodile lives only IN river/lake water or a sea mouth's
+ * estuary (crocodileHabitatAt, point 1670; leaving it only for the brief
+ * ambush burst onto the bank), never in the waterless desert
  * (which has no water cells).
  */
 export const CROCODILE_REGIONS = ['north', 'west', 'central', 'east', 'south'] as const
 
-/** Where a crocodile may exist (point 130): river/lake water only — its home
- *  (the §19.5 no-standing-in-water rule exempts it like the flamingos), and
- *  never the open ocean. */
-export function crocodileAllowedAt(terrain: string): boolean {
-  return terrain === 'water'
+/** Where a crocodile may exist (point 130): its home water (the §19.5
+ *  no-standing-in-water rule exempts it like the flamingos) — the shared
+ *  habitat predicate the random event uses too (point 1670): river/lake water
+ *  and a sea mouth's estuary, never the open ocean. */
+export function crocodileAllowedAt(terrain: string, lat: number, lon: number): boolean {
+  return crocodileHabitatAt(terrain, lat, lon)
 }
 
 /**

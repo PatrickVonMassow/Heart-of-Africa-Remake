@@ -7,6 +7,8 @@ import { weaponProtection, eventChance, resolveEvent, rollEvent, type EventConte
 
 const ctx = (over: Partial<EventContext> = {}): EventContext => ({
   terrain: 'savanna',
+  lat: 0,
+  lon: 20,
   inWater: false,
   nearWaterfall: false,
   wetland: false,
