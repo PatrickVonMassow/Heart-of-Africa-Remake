@@ -1888,16 +1888,6 @@ export const RED_CHARGES = [
       + 'self-diagnosing; the fix moved to point 1612. The charge dies with point 1612.',
   },
   {
-    point: 523,
-    suite: 'polish-panorama',
-    kind: 'check',
-    match: /^the Nile shows as a water signal in the band$/i,
-    why:
-      'MEASURED 11.11.2026 on WebGPU, main fe6570d: the whole pass read sectors 0.0010/0.0000/0.0002/0.0016 '
-      + '(total 0.0028 < 0.003) while --section=travel-panorama-capture passed it on the same tree minutes later; '
-      + 'the threshold sits on the capture\'s spread. Filed as point 1502. The charge dies with point 1502.',
-  },
-  {
     point: 1517,
     suite: 'enrichments',
     kind: 'check',
