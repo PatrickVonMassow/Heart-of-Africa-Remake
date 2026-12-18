@@ -662,6 +662,72 @@ export function buildCliffDwellings(): THREE.BufferGeometry {
     hut.translate(x, y + h / 2, -0.05 + (y > 1 ? -0.14 : 0))
     parts.push(tint(hut, '#c49a6b', 0.09, 4810 + i))
   })
+  parts.push(buildTalusVillage())
+  return merge(parts)
+}
+
+/** Flat-roofed banco houses on the talus, [x, z, width, depth, height]. */
+const TALUS_HOUSES: ReadonlyArray<readonly [number, number, number, number, number]> = [
+  [1.42, 0.32, 0.34, 0.28, 0.24],
+  [1.98, 0.5, 0.3, 0.3, 0.27],
+  [1.5, 1.08, 0.32, 0.26, 0.23],
+  [2.08, 1.12, 0.28, 0.3, 0.25],
+  [-1.4, 0.38, 0.32, 0.28, 0.25],
+  [-2.0, 0.62, 0.3, 0.28, 0.23],
+]
+/** Thatch-capped round granaries between the houses, [x, z]. */
+const TALUS_GRANARIES: ReadonlyArray<readonly [number, number]> = [
+  [1.74, 0.78],
+  [1.28, 0.74],
+  [2.24, 0.82],
+  [-1.72, 0.95],
+]
+/** The village's open shelter (toguna) and the hearth whose smoke shows it lived in. */
+const TALUS_TOGUNA: readonly [number, number] = [-1.5, 1.2]
+const TALUS_HEARTH: readonly [number, number] = [1.76, 0.28]
+
+/** Bandiagara: the occupied Dogon village on the talus at the cliff foot
+ *  (UNESCO WHL 516) — beside the talus socket on both flanks, never on it.
+ *  Darker banco walls, conical thatch caps and a hearth smoke set it apart
+ *  from the pale flat boxes of the cliff granaries and burial niches. */
+export function buildTalusVillage(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = []
+  TALUS_HOUSES.forEach(([x, z, w, d, h], i) => {
+    const house = new THREE.BoxGeometry(w, h, d)
+    house.translate(x, h / 2, z)
+    parts.push(tint(house, '#8a5a3c', 0.1, 4830 + i))
+    // Roof lip: a thin darker slab overhanging the walls.
+    const roof = new THREE.BoxGeometry(w + 0.04, 0.03, d + 0.04)
+    roof.translate(x, h + 0.015, z)
+    parts.push(tint(roof, '#5e3f2b', 0.08, 4840 + i))
+  })
+  TALUS_GRANARIES.forEach(([x, z], i) => {
+    const body = new THREE.CylinderGeometry(0.085, 0.095, 0.24, 8)
+    body.translate(x, 0.12, z)
+    parts.push(tint(body, '#94623f', 0.1, 4850 + i))
+    const cap = new THREE.ConeGeometry(0.13, 0.17, 8)
+    cap.translate(x, 0.24 + 0.085, z)
+    parts.push(tint(cap, '#8c8160', 0.1, 4856 + i))
+  })
+  // Toguna: six squat posts under a thick, low thatch roof.
+  const [tx, tz] = TALUS_TOGUNA
+  for (let i = 0; i < 6; i++) {
+    const post = new THREE.BoxGeometry(0.05, 0.14, 0.05)
+    post.translate(tx - 0.16 + (i % 3) * 0.16, 0.07, tz - 0.08 + Math.floor(i / 3) * 0.16)
+    parts.push(tint(post, '#6b4a33', 0.08, 4862 + i))
+  }
+  const thatch = new THREE.BoxGeometry(0.46, 0.09, 0.3)
+  thatch.translate(tx, 0.185, tz)
+  parts.push(tint(thatch, '#7f765a', 0.1, 4868))
+  // Hearth: a dark fire ring and an opaque pale smoke wisp (tone, not alpha).
+  const [hx, hz] = TALUS_HEARTH
+  const ring = new THREE.CylinderGeometry(0.07, 0.07, 0.03, 8)
+  ring.translate(hx, 0.015, hz)
+  parts.push(tint(ring, '#2f2620', 0.06, 4870))
+  const smoke = new THREE.ConeGeometry(0.07, 0.4, 6)
+  smoke.rotateX(Math.PI) // opening upward
+  smoke.translate(hx + 0.03, 0.26, hz)
+  parts.push(tint(smoke, '#bdb8b1', 0.05, 4871))
   return merge(parts)
 }
 
