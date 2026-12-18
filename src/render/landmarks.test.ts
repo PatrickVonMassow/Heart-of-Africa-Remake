@@ -24,6 +24,7 @@ import {
   GONDAR_PARAPET,
   GONDAR_TOWER_HEIGHTS,
   buildCliffDwellings,
+  buildTalusVillage,
   buildCrater,
   buildVolcano,
   buildDelta,
@@ -32,6 +33,7 @@ import {
   buildTableMountain,
 } from './landmarks'
 import { SPHINX_FORM } from '../config/balance'
+import { buildSocketBlock } from '../scenes/travel/talusSocketGeometry'
 
 const BUILDERS = {
   buildMeroePyramids,
@@ -398,5 +400,39 @@ describe('landmark builders', () => {
     for (let i = 0; i < pos.count; i++) if (pos.getY(i) > b.max.y - 2.5) plateau++
     expect(plateau).toBeGreaterThan(12)
     geo.dispose()
+  })
+})
+
+describe('Bandiagara talus village', () => {
+  it('stands on the talus in front of the cliff, clear of the talus socket on both flanks', () => {
+    const socket = buildSocketBlock()
+    socket.computeBoundingBox()
+    const sb = socket.boundingBox!
+    const margin = 0.15 // walking room between the socket and the nearest wall
+    const village = buildTalusVillage()
+    const pos = village.attributes.position
+    let east = 0
+    let west = 0
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i)
+      const z = pos.getZ(i)
+      const insideSocket = x > sb.min.x - margin && x < sb.max.x + margin && z > sb.min.z - margin && z < sb.max.z + margin
+      expect(insideSocket, `vertex ${i} at (${x.toFixed(2)}, ${z.toFixed(2)})`).toBe(false)
+      expect(z, 'in front of the cliff foot, on the talus').toBeGreaterThan(0)
+      if (x > 0) east++
+      else west++
+    }
+    expect(east).toBeGreaterThan(0)
+    expect(west).toBeGreaterThan(0)
+    socket.dispose()
+    village.dispose()
+  })
+
+  it('is part of the drawn Bandiagara landmark', () => {
+    const village = buildTalusVillage()
+    const cliff = buildCliffDwellings()
+    expect(cliff.attributes.position.count).toBeGreaterThan(village.attributes.position.count)
+    village.dispose()
+    cliff.dispose()
   })
 })

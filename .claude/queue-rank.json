@@ -462,12 +462,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1669": {
-      "at": "2026-12-16T23:05:32.674Z",
-      "why": "Audit-Befund aus 205 ohne Blockadewirkung; hinter die bestehende Reihenfolge, Nutzer kann vorziehen",
-      "origin": "machine",
-      "place": "last"
-    },
     "1671": {
       "at": "2026-12-16T23:05:33.961Z",
       "why": "Audit-Befund aus 205 ohne Blockadewirkung; hinter die bestehende Reihenfolge, Nutzer kann vorziehen",
@@ -513,7 +507,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-18T18:48:59.557Z",
+    "at": "2026-12-18T21:23:23.930Z",
     "points": [
       184,
       200,
@@ -608,7 +602,6 @@
       1660,
       1662,
       1665,
-      1669,
       1671,
       1672,
       1674,
