@@ -503,10 +503,23 @@
       "why": "unowned-red owner without player impact; behind the visible defects is right",
       "origin": "machine",
       "place": "last"
+    },
+    "1677": {
+      "at": "2026-12-18T18:11:16.550Z",
+      "why": "visual river-mouth polish; no communication or blocker weight, so last is right",
+      "origin": "machine",
+      "place": "last"
     }
   },
+  "boundary": {
+    "at": "2026-08-21T00:55:14.962Z",
+    "points": [
+      733
+    ],
+    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
+  },
   "settled": {
-    "at": "2026-12-18T17:13:58.732Z",
+    "at": "2026-12-18T18:11:16.554Z",
     "points": [
       184,
       200,
@@ -606,14 +619,9 @@
       1671,
       1672,
       1674,
-      1675
+      1675,
+      1676,
+      1677
     ]
-  },
-  "boundary": {
-    "at": "2026-08-21T00:55:14.962Z",
-    "points": [
-      733
-    ],
-    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   }
 }
