@@ -9,7 +9,7 @@ import { sectionGate } from './sections.mjs'
 import { captureFrame, waitForSceneReady } from './frameSubject.mjs'
 import { installTtsCache } from './ttsCache.mjs'
 import { communicationDriver, bankCycleSeconds, followBankTeaching, bankTeachingOrder, observeBankCall, faceWalkingChief, followInvitation } from './communicationDriver.mjs'
-import { riverBankRoute, routeFrameProgress } from './communicationRouteCore.mjs'
+import { riverBankRoute, routeFrameProgress, socketStands } from './communicationRouteCore.mjs'
 import { installCommunicationCapture, startAudioWindow, saveAudioWindow } from './communicationCapture.mjs'
 import { verifiedBase } from './server-stamp.mjs'
 
@@ -786,7 +786,18 @@ try {
       return { ...latLonToWorld(p.lat, p.lon), baseY: Math.max(0.2, sampleTerrain(p.lat, p.lon, window.__game.getState().seed).height) }
     }, socket)
     // Stand in front of the sloped relief, clear of the block and within fit reach.
-    await d.travelTo({ x: socketWorld.x, z: socketWorld.z + 2.5 }, 0.15)
+    // The talus dressing is drawn per seed, so a fixed spot can carry a trunk
+    // (about 3 % of seeds: then no route reached it, point 1472); a player stops
+    // beside it instead. Arriving on swimmable floodplain water is ordinary.
+    const stand = await d.read(async ({ socketWorld, stands }) => {
+      const { collidableFloraNear } = await import('/src/scenes/travel/TravelScene.tsx')
+      const { collidableAnimalsNear } = await import('/src/scenes/travel/wildlifeCollision.ts')
+      const { clearStand } = await import('/scripts/verify/communicationRouteCore.mjs')
+      const seed = window.__game.getState().seed
+      return clearStand(stands, [...collidableFloraNear(socketWorld.x, socketWorld.z, seed, 4), ...collidableAnimalsNear(socketWorld.x, socketWorld.z, 4)])
+    }, { socketWorld, stands: socketStands(socketWorld, 2.5, await d.read(() => window.__balance.digRadius)) })
+    assert(stand, `No clear stand in front of the socket: ${JSON.stringify(socketWorld)}`)
+    await d.travelTo(stand, 0.15)
     await d.close()
     // At the closest player zoom the block's crown lies above the picture; a
     // player scrolls out until crown and socket face are both in view.

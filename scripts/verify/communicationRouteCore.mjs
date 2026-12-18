@@ -49,3 +49,27 @@ export function nearbyTeachingCrowd(at) {
   if (window.__chief) crowd.push(window.__chief)
   return crowd.filter((p) => Math.hypot(p.x - at.x, p.z - at.z) < 5).map(({ x, z }) => ({ x, z }))
 }
+
+/** The first stand spot no trunk or resting animal occupies. Dressing is drawn
+ * per seed, so a fixed spot can fall on a tree; a player stops beside it.
+ * Colliders are [x, z, r]; each clearance is the mover's room beyond r, the
+ * roomier one tried over all candidates first. */
+export function clearStand(candidates, colliders, clearances = [1, 0.7]) {
+  for (const clearance of clearances) {
+    const free = candidates.find((c) => colliders.every(([x, z, r]) => Math.hypot(c.x - x, c.z - z) > r + clearance))
+    if (free) return free
+  }
+  return null
+}
+
+/** Stand spots in front of (south of) a socket, nearest the preferred one first,
+ * all within `reach` of the socket. */
+export function socketStands(socket, ahead = 2.5, reach = 3) {
+  const out = []
+  for (const dz of [ahead, ahead - 0.4, ahead - 0.8]) {
+    for (const dx of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2]) {
+      if (Math.hypot(dx, dz) < reach - 0.2) out.push({ x: socket.x + dx, z: socket.z + dz })
+    }
+  }
+  return out
+}
