@@ -19,3 +19,14 @@ export function riverHalfWidthAt(lat: number, lon: number): number {
   const t = Math.max(0, Math.min(1, (Math.hypot(dLat, dLon) - narrowRadiusDeg) / widthBlendDeg))
   return RIVER_WIDTH_DEG * (narrowWidthFactor + (1 - narrowWidthFactor) * t * t * (3 - 2 * t))
 }
+
+/** Weight of the flat channel bed and water surface at Lake Albert's northern shore. */
+export function lakeAlbertJunctionBlend(lat: number, lon: number): number {
+  const { lakeAlbertNorthernJunction, levelRadiusDeg, levelBlendDeg, levelLongitudeScale } = balance.river.junction
+  const dLat = lat - lakeAlbertNorthernJunction.lat
+  const dLon = (lon - lakeAlbertNorthernJunction.lon) * levelLongitudeScale
+  const outer = levelRadiusDeg + levelBlendDeg
+  if (Math.abs(dLat) >= outer || Math.abs(dLon) >= outer) return 0
+  const t = Math.max(0, Math.min(1, (outer - Math.hypot(dLat, dLon)) / levelBlendDeg))
+  return t * t * (3 - 2 * t)
+}

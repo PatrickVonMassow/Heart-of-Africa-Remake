@@ -8,13 +8,13 @@
 // the ribbons are built from: at confluences and bends more than one ribbon
 // stretch can cover a point, and the floater clears the highest of them.
 
-import { LAKES } from '../../world/data/lakes'
+import { LAKE_ALBERT_INDEX, LAKES } from '../../world/data/lakes'
 import { RIVERS_DATA, type RiverDef } from '../../world/data/rivers'
 import { lakeIndexAt } from '../../world/hydro'
 import { AXIS_STEP_DEG, densifyRiverAxis } from '../../world/riverProfile'
 import { coastDistance } from '../../world/geoIndex'
 import { sampleTerrain } from '../../world/terrain'
-import { RIVER_WIDTH_DEG, riverHalfWidthAt } from '../../world/riverWidth'
+import { lakeAlbertJunctionBlend, RIVER_WIDTH_DEG, riverHalfWidthAt } from '../../world/riverWidth'
 
 /** River surfaces (and a floater's local-bed floor) sit this far above the
  *  carved bed (ribbon lift); lake sheets use LAKE_LIFT. */
@@ -207,6 +207,8 @@ interface AxisRow {
   ocean: boolean
   /** The axis sample lies inside a lake polygon, just beneath the lake sheet. */
   lake: boolean
+  /** Water settles to lake level and loses foam and ripple at the contacts. */
+  lakeBlend: number
 }
 
 // Point 234 — smooth river↔water-body transitions. An axis row that lies
@@ -296,13 +298,21 @@ export function riverAxisRows(river: RiverDef, seed: number): AxisRow[] {
     if (ocean) surf = SEA_MERGE_Y
     else if (li >= 0) surf = Math.max(-0.05, lakeSurfaceY(li, seed) - LAKE_UNDERLAP)
     else surf = ribbonRowSurfaceAt(pts, i, seed)
-    return { lat: p.lat, lon: p.lon, surf, bed: s.height, ocean, lake: !ocean && li >= 0 }
+    const lakeBlend = river.id === 'white-nile' && !ocean ? lakeAlbertJunctionBlend(p.lat, p.lon) : 0
+    return { lat: p.lat, lon: p.lon, surf, bed: s.height, ocean, lake: !ocean && li >= 0, lakeBlend }
   })
-  const smoothed = smoothRowsDownstream(
-    rows.map((r) => r.surf),
-    rows.map((r) => r.ocean || r.lake),
-  )
-  for (let i = 0; i < rows.length; i++) rows[i].surf = smoothed[i]
+  const baseSurf = rows.map((r) => r.surf)
+  const smoothed = smoothRowsDownstream(baseSurf, rows.map((r) => r.ocean || r.lake))
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]
+    row.surf = smoothed[i]
+    // The outlet's downstream relief must not lift the contact in the smoothing pass.
+    if (row.lakeBlend === 1) row.surf = lakeSurfaceY(LAKE_ALBERT_INDEX, seed)
+    else if (row.lakeBlend > 0) {
+      const sheet = lakeSurfaceY(LAKE_ALBERT_INDEX, seed)
+      row.surf = Math.max(row.surf + (sheet - row.surf) * row.lakeBlend, baseSurf[i])
+    }
+  }
   return rows
 }
 

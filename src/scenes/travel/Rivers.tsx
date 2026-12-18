@@ -105,6 +105,7 @@ function buildRivers(seed: number): {
   const banks: number[] = []
   const merges: number[] = [] // point 233: 0 where a junior arm hands the junction water to its senior
   const seaFades: number[] = [] // point 234: 0 upstream → 1 at the mouth, the ribbon dissolving into the sea
+  const lakeBlends: number[] = []
   const floodK: number[] = [] // 1 on the Nile: its vertices ride the flood uniform
   const indices: number[] = []
   const falls: FallDef[] = []
@@ -281,9 +282,9 @@ function buildRivers(seed: number): {
         // Foam is gated to the edges by the uv distance, so a linear bank
         // value across the interior columns only matters at each edge.
         banks.push(bankL + (bankR - bankL) * t)
-        // The narrow end sits under the lake sheet. Retain some opacity at
-        // the tip so the final reach still reads as water up to the shoreline.
-        merges.push(lakeContact ? 0.5 * rowMerges[c] : rowMerges[c])
+        // Fade the ribbon tip into the lake sheet at the flat contact.
+        merges.push(lakeContact ? 0.5 * (1 - rows[i].lakeBlend) * rowMerges[c] : rowMerges[c])
+        lakeBlends.push(rows[i].lakeBlend)
         seaFades.push(seaness[i])
       }
       if (plan.connected[i]) {
@@ -302,6 +303,7 @@ function buildRivers(seed: number): {
   geometry.setAttribute('flow', new THREE.BufferAttribute(new Float32Array(flows), 1))
   geometry.setAttribute('bank', new THREE.BufferAttribute(new Float32Array(banks), 1))
   geometry.setAttribute('merge', new THREE.BufferAttribute(new Float32Array(merges), 1))
+  geometry.setAttribute('lakeBlend', new THREE.BufferAttribute(new Float32Array(lakeBlends), 1))
   geometry.setAttribute('seaFade', new THREE.BufferAttribute(new Float32Array(seaFades), 1))
   geometry.setAttribute('floodK', new THREE.BufferAttribute(new Float32Array(floodK), 1))
   geometry.setIndex(indices)
@@ -358,6 +360,7 @@ function createRiverMaterial(): THREE.MeshStandardNodeMaterial {
     // the sea sheet's nearshore tone and its opacity dissolves, so the river
     // fades into the sea with no recognizable boundary.
     const seaFade = attribute('seaFade', 'float') as unknown as ReturnType<typeof float>
+    const riverDetail = (attribute('lakeBlend', 'float') as unknown as ReturnType<typeof float>).oneMinus()
 
 
     // Streaks elongated along the flow, scrolling downstream with the current.
@@ -391,7 +394,7 @@ function createRiverMaterial(): THREE.MeshStandardNodeMaterial {
     const rapidFoam = smoothstep(float(1.7), float(3.0), flow)
       .mul(smoothstep(float(0.3), float(0.62), streak))
       .mul(froth)
-    const foam = max(bankFoam, rapidFoam).mul(0.85)
+    const foam = max(bankFoam, rapidFoam).mul(0.85).mul(riverDetail)
     // The sea-mouth crossfade is applied LAST, over base and foam alike, so
     // streaks and whitewater dissolve along with the ribbon ('#1c5c86' is the
     // sea sheet's nearshore mid tone, render/water.ts).
@@ -404,7 +407,7 @@ function createRiverMaterial(): THREE.MeshStandardNodeMaterial {
     // (floodK = 1), matching the CPU float height exactly. Vertical ONLY — the
     // ribbon keeps its width, so the flood cannot reach new ground.
     const floodRise = (attribute('floodK', 'float') as unknown as ReturnType<typeof float>).mul(NILE_FLOOD_U)
-    m.positionNode = positionLocal.add(vec3(0, ripple.mul(0.035).add(floodRise), 0))
+    m.positionNode = positionLocal.add(vec3(0, ripple.mul(0.035).mul(riverDetail).add(floodRise), 0))
 
     // Point 314: the ribbon dissolves only where the sea sheet really draws.
     // Over its final approach the widened channel still lies on terrain LAND,

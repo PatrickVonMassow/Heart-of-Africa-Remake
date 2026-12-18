@@ -17,7 +17,7 @@ import { buildingProfile, riverBedProfileAt } from './riverProfile'
 import { fbm2 } from './noise'
 import { boundarySignedDistance, oceanSwimBlocked } from './redSea'
 import { LAND_POLYGONS } from './data/coastline'
-import { LAKES } from './data/lakes'
+import { LAKE_ALBERT_INDEX, LAKES } from './data/lakes'
 import { balance } from '../config/balance'
 
 export type TerrainType =
@@ -45,7 +45,7 @@ export interface TerrainSample {
 
 // River half-width in degrees for terrain carving (owned by riverWidth.ts,
 // re-exported here for existing importers).
-import { RIVER_WIDTH_DEG, riverHalfWidthAt } from './riverWidth'
+import { lakeAlbertJunctionBlend, RIVER_WIDTH_DEG, riverHalfWidthAt } from './riverWidth'
 export { RIVER_WIDTH_DEG }
 
 /** Vertical exaggeration: world units per meter (stylized, map scale). */
@@ -190,6 +190,7 @@ function nearestLakeIndex(lat: number, lon: number): number {
  *  bed is levelled by its water: the interior blends to (level − drop), which
  *  puts the rendered sheet (bedMax + LAKE_LIFT) slightly BELOW the lowest shore
  *  at every lake by construction — the fix for the floating Lake Edward. */
+const LAKE_BASIN_DROP = 0.35
 const basinLevelCache = new Map<string, number>()
 function lakeBasinLevel(li: number, seed: number): number {
   const key = `${li}|${seed}`
@@ -497,7 +498,7 @@ export function sampleTerrain(lat: number, lon: number, seed: number): TerrainSa
     if (w > 0) {
       const li = inside ? lakeIndexAt(lat, lon) : nearestLakeIndex(lat, lon)
       if (li >= 0) {
-        const bed = lakeBasinLevel(li, seed) - 0.35
+        const bed = lakeBasinLevel(li, seed) - LAKE_BASIN_DROP
         // Never RAISE relief onto the level (a spot already below stays).
         const flat = Math.min(height, bed)
         lakeDrop = (height - flat) * w
@@ -534,6 +535,19 @@ export function sampleTerrain(lat: number, lon: number, seed: number): TerrainSa
       // outreaches the lookup (point 281).
       const w = sstep(riverWidth * 1.6, -riverWidth * 0.6, pb.dist - riverWidth)
       height += (pb.bed - height) * w
+    }
+  }
+  // Continue the basin bed through both channels so the lake-level ribbon
+  // clears the terrain. Ease out across the banks and along each reach.
+  if (carve > 0 && !buildingProfile()) {
+    const levelBlend = lakeAlbertJunctionBlend(lat, lon)
+    if (levelBlend > 0 && !lakeContains(lat, lon)) {
+      const { bedBlendStartWidths, bedBlendEndWidths } = balance.river.junction
+      const bankBlend = sstep(bedBlendEndWidths, bedBlendStartWidths, riverD / riverWidth)
+      if (bankBlend > 0) {
+        const bed = lakeBasinLevel(LAKE_ALBERT_INDEX, seed) - LAKE_BASIN_DROP
+        height += Math.min(0, bed - height) * bankBlend * levelBlend
+      }
     }
   }
   if (type === 'water') {

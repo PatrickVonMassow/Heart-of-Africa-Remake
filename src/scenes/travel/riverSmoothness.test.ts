@@ -242,9 +242,9 @@ describe('longitudinal bed smoothing (point 232)', () => {
       const rows = riverAxisRows(r, SEED)
       const pts = rows.map((row) => ({ lat: row.lat, lon: row.lon }))
       for (let i = 0; i < rows.length; i++) {
-        // Sea rows dive under the sea sheet, lake rows hug their lake sheet
-        // (point 234) — the terrain-clearance floor is about open-land rows.
-        if (rows[i].ocean || rows[i].lake) continue
+        // Sheet contacts use their receiving water level. Lake Albert's
+        // level reaches have a separate cross-channel clearance check below.
+        if (rows[i].ocean || rows[i].lake || rows[i].lakeBlend === 1) continue
         expect(rows[i].surf, `${r.id} row ${i}`).toBeGreaterThanOrEqual(
           ribbonRowSurfaceAt(pts, i, SEED) - 1e-9,
         )
@@ -397,11 +397,6 @@ describe('river↔water-body transitions (point 234)', () => {
     expect(plan.connected[outlet]).toBe(false)
     expect(plan.connected[outlet + 1]).toBe(true)
     expect(plan.strips).toBe(1)
-    const sheet = lakeSurfaceY(albert, SEED)
-    for (const contact of [rows[inlet], rows[outlet]]) {
-      expect(contact.surf).toBeLessThan(sheet)
-      expect(sheet - contact.surf).toBeLessThan(0.1)
-    }
     for (const { lat, lon } of rows.slice(inlet - 1, outlet + 2)) {
       expect(sampleTerrain(lat, lon, SEED).type).toBe('water')
     }
@@ -410,6 +405,34 @@ describe('river↔water-body transitions (point 234)', () => {
     expect(riverFlowExact(approach.lat, approach.lon).dirLon).toBeLessThan(0)
     expect(riverFlowExact(departure.lat, departure.lon).dirLat).toBeGreaterThan(0)
     expect(sampleTerrain(2.46, 31.5, SEED).type).not.toBe('water')
+  })
+
+  it.each([42, 2026])('keeps both Lake Albert contacts flat and clear of their beds (seed %i)', (seed) => {
+    const albert = lakeIdxById('lake-albert')
+    const rows = riverAxisRows(riverById('white-nile'), seed)
+    const inAlbert = rows.map(({ lat, lon }) => lakeIndexAt(lat, lon) === albert)
+    const inlet = inAlbert.indexOf(true)
+    const outlet = inAlbert.lastIndexOf(true)
+    const sheet = lakeSurfaceY(albert, seed)
+
+    for (const i of [inlet - 1, inlet, outlet, outlet + 1]) {
+      const row = rows[i]
+      expect(row.surf).toBeCloseTo(sheet, 6)
+      expect(row.lakeBlend).toBe(1)
+      const a = rows[i - 1]
+      const b = rows[i + 1]
+      const width = riverHalfWidthAt(row.lat, row.lon)
+      const len = Math.hypot(b.lat - a.lat, b.lon - a.lon)
+      for (const offset of [-0.75, 0, 0.75]) {
+        const lat = row.lat - (b.lon - a.lon) / len * width * offset
+        const lon = row.lon + (b.lat - a.lat) / len * width * offset
+        expect(sampleTerrain(lat, lon, seed).height).toBeLessThan(sheet)
+      }
+    }
+
+    const falls = rows.find(({ lat, lon }) => lat === 2.28 && lon === 31.68)!
+    expect(falls.lakeBlend).toBe(0)
+    expect(falls.surf - sheet).toBeGreaterThan(0.5)
   })
 
   it('open-land sources keep their springs', () => {
