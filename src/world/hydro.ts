@@ -300,6 +300,12 @@ export function lakeContains(lat: number, lon: number): boolean {
   return lakeIndexAt(lat, lon) >= 0
 }
 
+/** Densified shoreline in (lon, lat) order, shared with the Lake Albert sheet. */
+export function lakeOutline(lakeIndex: number): Array<[number, number]> {
+  const { ring } = lakeRings[lakeIndex]
+  return Array.from({ length: ring.length / 2 }, (_, i) => [ring[i * 2], ring[i * 2 + 1]])
+}
+
 /** Index (into LAKES order) of the lake containing the point, or -1. */
 export function lakeIndexAt(lat: number, lon: number): number {
   for (let li = 0; li < lakeRings.length; li++) {

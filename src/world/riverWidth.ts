@@ -22,8 +22,8 @@ export function riverHalfWidthAt(lat: number, lon: number): number {
 
 /** Weight of the flat channel bed and water surface at Lake Albert's northern shore. */
 export function lakeAlbertJunctionBlend(lat: number, lon: number): number {
-  const { lakeAlbertNorthernJunction, levelRadiusDeg, levelBlendDeg, levelLongitudeScale } = balance.river.junction
-  const dLat = lat - lakeAlbertNorthernJunction.lat
+  const { lakeAlbertNorthernJunction, levelRadiusDeg, levelBlendDeg, levelLatitudeScale, levelLongitudeScale } = balance.river.junction
+  const dLat = (lat - lakeAlbertNorthernJunction.lat) * levelLatitudeScale
   const dLon = (lon - lakeAlbertNorthernJunction.lon) * levelLongitudeScale
   const outer = levelRadiusDeg + levelBlendDeg
   if (Math.abs(dLat) >= outer || Math.abs(dLon) >= outer) return 0

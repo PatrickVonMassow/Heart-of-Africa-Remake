@@ -969,9 +969,11 @@ interface BalanceConfig {
       /** Flat reach and taper around the Lake Albert shore contacts. */
       levelRadiusDeg: number
       levelBlendDeg: number
+      levelLatitudeScale: number
       levelLongitudeScale: number
       bedBlendStartWidths: number
       bedBlendEndWidths: number
+      murchisonCascadeFootprint: number
     }
   }
   sun: {
@@ -2430,9 +2432,12 @@ export const balance: BalanceConfig = {
       // Calibratable: taper sooner to the east to keep the drop at Murchison Falls.
       levelRadiusDeg: 0.26,
       levelBlendDeg: 0.30,
-      levelLongitudeScale: 1.8,
+      levelLatitudeScale: 0.68,
+      levelLongitudeScale: 1.82,
       bedBlendStartWidths: 0.9,
       bedBlendEndWidths: 1.35,
+      // Calibratable: keep the cascade and its plunge pool within the narrow reach.
+      murchisonCascadeFootprint: 0.55,
     },
   },
   sun: {

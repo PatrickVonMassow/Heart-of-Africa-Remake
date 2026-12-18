@@ -35,9 +35,9 @@ import { seaSheetCover } from '../../render/demElevation'
 import { latLonToWorld, UNITS_PER_DEGREE, worldToLatLon } from '../../world/geo'
 import { sampleTerrain } from '../../world/terrain'
 import { RIVER_WIDTH_DEG, riverHalfWidthAt } from '../../world/riverWidth'
-import { lakeContains } from '../../world/hydro'
+import { lakeContains, lakeOutline } from '../../world/hydro'
 import { RIVERS_DATA } from '../../world/data/rivers'
-import { LAKES } from '../../world/data/lakes'
+import { LAKE_ALBERT_INDEX, LAKES } from '../../world/data/lakes'
 import { WATERFALLS } from '../../world/data/landmarks'
 // The surface heights and the axis sampling are shared with the module the
 // floating canoe reads (waterSurface.ts), so a floater and the rendered
@@ -78,6 +78,7 @@ interface FallDef {
   yTop: number
   yBottom: number
   yaw: number
+  footprint: number
 }
 
 interface SpringDef {
@@ -176,14 +177,16 @@ function buildRivers(seed: number): {
           best = i
         }
       }
+      const murchison = w.id === 'murchison-falls'
       const up = Math.max(0, best - 3)
-      const down = Math.min(world.length - 1, best + 3)
+      const down = Math.min(world.length - 1, best + (murchison ? 1 : 3))
       falls.push({
         x: world[best].x,
         z: world[best].z,
         yTop: surf[up],
         yBottom: surf[down],
         yaw: Math.atan2(world[down].x - world[up].x, world[down].z - world[up].z),
+        footprint: murchison ? balance.river.junction.murchisonCascadeFootprint : 1,
       })
     }
 
@@ -457,7 +460,8 @@ function buildLakeSurfaces(
 ): Array<{ geometry: THREE.BufferGeometry; y: number; bedMax: number }> {
   return LAKES.map((lake, li) => {
     const shape = new THREE.Shape()
-    lake.points.forEach(([lon, lat], i) => {
+    const outline = li === LAKE_ALBERT_INDEX ? lakeOutline(li) : lake.points
+    outline.forEach(([lon, lat], i) => {
       const w = latLonToWorld(lat, lon)
       if (i === 0) shape.moveTo(w.x, -w.z)
       else shape.lineTo(w.x, -w.z)
@@ -476,7 +480,12 @@ function buildLakeSurfaces(
 function Waterfall({ fall }: { fall: FallDef }) {
   const drop = Math.max(0.8, fall.yTop - fall.yBottom)
   return (
-    <group name="river-waterfall" position={[fall.x, 0, fall.z]} rotation={[0, fall.yaw, 0]}>
+    <group
+      name="river-waterfall"
+      position={[fall.x, 0, fall.z]}
+      rotation={[0, fall.yaw, 0]}
+      scale={[fall.footprint, 1, fall.footprint]}
+    >
       {/* Cascade sheet leaning down the flow direction */}
       <mesh position={[0, fall.yBottom + drop / 2, 0]} rotation={[0.22, 0, 0]}>
         <planeGeometry args={[2.4, drop + 0.4]} />

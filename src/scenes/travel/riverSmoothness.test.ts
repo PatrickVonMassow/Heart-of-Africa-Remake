@@ -25,7 +25,7 @@ import { LAKES } from '../../world/data/lakes'
 import { RIVER_WIDTH_DEG, sampleTerrain } from '../../world/terrain'
 import { bedProfiles, rawSampleTerrain } from '../../world/riverProfile'
 import { riverHalfWidthAt } from '../../world/riverWidth'
-import { lakeContains, lakeIndexAt, lakeShoreDistanceExact, riverFlowExact } from '../../world/hydro'
+import { lakeContains, lakeIndexAt, lakeOutline, lakeShoreDistanceExact, riverFlowExact } from '../../world/hydro'
 import { setupGeodata } from '../../test/geodata'
 
 /** Worst direction change between consecutive densified segments, degrees. */
@@ -388,6 +388,11 @@ describe('river↔water-body transitions (point 234)', () => {
     expect(rows[inlet].lat).toBeGreaterThan(2.15)
     expect(rows[outlet].lat).toBeGreaterThan(2.35)
     expect(rows[outlet + 1].lat).toBeGreaterThan(rows[outlet].lat)
+    const outline = lakeOutline(albert)
+    expect(outline.length).toBeGreaterThan(LAKES[albert].points.length)
+    for (const [lon, lat] of outline) {
+      expect(lakeShoreDistanceExact(lat, lon)).toBeCloseTo(0, 8)
+    }
 
     const plan = planRibbonRows(rows.map((r) => r.ocean), rows.map((r) => r.lake))
     expect(plan.lakeContact[inlet]).toBe(true)
@@ -428,6 +433,11 @@ describe('river↔water-body transitions (point 234)', () => {
         const lon = row.lon + (b.lat - a.lat) / len * width * offset
         expect(sampleTerrain(lat, lon, seed).height).toBeLessThan(sheet)
       }
+    }
+
+    for (let i = outlet + 1; rows[i].lakeBlend > 0; i++) {
+      expect(rows[i].surf).toBeLessThanOrEqual(rows[i - 1].surf + 1e-6)
+      expect(rows[i - 1].surf - rows[i].surf).toBeLessThan(0.16)
     }
 
     const falls = rows.find(({ lat, lon }) => lat === 2.28 && lon === 31.68)!
