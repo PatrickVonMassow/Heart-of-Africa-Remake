@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { describe, it, expect } from 'vitest'
 import {
   DEFAULT_BACKEND, DEV_SUITES, POLISH_THEME_SUITES, SMALL_SUITES, WEBGL_ONLY_SUITES,
-  RUN_ALL_USAGE, argsRefusal, emptyRunRefusal, EXIT_EMPTY_PASS, everyPassEmpty, passEnv, runBackendPlan, wantsHelp,
+  RUN_ALL_USAGE, argsRefusal, crossbrowserCheckedNothing, emptyRunRefusal, EXIT_EMPTY_PASS, everyPassEmpty, passEnv, runBackendPlan, wantsHelp,
   laneFor, needsDevServer, needsGpuBackendProbe, parseArgs, planBackends, selectBackend, skippedSuites, suitesFor,
 } from './tiers.mjs'
 import { spawnSync } from 'node:child_process'
@@ -394,6 +394,10 @@ describe('a command line that would run nothing or the wrong thing is refused (p
     expect(emptyRunRefusal({ ran: 3, filter: ['voice', 'crossbrowser'], picked: [] })).toBeNull()
     expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'a.log', '--show', 'b.log']))).toMatch(/more than once/)
     expect(emptyRunRefusal({ ran: 3, filter: [], picked: [] })).toBeNull()
+    // Round 7: crossbrowser exiting clean with every engine skipped checked nothing.
+    expect(crossbrowserCheckedNothing({ ok: true, pass: 0, fail: 0 })).toBe(true)
+    expect(crossbrowserCheckedNothing({ ok: true, pass: 4, fail: 0 })).toBe(false)
+    expect(crossbrowserCheckedNothing({ ok: false, pass: 0, fail: 0 })).toBe(false)
     expect(ownArgsRefusal(parseRunLoggedArgs(['--no-ladder', '--again']))).toMatch(/malformed.*--no-ladder needs a reason/)
     expect(ownArgsRefusal(parseRunLoggedArgs(['flow', 'polish', '--no-ladder', 'covering proof']))).toBeNull()
     expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'x.log', '--again', '--log-file', 'y.log'])))

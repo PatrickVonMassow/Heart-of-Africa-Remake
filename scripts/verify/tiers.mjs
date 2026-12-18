@@ -226,6 +226,15 @@ export function emptyRunRefusal({ ran, filter = [], picked = null, skipPreflight
   return `NOTHING REQUESTED RAN — every item ${what} named was skipped on this backend; the rest proves nothing`
 }
 
+/**
+ * A clean crossbrowser exit with zero PASS and zero FAIL lines checked nothing:
+ * every engine was missing and skipped (review round 7). Its pass is graceful,
+ * but a selection naming crossbrowser must treat it as skipped, not as run.
+ */
+export function crossbrowserCheckedNothing({ ok, pass, fail }) {
+  return ok && pass + fail === 0
+}
+
 /** The tier's set, or the explicit filter intersected with the known suites. */
 function chosenSuites(tier, filter) {
   return filter.length ? DEV_SUITES.filter((s) => filter.includes(s)) : tier === 'small' ? SMALL_SUITES : DEV_SUITES

@@ -32,7 +32,7 @@ import { readTasksAll } from '../tasks-source.mjs'
 import { backendProbeDetail, gpuBackendVerdict } from './gpu-backend-probe-core.mjs'
 import { probeGpuBackends } from './gpu-backend-probe.mjs'
 import {
-  DEV_SUITES, RUN_ALL_USAGE, argsRefusal, emptyRunRefusal, laneFor, needsDevServer, needsGpuBackendProbe, parseArgs,
+  DEV_SUITES, RUN_ALL_USAGE, argsRefusal, crossbrowserCheckedNothing, emptyRunRefusal, laneFor, needsDevServer, needsGpuBackendProbe, parseArgs,
   EXIT_EMPTY_PASS, passEnv, planBackends, runBackendPlan, selectBackend, skippedSuites, suitesFor, wantsHelp,
 } from './tiers.mjs'
 import { LADDER_STATUS, formatLadderRefusal } from './ladder-core.mjs'
@@ -542,6 +542,7 @@ function runSuiteOnce(name, baseUrl) {
 // whose DEPTH scales with the tier (minimal/standard/thorough) — never the whole
 // suite per engine. Graceful: exit 0 if the engines aren't installed. Surfaces the
 // per-engine backend (WebGPU vs WebGL2 fallback).
+let crossCheckedNothing = false
 function runCrossBrowser(baseUrl, depth) {
   const res = spawnSync(process.execPath, [join(HERE, 'crossbrowser.mjs')], {
     windowsHide: true,
@@ -563,6 +564,7 @@ function runCrossBrowser(baseUrl, depth) {
   // this reads it the same way.
   const countedErrors = countedConsoleErrors(out)
   const ok = res.status === 0 && failing.length === 0 && countedErrors === 0
+  if (crossbrowserCheckedNothing({ ok, pass, fail })) crossCheckedNothing = true
   console.log(`${ok ? 'PASS' : 'FAIL'}  crossbrowser  ${pass} pass, ${fail} fail, ${skip} skip (${depth}, exit ${res.status})`)
   writeSuiteLog('crossbrowser', 'engines', out)
   // Always surface the per-engine backend + any skips; on failure also the FAILs.
@@ -768,7 +770,7 @@ if (redSuites.length > 0) {
 
 const failed = results.filter((r) => !r).length
 const nothingRan = emptyRunRefusal({
-  ran: results.length, filter, picked: devPick, skipPreflight, crossSkipped: WEBGL_ONLY_COVERED,
+  ran: results.length, filter, picked: devPick, skipPreflight, crossSkipped: WEBGL_ONLY_COVERED || crossCheckedNothing,
 })
 if (nothingRan) {
   // A pass of a both-backend run hands the judgement to its parent (EXIT_EMPTY_PASS).
