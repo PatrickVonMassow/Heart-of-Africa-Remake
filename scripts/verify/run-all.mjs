@@ -33,7 +33,7 @@ import { backendProbeDetail, gpuBackendVerdict } from './gpu-backend-probe-core.
 import { probeGpuBackends } from './gpu-backend-probe.mjs'
 import {
   DEV_SUITES, RUN_ALL_USAGE, argsRefusal, emptyRunRefusal, laneFor, needsDevServer, needsGpuBackendProbe, parseArgs,
-  EXIT_EMPTY_PASS, everyPassEmpty, passEnv, planBackends, selectBackend, skippedSuites, suitesFor, wantsHelp,
+  EXIT_EMPTY_PASS, passEnv, planBackends, runBackendPlan, selectBackend, skippedSuites, suitesFor, wantsHelp,
 } from './tiers.mjs'
 import { LADDER_STATUS, formatLadderRefusal } from './ladder-core.mjs'
 import { ladderCheck } from './ladder.mjs'
@@ -190,39 +190,7 @@ if (backendPlan.length > 0) {
   // So the sequence runs on and the run FAILS AT ITS END. A red that DOES hold
   // still stops it: there is nothing to learn from a second backend about a
   // defect the first one has already pinned on this change.
-  const notHeld = []
-  const statuses = []
-  for (const [i, pass] of backendPlan.entries()) {
-    const label = pass.backend === 'webgpu' ? 'WebGPU' : 'WebGL 2'
-    const shape = pass.skipPreflight
-      ? 'render suites; preflight/preview already proven'
-      : 'full, with preflight'
-    console.log(`\n===== LARGE regression — backend ${i + 1}/${backendPlan.length}: ${label} (${shape}) =====`)
-    const status = runBackend(pass)
-    statuses.push(status)
-    if (status === EXIT_EMPTY_PASS) continue
-    if (status === EXIT_NOT_HELD) {
-      notHeld.push(label)
-      console.log(
-        `\nThe ${label} pass is RED, and its own accounting charges every red elsewhere — regression verdict unchanged. ` +
-          'Continuing to the remaining backend(s); this run fails at its END (point 1135).',
-      )
-      continue
-    }
-    if (status !== 0) {
-      console.log(`\nLARGE FAILED on the ${label} backend — a red that HOLDS; not proceeding to the remaining backend(s).`)
-      process.exit(status)
-    }
-  }
-  if (everyPassEmpty(statuses)) {
-    console.log(`\n${emptyRunRefusal({ ran: 0, filter })}`)
-    process.exit(1)
-  }
-  if (notHeld.length > 0) {
-    console.log(`\nLARGE FAILED AT ITS END — red on ${notHeld.join(' and ')}, every red charged elsewhere. Every planned backend ran; none was skipped.`)
-    process.exit(EXIT_NOT_HELD)
-  }
-  process.exit(0)
+  process.exit(runBackendPlan(backendPlan, runBackend, { notHeld: EXIT_NOT_HELD, filter }))
 }
 // On the second (WebGPU) pass of a both-backend LARGE run, the backend-agnostic
 // preflight (build/lint/unit) and the prod preview were already proven on the

@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { describe, it, expect } from 'vitest'
 import {
   DEFAULT_BACKEND, DEV_SUITES, POLISH_THEME_SUITES, SMALL_SUITES, WEBGL_ONLY_SUITES,
-  RUN_ALL_USAGE, argsRefusal, emptyRunRefusal, EXIT_EMPTY_PASS, everyPassEmpty, passEnv, wantsHelp,
+  RUN_ALL_USAGE, argsRefusal, emptyRunRefusal, EXIT_EMPTY_PASS, everyPassEmpty, passEnv, runBackendPlan, wantsHelp,
   laneFor, needsDevServer, needsGpuBackendProbe, parseArgs, planBackends, selectBackend, skippedSuites, suitesFor,
 } from './tiers.mjs'
 import { spawnSync } from 'node:child_process'
@@ -361,6 +361,26 @@ describe('a command line that would run nothing or the wrong thing is refused (p
     expect(wantsHelp(dashGrep.forward)).toBe(false)
   })
 
+  it('review round 4: the parent judges its passes; --show refuses an empty path and run arguments', () => {
+    // The parent's real sequence, its spawn replaced by a status table.
+    const plan = planBackends({ ...parseArgs(['large', 'voice']), verifyGl: undefined })
+    const judge = (statuses) => {
+      const seen = []
+      const exit = runBackendPlan(plan, (pass) => (seen.push(pass.backend), statuses[seen.length - 1]),
+        { notHeld: 2, filter: ['voice'], log: () => {} })
+      return { exit, seen }
+    }
+    expect(judge([0, EXIT_EMPTY_PASS])).toEqual({ exit: 0, seen: ['webgl', 'webgpu'] })
+    expect(judge([EXIT_EMPTY_PASS, EXIT_EMPTY_PASS]).exit).toBe(1)
+    expect(judge([2, 0]).exit).toBe(2)
+    expect(judge([1, 0])).toEqual({ exit: 1, seen: ['webgl'] })
+    // An empty path is no path, and `--show` takes no selector or run flag.
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--show', '']))).toMatch(/malformed.*--show needs a path/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--log-file', '']))).toMatch(/malformed.*--log-file needs a path/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'x.log', 'flow']))).toMatch(/--show only reads a log.*flow/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'x.log', '--tail']))).toMatch(/malformed/)
+  })
+
   // The real entrypoints, end to end: each answers before the ladder, a log or a build.
   const script = (name) => fileURLToPath(new URL(`./${name}`, import.meta.url))
   const run = (name, args) => spawnSync(process.execPath, [script(name), ...args], { encoding: 'utf8', timeout: 20_000 })
@@ -390,5 +410,9 @@ describe('a command line that would run nothing or the wrong thing is refused (p
     const typo = run('run-logged.mjs', ['helth'])
     expect(typo.status).toBe(1)
     expect(typo.stdout).toMatch(/"helth"/)
+    // Round 4: `--show` with a stray selector is refused at the real entrypoint.
+    const show = run('run-logged.mjs', ['--show', 'x.log', 'flow'])
+    expect(show.status).toBe(1)
+    expect(show.stdout).toMatch(/--show only reads a log/)
   }, 30_000)
 })

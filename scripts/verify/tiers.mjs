@@ -258,6 +258,47 @@ export function planBackends({ isLargeEquivalent, verifyGl, ranBoth = false }) {
   ]
 }
 
+/**
+ * The both-backend parent's sequence over its planned passes (run-all.mjs):
+ * `runPass(pass)` returns the pass's exit status. A red that HOLDS stops the
+ * sequence; a red charged elsewhere (`notHeld`) runs on and fails at the END
+ * (point 1135); a pass that ran nothing (EXIT_EMPTY_PASS) is judged only here —
+ * every pass empty is a failure (point 622). Returns the run's exit status.
+ */
+export function runBackendPlan(plan, runPass, { notHeld: exitNotHeld, filter = [], log = console.log }) {
+  const notHeld = []
+  const statuses = []
+  for (const [i, pass] of plan.entries()) {
+    const label = pass.backend === 'webgpu' ? 'WebGPU' : 'WebGL 2'
+    const shape = pass.skipPreflight ? 'render suites; preflight/preview already proven' : 'full, with preflight'
+    log(`\n===== LARGE regression — backend ${i + 1}/${plan.length}: ${label} (${shape}) =====`)
+    const status = runPass(pass)
+    statuses.push(status)
+    if (status === EXIT_EMPTY_PASS) continue
+    if (status === exitNotHeld) {
+      notHeld.push(label)
+      log(
+        `\nThe ${label} pass is RED, and its own accounting charges every red elsewhere — regression verdict unchanged. ` +
+          'Continuing to the remaining backend(s); this run fails at its END (point 1135).',
+      )
+      continue
+    }
+    if (status !== 0) {
+      log(`\nLARGE FAILED on the ${label} backend — a red that HOLDS; not proceeding to the remaining backend(s).`)
+      return status
+    }
+  }
+  if (everyPassEmpty(statuses)) {
+    log(`\n${emptyRunRefusal({ ran: 0, filter })}`)
+    return 1
+  }
+  if (notHeld.length > 0) {
+    log(`\nLARGE FAILED AT ITS END — red on ${notHeld.join(' and ')}, every red charged elsewhere. Every planned backend ran; none was skipped.`)
+    return exitNotHeld
+  }
+  return 0
+}
+
 /** The env a planned backend pass is re-invoked with (run-all.mjs). */
 export function passEnv(pass) {
   return {
