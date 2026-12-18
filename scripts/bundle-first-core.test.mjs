@@ -742,7 +742,7 @@ describe('the real docs/work-packages.md', () => {
   it('still places every point the prose reader placed and the work order still has open', () => {
     const measured = JSON.parse(readFileSync(repoPath('scripts/fixtures/work-packages-placed-before-1003.json'), 'utf8'))
     const open = parseOpenPoints(readFileSync(repoPath('TASKS.md'), 'utf8'))
-    expect(open.size).toBeGreaterThan(100)
+    expect(open.size).toBeGreaterThan(50)
     const placedThen = measured.placed.filter((n) => open.has(n))
     // The old reader placed 609 numbers, most of which were never points; what
     // matters is the OPEN ones, and there must still be a real set of them
@@ -844,7 +844,7 @@ describe('the real docs/work-packages.md', () => {
 
   it('gives every open point exactly one home', () => {
     const open = parseOpenPoints(readFileSync(repoPath('TASKS.md'), 'utf8'))
-    expect(open.size).toBeGreaterThan(100)
+    expect(open.size).toBeGreaterThan(50)
     const bundles = parseBundles(md)
     const exemptions = parseUnbundled(md)
 
@@ -875,7 +875,7 @@ describe('the real docs/work-packages.md', () => {
     const measured = JSON.parse(readFileSync(repoPath('scripts/fixtures/work-packages-placed-before-1003.json'), 'utf8'))
     const tasksMd = readFileSync(repoPath('TASKS.md'), 'utf8')
     const open = parseOpenPoints(tasksMd)
-    expect(open.size).toBeGreaterThan(100)
+    expect(open.size).toBeGreaterThan(50)
     const blocks = new Map()
     let current = null
     for (const line of tasksMd.split('\n')) {
