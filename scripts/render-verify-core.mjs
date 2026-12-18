@@ -135,6 +135,7 @@ export const NON_RENDER_VERIFY = new Set([
   'report-archive-names.mjs', // the names the F6 archive checks print; report.mjs does the downloading
   'rowStaging.mjs', // when the villager-dress suite stands a row again; polish-villager-figures.mjs drives the page
   'run-all.mjs',
+  'panorama-capture-verdict.mjs', // compass + leave-capture verdicts; polish-panorama hands it the pixels
   'sphinxSilhouette.mjs', // the field Sphinx's pixel verdicts; polish-panorama hands it the pixels
   'run-digest-core.mjs', // which of a run's OUTPUT lines the caller reads; it draws nothing
   'suite-log-core.mjs', // a suite's evidence-log path and failure echo (point 460); it draws nothing

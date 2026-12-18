@@ -11,7 +11,9 @@ import { judgeFootingSeries, judgePitchSeries, MIN_SLOPED_SAMPLES } from './foot
 import { judgeStanceSlip } from './stanceSlip.mjs'
 import { judgeFlickerSeries } from './flickerSeries.mjs'
 import sharp from 'sharp'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { HEAD_MIN_ROWS, judgeSkylineHead, judgeTravelSphinx } from './sphinxSilhouette.mjs'
+import { compassVerdict, leaveCaptureVerdict, nileVerdict } from './panorama-capture-verdict.mjs'
 import { section, check, probeSilhouetteFooting, page, frame, nextFrames, stepUntil, goToPlace, finishPolishSuite } from './_polish.mjs'
 
 // --- Field Sphinx pixel layers (work-order point 315) ---------------------------
@@ -1089,6 +1091,25 @@ if (section('travel-panorama-capture')) {
   // synchronous shader re-links. With the module-singleton meshes/materials/
   // CSM the travel programs survive the place visits, so the transition must
   // stay fluid.
+  // Point 548b: the longest painted-frame gap after this leave (whose own gap
+  // point 96 binds) through the nubian ENTER below. The window holds the session's first (cold) capture in a
+  // section run, whose synchronous pipeline compile lands on the approach in
+  // play; it is bound by balance.panoramaCapture.enterStallBudgetMs.
+  await page.evaluate(() => {
+    // Each gap is charged to the phase active when it ended, so a red names
+    // whether the leave, the capture, the teleport or the enter stalled.
+    const rec = { max: 0, last: performance.now(), on: true, phase: 'leave', byPhase: {} }
+    window.__enterStallRec = rec
+    const tick = (t) => {
+      if (!rec.on) return
+      const gap = t - rec.last
+      rec.max = Math.max(rec.max, gap)
+      rec.byPhase[rec.phase] = Math.round(Math.max(rec.byPhase[rec.phase] ?? 0, gap))
+      rec.last = t
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
   const leaveMs = await page.evaluate(async () => {
     const t0 = performance.now()
     window.__game.getState().leavePlace()
@@ -1111,7 +1132,9 @@ if (section('travel-panorama-capture')) {
   // capture is now gated on the committed chunk set, so the band's bottom
   // quarter (near ground at an inland village) must be opaque ground.
   {
+    await page.evaluate(() => { window.__enterStallRec.phase = 'leave-capture' })
     await page.waitForFunction(() => window.__placePanorama?.placeId === 'maasai-village', null, { timeout: 45000 }).catch(() => {})
+    await page.evaluate(() => { window.__enterStallRec.phase = 'travel' })
     const leaveBand = await page.evaluate(async () => {
       if (window.__placePanorama?.placeId !== 'maasai-village' || !window.__panoCaptureForDump) return null
       const url = await window.__panoCaptureForDump()
@@ -1126,12 +1149,20 @@ if (section('travel-panorama-capture')) {
       cnv.height = img.height
       const ctx = cnv.getContext('2d')
       ctx.drawImage(img, 0, 0)
+      const all = ctx.getImageData(0, 0, img.width, img.height).data
+      let any = 0
+      for (let i = 3; i < all.length; i += 4) if (all[i] > 200) any++
       const data = ctx.getImageData(0, Math.floor(img.height * 0.75), img.width, Math.floor(img.height * 0.25)).data
       let opaque = 0
       const total = data.length / 4
       for (let i = 0; i < total; i++) if (data[i * 4 + 3] > 200) opaque++
-      return { frac: opaque / total }
+      return { frac: opaque / total, opaqueAny: any / (all.length / 4), url }
     })
+    // Point 523: keep the leave band as a picture for the eye, not only a number.
+    if (leaveBand?.url) {
+      mkdirSync('local/verify-measure', { recursive: true })
+      writeFileSync(`local/verify-measure/523-leave-band-${VERIFY_GL}.png`, Buffer.from(leaveBand.url.split(',')[1], 'base64'))
+    }
     // Point 387 — red on `main` at "bottom-quarter opaque 0.000", i.e. NOTHING
     // opaque in the band at all. VERDICT: the PRODUCT was wrong, and neither the
     // bar nor the staging. The band really was empty: point 545 found the shot
@@ -1143,24 +1174,41 @@ if (section('travel-panorama-capture')) {
     // MEASURED 07.08.2026, quiet machine: 1.000 on WebGL 2 and 1.000 on WebGPU —
     // the near ground fills the band's bottom quarter completely, so this
     // criterion is nowhere near its own edge either.
-    check(
-      'the leave capture bakes the surrounding terrain into the band (point 227)',
-      !!leaveBand && leaveBand.frac > 0.7,
-      leaveBand ? `bottom-quarter opaque ${leaveBand.frac.toFixed(3)}` : 'no maasai capture',
-    )
+    // Point 523: an all-transparent capture fails as EMPTY, never as a miss
+    // of the 0.7 bar (pure proof: panorama-capture-verdict.test.mjs).
+    const leaveVerdict = leaveCaptureVerdict(leaveBand)
+    check('the leave capture bakes the surrounding terrain into the band (point 227)', leaveVerdict.ok, leaveVerdict.detail)
   }
   // Compass probe (point 90): a magenta pillar is injected due WEST of the
   // capture point for exactly this capture — seed-independent orientation
   // proof (real water shifts with each seed's dune cover).
+  // Point 523 checked the suspicion that hasPanoramaCapture short-circuits this
+  // re-capture: REFUTED at the code. panoramaCapture.ts caches ONE capture
+  // (`current`), which the maasai leave capture above holds, so nubian-village
+  // has none and the probe enters a capture really taken.
   await page.evaluate(() => { window.__panoProbeOffset = { dx: -8, dz: 0 } })
   await page.waitForTimeout(2500) // travel scene mounts, frame loop runs
   await page.evaluate(() => { delete window.__placePanorama }) // fresh capture signal
-  await page.evaluate(() => window.__game.getState().debugJumpTo(21.8, 31.65)) // approach ring
+  await page.evaluate(() => { window.__enterStallRec.phase = 'approach'; window.__game.getState().debugJumpTo(21.8, 31.65) }) // approach ring
   // Wait for the CAPTURE ITSELF (the async readback hook names the place) —
   // under full-suite load the frame loop may need many seconds for it.
   await page.waitForFunction(() => window.__placePanorama?.placeId === 'nubian-village', null, { timeout: 45000 }).catch(() => {})
-  await page.evaluate(() => window.__game.getState().enterPlace('nubian-village'))
+  await page.evaluate(() => { window.__enterStallRec.phase = 'enter'; window.__game.getState().enterPlace('nubian-village') })
   await page.waitForFunction(() => window.__game.getState().placeId === 'nubian-village' && !!window.__placePlayer, null, { timeout: 30000 })
+  {
+    const stall = await page.evaluate(() => {
+      const rec = window.__enterStallRec
+      rec.on = false
+      // The 'leave' gap is point 96's (bound above); this budget binds the rest.
+      const bound = Object.entries(rec.byPhase).filter(([phase]) => phase !== 'leave').map(([, ms]) => ms)
+      return { maxMs: Math.max(0, ...bound), byPhase: rec.byPhase, budgetMs: window.__balance.panoramaCapture.enterStallBudgetMs }
+    })
+    check(
+      'entering a settlement from travel stays within the stall budget, first capture included (point 548)',
+      stall.maxMs <= stall.budgetMs,
+      `longest frame gap after the leave ${stall.maxMs} ms, budget ${stall.budgetMs} ms, by phase ${JSON.stringify(stall.byPhase)}`,
+    )
+  }
   await page.evaluate(() => window.__game.getState().setJournalOpen(false))
   await page.waitForTimeout(2000)
   const pano = await page.evaluate(() => ({
@@ -1181,16 +1229,11 @@ if (section('travel-panorama-capture')) {
   // pixels overall with one leading sector (no sector is required to be dry;
   // which way the river bends around the village depends on the run's
   // camera height over the bank dunes — the geography itself is fixed).
-  const total = f ? f.reduce((a, b) => a + b, 0) : 0
-  const max = f ? Math.max(...f) : 0
-  const min = f ? Math.min(...f) : 1
   // Water present with a leading sector; the strict east-west proof lives in
-  // the rendered-pixel check below.
-  check(
-    'the Nile shows as a water signal in the band',
-    !!f && total > 0.003 && max > total * 0.3 && min >= 0,
-    `sectors ${f ? f.map((x) => x.toFixed(4)).join('/') : 'n/a'}`,
-  )
+  // the rendered-pixel check below. Point 1502: the bar is calibrated from
+  // recorded totals and an all-zero band fails by name (nileVerdict).
+  const nile = nileVerdict(f)
+  check('the Nile shows as a water signal in the band', nile.ok, nile.detail)
   await page.evaluate(() => { const p = window.__placePlayer; p.x = 0; p.z = 0; p.yaw = 0; p.pitch = 0.02 })
   await page.waitForTimeout(700)
   await frame('99-travel-panorama', { place: 'nubian-village', label: 'the surroundings panorama' })
@@ -1237,11 +1280,10 @@ if (section('travel-panorama-capture')) {
   // west 54236 px / east 0 px on WebGPU. The west readings differ by backend
   // (different pillar coverage at the same aim), but both are two orders of
   // magnitude above the bar with the east side at exactly zero.
-  check(
-    'the band is compass-true: a probe placed due west shows west, not east',
-    westProbe > 200 && eastProbe < westProbe / 10,
-    `west ${westProbe}px, east ${eastProbe}px`,
-  )
+  // Point 523: a blank band fails as EMPTY and a mirrored one as INVERTED
+  // (pure proof: panorama-capture-verdict.test.mjs).
+  const compass = compassVerdict(westProbe, eastProbe)
+  check('the band is compass-true: a probe placed due west shows west, not east', compass.ok, compass.detail)
 }
 
 // --- Silhouette footing in Cairo, capture active (point 181) -------------------

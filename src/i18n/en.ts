@@ -604,6 +604,7 @@ export const en: Strings = {
     walkerUnstuck: 'Inhabitant unstuck (s)',
     placeCollisionFactor: 'Settlement collision (share of enter radius)',
     startupFreezeBudget: 'Loading-picture freeze budget (ms)',
+    enterStallBudget: 'Settlement-enter stall budget (ms)',
     labelOverlayMax: 'Name labels (max.)',
     mouseSensitivity: 'Mouse sensitivity (first-person)',
     lookPitchLimit: 'Look up/down limit (°)',

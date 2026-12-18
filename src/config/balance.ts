@@ -1245,6 +1245,12 @@ interface BalanceConfig {
      *  acceptable, never to quieten a regression. */
     pictureFreezeBudgetMs: number
   }
+  panoramaCapture: {
+    /** Longest painted-frame gap allowed across a settlement ENTER from travel,
+     *  the session's first (cold) panorama capture included — the budget
+     *  `polish-panorama` binds (point 548b). Calibratable, debug-editable. */
+    enterStallBudgetMs: number
+  }
   /** Range-limited sun-shadow casters (docs/perf-1524-findings.md): small
    *  static travel casters cast only within `viewReach * zoom` plus their
    *  shadow length at the current sun of the traveller. */
@@ -2580,6 +2586,14 @@ export const balance: BalanceConfig = {
     // a loaded machine while still catching the defect this guards, which was
     // 21 s of blocked thread and 20 s without a painted frame.
     pictureFreezeBudgetMs: 4000, // calibratable, debug-editable
+  },
+  panoramaCapture: {
+    // Longest frame gap from the leave capture through the enter (point 548).
+    // Measured 18.12.2026 on the container host, section runs: WebGPU 5017 and
+    // 5050 ms (the cold capture; 4900 after), WebGL 2 5083 and 5483 ms (the
+    // settlement mount; capture ~3 s). 6.5 s keeps ~19 % headroom over the worst
+    // reading on that host and still catches a growth.
+    enterStallBudgetMs: 6500, // calibratable, debug-editable
   },
   shadowCasterRange: {
     // groundReach of the zoom-1 follow camera (42 up, 24 back, fov 50): ~35
