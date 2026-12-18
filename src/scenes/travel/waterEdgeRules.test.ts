@@ -114,7 +114,7 @@ describe('drinkWalkDistance (to the bank, never into the channel)', () => {
 
 describe('crocodileNeedsReanchor (a resting crocodile must be ON water, design.md §19.16 point 242)', () => {
   it('a crocodile on river/lake water is at home — no re-anchor', () => {
-    expect(crocodileNeedsReanchor('water')).toBe(false)
+    expect(crocodileNeedsReanchor('water', 33.5, 20)).toBe(false)
   })
 
   it('a crocodile beached on any bank/sand/land cell must be re-anchored to water', () => {
@@ -122,7 +122,7 @@ describe('crocodileNeedsReanchor (a resting crocodile must be ON water, design.m
     // bank/sand, stranding the ambusher flat and exposed — every non-water cell
     // triggers the relocation back to the nearest river/lake water.
     for (const t of ['coast', 'sand', 'desert', 'savanna', 'jungle', 'mountain', 'land']) {
-      expect(crocodileNeedsReanchor(t), t).toBe(true)
+      expect(crocodileNeedsReanchor(t, 33.5, 20), t).toBe(true)
     }
   })
 

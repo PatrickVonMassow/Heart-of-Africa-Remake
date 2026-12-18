@@ -1743,8 +1743,9 @@ export function grassFireEligible(zone: string, wetness: number): boolean {
  * and lake — the Nile through Egypt and Sudan, the Niger and Senegal, the
  * Congo basin, the eastern lakes and the Zambezi south. Every region carries
  * such water, so the region list is complete; the REAL restriction is the
- * water itself — a crocodile lives only IN river/lake water (leaving it only
- * for the brief ambush burst onto the bank), never in the waterless desert
+ * water itself — a crocodile lives only IN river/lake water or a sea mouth's
+ * estuary (crocodileHabitatAt, point 1670; leaving it only for the brief
+ * ambush burst onto the bank), never in the waterless desert
  * (which has no water cells).
  */
 export const CROCODILE_REGIONS = ['north', 'west', 'central', 'east', 'south'] as const
