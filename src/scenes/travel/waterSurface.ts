@@ -79,7 +79,7 @@ export function planRibbonStrips(
 /**
  * Which ribbon rows are actually EMITTED as geometry, and which connect to the
  * previously emitted row (point 254) — refining planRibbonStrips: a row inside a
- * LAKE is never emitted, because the lake sheet ALREADY renders that water. The
+ * LAKE is normally suppressed, because the lake sheet already renders that water. The
  * point-234 outflow extension marched the ribbon head into its source lake; with
  * both the ribbon and the lake sheet drawing depthWrite-off, that underlapping
  * head strip was not occluded and showed through as a visible semi-transparent
@@ -89,6 +89,8 @@ export function planRibbonStrips(
  * lake — the shore, where the original source sits — while the source row itself
  * still lies in the lake (so no spring returns), and nothing draws over the
  * sheet. A suppressed row breaks the strip so the next emitted row starts fresh.
+ * At an interior lake crossing, one row at each shore carries the ribbon into
+ * the lake sheet. Each of these rows connects only to its own river reach.
  * `strips` stays the OCEAN-continuity count: a lake crossing reads as continuous
  * WATER under its own sheet, not a gap, so the never-a-gap invariant is unmoved.
  */
@@ -96,22 +98,31 @@ export function planRibbonRows(
   isOcean: boolean[],
   inLake: boolean[],
   bridge = MOUTH_BRIDGE,
-): { emitted: boolean[]; connected: boolean[]; strips: number } {
+): { emitted: boolean[]; connected: boolean[]; lakeContact: boolean[]; strips: number } {
   const base = planRibbonStrips(isOcean, bridge)
   const n = isOcean.length
   const emitted = new Array<boolean>(n).fill(false)
   const connected = new Array<boolean>(n).fill(false)
+  const lakeContact = new Array<boolean>(n).fill(false)
+  for (let i = 1; i < n - 1; i++) {
+    if (!inLake[i] || inLake[i - 1]) continue
+    const end = inLake.indexOf(false, i + 1)
+    if (end <= i + 1) continue
+    lakeContact[i] = true
+    lakeContact[end - 1] = true
+    i = end - 1
+  }
   let prev = false
   for (let i = 0; i < n; i++) {
-    if (!base.drawn[i] || inLake[i]) {
+    if (!base.drawn[i] || (inLake[i] && !lakeContact[i])) {
       prev = false
       continue
     }
     emitted[i] = true
-    connected[i] = base.connected[i] && prev
+    connected[i] = base.connected[i] && prev && !(inLake[i] && inLake[i - 1])
     prev = true
   }
-  return { emitted, connected, strips: base.strips }
+  return { emitted, connected, lakeContact, strips: base.strips }
 }
 
 // point 211(b): the flat ribbon cross-section rides the AXIS height while the

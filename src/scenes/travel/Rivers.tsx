@@ -208,9 +208,8 @@ function buildRivers(seed: number): {
     // water, so the point-234 in-lake head strip must NOT be drawn over it — it
     // showed through the sheet (the ribbon draws without depth write) as a
     // visible strip.
-    // The ribbon resumes at the shore (first row outside the lake): the outflow
-    // still reads, no spring returns, and `strips` stays the ocean-continuity
-    // count (a lake crossing is continuous water under its sheet, not a gap).
+    // At an interior lake crossing only the shore rows are emitted to carry the
+    // ribbon into the lake sheet. The sheet draws the rest of the passage.
     const plan = planRibbonRows(
       rows.map((r) => r.ocean),
       rows.map((r) => r.lake),
@@ -241,12 +240,13 @@ function buildRivers(seed: number): {
       // row starts fresh (planRibbonRows already cleared its `connected`).
       if (!plan.emitted[i]) continue
       const isOcean = rows[i].ocean
-      if (!isOcean && surf[i] < rows[i].bed - 0.05) buried++
+      const lakeContact = plan.lakeContact[i]
+      if (!isOcean && !lakeContact && surf[i] < rows[i].bed - 0.05) buried++
       const a = world[Math.max(0, i - 1)]
       const b = world[Math.min(world.length - 1, i + 1)]
       let px = -(b.z - a.z)
       let pz = b.x - a.x
-      const inv = HALF_WIDTH / (Math.hypot(px, pz) || 1)
+      const inv = (lakeContact ? HALF_WIDTH * 0.5 : HALF_WIDTH) / (Math.hypot(px, pz) || 1)
       px *= inv
       pz *= inv
       const vi = positions.length / 3
@@ -260,7 +260,7 @@ function buildRivers(seed: number): {
       const bankR = isOcean ? 0 : bankAt(world[i].x + px * PROBE, world[i].z + pz * PROBE, i)
       // The interior-edge metric counts every edge whose outside probe is not a
       // land bank — a junction band, a lake or the ocean beside the ribbon.
-      if (!isOcean) interiorEdges += (1 - bankL) + (1 - bankR)
+      if (!isOcean && !lakeContact) interiorEdges += (1 - bankL) + (1 - bankR)
       // Point 233: per-vertex junction hand-over — a junior arm's water fades
       // out inside its senior partner's band so the shared region blends once.
       // Point 1243: sampled at every column, not only at the two edges.
@@ -279,7 +279,8 @@ function buildRivers(seed: number): {
         // Foam is gated to the edges by the uv distance, so a linear bank
         // value across the interior columns only matters at each edge.
         banks.push(bankL + (bankR - bankL) * t)
-        merges.push(rowMerges[c])
+        // The narrow end sits under the lake sheet and fades into it.
+        merges.push(lakeContact ? 0 : rowMerges[c])
         seaFades.push(seaness[i])
       }
       if (plan.connected[i]) {

@@ -382,9 +382,12 @@ describe('river↔water-body transitions (point 234)', () => {
     expect(rows[outlet + 1].lat).toBeGreaterThan(rows[outlet].lat)
 
     const plan = planRibbonRows(rows.map((r) => r.ocean), rows.map((r) => r.lake))
-    expect(plan.connected[inlet - 1]).toBe(true)
-    expect(plan.emitted.slice(inlet, outlet + 1).some(Boolean)).toBe(false)
-    expect(plan.connected[outlet + 2]).toBe(true)
+    expect(plan.lakeContact[inlet]).toBe(true)
+    expect(plan.connected[inlet]).toBe(true)
+    expect(plan.emitted.slice(inlet + 1, outlet).some(Boolean)).toBe(false)
+    expect(plan.lakeContact[outlet]).toBe(true)
+    expect(plan.connected[outlet]).toBe(false)
+    expect(plan.connected[outlet + 1]).toBe(true)
     expect(plan.strips).toBe(1)
     for (const { lat, lon } of rows.slice(inlet - 1, outlet + 2)) {
       expect(sampleTerrain(lat, lon, SEED).type).toBe('water')
@@ -559,6 +562,15 @@ describe('in-lake ribbon rows are suppressed (point 254)', () => {
     expect(rows.strips).toBe(strip.strips)
   })
 
+  it('planRibbonRows (pure): adjacent shore rows join their own river reach only', () => {
+    const ocean = [false, false, false, false]
+    const inLake = [false, true, true, false]
+    const plan = planRibbonRows(ocean, inLake)
+    expect(plan.lakeContact).toEqual(inLake)
+    expect(plan.emitted).toEqual([true, true, true, true])
+    expect(plan.connected).toEqual([false, true, false, true])
+  })
+
   for (const [river, lake] of [
     ['white-nile', 'Lake Victoria'],
     ['blue-nile', 'Lake Tana'],
@@ -572,8 +584,11 @@ describe('in-lake ribbon rows are suppressed (point 254)', () => {
       // The head really entered the lake (point 234) …
       expect(inLake.some(Boolean), `${river}: no in-lake head`).toBe(true)
       // … and every in-lake row draws NOTHING (no strip over the lake sheet) …
+      const sourceLake = lakeIndexAt(rows[0].lat, rows[0].lon)
       for (let i = 0; i < rows.length; i++) {
-        if (rows[i].lake) expect(emitted[i], `${river} row ${i} over the lake sheet`).toBe(false)
+        if (lakeIndexAt(rows[i].lat, rows[i].lon) === sourceLake) {
+          expect(emitted[i], `${river} row ${i} over the source lake sheet`).toBe(false)
+        }
       }
       // … while the ribbon RESUMES at the first row outside the lake — the
       // shore, where the original source sits — so the outflow still reads …
