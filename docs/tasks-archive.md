@@ -51606,3 +51606,88 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
     Unachtsamkeit mehr, sondern die vorhergesagte Wirkung. Der Eintrag wird nicht
     verdoppelt; die Lehre steht jetzt zusätzlich im Gedächtnis, wo sie vor dem
     Aufruf gelesen wird, statt nur hier, wo sie danach gefunden wird.
+
+- [x] 523. The panorama leave-capture comes out empty, and two checks on `main`
+  HAVE BEEN RED FOR IT (measured 05.08.2026 while closing point 480, on BOTH
+  backends, and classified PRE-EXISTING on `main` by
+  `node scripts/verify/baseline-classify.mjs polish --ref origin/main`). The two
+  failing checks are `the leave capture bakes the surrounding terrain into the band
+  (point 227)` and `the band is compass-true`. The numbers name the cause rather
+  than a threshold: the leave-capture reads OPAQUE 0.000 with 0 px west and 0 px
+  east — it captures NOTHING, so both checks judge an empty image and neither can
+  pass. Whatever the band looks like in the game, its evidence has been absent long
+  enough that a red on `main` stopped being noticed, which is exactly the state
+  point 387 exists to end.
+  THE TWO DIAGNOSED CAUSES ARE ON RECORD, one per failing check, and both were
+  measured 3 of 3 runs on the slow container host during the point-499 triage
+  (04.08.2026). FOR THE TERRAIN BAND: the capture fires as the travel scene
+  MOUNTS, so no amount of waiting afterwards can change what it photographed,
+  and `panoramaCaptureReady` gates on terrain chunks being COMMITTED rather
+  than DRAWABLE — on the fast Windows host the two coincide, on this one they
+  do not. The gate therefore has to hold until the surrounding terrain actually
+  RENDERS, read from what the renderer draws and never from a chunk count or a
+  wall-clock allowance; point 227's grey-horizon check stays and is not
+  weakened; and a capture that would still be unready at its deadline says so
+  instead of silently writing a black or terrainless band.
+  FOR THE COMPASS PILLAR: the water fractions of the SAME capture became
+  non-zero once the scene was built, so the capture happens and the DEV probe
+  pillar is simply not in it. The recorded suspicion is that
+  `hasPanoramaCapture` short-circuits the re-capture, so the check's
+  `delete window.__placePanorama` clears the hook but not the cached image and
+  the pillar is added to a capture that is never taken again. That suspicion is
+  CONFIRMED OR REFUTED at the code before anything is changed — a fix built on
+  the wrong cause is the more expensive mistake — and then either the probe
+  reliably enters the capture it is set up for, or the orientation is measured
+  another way that does not depend on injecting geometry into a cached capture,
+  whichever is chosen written down with its reason.
+  FINAL STATE: the leave-capture produces a non-empty image again — the cause is
+  found and named (a capture taken before the panorama is drawn, a target that
+  moved, or a capture path that silently yields a blank surface), not worked around
+  by lowering the opacity floor. Both checks then judge a real picture and pass on
+  both backends. If the capture legitimately cannot run headless on one backend,
+  that is a recorded deferral naming the backend, never a quiet skip.
+  VERIFIABLE: `polish` green on WebGL 2 and WebGPU on a quiet machine, with the
+  leave-capture's opacity and its west/east pixel counts printed in the run so an
+  empty capture can never again read as a threshold miss; plus a pure test that the
+  check FAILS on an all-transparent capture instead of reporting a band verdict.
+  Both checks pass three consecutive runs on the container host and the band is
+  inspected as a PICTURE once, not only as a number; and the compass check FAILS
+  when the panorama orientation is deliberately inverted — a check that cannot
+  fail proves nothing.
+  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U7): Exercise panorama capture, renderer ownership and Nile and compass pixel evidence through the same lifecycle.
+  Merged from point 548 (verbatim):
+    - [ ] 548. The panorama band's two review observations (second model, 07.08.2026; it
+      judged BOTH as non-blocking and asked for them as their own point rather than as
+      argument). (a) THE ONCE-PER-SESSION CAPTURE TARGETS DO NOT SURVIVE A RENDERER
+      RECREATION. `src/scenes/travel/panoramaCapture.ts` holds `targets` module-global, and
+      the band is GPU-initialised by one clearing pass on whichever renderer was live at the
+      FIRST capture. `WebGLTextureUtils.copyTextureToTexture` destructures the destination's
+      `textureGPU` with no lazy init, so a NEW renderer — a context loss, a canvas remount —
+      would copy into an uninitialised texture and the empty band of point 545 returns
+      SILENTLY, with every check green. Unreachable today (one renderer per app lifetime,
+      context loss unhandled app-wide), which is why it is low: the capture is no worse off
+      than the rest of the game. Remedy: re-run the band's init clear when the renderer
+      identity changes, and pin the identity check in the pure layer.
+      (b) THE ENTER-SIDE FIRST-CAPTURE STALL HAS NO BUDGET GATE. `withSynchronousPipelineCompile`
+      costs a measured ~3.4 s in ONE frame for the first capture on the slow WebGL 2 lane
+      (~0.2–0.4 s warm, none on WebGPU), and it lands on the APPROACH into a settlement —
+      a path every player on the fallback backend takes. Point 96's fluidity check bounds
+      the LEAVE only (`scripts/verify/polish.mjs`), and the capture fires outside its
+      measured window, so nothing today would notice that cost growing. It is bounded,
+      once per session and honestly documented — a hitch, not a hole — but this project
+      enforces rather than remembers. Remedy: a measured budget on the enter transition
+      the way `balance.startup.pictureFreezeBudgetMs` bounds the startup standstill,
+      calibratable and debug-editable like its sibling.
+      FINAL STATE: a renderer recreated mid-session gets a correctly initialised band rather
+      than a silently empty one, and the enter-side capture stall is bounded by a check that
+      fails when it grows.
+      VERIFIABLE: a Vitest case for the renderer-identity re-init, and a browser check that
+      measures the ENTER transition the way point 96 measures the leave.
+      Criticality: low — neither is reachable or harmful today; both are the kind of thing
+      that stays invisible until the day it is not.
+  Merged from point 1502 (verbatim):
+    - [ ] 1502. The Nile panorama water check sits on its own threshold
+      Finding 11.11.2026 (render-verify-guard, covering polish-panorama run on main fe6570d, WebGPU): 'the Nile shows as a water signal in the band' failed with sectors 0.0010/0.0000/0.0002/0.0016 (total 0.0028 against the required > 0.003), while the `travel-panorama-capture` section alone passed it minutes later on the same tree. The capture's water fraction depends on the camera height over the bank dunes, so the check flips at its threshold; no open point owned it. Player impact: none measured, but the red blocks the covering run every render point owes.
+      Final state: the check measures the Nile's presence with a margin the capture reliably clears (e.g. a capture aimed at the river or a threshold calibrated from recorded totals over repeated captures), and it still fails when the band shows no water at all (the 07.08.2026 all-zero signature).
+      Test: `npm test -- polish-panorama --section=travel-panorama-capture` green on both backends across a throttle probe (`node scripts/throttle-probe.mjs polish-panorama --section=travel-panorama-capture --runs 8`).
+      Bundle: Wetter & Wasser.
