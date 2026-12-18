@@ -33,7 +33,7 @@ import { backendProbeDetail, gpuBackendVerdict } from './gpu-backend-probe-core.
 import { probeGpuBackends } from './gpu-backend-probe.mjs'
 import {
   DEV_SUITES, RUN_ALL_USAGE, argsRefusal, emptyRunRefusal, laneFor, needsDevServer, needsGpuBackendProbe, parseArgs,
-  planBackends, selectBackend, skippedSuites, suitesFor, wantsHelp,
+  passEnv, planBackends, selectBackend, siblingPassCovered, skippedSuites, suitesFor, wantsHelp,
 } from './tiers.mjs'
 import { LADDER_STATUS, formatLadderRefusal } from './ladder-core.mjs'
 import { ladderCheck } from './ladder.mjs'
@@ -180,13 +180,7 @@ if (backendPlan.length > 0) {
       windowsHide: true,
       cwd: join(HERE, '..', '..'),
       stdio: 'inherit',
-      env: {
-        ...process.env,
-        RVA_RAN_BOTH: '1',
-        VERIFY_GL: pass.backend,
-        ...(pass.skipPreflight ? { RVA_SKIP_PREFLIGHT: '1' } : {}),
-        ...(pass.webglOnlyCovered ? { RVA_WEBGL_COVERED: '1' } : {}),
-      },
+      env: { ...process.env, ...passEnv(pass) },
     }).status ?? 1
   // A RED THAT DOES NOT HOLD DOES NOT STOP THE SEQUENCE (point 1135). A pass
   // that ends "own or unresolved: none; regression verdict unchanged" has
@@ -798,7 +792,7 @@ if (redSuites.length > 0) {
 }
 
 const failed = results.filter((r) => !r).length
-const nothingRan = emptyRunRefusal({ ran: results.length, filter, siblingPassRan: skipPreflight })
+const nothingRan = emptyRunRefusal({ ran: results.length, filter, siblingPassRan: siblingPassCovered({ env: process.env, isLargeEquivalent }) })
 if (nothingRan) {
   console.log(`\n${nothingRan}`)
   process.exit(1)

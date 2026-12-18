@@ -15,6 +15,17 @@ export const RUN_LOGGED_USAGE = [
   '  --help, -h                       this text and the run-all usage; nothing runs',
 ].join('\n')
 
+/**
+ * `--grep` and `--max` only read a log (`--show`). On a run they used to
+ * swallow the next token, so `--grep flow` dropped the selector and started a
+ * full LARGE (point 622). Null when the own flags fit the mode.
+ */
+export function ownArgsRefusal(own) {
+  if (own.show) return null
+  const stray = [own.grep !== null && '--grep', own.max !== MAX_SELECTED_LINES && '--max'].filter(Boolean)
+  return stray.length ? `${stray.join(' and ')} only read a log: \`--show <log> ${stray.join(' … ')} …\`` : null
+}
+
 const boundedLines = (value, fallback) => {
   const finite = Number.isFinite(value) ? value : fallback
   return Math.max(0, Math.min(Math.trunc(finite), MAX_SELECTED_LINES))
@@ -49,9 +60,9 @@ export function parseRunLoggedArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const value = () => argv[++i]
-    // A numeric option never swallows a following flag (`--keep --help`): that
-    // flag stays in `forward`, where help and the refusal see it.
-    const number = () => (argv[i + 1] !== undefined && !argv[i + 1].startsWith('-') ? argv[++i] : undefined)
+    // A numeric option takes only a NUMBER: a following flag (`--keep --help`) or
+    // selector (`--keep flow`) stays in `forward`, where help and the refusal see it.
+    const number = () => (/^\d+$/.test(argv[i + 1] ?? '') ? argv[++i] : undefined)
     if (a === '--show') own.show = value()
     else if (a === '--grep') own.grep = value()
     else if (a === '--tail') own.tail = Number(number())

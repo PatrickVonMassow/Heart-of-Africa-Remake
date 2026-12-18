@@ -6,12 +6,12 @@ import { readFile } from 'node:fs/promises'
 import { describe, it, expect } from 'vitest'
 import {
   DEFAULT_BACKEND, DEV_SUITES, POLISH_THEME_SUITES, SMALL_SUITES, WEBGL_ONLY_SUITES,
-  RUN_ALL_USAGE, argsRefusal, emptyRunRefusal, wantsHelp,
+  RUN_ALL_USAGE, argsRefusal, emptyRunRefusal, passEnv, siblingPassCovered, wantsHelp,
   laneFor, needsDevServer, needsGpuBackendProbe, parseArgs, planBackends, selectBackend, skippedSuites, suitesFor,
 } from './tiers.mjs'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { parseRunLoggedArgs } from './run-logged-args.mjs'
+import { ownArgsRefusal, parseRunLoggedArgs } from './run-logged-args.mjs'
 
 describe('tier sets (point 173)', () => {
   it('keeps SMALL a strict, non-empty subset of the LARGE set', () => {
@@ -327,6 +327,28 @@ describe('a command line that would run nothing or the wrong thing is refused (p
     expect(emptyRunRefusal({ ran: 3, filter: [] })).toBeNull()
     // Review round 1: the WebGPU pass of `large voice` has nothing left to run.
     expect(emptyRunRefusal({ ran: 0, filter: ['voice'], siblingPassRan: true })).toBeNull()
+  })
+
+  it('review round 2: env, duplicate section, swallowed selectors, backend wiring', () => {
+    // Only the WebGPU pass the parent planned may end empty — never a hand-set env.
+    const [webgl, webgpu] = planBackends({ ...parseArgs(['large', 'voice']), verifyGl: undefined })
+    expect(siblingPassCovered({ env: passEnv(webgpu), isLargeEquivalent: true })).toBe(true)
+    expect(siblingPassCovered({ env: passEnv(webgl), isLargeEquivalent: true })).toBe(false)
+    expect(siblingPassCovered({ env: { RVA_SKIP_PREFLIGHT: '1' }, isLargeEquivalent: true })).toBe(false)
+    expect(siblingPassCovered({ env: passEnv(webgpu), isLargeEquivalent: false })).toBe(false)
+    expect(passEnv(webgpu)).toMatchObject({ VERIFY_GL: 'webgpu', RVA_SKIP_PREFLIGHT: '1', RVA_WEBGL_COVERED: '1' })
+    // A second --section is refused, not silently dropped.
+    expect(argsRefusal(['enrichments', '--section=a', '--section=b'])).toMatch(/more than once/)
+    // A numeric option takes only a number; a selector after it stays a selector.
+    expect(parseRunLoggedArgs(['--keep', 'flow']).forward).toEqual(['flow'])
+    expect(parseRunLoggedArgs(['--tail', '30', 'flow']).own.tail).toBe(30)
+    // --grep / --max on a run would swallow the selector: refused unless --show.
+    const grep = parseRunLoggedArgs(['--grep', 'flow'])
+    expect(grep.forward).toEqual([])
+    expect(ownArgsRefusal(grep.own)).toMatch(/--grep only read a log/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--max', '10', 'flow']).own)).toMatch(/--max/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'x.log', '--grep', 'FAIL']).own)).toBeNull()
+    expect(ownArgsRefusal(parseRunLoggedArgs(['flow', '--quiet']).own)).toBeNull()
   })
 
   // The real entrypoints, end to end: each answers before the ladder, a log or a build.

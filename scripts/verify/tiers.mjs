@@ -180,6 +180,10 @@ export function argsRefusal(argv) {
     return `unknown flag(s): ${unknownFlags.join(' ')} — run-all.mjs reads --baseline, --section=<name>, ` +
       `--on-load=<${ON_LOAD_MODES.join('|')}>; --help prints the usage`
   }
+  // One section per run: parseArgs reads the first, so a second would be silently dropped.
+  if (flags.filter((f) => f === '--section' || f.startsWith('--section=')).length > 1) {
+    return '--section given more than once — a run takes ONE section: `--section=<name>`'
+  }
   // Refused here, before the ladder: a bare `--section x` would leave `x` looking like a suite.
   if (section === '') return '--section needs a section NAME attached to it: `--section=<name>`'
   const unknown = filter.filter((t) => !DEV_SUITES.includes(t) && !STAGE_SELECTORS.includes(t))
@@ -242,6 +246,26 @@ export function planBackends({ isLargeEquivalent, verifyGl, ranBoth = false }) {
     { backend: 'webgl', skipPreflight: false, webglOnlyCovered: false },
     { backend: 'webgpu', skipPreflight: true, webglOnlyCovered: true },
   ]
+}
+
+/** The env a planned backend pass is re-invoked with (run-all.mjs). */
+export function passEnv(pass) {
+  return {
+    RVA_RAN_BOTH: '1',
+    VERIFY_GL: pass.backend,
+    ...(pass.skipPreflight ? { RVA_SKIP_PREFLIGHT: '1' } : {}),
+    ...(pass.webglOnlyCovered ? { RVA_WEBGL_COVERED: '1' } : {}),
+  }
+}
+
+/**
+ * Is this process the second pass of a both-backend LARGE run, whose sibling
+ * already ran the preflight and the WebGL2-only suites? Only then may it end
+ * with nothing run (point 622). A hand-set or leftover RVA_SKIP_PREFLIGHT alone
+ * is not that pass and must not turn an empty run green.
+ */
+export function siblingPassCovered({ env, isLargeEquivalent }) {
+  return isLargeEquivalent && env.RVA_RAN_BOTH === '1' && env.RVA_SKIP_PREFLIGHT === '1'
 }
 
 /** The map and how to run it — printed when this module is started directly:

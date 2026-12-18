@@ -67,7 +67,7 @@ import { framesWrittenSince, gitPosition, logDir, newestFrameMtimeMs, openProgre
 import { emitActivity } from '../batch-activity-journal.mjs'
 import { ACTIVITY_EVENTS } from '../batch-activity-journal-core.mjs'
 import { budgetToolOutput } from '../tool-output-budget-core.mjs'
-import { RUN_LOGGED_USAGE, developmentRunRefusal, echoesLive, parseRunLoggedArgs } from './run-logged-args.mjs'
+import { RUN_LOGGED_USAGE, developmentRunRefusal, echoesLive, ownArgsRefusal, parseRunLoggedArgs } from './run-logged-args.mjs'
 import {
   cacheEnvironment, cleanWorktree, findGreenReceipt, formatCachedGreen, formatRejudged, neutralDiffReader, readSuiteSink, rejudgeLarge,
   snapshotSuiteRuns,
@@ -625,7 +625,7 @@ if (wantsHelp(process.argv.slice(2))) console.log(`${RUN_LOGGED_USAGE}\n\n${RUN_
 else if (own.show) process.exitCode = showLog(own.show)
 else {
   // Refused here too (point 622), before a log, record or browser exists.
-  const refusal = argsRefusal(forward) ?? developmentRunRefusal(forward, own)
+  const refusal = ownArgsRefusal(own) ?? argsRefusal(forward) ?? developmentRunRefusal(forward, own)
   if (refusal) {
     console.log(refusal)
     process.exitCode = 1
