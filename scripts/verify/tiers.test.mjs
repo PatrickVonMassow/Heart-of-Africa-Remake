@@ -6,8 +6,12 @@ import { readFile } from 'node:fs/promises'
 import { describe, it, expect } from 'vitest'
 import {
   DEFAULT_BACKEND, DEV_SUITES, POLISH_THEME_SUITES, SMALL_SUITES, WEBGL_ONLY_SUITES,
+  RUN_ALL_USAGE, argsRefusal, crossbrowserCheckedNothing, emptyRunRefusal, EXIT_EMPTY_PASS, everyPassEmpty, passEnv, runBackendPlan, wantsHelp,
   laneFor, needsDevServer, needsGpuBackendProbe, parseArgs, planBackends, selectBackend, skippedSuites, suitesFor,
 } from './tiers.mjs'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { ownArgsRefusal, parseRunLoggedArgs } from './run-logged-args.mjs'
 
 describe('tier sets (point 173)', () => {
   it('keeps SMALL a strict, non-empty subset of the LARGE set', () => {
@@ -272,4 +276,170 @@ describe('both-backends LARGE wiring (point 204b)', () => {
     const large = planBackends({ ...parseArgs(['large']), verifyGl: undefined })
     expect(large.map((p) => p.backend)).toEqual(['webgl', 'webgpu'])
   })
+})
+
+describe('a command line that would run nothing or the wrong thing is refused (point 622)', () => {
+  it('refuses an unknown flag and names the ones that exist', () => {
+    const msg = argsRefusal(['flow', '--bogus'])
+    expect(msg).toMatch(/unknown flag\(s\): --bogus/)
+    expect(msg).toMatch(/--baseline, --section=<name>, --on-load=</)
+  })
+
+  it('refuses a filter token naming no suite and lists the suites', () => {
+    const msg = argsRefusal(['helth'])
+    expect(msg).toMatch(/"helth"/)
+    for (const s of DEV_SUITES) expect(msg).toContain(s)
+    // The unsplit zsh shape of point 1192.
+    expect(argsRefusal(['polish --section=village-loom'])).toMatch(/nothing would run/)
+  })
+
+  it('still parses the known flags, tiers, suites and stages', () => {
+    expect(argsRefusal([])).toBeNull()
+    expect(argsRefusal(['large'])).toBeNull()
+    expect(argsRefusal(['small', '--on-load=defer'])).toBeNull()
+    expect(argsRefusal(['flow', '--baseline'])).toBeNull()
+    expect(argsRefusal(['enrichments', '--section=list'])).toBeNull()
+    expect(argsRefusal(['unit', 'lint', 'preview'])).toBeNull()
+    // Review round 1: a malformed spelling is refused, not quietly ignored.
+    expect(argsRefusal(['--baseline=true'])).toMatch(/unknown flag/)
+    expect(argsRefusal(['flow', '--on-load=sometimes'])).toMatch(/unknown flag/)
+    expect(argsRefusal(['flow', '--section', 'x'])).toMatch(/--section=<name>/)
+    expect(argsRefusal(['helth', '--section='])).toMatch(/--section=<name>/)
+    // run-logged's own flags never reach run-all.
+    const { own, forward } = parseRunLoggedArgs(['flow', '--quiet', '--again', '--keep', '50'])
+    expect(own.quiet).toBe(true)
+    expect(own.keep).toBe(50)
+    expect(argsRefusal(forward)).toBeNull()
+    // A numeric option does not swallow a following flag.
+    expect(parseRunLoggedArgs(['flow', '--keep', '--bogus']).forward).toEqual(['flow', '--bogus'])
+    expect(wantsHelp(parseRunLoggedArgs(['flow', '--tail', '--help']).forward)).toBe(true)
+  })
+
+  it('recognises --help and -h', () => {
+    expect(wantsHelp(['--help'])).toBe(true)
+    expect(wantsHelp(['flow', '-h'])).toBe(true)
+    expect(wantsHelp(['flow'])).toBe(false)
+    expect(RUN_ALL_USAGE).toMatch(/--section=<name>/)
+  })
+
+  it('never calls a run that ran nothing green', () => {
+    expect(emptyRunRefusal({ ran: 0, filter: ['helth'] })).toMatch(/NOTHING RAN.*"helth"/)
+    expect(emptyRunRefusal({ ran: 3, filter: [] })).toBeNull()
+    // Review round 3: an empty pass is never 0; only the parent may accept it, and
+    // a run whose EVERY pass was empty fails (`large voice` leaves only WebGPU empty).
+    expect(EXIT_EMPTY_PASS).not.toBe(0)
+    expect(everyPassEmpty([0, EXIT_EMPTY_PASS])).toBe(false)
+    expect(everyPassEmpty([EXIT_EMPTY_PASS, EXIT_EMPTY_PASS])).toBe(true)
+  })
+
+  it('review round 2: env, duplicate section, swallowed selectors, backend wiring', () => {
+    // Only the WebGPU pass the parent planned may end empty — never a hand-set env.
+    const [webgl, webgpu] = planBackends({ ...parseArgs(['large', 'voice']), verifyGl: undefined })
+    expect(passEnv(webgl)).toMatchObject({ VERIFY_GL: 'webgl', RVA_RAN_BOTH: '1' })
+    expect(passEnv(webgl).RVA_SKIP_PREFLIGHT).toBeUndefined()
+    expect(passEnv(webgpu)).toMatchObject({ VERIFY_GL: 'webgpu', RVA_SKIP_PREFLIGHT: '1', RVA_WEBGL_COVERED: '1' })
+    // A second --section is refused, not silently dropped.
+    expect(argsRefusal(['enrichments', '--section=a', '--section=b'])).toMatch(/more than once/)
+    // A numeric option takes only a number; a selector after it stays a selector.
+    expect(parseRunLoggedArgs(['--keep', 'flow']).forward).toEqual(['flow'])
+    expect(parseRunLoggedArgs(['--tail', '30', 'flow']).own.tail).toBe(30)
+    // --grep / --max on a run would swallow the selector: refused unless --show.
+    const grep = parseRunLoggedArgs(['--grep', 'flow'])
+    expect(grep.forward).toEqual([])
+    expect(ownArgsRefusal(grep)).toMatch(/--grep only read a log/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--max', '10', 'flow']))).toMatch(/--max/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--max', '400', 'flow']))).toMatch(/--max/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'x.log', '--grep', 'FAIL']))).toBeNull()
+    expect(ownArgsRefusal(parseRunLoggedArgs(['flow', '--quiet']))).toBeNull()
+    // Round 3: a missing value is refused, never a silent default (that empties the selection).
+    for (const bad of [['--keep'], ['--tail'], ['--show'], ['--log-file', '--bogus'], ['--grep']]) {
+      expect(ownArgsRefusal(parseRunLoggedArgs(bad))).toMatch(/malformed/)
+    }
+    // `--grep -h` is a pattern, not a help request.
+    const dashGrep = parseRunLoggedArgs(['--show', 'x.log', '--grep', '-h'])
+    expect(dashGrep.own.grep).toBe('-h')
+    expect(wantsHelp(dashGrep.forward)).toBe(false)
+  })
+
+  it('review round 4: the parent judges its passes; --show refuses an empty path and run arguments', () => {
+    // The parent's real sequence, its spawn replaced by a status table.
+    const plan = planBackends({ ...parseArgs(['large', 'voice']), verifyGl: undefined })
+    const judge = (statuses) => {
+      const seen = []
+      const exit = runBackendPlan(plan, (pass) => (seen.push(pass.backend), statuses[seen.length - 1]),
+        { notHeld: 2, filter: ['voice'], log: () => {} })
+      return { exit, seen }
+    }
+    expect(judge([0, EXIT_EMPTY_PASS])).toEqual({ exit: 0, seen: ['webgl', 'webgpu'] })
+    expect(judge([EXIT_EMPTY_PASS, EXIT_EMPTY_PASS]).exit).toBe(1)
+    expect(judge([2, 0])).toEqual({ exit: 2, seen: ['webgl', 'webgpu'] })
+    expect(judge([1, 0])).toEqual({ exit: 1, seen: ['webgl'] })
+    // An empty path is no path, and `--show` takes no selector or run flag.
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--show', '']))).toMatch(/malformed.*--show needs a path/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--log-file', '']))).toMatch(/malformed.*--log-file needs a path/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'x.log', 'flow']))).toMatch(/--show only reads a log.*flow/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'x.log', '--tail']))).toMatch(/malformed/)
+  })
+
+  it('review round 5: a skipped requested suite, a bare --no-ladder, run options beside --show', () => {
+    // Preflight ran, but the one named suite was skipped on this backend: not green.
+    expect(emptyRunRefusal({ ran: 3, filter: ['voice'], picked: [] })).toMatch(/NOTHING REQUESTED RAN/)
+    expect(emptyRunRefusal({ ran: 3, filter: ['voice', 'flow'], picked: ['flow'] })).toBeNull()
+    expect(emptyRunRefusal({ ran: 3, filter: ['voice', 'build'], picked: [] })).toBeNull()
+    // Round 6: a mixed selection whose every item was skipped is not green either.
+    expect(emptyRunRefusal({ ran: 3, filter: ['voice', 'crossbrowser'], picked: [], crossSkipped: true }))
+      .toMatch(/NOTHING REQUESTED RAN/)
+    expect(emptyRunRefusal({ ran: 3, filter: ['voice', 'build'], picked: [], skipPreflight: true }))
+      .toMatch(/NOTHING REQUESTED RAN/)
+    expect(emptyRunRefusal({ ran: 3, filter: ['voice', 'crossbrowser'], picked: [] })).toBeNull()
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'a.log', '--show', 'b.log']))).toMatch(/more than once/)
+    expect(emptyRunRefusal({ ran: 3, filter: [], picked: [] })).toBeNull()
+    // Round 7: crossbrowser exiting clean with every engine skipped checked nothing.
+    expect(crossbrowserCheckedNothing({ ok: true, pass: 0, fail: 0 })).toBe(true)
+    expect(crossbrowserCheckedNothing({ ok: true, pass: 4, fail: 0 })).toBe(false)
+    expect(crossbrowserCheckedNothing({ ok: false, pass: 0, fail: 0 })).toBe(false)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--no-ladder', '--again']))).toMatch(/malformed.*--no-ladder needs a reason/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['flow', 'polish', '--no-ladder', 'covering proof']))).toBeNull()
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'x.log', '--again', '--log-file', 'y.log'])))
+      .toMatch(/--show only reads a log.*--again --log-file/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'x.log', '--tail', '30', '--grep', 'FAIL']))).toBeNull()
+  })
+
+  // The real entrypoints, end to end: each answers before the ladder, a log or a build.
+  const script = (name) => fileURLToPath(new URL(`./${name}`, import.meta.url))
+  const run = (name, args) => spawnSync(process.execPath, [script(name), ...args], { encoding: 'utf8', timeout: 20_000, windowsHide: true })
+
+  it('run-all.mjs: an empty backend pass never exits 0, even with a hand-set pass env (round 3)', () => {
+    const env = { ...process.env, RVA_RAN_BOTH: '1', RVA_SKIP_PREFLIGHT: '1', RVA_WEBGL_COVERED: '1', RVA_LADDER_ASKED: '1', VERIFY_GL: 'webgpu' }
+    const pass = spawnSync(process.execPath, [script('run-all.mjs'), 'large', 'build', '--on-load=off'], { encoding: 'utf8', timeout: 20_000, env, windowsHide: true })
+    expect(pass.status).toBe(EXIT_EMPTY_PASS)
+    expect(pass.stdout).not.toMatch(/ALL GREEN/)
+  })
+
+  it('run-all.mjs: a typo exits non-zero naming the suites; --help exits 0 with usage', () => {
+    const typo = run('run-all.mjs', ['helth'])
+    expect(typo.status).toBe(1)
+    expect(typo.stdout).toMatch(/no suite or stage named "helth"/)
+    const help = run('run-all.mjs', ['--help'])
+    expect(help.status).toBe(0)
+    expect(help.stdout).toMatch(/^Usage: node scripts\/verify\/run-all\.mjs/)
+  })
+
+  it('run-logged.mjs: --help prints both usages and runs nothing; a typo is refused', () => {
+    for (const spelling of ['--help', '-h']) {
+      const help = run('run-logged.mjs', [spelling])
+      expect(help.status).toBe(0)
+      // Both usage blocks, by their own headers (round 6).
+      expect(help.stdout).toMatch(/^Usage: node scripts\/verify\/run-logged\.mjs/m)
+      expect(help.stdout).toMatch(/^Usage: node scripts\/verify\/run-all\.mjs/m)
+      expect(help.stdout).not.toMatch(/ALL GREEN|SUITE\(S\) FAILED|=====/)
+    }
+    const typo = run('run-logged.mjs', ['helth'])
+    expect(typo.status).toBe(1)
+    expect(typo.stdout).toMatch(/"helth"/)
+    // Round 4: `--show` with a stray selector is refused at the real entrypoint.
+    const show = run('run-logged.mjs', ['--show', 'x.log', 'flow'])
+    expect(show.status).toBe(1)
+    expect(show.stdout).toMatch(/--show only reads a log/)
+  }, 30_000)
 })

@@ -32,8 +32,8 @@ import { readTasksAll } from '../tasks-source.mjs'
 import { backendProbeDetail, gpuBackendVerdict } from './gpu-backend-probe-core.mjs'
 import { probeGpuBackends } from './gpu-backend-probe.mjs'
 import {
-  DEV_SUITES, laneFor, needsDevServer, needsGpuBackendProbe, parseArgs, planBackends,
-  selectBackend, skippedSuites, suitesFor,
+  DEV_SUITES, RUN_ALL_USAGE, argsRefusal, crossbrowserCheckedNothing, emptyRunRefusal, laneFor, needsDevServer, needsGpuBackendProbe, parseArgs,
+  EXIT_EMPTY_PASS, passEnv, planBackends, runBackendPlan, selectBackend, skippedSuites, suitesFor, wantsHelp,
 } from './tiers.mjs'
 import { LADDER_STATUS, formatLadderRefusal } from './ladder-core.mjs'
 import { ladderCheck } from './ladder.mjs'
@@ -95,6 +95,17 @@ const VERIFY_GL = selectBackend(process.env.VERIFY_GL)
 const WEBGL_ONLY_COVERED = process.env.RVA_WEBGL_COVERED === '1'
 
 const args = process.argv.slice(2)
+// HELP AND A BAD COMMAND LINE ANSWER BEFORE ANYTHING ELSE (point 622): `--help`
+// used to start the full LARGE run, and a typo'd suite a green `0 suites run`.
+if (wantsHelp(args)) {
+  console.log(RUN_ALL_USAGE)
+  process.exit(0)
+}
+const refusedArgs = argsRefusal(args)
+if (refusedArgs) {
+  console.log(refusedArgs)
+  process.exit(1)
+}
 const { tier, filter, flags, fullRun, isLargeEquivalent, baseline, section } = parseArgs(args)
 const wantBaseline = wantsBaseline({ baseline, env: process.env })
 
@@ -169,13 +180,7 @@ if (backendPlan.length > 0) {
       windowsHide: true,
       cwd: join(HERE, '..', '..'),
       stdio: 'inherit',
-      env: {
-        ...process.env,
-        RVA_RAN_BOTH: '1',
-        VERIFY_GL: pass.backend,
-        ...(pass.skipPreflight ? { RVA_SKIP_PREFLIGHT: '1' } : {}),
-        ...(pass.webglOnlyCovered ? { RVA_WEBGL_COVERED: '1' } : {}),
-      },
+      env: { ...process.env, ...passEnv(pass) },
     }).status ?? 1
   // A RED THAT DOES NOT HOLD DOES NOT STOP THE SEQUENCE (point 1135). A pass
   // that ends "own or unresolved: none; regression verdict unchanged" has
@@ -185,32 +190,7 @@ if (backendPlan.length > 0) {
   // So the sequence runs on and the run FAILS AT ITS END. A red that DOES hold
   // still stops it: there is nothing to learn from a second backend about a
   // defect the first one has already pinned on this change.
-  const notHeld = []
-  for (const [i, pass] of backendPlan.entries()) {
-    const label = pass.backend === 'webgpu' ? 'WebGPU' : 'WebGL 2'
-    const shape = pass.skipPreflight
-      ? 'render suites; preflight/preview already proven'
-      : 'full, with preflight'
-    console.log(`\n===== LARGE regression — backend ${i + 1}/${backendPlan.length}: ${label} (${shape}) =====`)
-    const status = runBackend(pass)
-    if (status === EXIT_NOT_HELD) {
-      notHeld.push(label)
-      console.log(
-        `\nThe ${label} pass is RED, and its own accounting charges every red elsewhere — regression verdict unchanged. ` +
-          'Continuing to the remaining backend(s); this run fails at its END (point 1135).',
-      )
-      continue
-    }
-    if (status !== 0) {
-      console.log(`\nLARGE FAILED on the ${label} backend — a red that HOLDS; not proceeding to the remaining backend(s).`)
-      process.exit(status)
-    }
-  }
-  if (notHeld.length > 0) {
-    console.log(`\nLARGE FAILED AT ITS END — red on ${notHeld.join(' and ')}, every red charged elsewhere. Every planned backend ran; none was skipped.`)
-    process.exit(EXIT_NOT_HELD)
-  }
-  process.exit(0)
+  process.exit(runBackendPlan(backendPlan, runBackend, { notHeld: EXIT_NOT_HELD, filter, log: (line) => console.log(line) }))
 }
 // On the second (WebGPU) pass of a both-backend LARGE run, the backend-agnostic
 // preflight (build/lint/unit) and the prod preview were already proven on the
@@ -562,6 +542,7 @@ function runSuiteOnce(name, baseUrl) {
 // whose DEPTH scales with the tier (minimal/standard/thorough) — never the whole
 // suite per engine. Graceful: exit 0 if the engines aren't installed. Surfaces the
 // per-engine backend (WebGPU vs WebGL2 fallback).
+let crossCheckedNothing = false
 function runCrossBrowser(baseUrl, depth) {
   const res = spawnSync(process.execPath, [join(HERE, 'crossbrowser.mjs')], {
     windowsHide: true,
@@ -583,7 +564,8 @@ function runCrossBrowser(baseUrl, depth) {
   // this reads it the same way.
   const countedErrors = countedConsoleErrors(out)
   const ok = res.status === 0 && failing.length === 0 && countedErrors === 0
-  console.log(`${ok ? 'PASS' : 'FAIL'}  crossbrowser  ${pass} pass, ${fail} fail, ${skip} skip (${depth}, exit ${res.status})`)
+  if (crossbrowserCheckedNothing({ ok, pass, fail })) crossCheckedNothing = true
+  console.log(`${crossCheckedNothing ? 'SKIP' : ok ? 'PASS' : 'FAIL'}  crossbrowser  ${pass} pass, ${fail} fail, ${skip} skip (${depth}, exit ${res.status})`)
   writeSuiteLog('crossbrowser', 'engines', out)
   // Always surface the per-engine backend + any skips; on failure also the FAILs.
   for (const line of out.split('\n')) {
@@ -729,7 +711,9 @@ try {
     for (const s of devPick) results.push(runSuiteOnce(s, server.base))
     if (wantCross) {
       const depth = process.env.CROSSBROWSER_DEPTH ?? (tier === 'small' ? 'minimal' : 'standard')
-      results.push(runCrossBrowser(server.base, depth))
+      const crossOk = runCrossBrowser(server.base, depth)
+      // Every engine skipped: nothing was checked, so it is no suite run (review round 8).
+      if (!crossCheckedNothing) results.push(crossOk)
     }
   }
 } finally {
@@ -787,6 +771,18 @@ if (redSuites.length > 0) {
 }
 
 const failed = results.filter((r) => !r).length
+const nothingRan = emptyRunRefusal({
+  ran: results.length, filter, picked: devPick, skipPreflight, crossSkipped: WEBGL_ONLY_COVERED || crossCheckedNothing,
+})
+if (nothingRan) {
+  // A pass of a both-backend run hands the judgement to its parent (EXIT_EMPTY_PASS).
+  if (process.env.RVA_RAN_BOTH === '1') {
+    console.log('\nThis backend pass ran nothing — the both-backend parent judges it.')
+    process.exit(EXIT_EMPTY_PASS)
+  }
+  console.log(`\n${nothingRan}`)
+  process.exit(1)
+}
 const charges = [...chargedPoints].sort((a, b) => a - b)
 // `results` counts every stage, preflight included — the "suites run" wording is
 // pinned by run-all.test.mjs, so it stays.
