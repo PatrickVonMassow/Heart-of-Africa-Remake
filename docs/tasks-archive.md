@@ -51691,3 +51691,10 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
       Final state: the check measures the Nile's presence with a margin the capture reliably clears (e.g. a capture aimed at the river or a threshold calibrated from recorded totals over repeated captures), and it still fails when the band shows no water at all (the 07.08.2026 all-zero signature).
       Test: `npm test -- polish-panorama --section=travel-panorama-capture` green on both backends across a throttle probe (`node scripts/throttle-probe.mjs polish-panorama --section=travel-panorama-capture --runs 8`).
       Bundle: Wetter & Wasser.
+
+- [x] 1668. The seeded tomb can lie in the Nile, and a dig from the water can win
+  The world plausibility audit (point 205, `docs/audits/205-world-plausibility.md` section D) reproduced it: seed 42 rounds the generated tomb onto the Nile at 25.7° N, 32.9° E, and the excavation action is accepted while the expedition swims there (`src/state/store.ts` generation and dig, `src/scenes/travel/TravelScene.tsx` use key, `src/world/terrain.ts`).
+  Final state: tomb generation validates the ROUNDED candidate on dry land (re-drawing otherwise), and the normal excavation action is refused on water/ocean cells.
+  Verifiable: a Vitest case for seed 42 and a sweep of seeds asserting every generated tomb lies on land; a unit case refusing a dig in water.
+  Source: point 205 audit, 16.12.2026.
+  Bundle: unbundled.

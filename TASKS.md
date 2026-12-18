@@ -88,13 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1668. The seeded tomb can lie in the Nile, and a dig from the water can win
-  The world plausibility audit (point 205, `docs/audits/205-world-plausibility.md` section D) reproduced it: seed 42 rounds the generated tomb onto the Nile at 25.7° N, 32.9° E, and the excavation action is accepted while the expedition swims there (`src/state/store.ts` generation and dig, `src/scenes/travel/TravelScene.tsx` use key, `src/world/terrain.ts`).
-  Final state: tomb generation validates the ROUNDED candidate on dry land (re-drawing otherwise), and the normal excavation action is refused on water/ocean cells.
-  Verifiable: a Vitest case for seed 42 and a sweep of seeds asserting every generated tomb lies on land; a unit case refusing a dig in water.
-  Source: point 205 audit, 16.12.2026.
-  Bundle: unbundled.
-
 - [ ] 1670. The crocodile random event can strike on the open ocean
   `src/state/store.ts` sets `inWater = terrain === 'water' || terrain === 'ocean'`, and the `crocodileAttack` chance in `src/systems/events.ts` only requires `inWater`, while the drawn crocodile ambush in `src/scenes/travel/wildlifeBehavior.ts` excludes the ocean. Two rules for one animal disagree, and the event one is wrong for a freshwater/estuarine animal (audit `docs/audits/205-world-plausibility.md` section D).
   Final state: one shared, coordinate-aware crocodile-habitat predicate governs both the event and the ambush: rivers, lakes and coastal estuaries yes, open ocean no.
