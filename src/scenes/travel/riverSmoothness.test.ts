@@ -362,6 +362,35 @@ describe('river↔water-body transitions (point 234)', () => {
     expect(springForRiver(river, rows)).toBe(false)
   })
 
+  it('the White Nile enters Lake Albert below Murchison Falls and leaves at the north tip', () => {
+    const river = riverById('white-nile')
+    const albert = lakeIdxById('lake-albert')
+    const rows = riverAxisRows(river, SEED)
+    const inAlbert = rows.map(({ lat, lon }) => lakeIndexAt(lat, lon) === albert)
+    const inlet = inAlbert.indexOf(true)
+    const outlet = inAlbert.lastIndexOf(true)
+    const falls = rows.findIndex(({ lat, lon }) => lat === 2.28 && lon === 31.68)
+
+    expect(falls).toBeGreaterThan(0)
+    expect(inlet).toBeGreaterThan(falls)
+    expect(outlet).toBeGreaterThan(inlet)
+    expect(outlet + 1).toBeLessThan(rows.length)
+    expect(inAlbert.slice(inlet, outlet + 1).every(Boolean)).toBe(true)
+    expect(rows[inlet].lon).toBeGreaterThan(rows[outlet].lon)
+    expect(rows[inlet].lat).toBeGreaterThan(2.15)
+    expect(rows[outlet].lat).toBeGreaterThan(2.35)
+    expect(rows[outlet + 1].lat).toBeGreaterThan(rows[outlet].lat)
+
+    const plan = planRibbonRows(rows.map((r) => r.ocean), rows.map((r) => r.lake))
+    expect(plan.connected[inlet - 1]).toBe(true)
+    expect(plan.emitted.slice(inlet, outlet + 1).some(Boolean)).toBe(false)
+    expect(plan.connected[outlet + 2]).toBe(true)
+    expect(plan.strips).toBe(1)
+    for (const { lat, lon } of rows.slice(inlet - 1, outlet + 2)) {
+      expect(sampleTerrain(lat, lon, SEED).type).toBe('water')
+    }
+  })
+
   it('open-land sources keep their springs', () => {
     for (const id of ['congo', 'niger', 'zambezi']) {
       const river = riverById(id)

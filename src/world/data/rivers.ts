@@ -32,7 +32,10 @@ export const RIVERS_DATA: RiverDef[] = [
     sourceName: 'Ripon Falls at Lake Victoria',
     mouthName: 'Confluence at Khartoum',
     points: [
-      [33.2, 0.43], [32.9, 1.5], [32.5, 2.1], [31.68, 2.28], [31.45, 2.35],
+      [33.2, 0.43], [32.9, 1.5], [32.5, 2.1], [31.68, 2.28],
+      // Below Murchison Falls the Victoria Nile enters Lake Albert near
+      // Magungo. The White Nile leaves the lake from its northern tip.
+      [31.36, 2.24], [31.31, 2.39], [31.39, 2.64],
       [32.05, 3.6], [31.6, 4.85], [31.55, 6.2], [30.45, 9.5], [31.65, 9.53],
       [32.1, 11.0], [32.5, 12.0], [32.66, 13.17], [32.49, 15.62],
     ],
