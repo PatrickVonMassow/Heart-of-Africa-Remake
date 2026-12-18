@@ -51514,3 +51514,95 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   VERIFIABLE: scripts/tasks-source.mjs and the board read the new order; every deleted or merged number appears in the record with its reason; no open requirement is lost in a merge.
   Source: user request of 17.12.2026 09:33 UTC via the findings carrier (session unknown); approved: "Ja, übergib den Auftrag."
   Bundle: Chat & Tafel.
+
+- [x] 622. A verify run that ran nothing reports green, and an unknown flag runs
+  EVERYTHING (found 10.08.2026 while verifying point 592; bundle Prüfkosten).
+  Two shapes of the same hole in `scripts/verify/tiers.mjs`' `parseArgs`, both
+  reproduced today: `node scripts/verify/run-logged.mjs --help` sorted `--help`
+  into `flags`, left `filter` empty and therefore started a FULL both-backends
+  LARGE run (killed after it had booted); `node scripts/verify/run-all.mjs helth`
+  intersected a typo'd suite name to the EMPTY set and printed `ALL GREEN — 0
+  suites run` in under a second. The second is the dangerous one — it is a green
+  verdict for a run that proved nothing, the failure class points 375 and 574
+  exist for; the first only burns 42 minutes.
+  FINAL STATE:
+  1. An argument the runner does not know is REFUSED before anything is built or
+     booted — an unknown flag and a filter token naming no suite each exit
+     non-zero within a tenth of a second and name what does exist. The
+     `--section` path's early validation in `run-all.mjs` is the model and the
+     place to join.
+  2. `--help` / `-h` prints the usage of `run-all.mjs` and of
+     `scripts/verify/run-logged.mjs` and exits 0 WITHOUT running anything.
+  3. A run whose chosen suite set is EMPTY is never GREEN: it exits non-zero and
+     names the filter that matched nothing. "0 suites run" is a failure verdict.
+  4. `scripts/verify/tiers.test.mjs` pins all three in the fast layer, including
+     that a KNOWN flag (`--baseline`, `--section=…`, `--quiet`) still parses.
+  VERIFIABLE: `node scripts/verify/run-all.mjs helth` exits non-zero naming the
+  suites, `node scripts/verify/run-logged.mjs --help` prints usage and runs
+  nothing, `npm run test:unit` green.
+  Criticality: medium — it touches the argument path of every regression command,
+  so a mistake there silences the whole gate; the other model's mechanism review
+  applies.
+  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U15): Handle help and invalid selections before boot, and fail a run that selects zero suites.
+  Merged from point 1192 (verbatim):
+    - [ ] 1192. A verification run that ran no suite is RED, never GREEN.
+      PROBLEM. `npm test -- 'polish --section=village-loom'` (the suite and flag as ONE argument,
+      as an unsplit zsh variable passes them) printed `ALL GREEN — 0 suites run` and a GREEN
+      receipt with `suites: (none recorded)`, frames 0/0 (23.09.2026, 1174 worktree,
+      `local/verify-logs/2026-09-23T05-51-19-866-polish_--section_village-loom.log`). Such a
+      receipt can stand in for a ladder rung or a point's suite evidence: a false approval.
+      FINAL STATE: `scripts/verify/run-all.mjs` exits non-zero with a named cause when the
+      selected suite list is empty or an argument names no known suite; the receipt says RED.
+      A unit test calls the real selection with an unknown/merged argument and asserts the red.
+      Criticality: medium — permits a false approval (CLAUDE.md §2 finding intake).
+      Refs: scripts/verify/run-all.mjs:717, scripts/verify/tiers.mjs (`parseArgs`, `suitesFor`).
+      Bundle: Modell & Wächter
+  Merged from backlog entry (verbatim):
+    ## `run-logged.mjs --help` starts a full LARGE run instead of printing help (measured 10.09.2026)
+    Non-blocking, collected — and the third relative of the two entries above, all of them a run paid
+    for by something other than the work it was meant to cover. `scripts/verify/run-logged.mjs` treats
+    every argument as a suite selector and has no help branch, so `node scripts/verify/run-logged.mjs
+    --help` does not print usage: it launches the default LARGE regression — build, lint, the whole
+    unit suite, then both browser lanes — under the command name `verify --help`.
+    It is not a one-off. The run store holds five such records: `local/verify-logs` in the main tree
+    carries `verify --help` runs from 07.09., 08.09. and 09.09., the point-1065 worktree carries one
+    from 09.09., and this session started a sixth at 11:43 UTC while looking for the launch command
+    and killed it by hand a minute later. Each accident costs up to a two-hour run on a shared machine
+    and leaves a junk receipt that `run-wait --status` will happily report as the last run — the
+    09.09. one still reads `verify --help — RED` there, which is the shape of a real red.
+    The fix is a few lines: recognise `--help`/`-h` before the suite parse and print the usage block
+    `run-wait.mjs` already prints. Nobody needs to do it today; whoever next touches that file can.
+    It is also not confined to that one file. Two more of the same shape were measured the same day,
+    both of them by a session that was only looking for a usage line: `node scripts/verify/run-all.mjs
+    --help` opened the LARGE regression and had passed build, lint and the type-check before it was
+    killed by hand, and `node scripts/retro-refresh.mjs --help` silently RAN the refresh and rewrote
+    the retrospective's timestamp. Neither refuses an unknown flag; both treat it as ordinary input.
+    Whoever takes the fix should recognise `--help`/`-h` in all three.
+  Merged from backlog entry (verbatim):
+    ## `--help` startet auf den beiden schwersten Einstiegen einen vollen Prüflauf (16.09.2026)
+    Beim Bearbeiten von Punkt 1137 selbst aufgelaufen: `node
+    scripts/verify/run-logged.mjs --help` und `node scripts/verify/run-all.mjs
+    --help` geben keine Hilfe aus, sondern starten die volle LARGE-Regression über
+    beide Grafikwege — gemessen rund zwei Stunden. `parseArgs` in
+    `scripts/verify/tiers.mjs` sammelt jedes `-`-Argument nur in `flags` ein; damit
+    bleibt `filter` leer und `tier` null, und genau das ist die Signatur des
+    vollen Laufs (`fullRun`, `isLargeEquivalent`). `run-logged.mjs` reicht alles
+    weiter, was es nicht selbst verbraucht, also auch `--help`.
+    Verschärfend ist die Uneinheitlichkeit: `scripts/verify/run-wait.mjs --help`
+    gibt eine ordentliche Hilfe aus. Wer sie dort lernt, probiert sie beim Nachbarn.
+    Wirkung am 16.09.2026: ein ungewollter LARGE-Lauf, der dem echten Lauf desselben
+    Punktes die Maschine streitig machte und dessen Ruhe-Annahme entwertete. Weil
+    der Aufruf in `head -40` lief, wäre er zusätzlich mitten im Lauf über ein
+    geschlossenes Rohr gestorben.
+    Nicht als Punkt eingereiht: kein Spielerimpakt, keine Datenfrage, keine
+    Blockade, und der Lauf wird korrekt aufgezeichnet — es gibt keine falsche
+    Freigabe. Der billige Weg wäre eine Zeile in beiden Einstiegen, die `--help`
+    und `-h` vor jeder Arbeit abfängt und die Nutzungszeile druckt, die in
+    `run-logged.mjs` bereits im Kopfkommentar steht.
+    WIEDERHOLUNG AM 17.09.2026, und zwar genau auf dem hier beschriebenen Weg: Die
+    Nachfolgesitzung kannte `run-wait.mjs --help`, probierte es beim Nachbarn
+    `run-all.mjs` und startete einen vollen Lauf, den sie nach rund 40 Sekunden
+    abbrach. Zweimal in zwölf Stunden, von zwei verschiedenen Sitzungen, ist keine
+    Unachtsamkeit mehr, sondern die vorhergesagte Wirkung. Der Eintrag wird nicht
+    verdoppelt; die Lehre steht jetzt zusätzlich im Gedächtnis, wo sie vor dem
+    Aufruf gelesen wird, statt nur hier, wo sie danach gefunden wird.
