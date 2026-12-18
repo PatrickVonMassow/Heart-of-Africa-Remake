@@ -51705,3 +51705,10 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   Verifiable: Vitest cases for freshwater, coastal ocean and offshore contexts on both paths.
   Source: point 205 audit, 16.12.2026.
   Bundle: Tierverhalten.
+
+- [x] 1669. The White Nile bypasses Lake Albert
+  The river line runs east of the Lake Albert polygon without touching it, although Baker (The Albert N'yanza, 1866, ch. XXI) attests the Victoria Nile entering and the White Nile leaving the lake at its northern end (`src/world/data/rivers.ts`, `src/world/data/lakes.ts`; audit `docs/audits/205-world-plausibility.md` section D).
+  Final state: the river graph has an inlet into and an outlet from Lake Albert at the attested northern end; travel and drawn flow stay continuous across the junction.
+  Verifiable: a Vitest geometry case asserting both river contacts with the lake polygon; picture check of the junction on both backends.
+  Source: point 205 audit, 16.12.2026.
+  Bundle: Wetter & Wasser.

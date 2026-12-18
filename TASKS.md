@@ -88,13 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1669. The White Nile bypasses Lake Albert
-  The river line runs east of the Lake Albert polygon without touching it, although Baker (The Albert N'yanza, 1866, ch. XXI) attests the Victoria Nile entering and the White Nile leaving the lake at its northern end (`src/world/data/rivers.ts`, `src/world/data/lakes.ts`; audit `docs/audits/205-world-plausibility.md` section D).
-  Final state: the river graph has an inlet into and an outlet from Lake Albert at the attested northern end; travel and drawn flow stay continuous across the junction.
-  Verifiable: a Vitest geometry case asserting both river contacts with the lake polygon; picture check of the junction on both backends.
-  Source: point 205 audit, 16.12.2026.
-  Bundle: Wetter & Wasser.
-
 - [ ] 1672. The Bandiagara landmark lacks the village at the foot of the cliff its own clue describes
   The clue journal text (`src/i18n/en.ts` fit entry) speaks of the settlement at the cliff foot, but the cliff builder in `src/render/landmarks.ts` draws only cliff granaries and burial places; the Dogon villages of the escarpment lie on the talus below (UNESCO World Heritage List 516).
   Final state: a small occupied cluster stands beside the talus, clear of the socket in `src/world/forms.ts`, visibly distinct from the cliff granaries and burial places.
