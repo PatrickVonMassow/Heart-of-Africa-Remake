@@ -446,6 +446,8 @@ export interface Strings {
     digNoShovel: string
     /** The shovel was used inside a settlement, where he will not dig. */
     digInSettlement: string
+    /** The shovel was used on a river, lake or sea cell. */
+    digInWater: string
     /** A carried form fits nothing where the traveller stands — his own voice,
      *  never silence: a wrong or a spent place is how he learns the rule. */
     formNoFit: string

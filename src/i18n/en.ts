@@ -469,6 +469,7 @@ export const en: Strings = {
     notEnoughMoney: 'Not enough money.',
     digNoShovel: 'I cannot dig without a shovel in hand.',
     digInSettlement: 'I do not dig up the ground people live on.',
+    digInWater: 'I cannot dig while I am in the water.',
     formNoFit: 'Nothing here has a hollow that would take this shape.',
     formInSettlement: 'I press it against stone out in the open, not here.',
     rifleReady: 'I shoulder the rifle by myself the moment danger threatens.',
