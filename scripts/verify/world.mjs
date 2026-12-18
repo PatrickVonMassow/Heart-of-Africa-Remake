@@ -566,19 +566,18 @@ if (section('lake-albert-junction')) {
     const { LAKE_ALBERT_INDEX } = await import('/src/world/data/lakes.ts')
     const geometry = window.__scenePass?.scene.getObjectByName('rivers-ribbon')?.geometry
     const sheet = window.__rivers?.lakeInfo[LAKE_ALBERT_INDEX]?.y
-    if (!geometry?.hasAttribute('lakeTip') || sheet === undefined) return null
-    const tip = geometry.getAttribute('lakeTip')
-    const blend = geometry.getAttribute('lakeBlend')
+    if (!geometry?.hasAttribute('lakeJoin') || sheet === undefined) return null
+    const join = geometry.getAttribute('lakeJoin')
     const position = geometry.getAttribute('position')
     const uv = geometry.getAttribute('uv')
     const rows = new Set()
     let maxStep = 0
     let minCalm = 1
-    for (let i = 0; i < tip.count; i++) {
-      if (tip.getX(i) === 0) continue
+    for (let i = 0; i < join.count; i++) {
+      if (join.getY(i) === 0) continue
       rows.add(uv.getX(i))
       maxStep = Math.max(maxStep, Math.abs(position.getY(i) - sheet))
-      minCalm = Math.min(minCalm, blend.getX(i))
+      minCalm = Math.min(minCalm, join.getX(i))
     }
     return { rows: rows.size, maxStep, minCalm }
   })
