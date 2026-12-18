@@ -143,6 +143,8 @@ export function parseArgs(argv) {
 export const STAGE_SELECTORS = ['build', 'lint', 'unit', 'preview', 'crossbrowser']
 /** The flags run-all.mjs reads, each with its value attached (`--x=v`). */
 export const RUN_ALL_FLAGS = ['--section', '--baseline', '--on-load']
+/** The values `--on-load=` accepts (machine-load-core.mjs ON_LOAD). */
+const ON_LOAD_MODES = ['flag', 'defer', 'off', 'proceed']
 
 export const RUN_ALL_USAGE = [
   'Usage: node scripts/verify/run-all.mjs [small|large] [<suite|stage>…] [flags]',
@@ -170,14 +172,16 @@ export function wantsHelp(argv) {
  */
 export function argsRefusal(argv) {
   const { filter, flags, section } = parseArgs(Array.isArray(argv) ? argv : [])
-  const unknownFlags = flags.filter((f) => !RUN_ALL_FLAGS.includes(f.split('=')[0]))
+  // Exact spellings only: `--baseline=true` would pass a name check and then do nothing.
+  const known = (f) => f === '--baseline' || f === '--section' || f.startsWith('--section=') ||
+    ON_LOAD_MODES.some((m) => f === `--on-load=${m}`)
+  const unknownFlags = flags.filter((f) => !known(f))
   if (unknownFlags.length) {
-    return `unknown flag(s): ${unknownFlags.join(' ')} — run-all.mjs reads ${RUN_ALL_FLAGS.join(', ')} ` +
-      '(attached values, `--x=v`); --help prints the usage'
+    return `unknown flag(s): ${unknownFlags.join(' ')} — run-all.mjs reads --baseline, --section=<name>, ` +
+      `--on-load=<${ON_LOAD_MODES.join('|')}>; --help prints the usage`
   }
-  // A bare `--section` leaves its value looking like a suite; the section path
-  // names the right form, so it keeps that case.
-  if (section === '') return null
+  // Refused here, before the ladder: a bare `--section x` would leave `x` looking like a suite.
+  if (section === '') return '--section needs a section NAME attached to it: `--section=<name>`'
   const unknown = filter.filter((t) => !DEV_SUITES.includes(t) && !STAGE_SELECTORS.includes(t))
   if (unknown.length) {
     return `no suite or stage named ${unknown.map((t) => JSON.stringify(t)).join(', ')} — nothing would run.\n` +
@@ -187,8 +191,10 @@ export function argsRefusal(argv) {
 }
 
 /** A finished run that ran NOTHING is a failure, never ALL GREEN. Null when it ran something. */
-export function emptyRunRefusal({ ran, filter = [] }) {
-  if (ran > 0) return null
+export function emptyRunRefusal({ ran, filter = [], siblingPassRan = false }) {
+  // The WebGPU pass of a both-backend run may be empty: its sibling pass already
+  // ran the preflight and the WebGL2-only suites (`large voice`).
+  if (ran > 0 || siblingPassRan) return null
   const what = filter.length ? `the selection ${JSON.stringify(filter.join(' '))}` : 'the selection'
   return `NOTHING RAN — 0 suites run is a failure verdict: ${what} matched no suite or stage`
 }

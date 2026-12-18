@@ -49,11 +49,14 @@ export function parseRunLoggedArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const value = () => argv[++i]
+    // A numeric option never swallows a following flag (`--keep --help`): that
+    // flag stays in `forward`, where help and the refusal see it.
+    const number = () => (argv[i + 1] !== undefined && !argv[i + 1].startsWith('-') ? argv[++i] : undefined)
     if (a === '--show') own.show = value()
     else if (a === '--grep') own.grep = value()
-    else if (a === '--tail') own.tail = Number(value())
-    else if (a === '--max') own.max = Number(value())
-    else if (a === '--keep') own.keep = Number(value())
+    else if (a === '--tail') own.tail = Number(number())
+    else if (a === '--max') own.max = Number(number())
+    else if (a === '--keep') own.keep = Number(number())
     else if (a === '--log-file') own.logFile = value()
     else if (a === '--no-ladder') {
       // A REASON, NOT THE NEXT FLAG. Consuming the next argument unconditionally

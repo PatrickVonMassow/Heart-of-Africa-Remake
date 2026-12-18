@@ -282,7 +282,7 @@ describe('a command line that would run nothing or the wrong thing is refused (p
   it('refuses an unknown flag and names the ones that exist', () => {
     const msg = argsRefusal(['flow', '--bogus'])
     expect(msg).toMatch(/unknown flag\(s\): --bogus/)
-    expect(msg).toMatch(/--section, --baseline, --on-load/)
+    expect(msg).toMatch(/--baseline, --section=<name>, --on-load=</)
   })
 
   it('refuses a filter token naming no suite and lists the suites', () => {
@@ -300,12 +300,19 @@ describe('a command line that would run nothing or the wrong thing is refused (p
     expect(argsRefusal(['flow', '--baseline'])).toBeNull()
     expect(argsRefusal(['enrichments', '--section=list'])).toBeNull()
     expect(argsRefusal(['unit', 'lint', 'preview'])).toBeNull()
-    // A bare --section stays with the section path, which names the right form.
-    expect(argsRefusal(['flow', '--section', 'x'])).toBeNull()
+    // Review round 1: a malformed spelling is refused, not quietly ignored.
+    expect(argsRefusal(['--baseline=true'])).toMatch(/unknown flag/)
+    expect(argsRefusal(['flow', '--on-load=sometimes'])).toMatch(/unknown flag/)
+    expect(argsRefusal(['flow', '--section', 'x'])).toMatch(/--section=<name>/)
+    expect(argsRefusal(['helth', '--section='])).toMatch(/--section=<name>/)
     // run-logged's own flags never reach run-all.
     const { own, forward } = parseRunLoggedArgs(['flow', '--quiet', '--again', '--keep', '50'])
     expect(own.quiet).toBe(true)
+    expect(own.keep).toBe(50)
     expect(argsRefusal(forward)).toBeNull()
+    // A numeric option does not swallow a following flag.
+    expect(parseRunLoggedArgs(['flow', '--keep', '--bogus']).forward).toEqual(['flow', '--bogus'])
+    expect(wantsHelp(parseRunLoggedArgs(['flow', '--tail', '--help']).forward)).toBe(true)
   })
 
   it('recognises --help and -h', () => {
@@ -318,6 +325,8 @@ describe('a command line that would run nothing or the wrong thing is refused (p
   it('never calls a run that ran nothing green', () => {
     expect(emptyRunRefusal({ ran: 0, filter: ['helth'] })).toMatch(/NOTHING RAN.*"helth"/)
     expect(emptyRunRefusal({ ran: 3, filter: [] })).toBeNull()
+    // Review round 1: the WebGPU pass of `large voice` has nothing left to run.
+    expect(emptyRunRefusal({ ran: 0, filter: ['voice'], siblingPassRan: true })).toBeNull()
   })
 
   // The real entrypoints, end to end: each answers before the ladder, a log or a build.

@@ -798,7 +798,7 @@ if (redSuites.length > 0) {
 }
 
 const failed = results.filter((r) => !r).length
-const nothingRan = emptyRunRefusal({ ran: results.length, filter })
+const nothingRan = emptyRunRefusal({ ran: results.length, filter, siblingPassRan: skipPreflight })
 if (nothingRan) {
   console.log(`\n${nothingRan}`)
   process.exit(1)
