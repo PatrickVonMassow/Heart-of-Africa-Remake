@@ -79,8 +79,8 @@ export function planRibbonStrips(
 /**
  * Which ribbon rows are actually EMITTED as geometry, and which connect to the
  * previously emitted row (point 254) — refining planRibbonStrips: a row inside a
- * LAKE is normally suppressed, because the lake sheet already renders that water. The
- * point-234 outflow extension marched the ribbon head into its source lake; with
+ * LAKE is normally suppressed, because the lake sheet already renders that
+ * water. The point-234 outflow extension marched the head into its source lake; with
  * both the ribbon and the lake sheet drawing depthWrite-off, that underlapping
  * head strip was not occluded and showed through as a visible semi-transparent
  * strip ACROSS the lake (the user's Lake Victoria / Lake Albert / Lake Tana
@@ -203,16 +203,13 @@ interface AxisRow {
   bed: number
   /** The axis sample lies in the sea (mouth-bridge candidates). */
   ocean: boolean
-  /** The axis sample lies inside a lake polygon — its height is pinned just
-   *  beneath the lake sheet (point 234) for the float index; the ribbon does
-   *  not emit it (planRibbonRows, point 254). */
+  /** The axis sample lies inside a lake polygon, just beneath the lake sheet. */
   lake: boolean
 }
 
 // Point 234 — smooth river↔water-body transitions. An axis row that lies
-// inside a lake is pinned this far BELOW the lake sheet (the ribbon no longer
-// emits such rows — planRibbonRows, point 254 — but the float index and the
-// downstream smoothing's chain reset still read them) …
+// inside a lake is pinned this far BELOW the lake sheet for the shore handover,
+// the float index and the downstream smoothing's chain reset …
 const LAKE_UNDERLAP = 0.02
 // … and the sea-mouth bridge rows dive to this height, safely under the sea
 // plane at y = 0, so the tail merges beneath the sea sheet instead of
@@ -431,7 +428,7 @@ function axisIndex(seed: number): AxisIndex {
   const grid: AxisIndex = new Map()
   for (const river of RIVERS_DATA) {
     // The SAME rows Rivers.tsx registers — every riverAxisRows row (211b lift
-    // + downstream smoothing), incl. the in-lake rows the ribbon does not emit.
+    // + downstream smoothing), including the suppressed rows inside lakes.
     // Sea rows never ride the flood: the mouth bridge stays under the sea
     // sheet at flood peak (the rendered ribbon zeroes floodK there too).
     for (const row of riverAxisRows(river, seed)) {

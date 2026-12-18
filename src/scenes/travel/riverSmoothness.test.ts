@@ -24,7 +24,7 @@ import { RIVERS_DATA } from '../../world/data/rivers'
 import { LAKES } from '../../world/data/lakes'
 import { RIVER_WIDTH_DEG, sampleTerrain } from '../../world/terrain'
 import { bedProfiles, rawSampleTerrain } from '../../world/riverProfile'
-import { lakeContains, lakeIndexAt, lakeShoreDistanceExact } from '../../world/hydro'
+import { lakeContains, lakeIndexAt, lakeShoreDistanceExact, riverFlowExact } from '../../world/hydro'
 import { setupGeodata } from '../../test/geodata'
 
 /** Worst direction change between consecutive densified segments, degrees. */
@@ -389,9 +389,18 @@ describe('river↔water-body transitions (point 234)', () => {
     expect(plan.connected[outlet]).toBe(false)
     expect(plan.connected[outlet + 1]).toBe(true)
     expect(plan.strips).toBe(1)
+    const sheet = lakeSurfaceY(albert, SEED)
+    for (const contact of [rows[inlet], rows[outlet]]) {
+      expect(contact.surf).toBeLessThan(sheet)
+      expect(sheet - contact.surf).toBeLessThan(0.1)
+    }
     for (const { lat, lon } of rows.slice(inlet - 1, outlet + 2)) {
       expect(sampleTerrain(lat, lon, SEED).type).toBe('water')
     }
+    const approach = rows[inlet - 1]
+    const departure = rows[outlet + 1]
+    expect(riverFlowExact(approach.lat, approach.lon).dirLon).toBeLessThan(0)
+    expect(riverFlowExact(departure.lat, departure.lon).dirLat).toBeGreaterThan(0)
   })
 
   it('open-land sources keep their springs', () => {
