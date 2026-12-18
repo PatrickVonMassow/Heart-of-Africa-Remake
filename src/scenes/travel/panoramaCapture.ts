@@ -42,10 +42,25 @@ let current: PanoramaCapture | null = null
  *  CONTEXT, so every shot needed a fresh set of pipelines that could never be
  *  warm — see withSynchronousPipelineCompile. Kept for the session, the second
  *  capture and every later one draw from the warm set. */
-let targets: { band: THREE.RenderTarget; sector: THREE.RenderTarget; width: number } | null = null
+let targets: {
+  band: THREE.RenderTarget
+  sector: THREE.RenderTarget
+  width: number
+  /** The renderer whose clearing pass initialised the band (point 548a). */
+  owner: THREE.WebGPURenderer
+} | null = null
 
-function captureTargets(renderer: THREE.WebGPURenderer): NonNullable<typeof targets> {
-  if (targets) return targets
+/** Exported for the renderer-identity test only. A NEW renderer (context loss,
+ *  canvas remount) would copy into a band it never initialised and silently
+ *  yield an empty capture, so a changed identity rebuilds both targets. */
+export function captureTargets(renderer: THREE.WebGPURenderer): NonNullable<typeof targets> {
+  if (targets && targets.owner === renderer) return targets
+  if (targets) {
+    targets.band.dispose()
+    targets.sector.dispose()
+    current = null
+    targets = null
+  }
   const width = bandWidth(SECTOR_PX)
   // The band is only ever copied INTO (never rendered into), so it needs no
   // depth buffer; it is sampled as a plain color texture on the horizon
@@ -67,7 +82,7 @@ function captureTargets(renderer: THREE.WebGPURenderer): NonNullable<typeof targ
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
   })
-  targets = { band, sector, width }
+  targets = { band, sector, width, owner: renderer }
   return targets
 }
 
