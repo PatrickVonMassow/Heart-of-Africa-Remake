@@ -554,7 +554,7 @@ if (section('lake-albert-junction')) {
   const world = { lat: 2.34, lon: 31.37 }
   const ui = await page.evaluate(() => {
     const state = window.__ui.getState()
-    state.setTravelZoom(0.22)
+    state.setTravelZoom(0.4)
     window.__game.getState().setJournalOpen(false)
     return state.travelZoom
   })

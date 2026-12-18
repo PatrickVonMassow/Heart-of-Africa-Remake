@@ -279,8 +279,9 @@ function buildRivers(seed: number): {
         // Foam is gated to the edges by the uv distance, so a linear bank
         // value across the interior columns only matters at each edge.
         banks.push(bankL + (bankR - bankL) * t)
-        // The narrow end sits under the lake sheet and fades into it.
-        merges.push(lakeContact ? 0 : rowMerges[c])
+        // The narrow end sits under the lake sheet. Retain some opacity at
+        // the tip so the final reach still reads as water up to the shoreline.
+        merges.push(lakeContact ? 0.5 * rowMerges[c] : rowMerges[c])
         seaFades.push(seaness[i])
       }
       if (plan.connected[i]) {
