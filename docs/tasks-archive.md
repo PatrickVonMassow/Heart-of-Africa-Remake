@@ -51502,3 +51502,15 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   Source: owner run of 16.12.2026 after landing point 1476.
   Bundle: Dorfleben.
   Closed 17.12.2026 by 1673 as merged into point 1172 (four-eyes triage, docs/triage-1673/union.json U39): Make the adult-errands fixture wait for fresh state and verify its dig, water, set-off and earshot cases in the full pass.
+
+- [x] 1673. Four-eyes triage of queue and backlog: delete obsolete points, merge overlapping ones, reorder with game before infrastructure as a soft rule
+  User order 17.12.2026, given in chat to a session that did not hold the batch. The queue holds 177 open points plus the backlog; many are old and some may be obsolete or overlapping. The order is placed at the head of the queue so that later work runs on a cleaned, sensibly ordered queue.
+  FINAL STATE (four-eyes queue and backlog triage, placed at the HEAD of the queue):
+  1. OBSOLETE: every open point in TASKS.md and every entry in docs/backlog.md is judged obsolete or still valid. An obsolete one is deleted (point: moved to docs/tasks-archive.md as closed-obsolete with a one-line reason; backlog entry: removed with its reason recorded in the closing commit). Obsolete means e.g. already delivered elsewhere, replaced by a later point or decision, its subject no longer existing, or contradicting design.md/CLAUDE.md as they stand now.
+  2. MERGE: among the survivors, points or backlog entries that should sensibly be one piece of work (same mechanism, same files, same defect class, one depends on the other being done in the same change) are merged into one; the merged text keeps every distinct requirement of its sources and names the merged numbers.
+  3. ORDER: the remaining points are put into a sensible work order. Game tasks tend to come before infrastructure tasks, but this is NOT a hard rule: an infrastructure task may come earlier whenever there is a good reason for it. The user's two examples are only examples, not a closed list: it clearly speeds up working the queue and its effort pays for itself quickly, or it clearly reduces token consumption. Each infrastructure task placed ahead of game tasks names its reason in the evidence.
+  4. FOUR EYES (CLAUDE.md section 6, divergent work): two models judge blind-parallel from identical inputs (obsolete list, merge list, proposed order, each with a one-line reason per item); a third model merges and counts ids through scripts/blind-merge.mjs; cross-vendor pairs preferred, a weaker same-model fallback recorded as such. Only the merged result is applied.
+  5. EVIDENCE: the point records counts before and after (open points, backlog entries), the list of deletions and merges with reasons, and the new order's head with its rationale.
+  VERIFIABLE: scripts/tasks-source.mjs and the board read the new order; every deleted or merged number appears in the record with its reason; no open requirement is lost in a merge.
+  Source: user request of 17.12.2026 09:33 UTC via the findings carrier (session unknown); approved: "Ja, übergib den Auftrag."
+  Bundle: Chat & Tafel.
