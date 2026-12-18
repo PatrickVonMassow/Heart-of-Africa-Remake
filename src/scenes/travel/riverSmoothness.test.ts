@@ -364,6 +364,12 @@ describe('river↔water-body transitions (point 234)', () => {
     expect(springForRiver(river, rows)).toBe(false)
   })
 
+  it('narrows both Lake Albert reaches and restores the normal width smoothly', () => {
+    expect(riverHalfWidthAt(2.34, 31.37)).toBeCloseTo(RIVER_WIDTH_DEG * 0.5)
+    expect(riverHalfWidthAt(2.34, 31.79)).toBeCloseTo(RIVER_WIDTH_DEG * 0.75)
+    expect(riverHalfWidthAt(2.34, 31.97)).toBeCloseTo(RIVER_WIDTH_DEG)
+  })
+
   it('the White Nile enters Lake Albert below Murchison Falls and leaves at the north tip', () => {
     const river = riverById('white-nile')
     const albert = lakeIdxById('lake-albert')

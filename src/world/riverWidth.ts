@@ -11,9 +11,11 @@ export const RIVER_WIDTH_DEG = 0.17 * balance.river.widthFactor
 
 /** Leave room for the narrow shore between the two Lake Albert reaches. */
 export function riverHalfWidthAt(lat: number, lon: number): number {
-  const dLat = lat - 2.34
-  const dLon = lon - 31.37
-  if (Math.abs(dLat) >= 0.6 || Math.abs(dLon) >= 0.6) return RIVER_WIDTH_DEG
-  const t = Math.max(0, Math.min(1, (Math.hypot(dLat, dLon) - 0.24) / 0.36))
-  return RIVER_WIDTH_DEG * (0.5 + 0.5 * t * t * (3 - 2 * t))
+  const { lakeAlbertNorthernJunction, narrowRadiusDeg, widthBlendDeg, narrowWidthFactor } = balance.river.junction
+  const dLat = lat - lakeAlbertNorthernJunction.lat
+  const dLon = lon - lakeAlbertNorthernJunction.lon
+  const outerRadiusDeg = narrowRadiusDeg + widthBlendDeg
+  if (Math.abs(dLat) >= outerRadiusDeg || Math.abs(dLon) >= outerRadiusDeg) return RIVER_WIDTH_DEG
+  const t = Math.max(0, Math.min(1, (Math.hypot(dLat, dLon) - narrowRadiusDeg) / widthBlendDeg))
+  return RIVER_WIDTH_DEG * (narrowWidthFactor + (1 - narrowWidthFactor) * t * t * (3 - 2 * t))
 }

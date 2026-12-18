@@ -959,6 +959,14 @@ interface BalanceConfig {
      * applies on the next reload.
      */
     mouthSlackDeg: number
+    /** Width calibration around the two separate channels at Lake Albert. */
+    junction: {
+      lakeAlbertNorthernJunction: { lat: number; lon: number }
+      narrowRadiusDeg: number
+      widthBlendDeg: number
+      narrowWidthFactor: number
+      lakeContactWidthFactor: number
+    }
   }
   sun: {
     /** Fixed local solar hour the sun is derived at (design.md §2.7). 16 is
@@ -2406,6 +2414,14 @@ export const balance: BalanceConfig = {
   river: {
     widthFactor: 1.6, // wider-than-scale rivers for canoe playability (point 136)
     mouthSlackDeg: 0.6, // calibratable: ~65 km of slack water at a sea mouth (point 316)
+    junction: {
+      // Calibratable: preserve the strip of land between the inlet and outlet.
+      lakeAlbertNorthernJunction: { lat: 2.34, lon: 31.37 },
+      narrowRadiusDeg: 0.24,
+      widthBlendDeg: 0.36,
+      narrowWidthFactor: 0.5,
+      lakeContactWidthFactor: 0.5,
+    },
   },
   sun: {
     hour: 16, // 16:00 local solar time, 7°-37° over the map and year; calibratable, debug-editable

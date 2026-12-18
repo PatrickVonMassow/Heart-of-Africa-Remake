@@ -32,7 +32,7 @@ import {
 } from 'three/tsl'
 import { useGame } from '../../state/store'
 import { seaSheetCover } from '../../render/demElevation'
-import { latLonToWorld, worldToLatLon } from '../../world/geo'
+import { latLonToWorld, UNITS_PER_DEGREE, worldToLatLon } from '../../world/geo'
 import { sampleTerrain } from '../../world/terrain'
 import { RIVER_WIDTH_DEG, riverHalfWidthAt } from '../../world/riverWidth'
 import { lakeContains } from '../../world/hydro'
@@ -243,8 +243,9 @@ function buildRivers(seed: number): {
       if (!isOcean && !lakeContact && surf[i] < rows[i].bed - 0.05) buried++
       const a = world[Math.max(0, i - 1)]
       const b = world[Math.min(world.length - 1, i + 1)]
-      const halfWidth = riverHalfWidthAt(rows[i].lat, rows[i].lon) * (lakeContact ? 5 : 10)
-      const probe = (halfWidth + BANK_PROBE_DEG * 10) / halfWidth
+      const widthFactor = lakeContact ? balance.river.junction.lakeContactWidthFactor : 1
+      const halfWidth = riverHalfWidthAt(rows[i].lat, rows[i].lon) * widthFactor * UNITS_PER_DEGREE
+      const probe = (halfWidth + BANK_PROBE_DEG * UNITS_PER_DEGREE) / halfWidth
       let px = -(b.z - a.z)
       let pz = b.x - a.x
       const inv = halfWidth / (Math.hypot(px, pz) || 1)
