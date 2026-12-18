@@ -491,12 +491,6 @@
       "why": "Audit-Befund aus 205 ohne Blockadewirkung; hinter die bestehende Reihenfolge, Nutzer kann vorziehen",
       "origin": "machine",
       "place": "last"
-    },
-    "1673": {
-      "at": "2026-12-17T09:34:06.510Z",
-      "why": "User order 17.12.2026: triage at the head of the queue so later work runs on a cleaned order",
-      "origin": "user",
-      "place": "ahead"
     }
   },
   "boundary": {
@@ -507,7 +501,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-17T10:45:09.285Z",
+    "at": "2026-12-18T09:34:42.297Z",
     "points": [
       184,
       200,
@@ -608,8 +602,7 @@
       1669,
       1670,
       1671,
-      1672,
-      1673
+      1672
     ]
   }
 }
