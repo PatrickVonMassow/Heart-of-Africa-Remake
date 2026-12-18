@@ -4202,3 +4202,13 @@ put it is the mistake this line exists to stop.
   Test: Vitest for the restore-on-abort path; `benchmark` suite on both backends.
   Source: agent finding via the findings carrier, 21.11.2026 01:06 UTC.
   Bundle: Steuerung & Performance.
+- [ ] 1674. A verify suite that exits clean with zero check lines counts as green
+  `runSuite` in `scripts/verify/run-all.mjs` accepts `status 0 && fail 0 && consoleErrors 0`
+  without requiring any PASS line, so a selected suite that silently checks nothing reaches
+  `ALL GREEN` — a possible false approval (CLAUDE.md §2). Found by the cross review of point 622,
+  round 8 (receipt 306ba756082342e6); no current suite is known to emit such output.
+  Final state: a selected suite with zero PASS and zero FAIL lines is red and unresolved, never a
+  pass; `scripts/verify/tiers.test.mjs` (or run-all.test.mjs) pins it.
+  Test: Vitest on the suite verdict with a zero-check output.
+  Source: agent finding via the findings carrier, 18.12.2026 11:22 UTC.
+  Bundle: Modell & Wächter.
