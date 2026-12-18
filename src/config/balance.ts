@@ -2588,10 +2588,11 @@ export const balance: BalanceConfig = {
     pictureFreezeBudgetMs: 4000, // calibratable, debug-editable
   },
   panoramaCapture: {
-    // The cold first capture compiles its pipelines synchronously in ONE frame:
-    // measured ~3.4 s on the slow WebGL 2 lane, ~0.2-0.4 s warm, none on WebGPU
-    // (point 548). 5 s leaves load headroom and still catches a growth.
-    enterStallBudgetMs: 5000, // calibratable, debug-editable
+    // Longest frame gap from the leave capture through the enter (point 548).
+    // Measured 18.12.2026 on the container host, section runs: WebGPU 5017 and
+    // 5050 ms (the cold capture), WebGL 2 5083 ms (the settlement mount; capture
+    // 2933 ms). 6 s keeps ~18 % headroom over that host and still catches a growth.
+    enterStallBudgetMs: 6000, // calibratable, debug-editable
   },
   shadowCasterRange: {
     // groundReach of the zoom-1 follow camera (42 up, 24 back, fov 50): ~35

@@ -1090,8 +1090,8 @@ if (section('travel-panorama-capture')) {
   // synchronous shader re-links. With the module-singleton meshes/materials/
   // CSM the travel programs survive the place visits, so the transition must
   // stay fluid.
-  // Point 548b: the longest painted-frame gap from here through the nubian
-  // ENTER below. The window holds the session's first (cold) capture in a
+  // Point 548b: the longest painted-frame gap after this leave (whose own gap
+  // point 96 binds) through the nubian ENTER below. The window holds the session's first (cold) capture in a
   // section run, whose synchronous pipeline compile lands on the approach in
   // play; it is bound by balance.panoramaCapture.enterStallBudgetMs.
   await page.evaluate(() => {
@@ -1193,12 +1193,14 @@ if (section('travel-panorama-capture')) {
     const stall = await page.evaluate(() => {
       const rec = window.__enterStallRec
       rec.on = false
-      return { maxMs: Math.round(rec.max), byPhase: rec.byPhase, budgetMs: window.__balance.panoramaCapture.enterStallBudgetMs }
+      // The 'leave' gap is point 96's (bound above); this budget binds the rest.
+      const bound = Object.entries(rec.byPhase).filter(([phase]) => phase !== 'leave').map(([, ms]) => ms)
+      return { maxMs: Math.max(0, ...bound), byPhase: rec.byPhase, budgetMs: window.__balance.panoramaCapture.enterStallBudgetMs }
     })
     check(
       'entering a settlement from travel stays within the stall budget, first capture included (point 548)',
       stall.maxMs <= stall.budgetMs,
-      `longest frame gap ${stall.maxMs} ms, budget ${stall.budgetMs} ms, by phase ${JSON.stringify(stall.byPhase)}`,
+      `longest frame gap after the leave ${stall.maxMs} ms, budget ${stall.budgetMs} ms, by phase ${JSON.stringify(stall.byPhase)}`,
     )
   }
   await page.evaluate(() => window.__game.getState().setJournalOpen(false))
