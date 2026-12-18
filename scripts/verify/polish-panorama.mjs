@@ -1095,11 +1095,15 @@ if (section('travel-panorama-capture')) {
   // section run, whose synchronous pipeline compile lands on the approach in
   // play; it is bound by balance.panoramaCapture.enterStallBudgetMs.
   await page.evaluate(() => {
-    const rec = { max: 0, last: performance.now(), on: true }
+    // Each gap is charged to the phase active when it ended, so a red names
+    // whether the leave, the capture, the teleport or the enter stalled.
+    const rec = { max: 0, last: performance.now(), on: true, phase: 'leave', byPhase: {} }
     window.__enterStallRec = rec
     const tick = (t) => {
       if (!rec.on) return
-      rec.max = Math.max(rec.max, t - rec.last)
+      const gap = t - rec.last
+      rec.max = Math.max(rec.max, gap)
+      rec.byPhase[rec.phase] = Math.round(Math.max(rec.byPhase[rec.phase] ?? 0, gap))
       rec.last = t
       requestAnimationFrame(tick)
     }
@@ -1127,7 +1131,9 @@ if (section('travel-panorama-capture')) {
   // capture is now gated on the committed chunk set, so the band's bottom
   // quarter (near ground at an inland village) must be opaque ground.
   {
+    await page.evaluate(() => { window.__enterStallRec.phase = 'leave-capture' })
     await page.waitForFunction(() => window.__placePanorama?.placeId === 'maasai-village', null, { timeout: 45000 }).catch(() => {})
+    await page.evaluate(() => { window.__enterStallRec.phase = 'travel' })
     const leaveBand = await page.evaluate(async () => {
       if (window.__placePanorama?.placeId !== 'maasai-village' || !window.__panoCaptureForDump) return null
       const url = await window.__panoCaptureForDump()
@@ -1177,22 +1183,22 @@ if (section('travel-panorama-capture')) {
   await page.evaluate(() => { window.__panoProbeOffset = { dx: -8, dz: 0 } })
   await page.waitForTimeout(2500) // travel scene mounts, frame loop runs
   await page.evaluate(() => { delete window.__placePanorama }) // fresh capture signal
-  await page.evaluate(() => window.__game.getState().debugJumpTo(21.8, 31.65)) // approach ring
+  await page.evaluate(() => { window.__enterStallRec.phase = 'approach'; window.__game.getState().debugJumpTo(21.8, 31.65) }) // approach ring
   // Wait for the CAPTURE ITSELF (the async readback hook names the place) —
   // under full-suite load the frame loop may need many seconds for it.
   await page.waitForFunction(() => window.__placePanorama?.placeId === 'nubian-village', null, { timeout: 45000 }).catch(() => {})
-  await page.evaluate(() => window.__game.getState().enterPlace('nubian-village'))
+  await page.evaluate(() => { window.__enterStallRec.phase = 'enter'; window.__game.getState().enterPlace('nubian-village') })
   await page.waitForFunction(() => window.__game.getState().placeId === 'nubian-village' && !!window.__placePlayer, null, { timeout: 30000 })
   {
     const stall = await page.evaluate(() => {
       const rec = window.__enterStallRec
       rec.on = false
-      return { maxMs: Math.round(rec.max), budgetMs: window.__balance.panoramaCapture.enterStallBudgetMs }
+      return { maxMs: Math.round(rec.max), byPhase: rec.byPhase, budgetMs: window.__balance.panoramaCapture.enterStallBudgetMs }
     })
     check(
       'entering a settlement from travel stays within the stall budget, first capture included (point 548)',
       stall.maxMs <= stall.budgetMs,
-      `longest frame gap ${stall.maxMs} ms, budget ${stall.budgetMs} ms`,
+      `longest frame gap ${stall.maxMs} ms, budget ${stall.budgetMs} ms, by phase ${JSON.stringify(stall.byPhase)}`,
     )
   }
   await page.evaluate(() => window.__game.getState().setJournalOpen(false))
