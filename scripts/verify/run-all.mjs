@@ -190,7 +190,7 @@ if (backendPlan.length > 0) {
   // So the sequence runs on and the run FAILS AT ITS END. A red that DOES hold
   // still stops it: there is nothing to learn from a second backend about a
   // defect the first one has already pinned on this change.
-  process.exit(runBackendPlan(backendPlan, runBackend, { notHeld: EXIT_NOT_HELD, filter }))
+  process.exit(runBackendPlan(backendPlan, runBackend, { notHeld: EXIT_NOT_HELD, filter, log: (line) => console.log(line) }))
 }
 // On the second (WebGPU) pass of a both-backend LARGE run, the backend-agnostic
 // preflight (build/lint/unit) and the prod preview were already proven on the
@@ -767,7 +767,7 @@ if (redSuites.length > 0) {
 }
 
 const failed = results.filter((r) => !r).length
-const nothingRan = emptyRunRefusal({ ran: results.length, filter })
+const nothingRan = emptyRunRefusal({ ran: results.length, filter, picked: devPick })
 if (nothingRan) {
   // A pass of a both-backend run hands the judgement to its parent (EXIT_EMPTY_PASS).
   if (process.env.RVA_RAN_BOTH === '1') {

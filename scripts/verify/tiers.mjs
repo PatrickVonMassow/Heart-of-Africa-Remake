@@ -206,11 +206,21 @@ export function everyPassEmpty(statuses) {
   return statuses.length > 0 && statuses.every((s) => s === EXIT_EMPTY_PASS)
 }
 
-/** A finished run that ran NOTHING is a failure, never ALL GREEN. Null when it ran something. */
-export function emptyRunRefusal({ ran, filter = [] }) {
-  if (ran > 0) return null
+/**
+ * A finished run that ran NOTHING it was asked for is a failure, never ALL GREEN.
+ * `picked` is the browser-suite set after backend skips: a selection naming only
+ * suites, all of them skipped, proved nothing even if the tier's preflight ran
+ * (review round 5: `small voice` on a covered WebGPU pass). Null otherwise.
+ */
+export function emptyRunRefusal({ ran, filter = [], picked = null }) {
   const what = filter.length ? `the selection ${JSON.stringify(filter.join(' '))}` : 'the selection'
-  return `NOTHING RAN — 0 suites run is a failure verdict: ${what} matched no suite or stage`
+  if (ran === 0) return `NOTHING RAN — 0 suites run is a failure verdict: ${what} matched no suite or stage`
+  const named = filter.filter((t) => DEV_SUITES.includes(t))
+  const onlySuites = named.length > 0 && named.length === filter.length
+  if (picked && onlySuites && !named.some((s) => picked.includes(s))) {
+    return `NOTHING REQUESTED RAN — every suite ${what} named was skipped on this backend; the preflight alone proves nothing`
+  }
+  return null
 }
 
 /** The tier's set, or the explicit filter intersected with the known suites. */

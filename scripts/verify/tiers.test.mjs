@@ -372,13 +372,26 @@ describe('a command line that would run nothing or the wrong thing is refused (p
     }
     expect(judge([0, EXIT_EMPTY_PASS])).toEqual({ exit: 0, seen: ['webgl', 'webgpu'] })
     expect(judge([EXIT_EMPTY_PASS, EXIT_EMPTY_PASS]).exit).toBe(1)
-    expect(judge([2, 0]).exit).toBe(2)
+    expect(judge([2, 0])).toEqual({ exit: 2, seen: ['webgl', 'webgpu'] })
     expect(judge([1, 0])).toEqual({ exit: 1, seen: ['webgl'] })
     // An empty path is no path, and `--show` takes no selector or run flag.
     expect(ownArgsRefusal(parseRunLoggedArgs(['--show', '']))).toMatch(/malformed.*--show needs a path/)
     expect(ownArgsRefusal(parseRunLoggedArgs(['--log-file', '']))).toMatch(/malformed.*--log-file needs a path/)
     expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'x.log', 'flow']))).toMatch(/--show only reads a log.*flow/)
     expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'x.log', '--tail']))).toMatch(/malformed/)
+  })
+
+  it('review round 5: a skipped requested suite, a bare --no-ladder, run options beside --show', () => {
+    // Preflight ran, but the one named suite was skipped on this backend: not green.
+    expect(emptyRunRefusal({ ran: 3, filter: ['voice'], picked: [] })).toMatch(/NOTHING REQUESTED RAN/)
+    expect(emptyRunRefusal({ ran: 3, filter: ['voice', 'flow'], picked: ['flow'] })).toBeNull()
+    expect(emptyRunRefusal({ ran: 3, filter: ['voice', 'build'], picked: [] })).toBeNull()
+    expect(emptyRunRefusal({ ran: 3, filter: [], picked: [] })).toBeNull()
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--no-ladder', '--again']))).toMatch(/malformed.*--no-ladder needs a reason/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['flow', 'polish', '--no-ladder', 'covering proof']))).toBeNull()
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'x.log', '--again', '--log-file', 'y.log'])))
+      .toMatch(/--show only reads a log.*--again --log-file/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'x.log', '--tail', '30', '--grep', 'FAIL']))).toBeNull()
   })
 
   // The real entrypoints, end to end: each answers before the ladder, a log or a build.

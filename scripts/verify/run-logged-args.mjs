@@ -23,7 +23,13 @@ export const RUN_LOGGED_USAGE = [
 export function ownArgsRefusal({ own, forward = [], misuse = [] }) {
   if (misuse.length) return `malformed run-logged option(s): ${misuse.join(', ')} — --help prints the usage`
   // `--show` only reads a log: a selector or run flag beside it would be silently ignored.
-  if (own.show) return forward.length ? `--show only reads a log; it takes no run arguments: ${forward.join(' ')}` : null
+  if (own.show) {
+    // Run options are consumed into `own`, so they are named here, not found in `forward`.
+    const runOwn = [own.again && '--again', own.logFile && '--log-file', own.noLadder !== null && '--no-ladder',
+      own.keepGiven && '--keep', own.stream && '--stream', own.quiet && '--quiet', own.verbose && '--verbose'].filter(Boolean)
+    const stray = [...runOwn, ...forward]
+    return stray.length ? `--show only reads a log; it takes no run arguments: ${stray.join(' ')}` : null
+  }
   const stray = [own.grep !== null && '--grep', own.maxGiven && '--max'].filter(Boolean)
   return stray.length ? `${stray.join(' and ')} only read a log: \`--show <log> ${stray.join(' … ')} …\`` : null
 }
@@ -61,6 +67,7 @@ export function parseRunLoggedArgs(argv) {
   const forward = []
   const misuse = []
   let maxGiven = false
+  let keepGiven = false
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const value = () => argv[++i]
@@ -74,7 +81,7 @@ export function parseRunLoggedArgs(argv) {
     else if (a === '--grep') own.grep = argv[i + 1] !== undefined ? value() : (misuse.push('--grep needs a pattern'), null)
     else if (a === '--tail') own.tail = Number(number())
     else if (a === '--max') { own.max = Number(number()); maxGiven = true }
-    else if (a === '--keep') own.keep = Number(number())
+    else if (a === '--keep') { own.keep = Number(number()); keepGiven = true }
     else if (a === '--log-file') own.logFile = path()
     else if (a === '--no-ladder') {
       // A REASON, NOT THE NEXT FLAG. Consuming the next argument unconditionally
@@ -82,8 +89,9 @@ export function parseRunLoggedArgs(argv) {
       // "--quiet" recorded as the explanation — and an explanation nobody wrote
       // is exactly what the reason exists to prevent. An empty reason leaves the
       // refusal standing, which the core already pins.
+      // A bare `--no-ladder` is MISUSE (review round 5), not a waiver with an empty reason.
       const next = argv[i + 1]
-      own.noLadder = next !== undefined && !next.startsWith('-') ? argv[++i] : ''
+      own.noLadder = next && !next.startsWith('-') ? argv[++i] : (misuse.push('--no-ladder needs a reason'), '')
     }
     else if (a === '--stream') own.stream = true
     else if (a === '--quiet') own.quiet = true
@@ -95,6 +103,7 @@ export function parseRunLoggedArgs(argv) {
   own.max = boundedLines(own.max, MAX_SELECTED_LINES)
   own.keep = boundedLines(own.keep, DEFAULTS.maxKeptLines)
   own.maxGiven = maxGiven
+  own.keepGiven = keepGiven
   return { own, forward, misuse }
 }
 
