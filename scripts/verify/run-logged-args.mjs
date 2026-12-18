@@ -3,6 +3,18 @@ import { parseArgs } from './tiers.mjs'
 
 export const MAX_SELECTED_LINES = 400
 
+export const RUN_LOGGED_USAGE = [
+  'Usage: node scripts/verify/run-logged.mjs [<run-all args…>]   (npm test / test:small / test:large)',
+  '       node scripts/verify/run-logged.mjs --show <log> [--tail 120] [--grep "FAIL|ERR:"] [--max 400]',
+  'Flags read here (everything else goes to run-all.mjs, which refuses what it does not know):',
+  '  --stream / --quiet / --verbose   live echo: every raw line / none / every structured line',
+  '  --keep N / --tail N              end-digest line budget / raw tail lines on a failure',
+  '  --again                          run even when a green receipt for this HEAD would answer',
+  '  --no-ladder "<why>"              start a full pass whose cheap rung is unclimbed, recording why',
+  '  --log-file P                     write the log here',
+  '  --help, -h                       this text and the run-all usage; nothing runs',
+].join('\n')
+
 const boundedLines = (value, fallback) => {
   const finite = Number.isFinite(value) ? value : fallback
   return Math.max(0, Math.min(Math.trunc(finite), MAX_SELECTED_LINES))

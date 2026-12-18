@@ -139,6 +139,60 @@ export function parseArgs(argv) {
   }
 }
 
+/** Filter tokens run-all.mjs reads as a preflight STAGE rather than a suite. */
+export const STAGE_SELECTORS = ['build', 'lint', 'unit', 'preview', 'crossbrowser']
+/** The flags run-all.mjs reads, each with its value attached (`--x=v`). */
+export const RUN_ALL_FLAGS = ['--section', '--baseline', '--on-load']
+
+export const RUN_ALL_USAGE = [
+  'Usage: node scripts/verify/run-all.mjs [small|large] [<suite|stage>…] [flags]',
+  '  (no selector)       the whole LARGE regression, both backends unless VERIFY_GL is pinned',
+  '  small | large       a tier',
+  '  <suite>…            only the named suite(s), e.g. `flow`',
+  `  <stage>…            only a preflight stage: ${STAGE_SELECTORS.join(', ')}`,
+  '  --section=<name>    ONE declared section of ONE suite (`--section=list` names them)',
+  '  --on-load=<mode>    machine-load handling: flag (default), defer, proceed, off',
+  '  --baseline          print the baseline-classify hint for a red',
+  '  --help, -h          this text; nothing runs',
+  `Suites: ${DEV_SUITES.join(', ')}`,
+].join('\n')
+
+/** `--help` / `-h` anywhere on the command line: print usage, run nothing. */
+export function wantsHelp(argv) {
+  return Array.isArray(argv) && argv.some((a) => a === '--help' || a === '-h')
+}
+
+/**
+ * Why run-all.mjs must refuse this command line BEFORE anything is built or
+ * booted, or null. An unknown flag used to be ignored (and with no selector
+ * left, start a full LARGE run); a selector naming no suite used to intersect
+ * to the empty set and report `ALL GREEN — 0 suites run`. Total: never throws.
+ */
+export function argsRefusal(argv) {
+  const { filter, flags, section } = parseArgs(Array.isArray(argv) ? argv : [])
+  const unknownFlags = flags.filter((f) => !RUN_ALL_FLAGS.includes(f.split('=')[0]))
+  if (unknownFlags.length) {
+    return `unknown flag(s): ${unknownFlags.join(' ')} — run-all.mjs reads ${RUN_ALL_FLAGS.join(', ')} ` +
+      '(attached values, `--x=v`); --help prints the usage'
+  }
+  // A bare `--section` leaves its value looking like a suite; the section path
+  // names the right form, so it keeps that case.
+  if (section === '') return null
+  const unknown = filter.filter((t) => !DEV_SUITES.includes(t) && !STAGE_SELECTORS.includes(t))
+  if (unknown.length) {
+    return `no suite or stage named ${unknown.map((t) => JSON.stringify(t)).join(', ')} — nothing would run.\n` +
+      `Suites: ${DEV_SUITES.join(', ')}\nStages: ${STAGE_SELECTORS.join(', ')}\nTiers: small, large`
+  }
+  return null
+}
+
+/** A finished run that ran NOTHING is a failure, never ALL GREEN. Null when it ran something. */
+export function emptyRunRefusal({ ran, filter = [] }) {
+  if (ran > 0) return null
+  const what = filter.length ? `the selection ${JSON.stringify(filter.join(' '))}` : 'the selection'
+  return `NOTHING RAN — 0 suites run is a failure verdict: ${what} matched no suite or stage`
+}
+
 /** The tier's set, or the explicit filter intersected with the known suites. */
 function chosenSuites(tier, filter) {
   return filter.length ? DEV_SUITES.filter((s) => filter.includes(s)) : tier === 'small' ? SMALL_SUITES : DEV_SUITES

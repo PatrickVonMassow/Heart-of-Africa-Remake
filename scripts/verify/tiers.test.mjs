@@ -6,8 +6,12 @@ import { readFile } from 'node:fs/promises'
 import { describe, it, expect } from 'vitest'
 import {
   DEFAULT_BACKEND, DEV_SUITES, POLISH_THEME_SUITES, SMALL_SUITES, WEBGL_ONLY_SUITES,
+  RUN_ALL_USAGE, argsRefusal, emptyRunRefusal, wantsHelp,
   laneFor, needsDevServer, needsGpuBackendProbe, parseArgs, planBackends, selectBackend, skippedSuites, suitesFor,
 } from './tiers.mjs'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { parseRunLoggedArgs } from './run-logged-args.mjs'
 
 describe('tier sets (point 173)', () => {
   it('keeps SMALL a strict, non-empty subset of the LARGE set', () => {
@@ -272,4 +276,71 @@ describe('both-backends LARGE wiring (point 204b)', () => {
     const large = planBackends({ ...parseArgs(['large']), verifyGl: undefined })
     expect(large.map((p) => p.backend)).toEqual(['webgl', 'webgpu'])
   })
+})
+
+describe('a command line that would run nothing or the wrong thing is refused (point 622)', () => {
+  it('refuses an unknown flag and names the ones that exist', () => {
+    const msg = argsRefusal(['flow', '--bogus'])
+    expect(msg).toMatch(/unknown flag\(s\): --bogus/)
+    expect(msg).toMatch(/--section, --baseline, --on-load/)
+  })
+
+  it('refuses a filter token naming no suite and lists the suites', () => {
+    const msg = argsRefusal(['helth'])
+    expect(msg).toMatch(/"helth"/)
+    for (const s of DEV_SUITES) expect(msg).toContain(s)
+    // The unsplit zsh shape of point 1192.
+    expect(argsRefusal(['polish --section=village-loom'])).toMatch(/nothing would run/)
+  })
+
+  it('still parses the known flags, tiers, suites and stages', () => {
+    expect(argsRefusal([])).toBeNull()
+    expect(argsRefusal(['large'])).toBeNull()
+    expect(argsRefusal(['small', '--on-load=defer'])).toBeNull()
+    expect(argsRefusal(['flow', '--baseline'])).toBeNull()
+    expect(argsRefusal(['enrichments', '--section=list'])).toBeNull()
+    expect(argsRefusal(['unit', 'lint', 'preview'])).toBeNull()
+    // A bare --section stays with the section path, which names the right form.
+    expect(argsRefusal(['flow', '--section', 'x'])).toBeNull()
+    // run-logged's own flags never reach run-all.
+    const { own, forward } = parseRunLoggedArgs(['flow', '--quiet', '--again', '--keep', '50'])
+    expect(own.quiet).toBe(true)
+    expect(argsRefusal(forward)).toBeNull()
+  })
+
+  it('recognises --help and -h', () => {
+    expect(wantsHelp(['--help'])).toBe(true)
+    expect(wantsHelp(['flow', '-h'])).toBe(true)
+    expect(wantsHelp(['flow'])).toBe(false)
+    expect(RUN_ALL_USAGE).toMatch(/--section=<name>/)
+  })
+
+  it('never calls a run that ran nothing green', () => {
+    expect(emptyRunRefusal({ ran: 0, filter: ['helth'] })).toMatch(/NOTHING RAN.*"helth"/)
+    expect(emptyRunRefusal({ ran: 3, filter: [] })).toBeNull()
+  })
+
+  // The real entrypoints, end to end: each answers before the ladder, a log or a build.
+  const script = (name) => fileURLToPath(new URL(`./${name}`, import.meta.url))
+  const run = (name, args) => spawnSync(process.execPath, [script(name), ...args], { encoding: 'utf8', timeout: 20_000 })
+
+  it('run-all.mjs: a typo exits non-zero naming the suites; --help exits 0 with usage', () => {
+    const typo = run('run-all.mjs', ['helth'])
+    expect(typo.status).toBe(1)
+    expect(typo.stdout).toMatch(/no suite or stage named "helth"/)
+    const help = run('run-all.mjs', ['--help'])
+    expect(help.status).toBe(0)
+    expect(help.stdout).toMatch(/^Usage: node scripts\/verify\/run-all\.mjs/)
+  })
+
+  it('run-logged.mjs: --help prints both usages and runs nothing; a typo is refused', () => {
+    const help = run('run-logged.mjs', ['--help'])
+    expect(help.status).toBe(0)
+    expect(help.stdout).toMatch(/run-logged\.mjs/)
+    expect(help.stdout).toMatch(/run-all\.mjs/)
+    expect(help.stdout).not.toMatch(/ALL GREEN|SUITE\(S\) FAILED|=====/)
+    const typo = run('run-logged.mjs', ['helth'])
+    expect(typo.status).toBe(1)
+    expect(typo.stdout).toMatch(/"helth"/)
+  }, 30_000)
 })

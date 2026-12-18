@@ -37,7 +37,7 @@ describe('run-logged argument budgets', () => {
   it('refuses a development multi-suite call before making a log', () => {
     const dir = mkdtempSync(join(tmpdir(), 'hoa-runlogged-refusal-'))
     try {
-      const result = runShow(['polish', 'settings', 'enrichments', 'collision'], dir)
+      const result = runShow(['polish-speech', 'settings', 'enrichments', 'collision'], dir)
       expect(result.status).toBe(1)
       expect(result.stdout).toContain('--section=adult-errands')
       expect(result.stdout).toContain('--no-ladder "<why>"')

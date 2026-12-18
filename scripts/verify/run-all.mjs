@@ -32,8 +32,8 @@ import { readTasksAll } from '../tasks-source.mjs'
 import { backendProbeDetail, gpuBackendVerdict } from './gpu-backend-probe-core.mjs'
 import { probeGpuBackends } from './gpu-backend-probe.mjs'
 import {
-  DEV_SUITES, laneFor, needsDevServer, needsGpuBackendProbe, parseArgs, planBackends,
-  selectBackend, skippedSuites, suitesFor,
+  DEV_SUITES, RUN_ALL_USAGE, argsRefusal, emptyRunRefusal, laneFor, needsDevServer, needsGpuBackendProbe, parseArgs,
+  planBackends, selectBackend, skippedSuites, suitesFor, wantsHelp,
 } from './tiers.mjs'
 import { LADDER_STATUS, formatLadderRefusal } from './ladder-core.mjs'
 import { ladderCheck } from './ladder.mjs'
@@ -95,6 +95,17 @@ const VERIFY_GL = selectBackend(process.env.VERIFY_GL)
 const WEBGL_ONLY_COVERED = process.env.RVA_WEBGL_COVERED === '1'
 
 const args = process.argv.slice(2)
+// HELP AND A BAD COMMAND LINE ANSWER BEFORE ANYTHING ELSE (point 622): `--help`
+// used to start the full LARGE run, and a typo'd suite a green `0 suites run`.
+if (wantsHelp(args)) {
+  console.log(RUN_ALL_USAGE)
+  process.exit(0)
+}
+const refusedArgs = argsRefusal(args)
+if (refusedArgs) {
+  console.log(refusedArgs)
+  process.exit(1)
+}
 const { tier, filter, flags, fullRun, isLargeEquivalent, baseline, section } = parseArgs(args)
 const wantBaseline = wantsBaseline({ baseline, env: process.env })
 
@@ -787,6 +798,11 @@ if (redSuites.length > 0) {
 }
 
 const failed = results.filter((r) => !r).length
+const nothingRan = emptyRunRefusal({ ran: results.length, filter })
+if (nothingRan) {
+  console.log(`\n${nothingRan}`)
+  process.exit(1)
+}
 const charges = [...chargedPoints].sort((a, b) => a - b)
 // `results` counts every stage, preflight included — the "suites run" wording is
 // pinned by run-all.test.mjs, so it stays.
