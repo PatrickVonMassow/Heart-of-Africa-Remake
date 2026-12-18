@@ -24,6 +24,7 @@ import { RIVERS_DATA } from '../../world/data/rivers'
 import { LAKES } from '../../world/data/lakes'
 import { RIVER_WIDTH_DEG, sampleTerrain } from '../../world/terrain'
 import { bedProfiles, rawSampleTerrain } from '../../world/riverProfile'
+import { riverHalfWidthAt } from '../../world/riverWidth'
 import { lakeContains, lakeIndexAt, lakeShoreDistanceExact, riverFlowExact } from '../../world/hydro'
 import { setupGeodata } from '../../test/geodata'
 
@@ -141,8 +142,9 @@ describe('ribbon continuity at mouths and across the band (point 211)', () => {
         const a = pts[Math.max(0, i - 1)]
         const b = pts[Math.min(pts.length - 1, i + 1)]
         const len = Math.hypot(b.lat - a.lat, b.lon - a.lon) || 1
-        const pLat = (-(b.lon - a.lon) / len) * RIVER_WIDTH_DEG
-        const pLon = ((b.lat - a.lat) / len) * RIVER_WIDTH_DEG
+        const width = riverHalfWidthAt(pts[i].lat, pts[i].lon)
+        const pLat = (-(b.lon - a.lon) / len) * width
+        const pLon = ((b.lat - a.lat) / len) * width
         for (const f of [-0.9, -0.7, -0.5, -0.3, 0.3, 0.5, 0.7, 0.9]) {
           const q = sampleTerrain(pts[i].lat + pLat * f, pts[i].lon + pLon * f, SEED)
           if (q.type !== 'water') continue // band-edge land is the bank itself
@@ -401,6 +403,7 @@ describe('river↔water-body transitions (point 234)', () => {
     const departure = rows[outlet + 1]
     expect(riverFlowExact(approach.lat, approach.lon).dirLon).toBeLessThan(0)
     expect(riverFlowExact(departure.lat, departure.lon).dirLat).toBeGreaterThan(0)
+    expect(sampleTerrain(2.46, 31.5, SEED).type).not.toBe('water')
   })
 
   it('open-land sources keep their springs', () => {

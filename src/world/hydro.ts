@@ -5,7 +5,7 @@
 // No rasterization → no visible stair-steps on banks and shores.
 
 import { RIVERS_DATA } from './data/rivers'
-import { RIVER_WIDTH_DEG } from './riverWidth'
+import { riverHalfWidthAt } from './riverWidth'
 import { LAKES } from './data/lakes'
 import { isSeaMouthCourse, mouthSlackFactor } from './riverMouths'
 
@@ -257,7 +257,7 @@ function nearestRiverSeg(lat: number, lon: number, maxDist: number): { idx: numb
  * names exactly the river whose current that query returns — the flood-fed
  * drama current (point 364) asks it which remote flood the water carries.
  */
-export function riverIdAt(lat: number, lon: number, maxDist = RIVER_WIDTH_DEG + 0.05): string | null {
+export function riverIdAt(lat: number, lon: number, maxDist = riverHalfWidthAt(lat, lon) + 0.05): string | null {
   const { idx } = nearestRiverSeg(lat, lon, maxDist)
   return idx < 0 ? null : RIVERS_DATA[riverSegRiver[idx / 4]].id
 }
@@ -274,7 +274,7 @@ export function riverFlowExact(
   lon: number,
   // Reach past the calibratable channel half-width (point 136): a traveller
   // at the widened bank must still feel the current.
-  maxDist = RIVER_WIDTH_DEG + 0.05,
+  maxDist = riverHalfWidthAt(lat, lon) + 0.05,
   // Point 316: the sea-mouth slack. Turned off by the §19.8 drama current
   // (geoIndex dramaCurrent) and by the escapability sweep's regression witness,
   // which reproduces the funnel that trapped the swimmer.

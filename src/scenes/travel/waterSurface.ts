@@ -13,7 +13,8 @@ import { RIVERS_DATA, type RiverDef } from '../../world/data/rivers'
 import { lakeIndexAt } from '../../world/hydro'
 import { AXIS_STEP_DEG, densifyRiverAxis } from '../../world/riverProfile'
 import { coastDistance } from '../../world/geoIndex'
-import { RIVER_WIDTH_DEG, sampleTerrain } from '../../world/terrain'
+import { sampleTerrain } from '../../world/terrain'
+import { RIVER_WIDTH_DEG, riverHalfWidthAt } from '../../world/riverWidth'
 
 /** River surfaces (and a floater's local-bed floor) sit this far above the
  *  carved bed (ribbon lift); lake sheets use LAKE_LIFT. */
@@ -161,8 +162,9 @@ export function ribbonRowSurfaceAt(
   const dLat = b.lat - a.lat
   const dLon = b.lon - a.lon
   const len = Math.hypot(dLat, dLon) || 1
-  const pLat = (-dLon / len) * RIVER_WIDTH_DEG
-  const pLon = (dLat / len) * RIVER_WIDTH_DEG
+  const width = riverHalfWidthAt(p.lat, p.lon)
+  const pLat = (-dLon / len) * width
+  const pLon = (dLat / len) * width
   for (const f of NOTCH_FRACTIONS) {
     const q = sampleTerrain(p.lat + pLat * f, p.lon + pLon * f, seed)
     if (q.type === 'water' && q.height + NOTCH_CLEARANCE > surf) surf = q.height + NOTCH_CLEARANCE
@@ -444,7 +446,7 @@ function riverSurfaceAt(lat: number, lon: number, seed: number): number | null {
   const grid = axisIndex(seed)
   const bx = Math.floor(lon / GRID)
   const by = Math.floor(lat / GRID)
-  const rangeSq = COVER_RANGE_DEG * COVER_RANGE_DEG
+  const rangeSq = (riverHalfWidthAt(lat, lon) + STEP_DEG) ** 2
   let best: number | null = null
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
@@ -470,7 +472,7 @@ function nearestRiverRowSurfaceAt(lat: number, lon: number, seed: number): numbe
   const grid = axisIndex(seed)
   const bx = Math.floor(lon / GRID)
   const by = Math.floor(lat / GRID)
-  const rangeSq = COVER_RANGE_DEG * COVER_RANGE_DEG
+  const rangeSq = (riverHalfWidthAt(lat, lon) + STEP_DEG) ** 2
   let best: number | null = null
   let bestDistSq = Infinity
   for (let dy = -1; dy <= 1; dy++) {

@@ -45,7 +45,7 @@ export interface TerrainSample {
 
 // River half-width in degrees for terrain carving (owned by riverWidth.ts,
 // re-exported here for existing importers).
-import { RIVER_WIDTH_DEG } from './riverWidth'
+import { RIVER_WIDTH_DEG, riverHalfWidthAt } from './riverWidth'
 export { RIVER_WIDTH_DEG }
 
 /** Vertical exaggeration: world units per meter (stylized, map scale). */
@@ -506,9 +506,10 @@ export function sampleTerrain(lat: number, lon: number, seed: number): TerrainSa
     }
     if (sd < -0.005) type = 'water'
   }
-  const riverS = riverD - RIVER_WIDTH_DEG
-  if (riverS < RIVER_WIDTH_DEG * 1.6) {
-    carve = sstep(RIVER_WIDTH_DEG * 1.6, -RIVER_WIDTH_DEG * 0.6, riverS) * 0.5
+  const riverWidth = riverHalfWidthAt(lat, lon)
+  const riverS = riverD - riverWidth
+  if (riverS < riverWidth * 1.6) {
+    carve = sstep(riverWidth * 1.6, -riverWidth * 0.6, riverS) * 0.5
     if (riverS < -0.005) type = 'water'
   }
   if (carve > 0) {
@@ -531,7 +532,7 @@ export function sampleTerrain(lat: number, lon: number, seed: number): TerrainSa
       // distance (resolved out to COVER_DEG), so carve and profile vanish
       // together instead of stepping where the capped riverD-driven carve
       // outreaches the lookup (point 281).
-      const w = sstep(RIVER_WIDTH_DEG * 1.6, -RIVER_WIDTH_DEG * 0.6, pb.dist - RIVER_WIDTH_DEG)
+      const w = sstep(riverWidth * 1.6, -riverWidth * 0.6, pb.dist - riverWidth)
       height += (pb.bed - height) * w
     }
   }

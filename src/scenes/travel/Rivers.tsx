@@ -33,7 +33,8 @@ import {
 import { useGame } from '../../state/store'
 import { seaSheetCover } from '../../render/demElevation'
 import { latLonToWorld, worldToLatLon } from '../../world/geo'
-import { sampleTerrain, RIVER_WIDTH_DEG } from '../../world/terrain'
+import { sampleTerrain } from '../../world/terrain'
+import { RIVER_WIDTH_DEG, riverHalfWidthAt } from '../../world/riverWidth'
 import { lakeContains } from '../../world/hydro'
 import { RIVERS_DATA } from '../../world/data/rivers'
 import { LAKES } from '../../world/data/lakes'
@@ -70,7 +71,6 @@ import { getSpringMaterial, SPRING_BUBBLE_AMP_U, SPRING_GLOW_U } from './springM
 import { balance } from '../../config/balance'
 import { useUi, effectiveSpringBubbles, effectiveSpringSegments } from '../../state/ui'
 
-const HALF_WIDTH = RIVER_WIDTH_DEG * 10 // ribbon half width in world units (1° = 10 units)
 
 interface FallDef {
   x: number
@@ -232,7 +232,6 @@ function buildRivers(seed: number): {
       if (sampleTerrain(q.lat, q.lon, seed).type === 'ocean') return 0
       return 1
     }
-    const PROBE = (HALF_WIDTH + BANK_PROBE_DEG * 10) / HALF_WIDTH
     for (let i = 0; i < world.length; i++) {
       if (i > 0) arc += Math.hypot(world[i].x - world[i - 1].x, world[i].z - world[i - 1].z)
       // Skips the ocean-beyond-bridge rows AND the in-lake rows (point 254): a
@@ -244,9 +243,11 @@ function buildRivers(seed: number): {
       if (!isOcean && !lakeContact && surf[i] < rows[i].bed - 0.05) buried++
       const a = world[Math.max(0, i - 1)]
       const b = world[Math.min(world.length - 1, i + 1)]
+      const halfWidth = riverHalfWidthAt(rows[i].lat, rows[i].lon) * (lakeContact ? 5 : 10)
+      const probe = (halfWidth + BANK_PROBE_DEG * 10) / halfWidth
       let px = -(b.z - a.z)
       let pz = b.x - a.x
-      const inv = (lakeContact ? HALF_WIDTH * 0.5 : HALF_WIDTH) / (Math.hypot(px, pz) || 1)
+      const inv = halfWidth / (Math.hypot(px, pz) || 1)
       px *= inv
       pz *= inv
       const vi = positions.length / 3
@@ -256,8 +257,8 @@ function buildRivers(seed: number): {
       const fk = river.id === 'nile' && !isOcean ? 1 : 0
       // A mouth-bridge vertex sits in the sea: no real bank, and it must not count
       // as an interior edge (the bank/foam metric stays about land banks only).
-      const bankL = isOcean ? 0 : bankAt(world[i].x - px * PROBE, world[i].z - pz * PROBE, i)
-      const bankR = isOcean ? 0 : bankAt(world[i].x + px * PROBE, world[i].z + pz * PROBE, i)
+      const bankL = isOcean ? 0 : bankAt(world[i].x - px * probe, world[i].z - pz * probe, i)
+      const bankR = isOcean ? 0 : bankAt(world[i].x + px * probe, world[i].z + pz * probe, i)
       // The interior-edge metric counts every edge whose outside probe is not a
       // land bank — a junction band, a lake or the ocean beside the ribbon.
       if (!isOcean && !lakeContact) interiorEdges += (1 - bankL) + (1 - bankR)
