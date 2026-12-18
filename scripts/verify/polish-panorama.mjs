@@ -1090,6 +1090,21 @@ if (section('travel-panorama-capture')) {
   // synchronous shader re-links. With the module-singleton meshes/materials/
   // CSM the travel programs survive the place visits, so the transition must
   // stay fluid.
+  // Point 548b: the longest painted-frame gap from here through the nubian
+  // ENTER below. The window holds the session's first (cold) capture in a
+  // section run, whose synchronous pipeline compile lands on the approach in
+  // play; it is bound by balance.panoramaCapture.enterStallBudgetMs.
+  await page.evaluate(() => {
+    const rec = { max: 0, last: performance.now(), on: true }
+    window.__enterStallRec = rec
+    const tick = (t) => {
+      if (!rec.on) return
+      rec.max = Math.max(rec.max, t - rec.last)
+      rec.last = t
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
   const leaveMs = await page.evaluate(async () => {
     const t0 = performance.now()
     window.__game.getState().leavePlace()
@@ -1168,6 +1183,18 @@ if (section('travel-panorama-capture')) {
   await page.waitForFunction(() => window.__placePanorama?.placeId === 'nubian-village', null, { timeout: 45000 }).catch(() => {})
   await page.evaluate(() => window.__game.getState().enterPlace('nubian-village'))
   await page.waitForFunction(() => window.__game.getState().placeId === 'nubian-village' && !!window.__placePlayer, null, { timeout: 30000 })
+  {
+    const stall = await page.evaluate(() => {
+      const rec = window.__enterStallRec
+      rec.on = false
+      return { maxMs: Math.round(rec.max), budgetMs: window.__balance.panoramaCapture.enterStallBudgetMs }
+    })
+    check(
+      'entering a settlement from travel stays within the stall budget, first capture included (point 548)',
+      stall.maxMs <= stall.budgetMs,
+      `longest frame gap ${stall.maxMs} ms, budget ${stall.budgetMs} ms`,
+    )
+  }
   await page.evaluate(() => window.__game.getState().setJournalOpen(false))
   await page.waitForTimeout(2000)
   const pano = await page.evaluate(() => ({

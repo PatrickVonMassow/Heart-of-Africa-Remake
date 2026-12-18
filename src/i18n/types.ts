@@ -612,6 +612,7 @@ export interface Strings {
     walkerUnstuck: string
     placeCollisionFactor: string
     startupFreezeBudget: string
+    enterStallBudget: string
     /** Cap on the name labels of the hold layer (design.md §17.8). */
     labelOverlayMax: string
     mouseSensitivity: string
