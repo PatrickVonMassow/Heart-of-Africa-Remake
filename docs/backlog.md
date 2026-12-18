@@ -357,59 +357,13 @@ refusal path, the bar's carried-only rule and the find list. Re-runnable with an
 blocks under the infrastructure freeze and the point is landed. Recorded so the range is not
 re-derived — the lesson is to run the review BEFORE the merge takes the branch range away.
 
-## Richtungsansage des Ufer-Spiels bleibt außer Hörweite (07.09.2026)
-
-Die Runde sagt vor jedem Lauf an (bankGame.ts announceRun, lueckenlos, da der Lauf auf s.direction!==null wartet), aber der Ansager ist der Laeufer am STARTfelsen und der Faenger tippt ROCK am ZIELfelsen. Die Felsen stehen 19,7 m auseinander (riverBank.ts), hearingRadius ist 10 m und ein HARTER Schnitt: jenseits davon kein Ton, kein Label und keine Zeigegeste (spokenGesture.ts speechReach, PlaceLife.tsx speakBankUtterance). Die Seiten wechseln pro Lauf, also ist ein Zuschauer an einem Felsen bestenfalls jeden zweiten Lauf in Hoerweite; in der Mitte 9,85 m zu beiden bei ~4 % Pegel. Beleg: State-Dump hoa-state-2026-09-07-1186491426 (bambara-village) enthaelt nach der ganzen Sitzung nur zwei gehoerte Woerter, BA-ba-ba-BA und ba-ba-BA-BA; RIVER und beide Richtungswoerter fehlen. Testluecke: bankGame.test.ts prueft nur die Alternation und laeuft mit utteranceGapSeconds 0 ohne jede Distanzpruefung. Nutzer-Meldung 07.09.2026: 'Die Kinder muessen vor jedem Start ihre Richtung ansagen. Ich sehe sie das nur selten machen.'
-
 ## Rate-Einladung ist in der Konzept-Ansicht unsichtbar (07.09.2026)
 
 Die Einladung 'Space – Bedeutung raten' haengt am Sprechzettel (SpeechLabelCard.tsx: targeted && !conceptLabels) und ist damit abgeschaltet, solange die Debug-Konzeptansicht laeuft. Im State-Dump hoa-state-2026-09-07-1186491426 steht ui.speechConceptLabels: true — der Nutzer hatte sie an und sah deshalb nie eine Aufforderung; er hielt es fuer eine Regression der SPACE-Umstellung (Punkt 691). Zusaetzlich erscheint die Einladung nur innerhalb hearingRadius 10 m (speechUseCandidate) und nur fuer die ~2,6 s, die das Label steht (communication.labelSeconds). Nutzer-Meldung 07.09.2026: 'Zudem fehlt die Aufforderung, dass man mittels Benutzen-Taste eine Vermutung hinterlegen kann.'
 
-## stallSeconds der Erwachsenen-Errands wird nirgends gelesen (07.09.2026)
-
-balance.villageLife.adultErrands.stallSeconds (20 s, 'kein Fortschritt -> Errand loslassen', Punkt 586) ist im Interface AdultWorkConfig deklariert, im Debug-Menue einstellbar (DebugMenu.tsx adultErrandStall) und in adultWork.test.ts gesetzt — aber stepAdultWork liest cfg.stallSeconds NIRGENDS; nur cfg.errandSeconds (180 s) wird ausgewertet. Die Steckengeblieben-Erkennung in PlaceLife.tsx greift ausserdem nur bei einem Villager, der zu GEHEN versucht (moved < step*0.25), nicht bei einem, der planmaessig steht. Dazu die Hush-Blockade: ein DIG-Paar wird stumm geschaltet, sobald ein Kind in Hoerweite ist oder die Grube nicht frei ist (adultWork.ts t.hushed = true), und steht dann bis zum 180-s-Backstop. Seit dem Ufer-Spiel (Punkt 687) laufen die Kinder quer durchs Dorf, 'Kind in Hoerweite' ist also viel haeufiger als bei der Platzierung der Grubenplaetze angenommen. Passt zur Nutzer-Meldung im Report hoa-state-2026-09-07-1186491426 (bambara-village): 'Was ist mit diesen beiden Erwachsenen. Die stehen da die ganze Zeit herum.' Am Bild noch nicht bestaetigt — das PNG im Archiv unter /backup/hoa/local/ ist noch nicht angesehen.
-
-## Wasserholen der Erwachsenen ist ein Kreislauf ohne Ziel (07.09.2026)
-
-Nutzer-Meldung 07.09.2026: 'Die Erwachsenen scheinen zum Selbstzweck Wasser zu holen. Sie laufen damit ein paar Meter Richtung Dorf, ohne das Wasser irgendwo hinzubringen, sagen dann wieder River, kehren um und holen wieder neues.' Nachgemessen in adultWork.ts/PlaceLife.tsx: (1) water-back wird auf den naechsten FREIEN Villager im Umkreis WATER_FOOT_REACH=4 um den Wasserfuss besetzt (nearestFree) — das ist in aller Regel genau der Mann, der eben die water-out-Errand dort beendet hat (dwellSeconds 6, danach task=null, free=true). Derselbe Mann geht also runter und kommt hoch. (2) Der volle Krug entsteht aus dem Nichts: water-back setzt carry='fullJar' beim Casting, niemand fuellt etwas; water-out behaelt bis zuletzt 'emptyJar' und endet am Wasser, ohne je voll zurueckzukommen. (3) Das Ziel der Rueckkehr ist waterHead bei Radius 15 (layout.ts WATER_PATH_HEAD_RADIUS) — der Rand des bebauten Grundes, keine Huette, kein Wasserplatz, kein Empfaenger. Bei Ankunft faellt RIVER, dann 'else if (t.arrived && t.phase===walk) state.tasks[i]=null' — Aufgabe weg, carry='none', der volle Krug verschwindet auf der Stelle (PlaceLife headJar.visible = carry==='fullJar'). Die Spec (docs/communication-poc-spec.md 'The adults teach RIVER through an empty-jar departure and a full-jar return at the village end of the water path') beschreibt genau diese zwei Situationen — der Code folgt ihr also woertlich; was fehlt, ist ein sichtbares Ziel des Wassers, damit die Lehre nicht als Selbstzweck liest. Braucht eine Design-Entscheidung (Wasserplatz/Krugreihe an der Huette als Empfangspunkt) plus getrennte Traeger fuer Hin- und Rueckweg.
-
-## NUTZER-AUFTRAG 07.09.2026: Brunnen komplett aus dem Dorf entfernen (07.09.2026) — EINGEREIHT als Punkt 1092 (10.09.2026), dort in der Fassung des Nutzers vom 10.09.: nur bambara-village, die anderen Doerfer behalten den Brunnen
-
-Nutzer-Auftrag, priorisiert, Begruendung Kommunikationsmechanik: 'Zudem macht der Brunnen in dem Dorf ohnehin wenig Sinn, wenn die Erwachsenen immer zum Fluss laufen. Entferne ihn komplett aus dem Dorf (priorisierter Fix fuer Kommunikationsmechanik).' Ausloeser war Report hoa-state-2026-09-07-1702816850 (bambara-village, seed 1702816850): 'Brunnen haengt im Zaun'. UMFANG (gemessen): lifeSpots.ts — 'well' aus VILLAGE_SPOTS (Z9) streichen, dazu die beiden Stationen in villageAdultStations (Z32 der Brunnen, Z33 der Halt des Wassertraegers) und die Aufzaehlung im Kopfkommentar Z17. PlaceLife.tsx — Komponente Well (Z1599-1633) und ihr Rendering (Z2999) loeschen, dazu der TaskWalker mit carry='jar' (Z3010-3019), dessen Ziel der Brunnenhalt ist; Kommentare Z7 und Z2558 ziehen mit. layout.ts — der Brunnen-Collider (Z1452) faellt weg; Z762 (Object.values(VILLAGE_SPOTS)) schrumpft von selbst. lifeSpots.test.ts Z48-51 erwartet den Brunnen unter den Stationen und muss mit. ENTSCHEIDUNG zum Krugtraeger: ersatzlos streichen statt umhaengen — alle Krug-Wege gehoeren damit den Errand-Erwachsenen auf dem Wasserpfad, und die Lehre bekommt keinen stummen dritten Krugtraeger daneben. Weniger Stationen machen die Platzierung des Kinder-Spielgrunds (Punkt 481.4) nur leichter, kein Regressionsrisiko.
-
-## NUTZER-AUFTRAG 07.09.2026: eigener spaeterer Task fuer das Clipping von Lebens-Requisiten (07.09.2026) — EINGEREIHT als Punkt 1093 (10.09.2026)
-
-Nutzer-Auftrag: 'reihe einen weiteren Task fuer das Clipping-Problem ein, der spaeter erledigt wird' — also NICHT priorisiert, eigener Punkt, nach dem Brunnen-Fix. Befund dazu (gemessen in layout.ts): die festen Requisitenplaetze VILLAGE_SPOTS werden gegen WOHNBAUTEN freigehalten (isFree Z774 prueft jeden Kandidaten gegen lifeSpots), aber ZAEUNE werden ohne jede Lebens-Requisiten-Pruefung gesetzt: fences.push an Z1108, Z1113, Z1229 (Gehoeftring), Z1293 und Z1335 (Steinring r 17.5 um (0,0.5)) konsultiert lifeSpots nirgends. Deshalb kann ein Gehoeftring quer durch einen festen Requisitenplatz laufen — im Report hoa-state-2026-09-07-1702816850 traf es den Brunnen bei (9, 8.5). Der Brunnen verschwindet zwar mit dem prioritaeren Auftrag, die Exposition bleibt aber fuer Sprecherpaar (4.6,5.6), Stampferin (-7,1.2), Trommler (-2.2,0.2) und Weberin (-8.5,-7) bestehen. Aufgabe: Zaunzuege gegen die Requisitenplaetze pruefen (Zaun weglassen, Ring verschieben oder Platz aus dem Plan heraus setzen wie beim Wasserpfad), plus ein Test ueber mehrere Seeds, dass kein Requisiten-Collider einen Zaunpfosten oder eine Wohnbaute schneidet.
-
-Building and fence clearance implemented with point 1143: `layout.ts` opens fence panels around the full prop and figure footprints. `lifeStationClearance.test.ts` covers 300 seeds each for Bambara, Maasai and Swahili, plus representative seeds for every village plan. The `polish` section `village-stations` stages the reported weaver for both-backend picture review.
-
-## Clipping trifft die Kommunikationslehre nicht — 1045 tut es (07.09.2026)
-
-Frage des Nutzers 07.09.2026: betrifft das Clipping ausser dem Brunnen auch anderes, das fuer die Kommunikationsmechanik zaehlt? Gemessen in layout.ts: (a) Der WASSERPFAD wird gegen den GESAMTEN Collider-Satz inkl. Gehoeftzaeune geprueft (Z1554-1600, collidersNearRun/standingClear); findet der Sweep keinen freien geraden Lauf, wird waterPath=null gesetzt (Z1642) — der Pfad clippt also nie, das Dorf verliert dann aber die RIVER-Lehre ganz. Genau das ist der OFFENE Punkt 1045 ('Two village layouts have no straight walk to the water, so they teach no RIVER', TASKS.md Z14430), gemessen an bambara seed 7 und 1337. (b) DIG-SITES pruefen ebenfalls standingClear gegen den Collider-Satz (Z1827) plus Kinder-Hoerweite (Z1828). (c) Die PLAY ROCKS liegen auf der Uferlobe bei ~32,5 m, ausserhalb des Gehoeftbandes. Ungeprueft bleiben allein die FESTEN Requisitenplaetze VILLAGE_SPOTS: clears() des Gehoeftrings (Z1192-1207) kennt nur andere Ringe und die funktionalen Gebaeude, und isFree haelt nur WOHNBAUTEN von den Plaetzen frei. Exposition nach Radius: Brunnen (9,8.5) r 12.4 mitten im Gehoeftband cr 13.5-17.5 minus Ring ~7, also Innenkante ~6.5; Sprecherpaar r 7.2 und Stampferin r 7.1 knapp erreichbar; Trommler r 2.2 sicher. FOLGERUNG: das Clipping ist ein Bild- und Begehbarkeitsfehler, kein Lehrfehler — es bricht keine der drei Lehrflaechen. Empfehlung an den Nutzer: Requisiten-Clipping bleibt der spaetere Task, vorgezogen gehoert stattdessen Punkt 1045.
-
 ## Bank game: the direction call never reaches the documented spectator stand (07.09.2026)
 
 Measured 07.09.2026 (discussion only, no code change). The children's bank game announces the run direction at the START rock (bankGame.ts announceRun, speaker = nearest child to rockAt(stage, s.from)), and the sides swap every run so the announcer alternates between the two rock ends. The stretch between the play rocks is 19.7 m (riverBank.ts, pinned by riverBank.test.ts). balance.communication.hearingRadius is 10 m with a HARD cutoff (heard.ts isWithinHearing) and gain = 1/(1+24*(d/r)^2) (speaking.ts hearingGain): 14 % at half the radius, 4 % at the rim. bankPlayRocksView -- the stand the project itself defines as where the stage is watched and photographed, the only one with both rocks in frame -- sits one full stretch length off the axis from the middle, i.e. hypot(19.7, 9.85) = 22.0 m from EACH rock. So from that stand the announcement is not merely faint, it is outside the cutoff entirely: reception is zero, every run. The player can only hear it by standing at a rock, where he loses the stretch, and then only on the runs that start at his end. Raising hearingRadius alone does not fix it and breaks three other things: the value also bounds gesture and overhead label (balance.ts, 'range of the WHOLE act'); childPlayGround minClearance plus the devAssert 'tag-play-ground-unseparated' (PlaceLife.tsx) require the children's quarter to clear every adult vignette by that radius, which is geometrically impossible at 20 m in a 28 m disc with the drummer 2.2 m off centre; and adultWork's childrenHear / invitationClear hush the adults and refuse DIG invitations within radius + arrival slack of the play ground, both play rocks and the water foot, so 20 m would silence the adults' RIVER/DIG teaching. Even 20 m would not reach the 22 m stand. Candidate direction discussed with the operator: make carrying distance a property of the UTTERANCE (a call across the bank is a shout, a dig invitation beside the hole is not) rather than of the settlement -- one balance field, no new mechanism -- so the separation budget stays at 10 m for ordinary speech. The missing test measures reception over a full round FROM bankPlayRocksView, which today is zero. Not yet queued; the operator asked for discussion first.
-
-## Village speech has no stereo bearing, and the hush flag is both cause and exemption (07.09.2026)
-
-Measured 07.09.2026 (discussion only, no code change). TWO things found while checking whether the adults' hush could be dropped in favour of the player telling voices apart by ear. (1) NO SPATIALISATION AT ALL: src/ contains no PannerNode, createPanner, StereoPanner or PositionalAudio. speaking.ts phrasePlan takes a scalar distance and returns a scalar peak (hearingGain), and ambience.ts routes every syllable through one mono speechBus. All village speech arrives dead centre, whatever the bearing to the speaker. Two overlapping voices therefore cannot be separated by direction, only by level -- and the level says nothing when the two speakers stand at similar distance. Every voice also shares one timbre and the same two pitches (ba/BA, 140 Hz and 1.68x), which is the hardest case for the ear. So any argument of the form 'overlap is fine, stereo sorts it out' does not hold on the current build; a StereoPanner per utterance driven by the camera bearing would be a small, self-contained addition and would make the argument true. (2) THE HUSH FLAG IS ITS OWN EXEMPTION: in adultWork.ts, view.childrenHear() sets t.hushed = true and leaves t.owes true, so the word is DEFERRED, not cancelled -- it falls as soon as the children are out of earshot. But assertNoOwedWord (adultWork.ts:176-182) fires 'adult-atom-lost' only when !task.owes || task.hushed === true is false, i.e. hushed is exactly the exemption that permits an owed word to be dropped when the villager runs out of time. At the current 10 m radius the hush is rare and brief, so this is latent. Any enlargement of the hearing/carrying radius makes the hush frequent or permanent, and the adults' RIVER/DIG words would then be lost SILENTLY, with the one assert that should catch it disarmed by the very flag causing the loss. If the carrying distance is ever raised, the hush must become a bounded deferral (speak anyway after a hold) rather than an open one, and the assert must stop taking hushed as a blanket excuse. WHAT DOES WORK as a disambiguator, confirmed: pickSpeechTarget takes the NEAREST speaker inside the hearing radius and his label alone carries highlight and SPACE invitation; other speakers' labels stand unhighlighted (speechLabel.ts showSpeechLabel keeps one label per speaker); pickUseCandidate arbitrates the speaker against doors and other SPACE meanings. The player is never in doubt WHICH utterance he is annotating. The residual gap is that hearUtterance records EVERY in-range utterance, target or not, so overlap fills the journal with entries whose accompanying act the player could not attach. Not yet queued; the operator asked for discussion first.
-
-## Der dokumentierte Pfad des Findings-Traegers ist der falsche — der Owner liest eine leere Datei (07.09.2026)
-
-Gemessen 07.09.2026 18:50. Der Batch-Owner-Runbook (docs/batch-owner-runbook.md, Abschnitt 'Board and owner-only operating hooks') nennt als Traeger /home/node/.claude/projects/-workspace-hoa-/memory/findings-carrier.md — MIT Bindestrich am Slug — und der Kopfkommentar IM Traeger begruendet diesen Bindestrich ausdruecklich ('findings-paths.mjs derives that slug from the repository root trailing slash'). scripts/finding.mjs benutzt aber tatsaechlich /home/node/.claude/projects/-workspace-hoa/memory/findings-carrier.md, OHNE Bindestrich. BEIDE Dateien existieren. WIRKUNG, in dieser Sitzung real eingetreten: Ich habe zu Beginn des Zuges die dokumentierte Datei mit Bindestrich gelesen, dort 0 offene Eintraege gezaehlt (alle 297 abgehakt) und dem Nutzer 'Findings-Traeger geprueft: 0 offene Eintraege, nichts zu uebertragen' gemeldet. Das war FALSCH: im echten Traeger ohne Bindestrich standen zu diesem Zeitpunkt 9 wartende Befunde von 16:11-16:49, DARUNTER ZWEI NUTZER-AUFTRAEGE vom 07.09.2026 (Brunnen komplett aus dem Dorf entfernen; eigener spaeterer Task fuer Requisiten-Clipping). Sichtbar wurde das erst, als der PostToolUse-Hook nach batch-in-flight --clear von sich aus 'FINDINGS CARRIER: 9 waiting' meldete — nicht durch meine Pruefung. Der Traeger mit Bindestrich ist also ein historischer Rest, dessen eigener Kopftext die Verwechslung aktiv erzeugt. VORSCHLAG: entweder den Rest-Traeger loeschen und Runbook plus Kopfkommentar auf den Pfad ohne Bindestrich stellen, oder die Nennung eines Pfades in der Doku ganz streichen und ausschliesslich 'node scripts/finding.mjs --drain' als Zugang dokumentieren — der Befehl war die ganze Zeit richtig, nur die Datei daneben nicht.
-
-## Punkt 1070: der Autoren-Screenshot ist bei 4 FPS aufgenommen und das CHIEF-Label sitzt ueber dem Huettendach (07.09.2026)
-
-Gemessen 07.09.2026 am committeten verification/151-chief-beside-his-drummer.png des Zweigs feat/1070-chief-to-drummer (HEAD 4a995578c), angesehen in voller Aufloesung. WAS STIMMT: Haeuptling (weisse Kopfbedeckung, gelbes Gewand) steht neben dem Trommler, beide von vorn, Trommeln und Trommelstock im Bild, Szene vollstaendig gestreamt (Huetten, Feuer, Zaun, Wasser am Horizont, Himmel). ZWEI OFFENE PUNKTE FUER DAS BILDURTEIL DES NACHFOLGERS: (1) Der HUD-Zaehler zeigt 4 FPS. Der Container-Befund vom 04.08.2026 haelt fest, dass die Szene bei niedriger Bildrate rund fuenfmal langsamer einstroemt und Suiten mit festen Wartezeiten zu frueh fotografieren; hier ist die Szene zwar sichtbar voll, aber eine Bewegungsaussage — der Haeuptling GEHT sichtbar heraus und kommt an — laesst sich aus einem Standbild bei 4 FPS nicht belegen. Die Gehphase gehoert auf beiden Backends bewegt geprueft, nicht am Einzelbild. (2) Das Sprechzettel-Label 'Chief' schwebt ueber dem Dach der rechten Huette, deutlich oberhalb und links versetzt zu jeder Figur. Ob es damit den Trommler meint, der laut Punktspezifikation AUF DIE HUETTE ZEIGT und das Wort CHIEF spricht, oder ob es fehlplatziert ueber der Figur haengt, ist am Standbild nicht entscheidbar. Beides muss vor dem Landen am laufenden Bild geklaert werden. Nicht als Fehler behauptet — als ungepruefter Rest markiert, weil die Sitzung den Batch-Zaun verloren hat, bevor sie die Suiten fahren konnte.
-
-## User decision 07.09.2026: stereo panner for village speech, and higher pitches for children (07.09.2026)
-
-Operator decision during the bank-game hearing discussion, verbatim: 'Okay, dann brauchen wir einen StereoPanner. Zudem sollen die Kinder zwei Tonhoehen verwenden, die hoeher sind als bei den Erwachsenen. Dann klingt es auch mehr nach Kinderstimmen.' TWO ordered changes. (1) STEREO PANNER: village speech currently has no spatialisation at all -- no PannerNode/StereoPanner/PositionalAudio anywhere in src, speaking.ts phrasePlan returns a scalar peak from a scalar distance, ambience.ts routes every syllable through one mono speechBus. Add a per-utterance stereo position driven by the bearing from the camera to the speaker, so two overlapping voices can be told apart by direction. This is what makes the operator's argument true -- that overlapping teaching voices need not be prevented by hushing, because the player can separate them by ear. (2) CHILD PITCHES: every voice currently shares one carrier pitch and one interval (balance.communication.speechPitchHz 140, speechPitchInterval 1.68 -- a major sixth), so children and adults are acoustically identical. The children get their own, HIGHER low/high pair, which both sounds like children and gives the player a second separation cue independent of direction and level. The two-tone low/high relation itself must stay intact -- it is what carries the whole language (lexicon.ts direction pair is an exact tonal mirror) -- so this is a transposition of the pair, not a new interval, unless the interval is deliberately chosen too. Consequences to carry: the ambience.test.ts speech headroom measurement is calibrated against the deployed audio graph and will need re-measuring for the new pitches; the balance fields are calibratable per CLAUDE.md 2. Both changes are prerequisites for relaxing the adults' hush (see the finding on hearingRadius coupling and the adult-atom-lost exemption). Not yet queued as work-order points -- the operator asked for a numbered summary first.
-
-## Die Hush-Begruendung der Ufer-Karte traegt nicht: hushed haengt an der Kindernaehe, nicht an der Ruf-Tragweite (07.09.2026)
-
-Gemessen 07.09.2026 19:15 beim Ausformulieren der sechs Karten-Aspekte. Die Karte 'Ufer-Ansage' begruendet Aspekt 4 (Verstummen begrenzen) damit, dass Aspekt 3 (Tragweite als Eigenschaft der Aeusserung, Ruf ~22 m) ohne ihn zum stillen Wortverlust wuerde. Diese Kausalkette traegt so NICHT. childrenHear (PlaceLife.tsx:2243-2253) prueft die Distanz KIND->SPRECHENDER Erwachsener gegen balance.communication.hearingRadius; ebenso invitationClear (PlaceLife.tsx:2259-2270) gegen hearingRadius + WORK_ARRIVE_RADIUS. Eine SEPARATE callReach-Groesse fuer die Ruf-Momente laesst beide unveraehrt bei 10 m — das Trennungsbudget bleibt, wie die Karte selbst zusagt, und genau deshalb erzeugt Aspekt 3 keinen zusaetzlichen Hush. Die urspruengliche Begruendung stammt aus dem Backlog-Befund 'Village speech has no stereo bearing', der von einer GLOBALEN Radiusvergroesserung ausging ('Any enlargement of the hearing/carrying radius makes the hush frequent or permanent'); die Karte hat den Aspekt danach auf die Aeusserung verfeinert, die Begruendung aber mitgenommen. WAS STATTDESSEN TRAEGT, ebenfalls gemessen: t.hushed wird in adultWork.ts an drei Stellen gesetzt (339 Einladung, 349 und 352 Grubenwort) und innerhalb einer laufenden Aufgabe NIE zurueckgenommen — das einzige delete steht in 266 beim Giessen einer frischen Initiator-Aufgabe. assertNoOwedWord (176-182) nimmt hushed===true als Freibrief, das geschuldete Wort fallen zu lassen. Seit dem Ufer-Spiel (Punkt 687) laufen die Kinder quer durchs Dorf, 'Kind in Hoerweite' ist also viel haeufiger als bei der Platzierung der Grubenplaetze angenommen, und der einzige Ausgang ist der 180-s-errandSeconds-Backstop (stallSeconds 20 s wird nirgends gelesen — siehe den Backlog-Eintrag dazu). Das ist derselbe Defekt wie die Nutzer-Meldung 'Was ist mit diesen beiden Erwachsenen. Die stehen da die ganze Zeit herum.' FOLGE FUER DEN PUNKTTEXT: Aspekt 4 bleibt faellig und bleibt mit 3+5 gebuendelt (Nutzer-Entscheidung 07.09.2026 19:08, 'Setze alle 6 Punkte so um, wie jetzt in der Karte beschrieben'), aber seine Begruendung wird auf diese Messung umgeschrieben statt auf die Kausalkette der Karte. Dem Nutzer 19:16 gemeldet.
 
 ## Der sanktionierte Nicht-Owner-Weg ist unbenutzbar: --request verlangt eine Datei, und der Stand-down verbietet jede Datei (07.09.2026)
 
@@ -441,31 +395,6 @@ Gemessen 07.09.2026 19:20 auf Nachfrage des Nutzers ('Bisher konntest du doch im
   answer only (07.09.2026, 21:59). Not a work-order point under the CLAUDE.md §2 intake rule — no
   player impact, no risk, no blockade, and it adds rather than deletes.
 
-## A verification frame passed with nothing drawn in it (measured 08.09.2026)
-
-The 07.09.2026 22:21 picture run refreshed `verification/52-collision-port-wall.png` and drew it
-BLACK: the HUD over an empty screen, 23 KB against 644 KB, with no scene at all. The collision
-suite reported `PASS 40 pass, 0 fail` over it, so the shutter's subject declaration accepted a
-frame in which nothing had been rendered — the check that is supposed to refuse a mis-aimed frame
-cannot see an unrendered one. The frame was restored from `main` before the 1070 branch landed, so
-nothing black is in the repository; the cause is unfixed and unexplained. Two questions are open:
-why that ONE frame came out black while every other frame of the same run drew, and what a subject
-declaration has to say about the rendered pixels for an empty picture to be refused. No player
-impact and no blockade — the restore was one command — so it is recorded here rather than made a
-point, in the class point 514 §5 already describes for black frames on this lane.
-
-## The polish suite's recorded cost is a quarter of what it measures (measured 08.09.2026)
-
-`run-wait.mjs --await` announces `expected 5m 41s` for the `polish` suite and declares the wait
-HUNG at 2.5x that. Measured on this host the same day: 27m 17s, 32m 18s and 24m 41s for three
-separate green runs. The consequence is not cosmetic — an honest blocking wait on a healthy run is
-told it is a standstill and advised to "end the run rather than waiting again", which is exactly
-the wrong move, and the batch emergency lane records the wait as hung. Related, and with the same
-root: `batch-in-flight.mjs` refuses to record a waiting position for such a run, because the suite
-writes its log only when a suite finishes, so the evidence check reads the log as "silent for 24
-min" while the run is demonstrably writing a frame every three minutes. No player impact; the fix
-is a re-measurement of the cost table, not a mechanism.
-
 ## The flow suite's chief frame may claim a pairing its village does not show (measured 08.09.2026)
 
 `verification/04-chief-outside-his-hut.png` is declared "the chief standing beside his drummer,
@@ -477,18 +406,6 @@ the NUBIAN one, where nothing checks the pairing before the shutter. Either the 
 for that village or the walk lands him elsewhere there. The freshly drawn frame was not committed
 and the older one was not re-judged, so this is a question, not a measured defect: no player impact,
 and the mechanism itself is proven where it is checked.
-
-## Infrastructure grew threefold while the game stood still (measured 08.09.2026)
-
-Line counts on `main`, taken from the git history: `scripts/` went 97,542 lines (06.08.) →
-191,757 (20.08.) → 266,859 (01.09.) → 273,603 (08.09.). `src/` without tests went 54,256 →
-63,122 → 63,324 → 66,038 — between 20.08. and 01.09. that is 202 lines of game code in twelve
-days. Open `TASKS.md` points over the same span: 118 → 237 → 358 → 374. Merges per day on `main`
-held at 9–16 from 19.08. to 28.08. and fell to 1–4 from 29.08. onward, so the merge count read
-healthy for the ten days in which almost everything merged was infrastructure. The infrastructure
-freeze of 01.09. is measurable: `scripts/` has since grown 6,700 rather than 75,000 lines per week.
-No player impact and no mechanism to build — this is the evidence base for the open Umsteuerung
-measures 4–9, recorded so the next stocktaking does not have to re-derive it.
 
 ## The play rock's measured radius is an upper bound, not the surface (measured 08.09.2026)
 
@@ -508,6 +425,20 @@ exact fix, if the tolerance ever tightens, is to intersect the requested radial 
 actual triangle cross-section rather than binning its endpoints. Note that `fillGaps` has no
 such bound — a bin with no crossing takes a neighbour's radius whole — so a much coarser rock
 mesh would need this looked at again.
+Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U71): Both entries document the same circumscribed-radius error in playRockSurface.
+Merged from backlog entry (verbatim):
+    ## The play rock's binned radius is a circumscribed bound, not its surface (measured 08.09.2026)
+    `playRockSurface.measure` keeps, per 11.25° bin, the LARGEST radius at which an edge of the
+    drawn face crosses that bin, and `fillGaps` copies a neighbouring bin into an empty one. Both
+    round outward, so the radius a toucher is placed against is the bin's circumscribed bound rather
+    than the face inside it. GPT-6 Astra rated it P1 in the `d35e890` round of work-order 1065.
+    Measured against the shipped `PROFILE_BINS = 32` on a 1.2 m play rock the worst case is under
+    5.8 mm — an order under the few-centimetre tolerance the tap is judged at (`TOUCH_GAP` 3 cm,
+    the browser check 6 cm), and it errs toward AIR rather than through the stone, so the hand
+    never disappears into the rock. The exact fix, when the file is open anyway: keep the minimum
+    radius over the bin's own edge samples instead of the maximum, and interpolate an empty bin
+    between its two neighbours rather than copying one. No player impact and no blockade, so it is
+    filed here under the CLAUDE.md §2 intake rule instead of becoming a point.
 ## The polish runtime expectation is a quarter of the measured one (measured 08.09.2026)
 
 `run-wait.mjs --plan polish` promises 5m 41s and 21 frames; the constant behind it
@@ -524,20 +455,6 @@ it with `batch-in-flight --waiting-on`. `scripts/measure-picture-cost.mjs` repor
 of 127.0 s over 15 runs, which is lower still — it appears to count PARTIAL `--section` runs, so
 refreshing the table needs that separation first. No player impact and no blockade under the
 infrastructure freeze; recorded so the next refresh of §1 does not have to re-derive it.
-
-## The play rock's binned radius is a circumscribed bound, not its surface (measured 08.09.2026)
-
-`playRockSurface.measure` keeps, per 11.25° bin, the LARGEST radius at which an edge of the
-drawn face crosses that bin, and `fillGaps` copies a neighbouring bin into an empty one. Both
-round outward, so the radius a toucher is placed against is the bin's circumscribed bound rather
-than the face inside it. GPT-6 Astra rated it P1 in the `d35e890` round of work-order 1065.
-Measured against the shipped `PROFILE_BINS = 32` on a 1.2 m play rock the worst case is under
-5.8 mm — an order under the few-centimetre tolerance the tap is judged at (`TOUCH_GAP` 3 cm,
-the browser check 6 cm), and it errs toward AIR rather than through the stone, so the hand
-never disappears into the rock. The exact fix, when the file is open anyway: keep the minimum
-radius over the bin's own edge samples instead of the maximum, and interpolate an empty bin
-between its two neighbours rather than copying one. No player impact and no blockade, so it is
-filed here under the CLAUDE.md §2 intake rule instead of becoming a point.
 
 ## The clothing research carries adults, not children (discussion 08.09.2026, no code change)
 
@@ -585,42 +502,6 @@ third of ARBITRARY figures — a rank gate standing where the source names a ran
 is the only place where the current depiction contradicts its own recorded source, and the
 cheapest thing to correct if the topic is ever picked up.
 
-## The LARGE run of 08.09.2026 started on a machine that was not quiet
-
-The quiet-machine check of the 1065 LARGE run reported MACHINE NOT QUIET at the shutter: a
-forgotten vite dev server from that very checkout was still running (pid 2848232, port 42729),
-and GPU load could not be read at all on this host (no sysfs `gpu_busy_percent`, no `nvidia-smi`).
-The pick contained startup, polish, voice, settings, enrichments and benchmark — precisely the
-timing-sensitive suites. The run proceeded and its pass/fail verdicts stand; its TIMING verdicts
-cover nothing, which is 115 minutes of measurement thrown away. The server was left alive because
-the run was still using the tree. Not filed as a point: point 296 already owns the quiet-machine
-check, and the fix is operational — shut the dev servers down before a LARGE run, not more
-mechanism.
-
-## A red first backend lane ends the LARGE run, so the second lane never runs
-
-Read on 08.09.2026 while reporting progress: with the WebGL 2 lane near its end and three suites
-already carrying a CANDIDATE REAL FAILURE, the remaining runtime was reported as "the same round
-again on WebGPU". That round cannot come. The run ended with exit 1 after 115m 20s and its
-receipt names `backend: WebGL 2` alone — a red first lane terminates the run. The consequence for
-any progress report: once lane one carries a candidate real failure, the remainder is the rest of
-lane one, never a second lane, and the covering second-backend run has to be started separately —
-which is exactly what `render-verify-guard` then demands before the branch may merge. The runner
-behaves correctly here; what was wrong was the reading of it, so this is a note rather than a
-point.
-
-## The polish retry hangs after a red, and its expected runtime is stale
-
-Measured 08.09.2026. After a red first attempt, `run-all` started the prescribed retry (point
-200) and then wrote nothing for 24 minutes: `polish.mjs` alive at 2 % CPU, two Chrome instances
-standing, the log ending at the retry line. `run-wait --await` booked the run as HUNG after
-51m 30s — two and a half times the 5m 41s expectation — and pointed at killing it rather than
-waiting again; SIGTERM did not clear the processes, SIGKILL did. Open: whether the retry raises
-its own dev server and wedges on the occupied port or on the first attempt's still-open Chrome.
-Noticed beside it: polish takes about 28 minutes on this machine against the
-`expectedRuntimeMs` of 340900 ms recorded in run.json, so every hang detection fires early.
-Infrastructure, and the freeze (CLAUDE.md §2) keeps it here until it reproducibly blocks.
-
 ## The scattered boulders are far darker than the play rocks
 
 Seen on the picture evidence `187-child-on-the-boulder` (09.09.2026, both backends): the stone
@@ -632,19 +513,6 @@ stones also share the `GroundScatter` material with the grass tufts, whose `colo
 through `seasonTintNode`. To check: whether the season tint or the coarse faceting of the
 detail-0 mesh darkens them. No blocker — the climb reads on both backends — but it looks wrong
 to a human eye.
-
-## The beginner guide has no room left for a new lesson
-
-Reviewing `docs/analysis_de/vibe-coding-anleitung.md` against the sources of 09.09.2026, one
-pitfall it does not yet carry wanted in: *a numeric bar measured on a single sample* — it stands
-green for months and breaks under a change that does not touch the mechanism it judges, because it
-never held a property, only the luck of one world, one seed, one machine; the lesson is to measure
-the SHIPPED state over several samples before suspecting your own change. The entry does not fit:
-`guide-brevity-core.test.mjs` holds a hard ceiling and demands that both caps carry the guard's
-exact measured size ("no unearned headroom"), so any growth reads red. The entry was therefore
-taken back out; the class itself stands permanently in the retrospective as §3.252. To decide: the
-guide shortens an existing entry to make room, or the ceiling is raised once, deliberately. It does
-not grow quietly, and that is the intent.
 
 ## Two polish runs on one checkout tear each other up (09.09.2026)
 
@@ -659,47 +527,6 @@ Nothing stops the second start: the quiet-machine check NAMES the leftovers and
 lets the run proceed by design. Whether that is worth a refusal rather than a
 warning is a judgement for whoever next touches that check — it costs two runs
 each time, and it happened twice in one night.
-
-## The guard's own unit file sits close enough to the per-test cap to red under load (measured 10.09.2026)
-
-Non-blocking, collected — and a near relative of the entry above. `scripts/mechanism-review-guard.test.mjs`
-runs 65 cases in 34.0 s on a quiet machine, which puts its slowest single case within reach of the
-20 s per-test timeout. On 10.09.2026 a covering LARGE run and a `batch-doctor --gate` overlapped —
-both run the whole unit suite — and the LARGE died 5m 23s in on exactly that file, with
-`bootstrapBase > seeds the anchor from the one shape that carries the flag AND the baseline` timing
-out. Nothing was wrong with the product: the same file passed in the doctor's own gate and in a
-standalone `vitest run` of all 465 files the same hour.
-
-The run diagnosed itself correctly ("UNDER LOAD — the unit stage failed on a machine whose quiet
-could not be verified"), so no mechanism is missing. What is collected here is the MARGIN: a unit
-file this near the cap converts any contention into a red that costs a whole two-hour run, and it is
-the second time in two days that one run has been paid for by another starting beside it. Whoever
-next touches that file can buy the margin back by splitting its slowest case; nobody needs to.
-
-## `run-logged.mjs --help` starts a full LARGE run instead of printing help (measured 10.09.2026)
-
-Non-blocking, collected — and the third relative of the two entries above, all of them a run paid
-for by something other than the work it was meant to cover. `scripts/verify/run-logged.mjs` treats
-every argument as a suite selector and has no help branch, so `node scripts/verify/run-logged.mjs
---help` does not print usage: it launches the default LARGE regression — build, lint, the whole
-unit suite, then both browser lanes — under the command name `verify --help`.
-
-It is not a one-off. The run store holds five such records: `local/verify-logs` in the main tree
-carries `verify --help` runs from 07.09., 08.09. and 09.09., the point-1065 worktree carries one
-from 09.09., and this session started a sixth at 11:43 UTC while looking for the launch command
-and killed it by hand a minute later. Each accident costs up to a two-hour run on a shared machine
-and leaves a junk receipt that `run-wait --status` will happily report as the last run — the
-09.09. one still reads `verify --help — RED` there, which is the shape of a real red.
-
-The fix is a few lines: recognise `--help`/`-h` before the suite parse and print the usage block
-`run-wait.mjs` already prints. Nobody needs to do it today; whoever next touches that file can.
-
-It is also not confined to that one file. Two more of the same shape were measured the same day,
-both of them by a session that was only looking for a usage line: `node scripts/verify/run-all.mjs
---help` opened the LARGE regression and had passed build, lint and the type-check before it was
-killed by hand, and `node scripts/retro-refresh.mjs --help` silently RAN the refresh and rewrote
-the retrospective's timestamp. Neither refuses an unknown flag; both treat it as ordinary input.
-Whoever takes the fix should recognise `--help`/`-h` in all three.
 
 ## `wait-lease --status` calls a dead run's lease running (measured 10.09.2026)
 
@@ -765,26 +592,6 @@ and the minute, and a reader who was there knows which is which. Whoever
 touches that recorder next can carry the operator's own termination as its own
 outcome, so the crash list stays a list of crashes.
 
-## The tagged child's head flattens with its crouch (11.09.2026)
-
-Non-blocking, collected; target point 687. `PlaceLife.tsx` squats a tagged child
-with `g.scale.set(1, CROUCH_SQUAT, 1)` on its whole group, and that reaches the
-head sphere: at 0.66 the skull is drawn as a disc.
-
-Point 1085 measured the identical artefact on the water carrier at 0.72 — a
-deflated ball hovering over a traffic cone — and fixed it by handing `Figure` the
-caller's squash through a `squat` prop. Note what that fix had to be: a local
-`scale.y` on the head CANNOT undo the squash, because the squash sits on the
-figure's group ABOVE the trunk and the trunk is rotated by the lean, so the exact
-inverse is `Rx(-lean) · diag(1,1/s,1)` — a counter-rotation as well as a stretch.
-The check that proves it reads the head off its WORLD MATRIX; a `Box3` over the
-same head called it 0.73 where the matrix calls it 1.000, because a box's corners
-swing out under the counter-rotation.
-
-The tagged child does not pass that prop and keeps the flattened head.
-Pre-existing and fast-moving, no player blockade, so it waits here: the fix is the
-one prop on the child's `Figure`, and the check is the matrix reading, not a box.
-
 ## A `--section` run pays a cold browser and dev-server boot every time (11.09.2026)
 
 Measured on point 1085: `verify polish --section=adult-errands` takes 110 s, of
@@ -817,56 +624,6 @@ it is ever picked up: prefer the audible stand among equally good candidates, or
 let the arm reach even when the word is not heard, on the grounds that a hand on
 a stone is a thing you can SEE from outside earshot. The second is a design
 question for `design.md` 13.4, not a bug fix.
-
-## `polish --section=adult-errands` fails at exactly the earshot boundary (11.09.2026)
-
-Seen once in the WebGL 2 pass of point 1110, green on the retry and green on
-WebGPU in the same tree: "no adult word ever falls inside the children`s earshot
-— nearest utterance to the children: DIG at 10.0 m from a child". The assertion
-is `nearestBankVoice > 10` against a hearing radius of exactly 10 m, so an adult
-that happens to speak while standing ON the radius fails a check whose intent is
-that the word is not HEARD. Not reproducible and not caused by that point
-(`adultWork.ts` does not use the changed movement helper), so it is recorded here
-rather than charged: if it recurs, the question is whether the bar should be
-`>= 10` — or whether an adult standing exactly at the children's earshot is the
-real finding.
-
-## The `settlement-fabric` frames shoot before the scene has drawn (11.09.2026)
-
-Measured while investigating point 1103, which this finding voided. The two
-frames of `polish`'s `settlement-fabric` section — `101-street-village-plan` and
-`102-cairo-lane-plan` (`scripts/verify/polish.mjs:1743-1766`) — are taken about
-800 ms after `enterPlace`, with no scene-readiness wait: `waitForTimeout(400)`,
-`toggleMap()`, `waitForTimeout(400)`. Their declared subject is the DOM overlay
-`.map-place-plan`, and the check beside them reads `window.__placeLayout`, so
-both pass regardless of what the 3D scene behind the overlay has managed to
-draw. Neighbouring sections settle for 2500 ms before their shutter.
-
-The consequence is not a failing check but a MISLEADING PICTURE: on a slow host
-the frame keeps whatever the lane rendered in those 800 ms, which was sky and
-haze in the three WebGL 2 copies on file and a completely empty image at 0 FPS
-in the WebGPU run of 11.09.2026 20:01
-(`local/verify-logs/2026-09-11T20-01-23-301-polish.log`). Read as evidence about
-the SCENE, those frames say whatever the host's frame rate said that minute.
-That is exactly how point 1103 came to be filed as a HIGH-criticality
-player-visible WebGL 2 defect: two such frames were read against each other, and
-the labels — DOM elements drawn from layout data, present on both lanes from the
-first millisecond — made the comparison look controlled.
-
-No player impact, so it is collected here rather than made a point. Whoever picks
-it up decides between settling the scene before the shutter (as the neighbouring
-sections do) and declaring these two frames as OVERLAY-only evidence, so that
-nobody reads the background as a statement about rendering. The second is the
-cheaper honest fix.
-
-## First-person ground micro-detail fails on both `main` and every branch (12.09.2026)
-
-`settings --section=ground-detail` fails its edge-energy check on WebGL 2 with a laplacian
-mean of 1.06-1.07, measured on `main` at bf27c94e6 and again on an unrelated feature branch
-at f14ce3438. It touches no feature diff and holds finished work hostage in every whole-suite
-run it appears in, which is exactly the attribution the 10.09.2026 decision decoupled.
-Non-blocking and collected here: it needs its own point once someone measures whether the
-ground really lost its micro-detail or the bar drifted.
 
 ## LOW now allocates a velocity attachment it never reads (12.09.2026)
 
@@ -901,53 +658,6 @@ lay each down once as a classified baseline (measure 1 of point 1104, done so fa
 single red). Non-blocking and collected here on the user's instruction of 12.09.2026 to
 discuss this first and change nothing in the process yet.
 
-## The handover card claims nothing is running while an adopted run runs (12.09.2026)
-
-`scripts/batch-boundary-core.mjs` ends every boundary card with "Hier läuft nichts weiter.",
-whether or not the handover passes transferable in-flight work on. Measured at 23:22 on
-12.09.2026: the context watermark handed over while the LARGE two-backend regression for
-point 1087 (pid 441803) was in its WebGPU pass, declared transferable, and adopted by the
-successor — so the board told the user nothing was running while two hours of regression ran
-on. The session appended the true state as its own paragraph rather than touching the
-sanctioned wording. Non-blocking under the infrastructure freeze: nobody is misdirected into
-an action by it, the card's own purpose (naming WHY the handover happens) is intact, and the
-fix is one sentence in a card generator, not a mechanism.
-
-## The beginner guide is missing the ceiling a green run cannot show (13.09.2026)
-
-The retrospective's newest lesson of the same evening (§3.270) has no counterpart in
-`docs/analysis_de/vibe-coding-anleitung.md`: four CI runs of one branch died as "cancelled"
-because the `fast` job's 15-minute limit was consumed while every signal read green — the
-last two passing runs, one of them on main, left about fifteen seconds of headroom, so the
-next point adding any test at all had to fail, whichever one it was. The failure word names
-neither cause nor repair, and no retry heals it.
-
-The guide's existing duration pitfall ("Die gemessene Dauer von damals tötet den gesunden
-Lauf von heute") is the other side of it: a stored expectation killing a healthy run. The
-missing one is a healthy run hiding that it has nearly spent its limit — generalisable to
-any reader with a job timeout, which is why it belongs in the guide and not only in the
-retrospective.
-
-Measured price, 13.09.2026: the bullet as drafted costs 9 lines and 106 words, and the
-guide's ceiling IS the guard's exact measured size and only ratchets down
-(`scripts/guide-brevity-core.test.mjs`, "sets both ceilings to the guard's exact measured
-size"). So the room must be CUT elsewhere first, the way design.md paid for its
-speech-floor section. Drafted, measured, reverted in 55b12d04e's successor commit rather
-than left half-applied; non-blocking, because the guide is prose nobody's build reads.
-
-## A unit test spends twenty seconds reading the live review history (14.09.2026)
-
-`scripts/mechanism-review-guard.test.mjs` has two cases that scan the REAL review
-history through `gatherMechanismReviewInputs`. Measured 14.09.2026 in isolation:
-23.34 s and 20.60 s. Point 1073's second author raised both to a 60 s per-case
-budget so the unit gate stays green, which is the right unblocking move and was
-accepted in review.
-
-The cost grows with the history, so the budget will be raised again. The test asks
-a question about the guard, not about the archive: a fixture history would answer
-it in milliseconds and would not drift. Non-blocking — noted so the next raise is
-recognised as the third one, not the first.
-
 ## Der Saum-Test des Erdhaufens beweist die Saumschließung nicht (14.09.2026)
 
 `src/scenes/place/digSpoilGeometry.test.ts` prüft, dass die Vertex-Positionen des
@@ -961,19 +671,6 @@ merge). Kein Produktdefekt: das Netz ist nachgerechnet korrekt, nur der Test hä
 weniger, als er verspricht. Nicht sofort behoben, weil der Zweig zu diesem Zeitpunkt
 unter einem laufenden Zwei-Backend-Bildlauf stand und eine Änderung ihn entwertet
 hätte.
-
-## Erledigt-Karten des Boards behaupten pauschal ausstehende Abschlussarbeiten (14.09.2026)
-
-Über die Erledigt-Sektion läuft die Schablone „dieser Punkt ist zusammengeführt und
-abgehakt; die Abschlussarbeiten stehen noch aus" — gezählt mindestens acht Karten.
-Für 1087 und 1113 nachgemessen: kein lokaler Zweig, kein Remote-Zweig, kein
-Worktree. Die Arbeiten sind vollständig erledigt, die Karte sagt das Gegenteil.
-
-Es ist Generator-Verhalten, keine einzelne vergessene Karte: von Hand editiert stünde
-der Satz beim nächsten Publish wieder da. Board-Struktur wird nicht eigenmächtig
-geändert (Dashboard-Regel), deshalb hier gesammelt statt umgesetzt. Nebenbefund:
-dieselbe Sektion enthält transliterierte Umlaute (etwa „Haeuser"), die der
-Umlaut-Audit dort nicht prüft — er greift nur auf Aktuell- und Warteschlangenkarten.
 
 ## Lebendigkeit wird aus der Buchhaltung abgeleitet statt am Prozess gemessen (14.09.2026)
 
@@ -1024,55 +721,6 @@ je eigener Formulierung setzt.
 Nicht umgesetzt wegen des Infrastruktur-Freezes: kein Spielerimpakt, keine
 Blockade — der Weg existiert und wurde gegangen, er ist nur umständlich.
 
-## Das Wasserpaar findet im ersten Anlauf nicht zusammen (14.09.2026)
-
-Der Abschnittslauf `polish --section=adult-errands` auf WebGL 2 färbte im ERSTEN
-Anlauf rot und im zweiten grün (SUSPECT, deckt damit nichts):
-
-    FAIL  a village adult is really filling his jar, clear of the others
-          — no carrier reached the fill phase in 180 s
-    ERR:  [ASSERT] adult-pair-never-met — water-back: villager 1 expired still
-          on his way to the walk word; the pair never assembled
-
-Dieselbe Zusicherung feuert auch in den Unit-Tests (`tagShuffle.test.ts`) als
-stderr-Zeile, dort gleich zweimal in der Grabvariante (`dig-first`, `dig-second`)
-und einmal als `way-out-missing` in mandinka-village — ohne den Test rot zu
-machen. Das ist genau die Deadlock-Klasse, die Punkt 1073 repariert hat; sie ist
-seltener geworden, aber nicht verschwunden.
-
-Gegenmessung derselben Stunde: der ganze Durchgang fuhr die Erwachsenenarbeit
-danach zweimal ohne diesen Roten — WebGPU 268/0/0 im ersten Anlauf, WebGL 2
-267/1/0 mit einem fremden, verbuchten Roten. Ein Punkt wird daraus deshalb NICHT:
-nicht reproduzierbar, kein Spielerimpakt gemessen, keine stehende Blockade.
-
-Wenn er wiederkommt, ist das hier die zweite Messung — dann gehört er in einen
-eigenen Punkt mit `node scripts/throttle-probe.mjs polish --section=adult-errands
---backend webgl --runs 8` als erster Messung.
-
-## Der deckende Lauf stirbt mit seinem Arbeitsverzeichnis (15.09.2026)
-
-Die beiden deckenden `polish`-Läufe für Punkt 1127 liefen im Arbeitsverzeichnis
-des Punktes. Beim Landen räumt die Kette das Verzeichnis ab — und mit ihm das
-Protokoll (`local/verify-logs/`) und den Laufdatensatz (`.claude/render-verify-state.json`),
-die beide PRO Checkout liegen. Auf `main` steht danach ein Bildwächter, der von
-zwei gefahrenen Läufen nichts weiß, obwohl die Bilder selbst als
-`verification/*.png` im Repositorium committet sind.
-
-Ausweg war eine protokollierte Ausnahme (`render-verify-guard --defer`) mit den
-Messwerten im Text — also genau die Handschrift, die das Ladenbuch abschaffen
-sollte. Der billige Weg wäre, den Laufdatensatz beim Landen aus dem
-Arbeitsverzeichnis in den Haupt-Checkout zu übernehmen, bevor das Verzeichnis
-fällt; die Kette weiß an dieser Stelle beides.
-
-Nicht als Punkt eingereiht wegen des Infrastruktur-Freezes: kein Spielerimpakt,
-keine stehende Blockade — der Weg existiert und wurde gegangen. Kommt es
-wieder, gehört es zu Punkt 1123, der schon zwei Defekte derselben Familie trägt.
-
-ERLEDIGT (17.09.2026): es kam wieder und wurde als Punkt 1142 gefahren.
-Laufdatensatz und Protokoll liegen jetzt im Haupt-Checkout, und der Wächter
-liest einen Lauf über den Commit, den er nennt — nach dem Merge ein Vorfahr von
-`main`.
-
 ## Der Bildschirm-Wächter verweigert jeden Zug, wenn die Sitzung im Arbeitsverzeichnis steht (15.09.2026)
 
 Der Stop-Wächter liest `.claude/dashboard-state.json` AUS DEM VERZEICHNIS, in dem
@@ -1098,33 +746,6 @@ und der Weg daran vorbei ist eine Verhaltensregel, keine Änderung. Kommt es
 wieder, wäre der billige Weg, den Marker aus dem gemeinsamen Git-Verzeichnis zu
 lesen statt aus dem laufenden Checkout — die Registrierung gilt ohnehin für die
 ganze Batch, nicht für einen Checkout.
-
-## Die Wartehilfe erklärt einen gesunden Bild-Lauf für hängend (15.09.2026)
-
-`run-wait.mjs --await` meldet "HUNG" und rät zum Abbruch, sobald ein Lauf das
-2,5-fache seiner ERWARTUNG überschreitet. Für `polish` ist diese Erwartung
-5m 41s aus der Median-Tabelle — derselbe Aufruf druckt zwei Zeilen darüber
-seine eigene Beobachtungsreihe: 9,9 bis 61,5 Minuten, Median 55,2, über sechs
-Läufe. Die Abbruchschwelle liegt damit bei 14 Minuten, also unterhalb der
-Hälfte dessen, was das Werkzeug selbst als typisch ausweist.
-
-Gemessen am 15.09.2026: der Alleinlauf der Bild-Suite wurde nach 18m 16s als
-hängend erfasst, während er alle drei Minuten ein Bild schrieb und der
-GPU-Prozess auf 68 % stand. Gefolgt wäre der Rat, einen gesunden Lauf
-abzuwürgen — und ein Abbruch deckt nichts, also hätte er den Lauf ein zweites
-Mal gekostet.
-
-Nicht als Punkt eingereiht wegen des Infrastruktur-Freezes: kein Spielerimpakt,
-und der Weg daran vorbei ist gemessenes Urteil statt Gehorsam. Der billige Weg
-wäre, die Schwelle an die BEOBACHTETE Bandbreite zu hängen statt an die
-Median-Tabelle, wo beide ohnehin nebeneinander gedruckt werden.
-
-Zum dritten Mal gemessen, 15.09.2026, 10:49, beim Deckungsbeweis des Punktes
-1126: derselbe Rat nach 29m 19s, während der Lauf zwei Minuten zuvor noch
-Bilder schrieb. Ich habe hier zunächst einen Arbeitsauftrag daraus gemacht und
-ihn wieder zurückgenommen — genau das meint §2 mit „Duplikate werden
-geschlossen, nicht neu mechanisiert". Die Zählung bleibt: dreimal gesehen,
-dreimal ohne Spielerimpakt, weiterhin kein Punkt.
 
 ## Der batch-resume-Kopf nach /clear ist auf den Sitzungsbeginn eingefroren (15.09.2026)
 
@@ -1157,22 +778,6 @@ Punkt eingereiht: kein blockierender Defekt, keine Datenfrage, und die Marken
 verlieren ihre Überlappung, sobald der Spieler einen Schritt weitergeht. Der
 billige Weg wäre, überlappende Marken gegeneinander auszublenden statt sie zu
 versetzen.
-
-## Die Fehlerquote des Wasserauftrags ist nicht gemessen (15.09.2026)
-
-Aus dem Code des 1131-Zweigs abgeleitet, kein Sweep gefahren: Die Blockade am
-Wasserstand trifft einen Teil der Aufträge, nicht alle — sie hängt daran, wo der
-Sender bei der Vergabe zufällig steht, nicht an der Lage der beiden Standplätze
-zueinander. Wie groß dieser Teil ist, steht nicht fest. Der Wiederholungs-
-Harnisch aus `72dc3907c` kann die Quote über einen Seed- und Startpositions-
-Sweep der Baseline liefern.
-
-Wirkung: keine — die Reparatur von Punkt 1131 hebt die Blockade unabhängig von
-ihrer Häufigkeit auf, und die Quote beträfe allein die Nachbetrachtung. Nicht
-als Punkt eingereiht: kein Spielerimpakt, keine Datenfrage, kein Blocker; die
-Messung kostet einen ruhigen Rechner für einen Sweep, den niemand braucht,
-solange der Rundgang gelingt. Der billige Weg wäre, die Quote beim nächsten
-ohnehin fälligen Baseline-Lauf mitzuzählen.
 
 ## Der 45-Minuten-Riegel je Suite steht unter dem gemessenen Band (16.09.2026)
 
@@ -1250,52 +855,6 @@ für genau diese Klasse gebaut wurden, haben jedes Mal mehr gekostet als der Fal
 den sie abdeckten (zerschnittene Ergebniszeilen im Log, eine Frist, die sich
 selbst erneuerte, verlorene Beobachtungen). Der billige Weg wäre, gar keinen zu
 bauen und die Meldung zu lesen, wie sie gemeint ist.
-
-## Zehn Prüfrunden an einem Punkt: die Abbruchentscheidung (16.09.2026)
-
-Punkt 1137 hat zehn kreuzverlagerte Prüfrunden durchlaufen; jede fand etwas
-Echtes, und die Voraussetzungen wurden von Runde zu Runde enger — von einer
-veralteten Kostentabelle über eine Umfrage, die ihre eigene Akte neu schreibt,
-bis zu einem Besitzerwechsel an einer Datei mitten im Lauf. Abgebrochen wurde
-nach Runde zehn, mit folgender Begründung: Alles, was einen **gesunden Lauf
-beenden** kann, ist repariert und durch Tests festgehalten. Was bleibt, lässt das
-Hängend-Urteil zu spät oder falsch **melden** — und eine Meldung tötet nichts.
-Der Infrastruktur-Freeze (CLAUDE.md §2) arbeitet an einem Infrastrukturdefekt
-nur, wenn er reproduzierbar blockiert oder eine falsche Freigabe erlaubt; beides
-trifft auf den Rest nicht zu.
-
-## `--help` startet auf den beiden schwersten Einstiegen einen vollen Prüflauf (16.09.2026)
-
-Beim Bearbeiten von Punkt 1137 selbst aufgelaufen: `node
-scripts/verify/run-logged.mjs --help` und `node scripts/verify/run-all.mjs
---help` geben keine Hilfe aus, sondern starten die volle LARGE-Regression über
-beide Grafikwege — gemessen rund zwei Stunden. `parseArgs` in
-`scripts/verify/tiers.mjs` sammelt jedes `-`-Argument nur in `flags` ein; damit
-bleibt `filter` leer und `tier` null, und genau das ist die Signatur des
-vollen Laufs (`fullRun`, `isLargeEquivalent`). `run-logged.mjs` reicht alles
-weiter, was es nicht selbst verbraucht, also auch `--help`.
-
-Verschärfend ist die Uneinheitlichkeit: `scripts/verify/run-wait.mjs --help`
-gibt eine ordentliche Hilfe aus. Wer sie dort lernt, probiert sie beim Nachbarn.
-
-Wirkung am 16.09.2026: ein ungewollter LARGE-Lauf, der dem echten Lauf desselben
-Punktes die Maschine streitig machte und dessen Ruhe-Annahme entwertete. Weil
-der Aufruf in `head -40` lief, wäre er zusätzlich mitten im Lauf über ein
-geschlossenes Rohr gestorben.
-
-Nicht als Punkt eingereiht: kein Spielerimpakt, keine Datenfrage, keine
-Blockade, und der Lauf wird korrekt aufgezeichnet — es gibt keine falsche
-Freigabe. Der billige Weg wäre eine Zeile in beiden Einstiegen, die `--help`
-und `-h` vor jeder Arbeit abfängt und die Nutzungszeile druckt, die in
-`run-logged.mjs` bereits im Kopfkommentar steht.
-
-WIEDERHOLUNG AM 17.09.2026, und zwar genau auf dem hier beschriebenen Weg: Die
-Nachfolgesitzung kannte `run-wait.mjs --help`, probierte es beim Nachbarn
-`run-all.mjs` und startete einen vollen Lauf, den sie nach rund 40 Sekunden
-abbrach. Zweimal in zwölf Stunden, von zwei verschiedenen Sitzungen, ist keine
-Unachtsamkeit mehr, sondern die vorhergesagte Wirkung. Der Eintrag wird nicht
-verdoppelt; die Lehre steht jetzt zusätzlich im Gedächtnis, wo sie vor dem
-Aufruf gelesen wird, statt nur hier, wo sie danach gefunden wird.
 
 ## Der Warteschlangen-Neubau überschreibt die Prosa der aktuellen Karte (16.09.2026)
 
@@ -1415,26 +974,6 @@ billige Weg, falls es stört: eine Schultertaste oder ein kurzer Druck auf L3
 benutzt den gewählten Platz. Das ist eine Belegungsentscheidung des Nutzers,
 kein Mangel, den ich allein entscheiden sollte.
 
-## Der Hänge-Detektor liest die Polish-Suite falsch, die erst am Ende schreibt (17.09.2026)
-
-Gemessen 17.09.2026 (Befund aus dem Träger, 17:40): `run-wait --await` erklärte
-einen gesunden vollen Polish-Lauf nach 19m04s für hängend („written nothing for
-15m00s") und meldete der Notfallspur einen Stillstand. Der Lauf arbeitete in
-diesem Moment (Chrome-Renderer bei 67 % CPU, GPU-Prozess bei 33 %) und endete
-danach normal. Die Ursache ist strukturell: Polish schreibt konstruktionsbedingt
-nur eine Zeile am Start und die PASS/FAIL-Zeile am Ende, und sein gemessenes
-Band liegt bei 9,9–61,5 min (Median 55,2). Ein Schweigedetektor von 15 min kann
-für diese Suite nie richtig liegen.
-
-Nicht als Punkt eingereiht (Befundaufnahme CLAUDE.md §2, Infrastruktur-Freeze):
-Der Lauf selbst war grün, das Fehlurteil hat keine Landung blockiert und keine
-falsche Freigabe erzeugt. Falls es stört, ist der billige Weg, die Regel
-abzuschalten, nicht sie umzubauen: den Schweigedetektor für Polish aussetzen
-oder ihm die Frames unter `verification/` als Fortschrittssignal geben, statt
-das Log. Kosten, wenn es bleibt: die meistgelaufene Suite wird bei jedem vollen
-Durchgang als Stillstand gemeldet, und der Bediener lernt, das Urteil zu
-ignorieren.
-
 ## Die Laufprotokolle eines Branches sterben gar nicht mit seinem Worktree (18.09.2026)
 
 Gemessen 18.09.2026 beim Bau von Punkt 1134. Der Punkt bestellt, die `run.json`
@@ -1452,147 +991,6 @@ ist in dieser Konfiguration schlicht ein No-op und schadet nicht. Offen bleibt
 die Frage, für welche Lauf-Formen die im Punkt genannte Messgrenze überhaupt
 gilt; wer sie das nächste Mal braucht, misst sie an einer Suite, die ihr Log
 tatsächlich im Worktree anlegt, statt sie aus dem Punkttext zu übernehmen.
-
-## Fünf `feat/`-Branches überleben ihren Merge, zwei davon mit ungemergter Arbeit
-
-Gemessen 18.09.2026 auf `main` d8e1e6129. `git worktree list` und `git branch`
-nennen `feat/1049-queue-order-rule`, `feat/834-durable-authoring-lane`,
-`feat/847-brevity-guard-gaps`, `feat/901-superseded-ci-run` und
-`feat/1133-detached-authoring-run` — jeweils mit Worktree und Remote-Branch.
-CLAUDE.md §6 sagt: der Merge beendet den Branch.
-
-Zwei tragen Substanz, die niemand gemergt hat. `feat/847` hält 622 Zeilen über
-`scripts/guide-brevity-core.mjs` und dessen Test, sein Punkt 847 ist noch OFFEN,
-und `main` ist seit dem 23.08. in mindestens fünf Commits durch dieselbe Datei
-gelaufen — der Branch ist ein Monat Divergenz. `feat/834` hält 12402 Zeilen über
-54 Dateien, während sein Punkt in `docs/tasks-archive.md` als erledigt steht: was
-834 gelandet hat, war nicht dieser Branch. Die beiden anderen halten je einen
-Datensatz in `.claude/mechanism-reviews.jsonl`.
-
-Nicht als Punkt eingereiht (Befundaufnahme CLAUDE.md §2, Infrastruktur-Freeze):
-kein Spielerbelang, keine Blockade, keine falsche Freigabe — alle fünf sind
-gepusht, es geht nichts verloren. Was fehlt, ist die Unterscheidbarkeit: ein
-Leser sieht den aufgegebenen Branches nicht an, dass sie aufgegeben sind. Wer
-847 anfasst, prüft zuerst, ob die 622 Zeilen gegen das heutige `main` überhaupt
-noch tragen, statt sie zu mergen.
-
-## Die Lastmessung starb mit der Sitzung, die sie gestartet hatte
-
-Gemessen 18.09.2026. `scripts/throttle-probe.mjs polish --section=children-motion
---runs 8` lief seit 07:04 als übergebener Lauf der Vorgängersitzung. Er hing ohne
-`setsid` an deren Shell (PID 1971198 unter zsh 1971197 unter der Sitzung 1501826).
-Als diese Sitzung endete, endete auch die Sonde — nach vier von acht Läufen.
-
-Die vier vorhandenen Läufe liegen unter
-`local/throttle-probe/polish-children-motion-2026-09-18T05-04-42-790Z/` und sind
-alle grün (`8 pass, 0 fail, exit 0`). Der fünfte Lauf (05:31:28Z) reddete mit null
-Bildern, während mein eigenes main-Push-Tor die Maschine belegte — derselbe Fehler,
-den §3.267 der Retrospektive beschreibt. Ein Urteil trägt die Messung damit nicht:
-vier Grün sind weder eine Bestätigung noch eine Entlastung des Rot, das Punkt 1068
-gehört.
-
-Nicht als eigener Punkt eingereiht: Punkt 1133 behebt genau diese Todesklasse für
-beauftragte Läufe und wird gerade geschrieben; die offene Messung selbst gehört
-Punkt 1068. Festgehalten ist hier nur, dass ein Messlauf dieselbe Kopplung hat wie
-ein Autorenlauf — wer die Sonde das nächste Mal startet, koppelt sie ab, und er
-fasst die Maschine währenddessen nicht an.
-
-- **A charged red printed with its section tag is only half accounted for.** Measured
-  18.09.2026 on a whole `flow` pass at `ddb5e7e32`: the run record strips the generated
-  section tag into its own field, so its red is keyed `# starting gifts`, while
-  `failedChecks(out)` keeps the tag and keys the same red
-  `# starting gifts [--section=core-loop]`. The ledger entry matches BOTH names — the
-  charge itself is fine — but the printed key is absent from `recordedKeys`, so
-  `run-all.mjs` (~L388) builds it a second row and reports "charged for one reading of
-  this check but not for every one this run produced". `allOwned` is then false for a pass
-  whose every red has an owner. Non-blocking: `render-verify-guard` was clean for point
-  1146's merge with exactly this state. Same shape for every section-tagged charge in the
-  ledger (point 1119's `polish` entry among them).
-
-- **Ein deckender Bildlauf verliert seinen Beleg an die nächste Diagnose-Sprosse** (gemessen
-  18.09.2026). `scripts/render-verify-core.mjs` liest den JÜNGSTEN Lauf je Grafiklinie, nicht den
-  jüngsten DECKENDEN: Acht Abschnittsläufe einer Drossel-Sonde haben den halbstündigen deckenden
-  Lauf, der unmittelbar davor grün stand, als Beleg gelöscht, und der teure Lauf musste ein
-  zweites Mal fahren. Die Reihenfolge-Regel dagegen steht in der Rückschau (§3.290: erst
-  diagnostizieren, dann beweisen); der Lesefehler selbst wartet hier, weil er nur eine
-  Wiederholung kostet und nichts Falsches durchlässt (Infrastruktur-Freeze 01.09.2026).
-
-- **Die WebGL-2-Aufnahme des `speech-guess`-Abschnitts zeigt keine Siedlung** (gemessen
-  18.09.2026 auf diesem Rechner, auf `feat/1158` UND als Kontrolle auf unverändertem `main`).
-  Dasselbe Bild: unter WebGPU steht das Massai-Dorf da — Hütten, Feuer, Bewohner, Gelände —,
-  unter WebGL 2 ist die Fläche leer und trägt nur Statusleiste, Kompatibilitätshinweis, den
-  Rate-Dialog und die untere HUD-Zeile. Die FPS-Anzeige liest 1 FPS auf dem Zweig und 0 FPS
-  auf `main`, die Szene erreicht auf der ANGLE-Kette dieses Rechners also womöglich schlicht
-  ihr erstes gezeichnetes Bild nicht, statt defekt leer zu sein. Der Abschnitt bleibt dabei
-  GRÜN: seine Prüfungen lesen das DOM, nie das Bild. Nicht als Punkt eingereiht, weil die
-  regulären Both-Backend-LARGE-Läufe auf WebGL 2 sonst brauchbare Bilder liefern — spräche das
-  Gegenteil, wäre es ein Auslieferungsfehler der Fallback-Linie und gehörte sofort nach vorn.
-  Festgehalten ist: die WebGL-2-Aufnahme DIESES Abschnitts taugt derzeit nicht als Bildbeleg,
-  und wer sie das nächste Mal braucht, prüft zuerst, ob die Szene überhaupt gezeichnet war.
-
-- **Die Anfängeranleitung steht exakt auf ihrer Obergrenze und hat für die Lehre vom
-  18.09.2026 keinen Platz** (gemessen an diesem Tag): 700 Zeilen und 6847 Wörter sind das
-  Budget, und die Datei liegt genau darauf — jeder neue Fallstrick, auch ein auf sechs Zeilen
-  gekürzter, reißt beide Grenzen. Die Lehre selbst ist vollständig in der Retrospektive
-  festgehalten (§3.291: eine Reparatur, die auf einer nie gemessenen Browser-Konstante ruht,
-  und ein nur vom Nutzer beurteilbarer Fehler, der auf einen plausiblen Mechanismus hin
-  abgehakt wurde). Was hier wartet, ist der redaktionelle Durchgang, den der Wächter selbst
-  verlangt: einen bestehenden Eintrag in die Retrospektive hinüberkürzen, damit ein Platz
-  frei wird. Nicht als Punkt eingereiht, weil nichts Falsches im Bestand steht — es fehlt
-  nur eine Ergänzung.
-
-- **Der Worktree von Punkt 834 überlebt seinen Abschluss und verfälscht die Lastmessung**
-  (gemessen 18.09.2026, 22:13): `docs/tasks-archive.md` führt 834 als abgeschlossen, doch
-  `.claude/worktrees/point-834` und `feat/834-durable-authoring-lane` bestehen weiter — mit
-  122 Commits, die nicht in `main` sind. Nach CLAUDE.md §6 beendet der Merge den Branch;
-  hier ist er weder entfernt noch offensichtlich gemergt, und ob der Punkt über einen
-  anderen Branch geschlossen wurde oder hier ungemergte Arbeit liegt, ist ungeprüft.
-  Gemessene Folge, nicht nur Kosmetik: `batch-doctor` zählt die vier vorhandenen Worktrees
-  (1049, 834, 847, 901) als laufende Agenten und hat sein Tor deshalb am selben Abend als
-  INCONCLUSIVE gemeldet, statt den Zustand von `main` zu beurteilen. Für 1049, 847 und 901
-  ist diese Zählung richtig — die Punkte sind offen, die Branches geparkt; nur 834 ist
-  falsch. Nicht als Punkt eingereiht, weil nichts am Spiel dranhängt und die Sperre sich von
-  selbst löst, sobald die Maschine ruhig ist. Wer es aufräumt, prüft ZUERST, wohin die 122
-  Commits gehören — ein blindes `worktree-cleanup` verwirft sie.
-
-- **Der Tafel-Wächter und sein eigener Stop-Hook widersprechen sich im Übergabezustand**
-  (gemessen 18.09.2026, 22:22-22:25, viermal hintereinander): `node
-  scripts/dashboard-guard.mjs` endet mit 0 und schweigt, `--synced .batch-dashboard.html`
-  quittiert „dashboard registered at HEAD 7c0cad4" samt Integritätsschnappschüssen für 411
-  Karten — und der Stop-Hook desselben Wächters meldet im selben Zug BATCH DASHBOARD NOT
-  REGISTERED. Unterschied zum Normalfall: die Tafel steht im Übergabezustand, also ohne
-  Now-Karte, und `focus.mjs show` meldet `declared focus : -` bei `pivot check: clear`.
-  Verdacht, ungeprüft und als Verdacht notiert: der Stop-Pfad verlangt eine Fokus-NUMMER,
-  die es in diesem Zustand per Konstruktion nicht gibt, während der CLI-Pfad das leere Feld
-  annimmt. Nicht als Punkt eingereiht: es blockiert nichts, und unter dem
-  Infrastruktur-Einfrieren wird kein Wächter umgebaut, nur weil er im Weg steht. Warum es
-  trotzdem hier steht: eine Falschmeldung, die von einem echten Tafel-Fehler nicht zu
-  unterscheiden ist, stumpft den Wächter ab — und ein abgestumpfter Wächter ist schlimmer
-  als keiner.
-
-- **Die Browser-Prüfung des Steuerungshinweises übt ihren Resize-Beobachter nicht**
-  (Kreuz-Prüfung GPT-6 Astra, 19.09.2026, zu Punkt 1160): Jede Messung im Abschnitt
-  `hud-bottom-row` schaltet den Touch-Schalter um und baut den Hinweis damit neu auf —
-  *nachdem* Inventarbreite und Ansichtsgröße schon verändert sind. Die Platzierung steht
-  deshalb jedes Mal aus der ersten Layout-Messung fest, und die Prüfungen blieben grün,
-  wenn man `ResizeObserver` und den `resize`-Zuhörer aus `Hud.tsx` ersatzlos entfernte.
-  Was fehlt, sind Prüfungen, die den Hinweis MONTIERT lassen, während sich Gruppenbreite,
-  Ansichtsgröße, Sprache und Sperrzustand ändern. Nicht als Punkt eingereiht: reine
-  Testabdeckung, kein Spielerimpakt — das Verhalten selbst ist auf beiden Backends am Bild
-  belegt (`verification/1160-steering-hint-centred.png`). Wer es aufgreift, prüft zuerst,
-  ob der Touch-Umschalter überhaupt nötig bleibt, sobald die Automatik-Maske steht.
-
-## Der Doktor hat keine Prüfung für seine eigene Pfadliste (20.09.2026)
-
-`scripts/batch-doctor.mjs` las die Pfade seiner schmutzigen Dateien mit einem festen
-`slice(3)`, während sein Git-Helfer die ganze Ausgabe trimmt — das erste Zeichen der ersten
-Zeile fiel weg. Der Fehler überlebte, weil die Liste nur GEZÄHLT und nie GELESEN wurde; erst
-eine Ausnahme, die einen Pfad vergleicht, brachte ihn ans Licht (Commit „Keep the doctor from
-quarantining the wait it is standing next to"). Behoben ist er, ungeprüft bleibt er: die
-Extraktion sitzt im Skript, nicht im Kern, und ein Test dafür verlangte einen Export, also
-Umbau. Nicht als Punkt eingereiht: kein Spielerimpakt, und der Defekt ist gemessen behoben
-(dirty=2 → dirty=1 auf demselben Baum). Wer den Kern das nächste Mal ohnehin anfasst, zieht
-die Zeile mit hinüber und prüft sie dort.
 
 ## Der Zeigersperr-Beobachter bleibt über sein Zeitfenster hinaus scharf (21.09.2026)
 
@@ -1638,116 +1036,6 @@ geschrieben". Nicht als Punkt eingereiht: die falsche Richtung ist die harmlose,
 Infrastruktur steht unter Einfriergebot. Wer es ohnehin anfasst, schließt regenerierbare
 Ausgabeordner aus der Lebendprüfung aus oder verlangt zusätzlich einen Prozess.
 
-## Ein `--section`-Lauf überschreibt die Vollpass-Bilder mit Kaltstart-Bildern (21.09.2026)
-
-`npm test -- polish --section=speech-guess` schrieb `verification/148-speech-guess-invitation.png`
-neu: 62.900 Bytes, leeres blassgrünes Feld, keine Hütten, keine Berge, kein Feuer, HUD-Zähler
-„1 FPS". Der auf main eingecheckte Stand desselben Bildes, auf DEMSELBEN Backend (WebGL 2,
-gleicher Kompatibilitätshinweis im Bild), ist 624.037 Bytes und zeigt das volle Maasai-Dorf
-bei 52 FPS. Es ist also kein Backend-Unterschied, sondern ein Kaltstart: der Abschnittslauf
-öffnet den Verschluss, bevor die Szene steht, während der Vollpass die Blöcke davor als
-Aufwärmung hat. Die Prüfung selbst bleibt grün, weil ihr erklärtes Subjekt — die Sprechnotiz —
-im Bild ist; nichts meldet den Verlust. `verification/` ist in git verfolgt, also ersetzt ein
-`git add -A` nach einem Abschnittslauf gute Vollpass-Bilder durch Kaltstart-Bilder, und der
-nächste Bildvergleich steht auf dem verschlechterten Stand. Hier waren 76 Dateien betroffen;
-alle wurden mit `git restore verification/` verworfen, bevor gelandet wurde. Nicht als Punkt
-eingereiht: kein Spielerimpakt, und die billigste Abhilfe — ein Abschnittslauf schreibt seine
-Bilder gar nicht erst in den verfolgten Ordner — ist Infrastruktur unter Einfriergebot. Bis
-dahin gilt die Handregel: nach einem `--section`-Lauf nie `verification/` mitcommitten.
-
-## Fünf verwaiste Autor-Arbeitsbäume stehen ohne Eintrag irgendwo (21.09.2026)
-
-Nachdem der Neubau von Punkt 1158 genau an dieser Blindheit lag, wurde der Bestand gemessen:
-`git worktree list` zeigt fünf Punkt-Arbeitsbäume, und in keinem läuft ein Autorprozess.
-
-| Punkt | Zweig | vor/hinter main | letzter Commit | Punkt offen? |
-| --- | --- | --- | --- | --- |
-| 690 | `feat/690-port-city-tag-game` | +10 / −35 | vor 21 Stunden | ja |
-| 1049 | `feat/1049-queue-order-rule` | +1 / −1550 | vor 3 Wochen | ja |
-| 834 | `feat/834-durable-authoring-lane` | +122 / −3326 | vor 4 Wochen | nein |
-| 847 | `feat/847-brevity-guard-gaps` | +17 / −3518 | vor 4 Wochen | ja |
-| 901 | `feat/901-superseded-ci-run` | +1 / −2003 | vor 3 Wochen | ja |
-
-Der alarmierendste Fall löst sich auf: Punkt 834 ist geschlossen und trägt trotzdem 122 Commits
-mit 12.402 Zeilen, die main nicht hat — aber das Archiv sagt warum. Der Punkt wurde am
-24.08.2026 zerschnitten, weil die Gegenlese von ~12.000 Zeilen in keine Runde passt; die Nähte
-sind die Punkte 889 bis 895, und der Zweig ist das aufbewahrte Material dafür. **Er darf nicht
-gelöscht werden**, und dasselbe gilt für jeden anderen hier, solange seine Arbeit weder gelandet
-noch geprüft verworfen ist.
-
-Was bleibt, ist die Sichtbarkeit: Keine dieser fünf Lagen steht auf dem Board, im Auftrag oder
-in der Fokuszeile, und 690 ist der NÄCHSTE Punkt in der Reihenfolge — sein Zweig trägt bereits
-zehn Commits mit dem Betreff „Complete the authored changes". Wer dort ankommt, übernimmt und
-landet, statt neu zu bauen. Nicht als Punkt eingereiht: kein Spielerimpakt, nichts ist verloren,
-und die Abhilfe ist dieselbe Gewohnheit wie oben — vor jedem Punktbeginn den Bestand ansehen.
-
-## Ein Hafenkind trat einmal auf der Stelle — und nur einmal (21.09.2026)
-
-Beim Landen von Punkt 690 las der `children-motion`-Abschnitt auf WebGL 2 in Kairo das
-schlechteste Kind mit 2,80 % seiner beurteilten Zeit (Gruppe 0,56 %, 43 von 5880
-Ein-Sekunden-Fenstern) gegen das Tor von 0,25 %. Das ist genau die Sorte Meldung, die
-Punkt 690 fürchtet — »ein Kind steckt im Hafen fest« —, und deshalb wurde ihr
-nachgegangen, statt sie zu wiederholen, bis sie grün war.
-
-Nachgemessen wurde sie nicht: der reine Nachlauf desselben Spiels — sechs Weltzahlen mal
-60/30/14 Bilder je Sekunde, also achtzehn Wiederholungen je Ort — setzt Kairos
-schlechtestes Kind auf 0,056 %, nicht schlechter als die Dörfer (bambara 0,154 %, maasai
-0,112 %). Der zweite WebGL-2-Lauf desselben Abschnitts an derselben Fassung war grün, der
-WebGPU-Lauf ebenfalls. Die Hafenbühne trägt den Tritt also nicht mit sich.
-
-Was bleibt, ist der bekannte, seltene Zufallstritt der Punkte 1068/1081/1169 — auf einer
-Maschine, deren Ruhe dieser Wirt nicht messen kann (kein GPU-Zähler). Nicht eingereiht:
-kein reproduzierbarer Spielerimpakt, und die Ursache hat bereits drei offene Punkte. Was
-diese Landung dagegen dauerhaft hinterlässt: das Tor läuft jetzt auch über den Hafen und
-das banklose Dorf, und jedes `children-motion`-Urteil nennt die Siedlung, in der es
-gefällt wurde.
-
-## Die Spiegelregel der Trommelsprache ist nicht eindeutig: RIVER und CHIEF (21.09.2026)
-
-Aus einer Nutzerfrage: Wird die Bedeutung der hohen und tiefen BA-Folgen je Spielstart neu
-ausgewürfelt, und könnten flussauf und flussab als Gegenteile gebaut sein? Beides ist
-beantwortet, und die Antwort ist gut — aber sie legt eine Schwäche frei.
-
-Nichts wird ausgewürfelt: Das Lexikon ist eine feste Modulkonstante (`src/communication/
-lexicon.ts`), ohne Seed und ohne Startwahl. Und das Richtungspaar ist bereits doppelt
-motiviert — `UPSTREAM` ba-ba-BA-BA steigt, `DOWNSTREAM` BA-BA-ba-ba fällt, sichtbar gegen die
-Strömung (`src/scenes/place/bankGame.ts`), und die beiden sind exakte Umkehrungen voneinander,
-per Test festgenagelt (`src/communication/lexicon.test.ts`). Das Rätsel erzwingt die Anwendung,
-weil die Häuptlingsantwort nur `DOWNSTREAM` enthält (`src/communication/drumMessage.ts`).
-
-Die Schwäche: Unter der Bauregel — vier Silben, gerade Zahl Hochtöne — gibt es sechs gemischte
-Folgen. `ROCK` BA-ba-ba-BA und `DIG` ba-BA-BA-ba sind Palindrome und stützen die Regel damit
-(kein Gegenteil, also eigener Spiegel). `RIVER` ba-BA-ba-BA und `CHIEF` BA-ba-BA-ba bilden
-jedoch ein Spiegelpaar OHNE Gegensatzbedeutung. Wer aus dem Richtungspaar „Umkehrung heißt
-Gegenteil" verallgemeinert, bekommt dort genau die falsche Hypothese, vor der die Gegenlese vom
-13.08.2026 gewarnt hat.
-
-Innerhalb des heutigen Vorrats ist die Lücke nicht zu schließen: Für `CHIEF` gibt es keinen
-freien Platz. Übrig sind nur die beiden Eintonfolgen, also vier identische Schläge, und die sind
-am schlechtesten hörbar. Eine Änderung bräuchte den Bruch der Längen- und Paritätsregel und
-kostete damit die Zwei-Silben-Verhördistanz, auf der die ganze Hörbarkeit steht. Der Code kennt
-die Lücke und argumentiert an Ort und Stelle damit, dass nur das Richtungspaar im selben Atemzug
-gesagt wird (`lexicon.ts`).
-
-WEITERGEFÜHRT ALS PUNKT 1174 (21.09.2026): Der Nutzer hat am selben Tag verlangt, das Vokabular
-je Spielstart zu würfeln. Damit wandert das überzählige Spiegelpaar von Start zu Start, und der
-Punkt hält es mit seiner Regel (b) aus dem Auftrag heraus, wo es am meisten schadet. Was hier
-stehen bleibt, ist die Abzählung, auf der diese Regel steht — nicht mehr eine offene Schwäche.
-
-## Fünf verwaiste Worktrees, einer davon ein offener Punkt (22.09.2026)
-
-Gemessen 22.09.2026 11:12: `git worktree list` zeigt neben dem Haupt-Checkout fünf
-`feat/`-Worktrees ohne lebenden Autor — point-1049 (`feat/1049-queue-order-rule`, drei
-Wochen), point-1174 (`feat/1174-rolled-lexicon`, vier Stunden), point-834
-(`feat/834-durable-authoring-lane`, vier Wochen), point-847 (`feat/847-brevity-guard-gaps`,
-vier Wochen), point-901 (`feat/901-superseded-ci-run`, drei Wochen). Kein claude-, astra- oder
-codex-Prozess lief im selben Zug auf einem davon. 1174 ist ein OFFENER Punkt (TASKS.md), die
-anderen vier sind drei bis vier Wochen alt. Offen ist, ob einer ungelandete Arbeit hält oder ob
-alle fünf Reste sind. Aufgeräumt wird ausschließlich mit `scripts/worktree-cleanup.mjs`, nie mit
-den nackten git-Befehlen — der `node_modules`-Link folgt sonst in den Hauptbaum. NICHT als Punkt
-eingereiht: kein Spielerschaden, keine Blockade, und der Infrastruktur-Freeze (CLAUDE.md §2)
-lässt Aufräumarbeit an Worktrees nicht vor Spielarbeit.
-
 ## render-verify-guard blockt auf testreinen Harness-Dateien (22.09.2026)
 
 Gemessen 22.09.2026: Der Guard blockt das Zugende für `src/scenes/place/layoutHarness.ts` und
@@ -1762,34 +1050,6 @@ das. MÖGLICHE ENGFÜHRUNG, nicht gebaut: eine Datei unter einem Renderpfad, die
 Nicht-Test-Modul importiert, schuldet kein Bild. Unter dem Infrastruktur-Freeze (CLAUDE.md §2)
 wird die Regel im Einzelfall mit `--defer` abgeschaltet statt umgebaut; als Punkt lohnt sie sich
 erst, wenn sie wiederholt Spielarbeit aufhält.
-
-## Die Webstuhl-Hilfsperson hat keine Arbeitsanimation, und beide Kettenenden sehen gleich aus (22.09.2026)
-
-Aus der Nutzermeldung vom 22.09.2026: „Das mit dem Weben funktioniert. Allerdings finde ich nicht
-erkennbar, dass da jemand am Weben ist und was die Hilfsperson macht." Gemessen im selben Zug,
-ZWEI getrennte Befunde.
-
-(1) DIE HILFSPERSON IST UNFERTIG. `PlaceLife.tsx` setzt bei `helperWorking` beide Arme auf
-`armAim(0, -0.85)` und `lean 0.35` — ein STEHENDES Bild ohne Zyklus, `tendDwellSeconds` = 5 s
-lang unbewegt, nichts in den Händen, und am getendeten Kettenende ändert sich hinterher nichts.
-„Was macht der" ist damit auch aus zwei Metern nicht beantwortbar. Schwerer wiegt die Folge für
-den Zweck der Station: Beide Kettenenden sehen identisch aus, also trägt das Wort
-UPSTREAM/DOWNSTREAM keine sichtbare Konsequenz, und der Gang liest sich als Herumlaufen statt als
-Folge des Wortes.
-
-(2) DAS WEBEN IST VORHANDEN, ABER SCHWACH. `loomPose` schreibt beide Arme jeden Frame
-(`carry = atan2(0.16, 0.28)`, also ±30°, `lean` 0.1..0.24), das Schiffchen fährt, das Tuch wächst
-0,11 je 2,6-s-Durchgang. Aber `LOOM_BUILD.warpY` 0,22, `stakeHeight` 0,34, `stripWidth` 0,12 — der
-ganze Apparat liegt unter Kniehöhe, die gesamte Bewegung ist waagerecht und klein, und es gibt
-KEINEN Ton: `src/systems/ambience.ts` kennt Trommel, Schritte, Donner, Trampeln und Sprache, aber
-kein einziges Arbeitsgeräusch im Dorf — dabei ist ein Schmalstreifen-Webstuhl vor allem ein
-Klacken. `speechRoute(ac, dest, pan)` existiert inzwischen, ein ortsbezogener Riet-Schlag ist
-also machbar.
-
-NICHT EINGEREIHT: Der Nutzer wollte ausdrücklich erst diskutieren. Die Frage, ob die Station vom
-Platz aus oder erst davor lesbar sein soll, steht als Entscheidungskarte „Webstuhl: vom Platz aus
-erkennen oder erst, wenn man davorsteht?" auf der Tafel. Befund (1) wird unabhängig von der
-Antwort gebaut, (2) hängt an ihr.
 
 ## Der Retry-Takt der automatischen Pause kennt keinen Nutzer-Halt (22.09.2026)
 
@@ -1813,73 +1073,6 @@ wird, muss deren Takt löschen, statt ihn weiterlaufen zu lassen.
 NICHT EINGEREIHT: Infrastruktur-Freeze (Nutzerentscheidung 01.09.2026). Der
 Fall hat kein Spielwerk blockiert und keine falsche Freigabe erlaubt; er hat
 eine Sitzung Arbeitszeit gekostet.
-
-## `polish` adult-errands: die Montage-Wartebedingung akzeptiert veraltete Hooks (22.09.2026)
-
-Gemessen beim Bildnachweis von Punkt 1184 auf WebGPU: In 2 von 4 Läufen der
-Sektion `adult-errands` (16:50 und 22:41, beide auf `feat/1184-word-then-act`)
-stirbt `polish` an `scripts/verify/polish.mjs:7524` mit
-`TypeError: Cannot read properties of undefined (reading 'digSites')`, weil
-`window.__placeLayout` in diesem Moment fehlt; der Lauf 23:28 am selben Commit
-und der Lauf 23:24 am Merge-Base `d6954d956` kamen an derselben Stelle durch.
-Die Wartebedingung davor (`__placeWalkers?.sample && __placeErrands`) prüft nur
-Hooks aus `PlaceLife`, die beim Ortswechsel stehen bleiben können, nicht den
-`PlaceScene`-Hook `__placeLayout`, den der nächste Schritt liest. Vermutete
-Ursache: Warten auf veraltete Hooks des vorigen Orts; die naheliegende
-Reparatur ist, auch auf `__placeLayout` zu warten. Folge: der Absturz beendet
-die Suite und kostet die Abdeckung der fünf folgenden Sektionen.
-
-NICHT EINGEREIHT: Infrastruktur-Freeze (Nutzerentscheidung 01.09.2026). Ein
-Wiederholungslauf kommt durch; wird der Absturz reproduzierbar, gehört er als
-Punkt in die Arbeitsordnung.
-
-- Cross-model review of the lockless user-stop writer (point 1193) was not run: the whole-file range (batch-autostart.mjs) exceeded the 200k review budget and Astra is claude-only. Diff-scoped review of `scripts/batch-pause.mjs`, `batch-pause-core.mjs` classifyPause and the launcher's recovery branch remains open (23.09.2026).
-- Astra outage fallback (point 1194), Fable review notes, 23.09.2026: no manual lift of an active fallback before its probe clock expires (`ask-astra --anyway` is the only manual probe; say so in docs/astra-routing.md); `fallbackLine` names "Fable 5.1 reads Opus 5.5" even when the chain would land on Opus 4.8; `review-astra-cli.test.mjs`'s `run()` helper does not default `ASTRA_SHARE_FILE` to a temp file, so a future outage-stub test could write the real share file; an Astra-lane authoring attempt during an outage exits 5 and is relaunched on Opus by hand — nothing re-dispatches it.
-
-- Die Leerlauf-Behauptung der Tafel sperrt das Anlegen einer frischen Nutzeranordnung
-  (§3.306, gemessen 23.09.2026). `board-first-core` verweigert jede Schreiboperation, solange
-  »Gerade keine laufende Arbeit« steht; `now <N>` braucht eine Warteschlangen-Karte aus
-  TASKS.md, `closing <N>` einen gemergten Punkt — und der Punkt, der die erste Bedingung
-  erfüllen würde, entsteht nur durch genau die verbotene Schreiboperation. Durchgekommen bin
-  ich allein über die Einmal-pro-Zug-Freigabe des board-first-Tors.
-  NICHT EINGEREIHT: Infrastruktur-Freeze (Nutzerentscheidung 01.09.2026). Der Defekt lässt
-  nichts Falsches durch und blockiert keine laufende Spielarbeit; ein vierter Kartentyp wäre
-  genau der Wiederaufbau, den CLAUDE.md §2 untersagt.
-
-- **Hunted calf still treats river water as blocked** (24.09.2026, from point 312). Flights now
-  swim rivers, but `calfFleeStep` (a calf run down by a land hunt) still deflects at river banks;
-  design.md §19.8 wants the calf run down in the open, so whether it may enter water is a design
-  question. (Roaming crossings are wired since point 1527: a drinker at its bank calls
-  `roamCrossing`.)
-- **A herd does not follow its crossers** (16.11.2026, from point 1527). Only a herd's drinkers
-  at a wet bank share its crossing roll; non-drinking herd-mates stay ashore. design.md §19.5
-  makes crossing per animal, so a herd-follows-crosser behaviour would be a design addition.
-- **The main-write guard misses `>>` and heredocs** (24.09.2026). It catches `sed -i` and `>` but
-  lets `>>` and heredoc writes through, so a non-owner session can grow a memory file it cannot shrink again. NOT QUEUED: infrastructure freeze (CLAUDE.md §2) — it lets
-  nothing false through that a review would miss and blocks no game work.
-- **Toast overlaps the open journal's heading** (24.09.2026, flow frame
-  `05-journal-after-chief-meeting.png`). At 1280x800 the centred toast lies over the journal
-  panel's "Tagebuch" title. NOT QUEUED: cosmetic layout with no blocked action; queue it if a
-  player reports it.
-- **Board shows nothing in progress while a declared wait lacks evidence** (24.09.2026). A
-  `batch-in-flight --waiting-on` without `--point/--pid/--log` is judged `no-evidence`, so the
-  board read idle for ~30 min while a main-push gate ran. NOT QUEUED: display-only,
-  infrastructure freeze (CLAUDE.md §2). Simplification when picked up: default `--pid` to the
-  caller, or refuse a declaration without evidence.
-- **A swimmer makes no headway against the Niger near Mopti** (25.09.2026, point 659 route). At
-  lat 14.64-14.67, lon -4.10 (water, nothing in the way) a swimmer steering 3.4 units upstream
-  made no progress for 15 s: the local current outruns swim speed. NOT QUEUED: a player walks
-  the bank round it; queue it if a route needs swimming upstream there (design.md §11).
-- **A water carrier's errand once ended with the empty jar before the water** (24.09.2026, point
-  659 route, seed 42, HEAD `503e611a1`). Eight minutes later the carrier was on a dig errand and
-  never filled; likely the stall or errand-expiry release dropping the pair. NOT QUEUED: seen
-  once, not in the following green runs on either backend; the continuous route now records
-  `water-errand-abandoned`, so a repeat is filed with its state.
-- **`board.mjs focus` drops the other now-cards** (25.09.2026, reproduced twice 05:37–05:49).
-  With 659 and 1208 both current, `board.mjs focus 659 …` cut "Woran ich gerade arbeite" down to
-  the 659 card and removed 1208's now- and queue card; dashboard-guard then refused the stop
-  ("open point 1208 appears nowhere"). Workaround: `board-queue.mjs set`, render, `board.mjs
-  promote` again. NOT QUEUED: infrastructure under the 01.09 freeze, with a workaround.
 
 ## Board card titles keep a hold marker after the point resumes
 
@@ -1932,14 +1125,6 @@ Found 26.09.2026 in the round-2 review of the board-liveness point (feat/1195, `
 Windows every run is dropped and the progress line says no verification runs. The batch runs in
 the Linux container; board wording only, no player impact. Queue it if the batch ever runs on
 Windows.
-
-## Doctor quarantine stash sweeps a live run's frames
-
-Found 26.09.2026 during the closing LARGE: `scripts/batch-doctor.mjs` quarantines with
-`git stash push -u` over the whole tree. Live-run frames are left out of the dirty count, but once
-any other file is dirty the planned `--repair` stash would still take the running suite's
-`verification/` frames along. Avoided by committing the one attributable file instead. Fix when it
-recurs: stash only the counted paths.
 
 ## Blind-reviewer net rejects complete enumerations
 
@@ -2029,16 +1214,6 @@ water, outside every threat ring, fell into the river during a play bout 4.4 s i
 the §19.8 rescue drama. That accident is by design, but it may happen too often near river
 bends. Backlog: needs a frequency measurement before calibration.
 
-## Sketch: dugout canoe as a second upstream/downstream teaching picture
-
-Discussion sketch of 29.09.2026 (https://claude.ai/artifact/JS3wieo3W3zLxtNBZMtyAD), not a
-work order. Variant A puts a paddler lane on the near bank at least 7 m out, audible only
-while wading at the downstream plateau corner; variant B uses the far bank at about 107 m,
-beyond call reach, so a child on the near bank speaks and points instead. Values are derived
-from constants, not measured on a built layout. OPEN: villager canoes are absent from
-`design.md`; whether the place scene draws the far bank at 109 m is unverified; a calling
-paddler reaches the children's zone in every variant. Backlog: design concept missing.
-
 ## Speaking cue on the figure itself: examined and not built
 
 Examined 29.09.2026 with the speech-label tails and receding older labels. A figure could show
@@ -2065,12 +1240,6 @@ that `design.md` does not describe.
 
 Lock heartbeat seen frozen since the claim while the owner session was landing a point; the board
 then showed a stopped batch. Infrastructure under the freeze — collected here, not a work-order point.
-
-## Speech bubble crosses the viewport edge (30.09.2026)
-
-In the 1245 upstream-word frame (boat stand) the net man's head sits at the left picture edge and
-his bubble runs out of the viewport: readable on WebGPU, a few pixels clipped on WebGL 2
-("a-BA-BA", "…ess meaning"). The bubble is not clamped to the viewport; the frame passes its checks.
 
 ## A live claimant loses the released lock after the 30-minute pick-up cap (01.10.2026)
 
@@ -2113,16 +1282,6 @@ WebGL 2 frame) or behind a cooking fire with a seated figure (WebGPU). Compositi
 subject reads. Test-frame aim, no player impact: deferred.
 The same holds for `1087-village-water-order-at-the-stand` on WebGPU: stand and carrier read,
 but a bystander can stand large in the near field (03.10.2026, at 62bf7150b).
-
-## Near/far speech-note judge trusts CSS no product path writes (03.10.2026)
-
-GPT-6 Astra's confirming pass on point 1271 (f1b7fe7, merge-with-fixes) names two
-false-positive paths in `scripts/verify/polish-speech.mjs` `speech-distance-scale`:
-a `clip-path` on `.speech-bubble` would hide a note while its rect and opacity still
-pass, and a horizontal transform on the inner card would not show in the measured
-`.speech-distance` wrapper. Neither CSS exists in the product (the inner card is
-untransformed while not receded, and both notes are staged unreceded), so there is
-no player impact: hardening only, filed here instead of holding the landing.
 
 ## WebGL 2 fish-fire frame draws no ground or river (03.10.2026)
 
@@ -2252,7 +1411,7 @@ finer near mesh; TRAA shimmer of fine detail past ~60 m (shared with 1280).
 
 - `scripts/help-core.mjs` usage harvest picks up source fragments as usage text (`docs/command-index.md` rows ask-lane `' + KINDS.join(...) + '`, cut-account-attest `verbatim(usage)…}`, help-core `usage:` strings…`, measure-context-cost `foldUsage(usages) }`, measure-task-cost-core `usage: u }`); fix the harvester, then `node scripts/help.mjs --write`.
 - `docs/1455-step4-log.md` block 1: after the watcher died with its session (14:13) the test was restarted at 14:37, while plan §4.1/§4.4 (`docs/1455-step2-merged-plan.md`) count a failed sampler as a stopping breach; check whether the closed 1455 verdict still holds under its own protocol.
-- `scripts/batch-daemon.test.mjs` "cancels the attempt, preserves the branch, and journals the last pushed SHA" failed once in a full `test:unit` on the cloud gate of feat/642 bf20e00 and passed 25/25 alone (31.10.2026). No player impact; the 1463 plan deletes the daemon pillar with its tests.
+- `scripts/batch-daemon.test.mjs` "cancels the attempt, preserves the branch, and journals the last pushed SHA" failed once in a full `test:unit` on the cloud gate of feat/642 bf20e00 and passed 25/25 alone (31.10.2026). No player impact; the 1463 plan deletes the daemon pillar with its tests. Repeat: CI run 50278999811 shard fast (1) on feat/622 a4539f1 (18.12.2026), passed alone locally.
 - `scripts/guard-preflight-core.test.mjs:546` (rule-echo parity, gathers the real repository twice) hit the 20 s testTimeout in CI run 41225127063 (feat/1347 f7c9a9d, job fast (2)); main CI 41209915105 passed it (31.10.2026). No player impact; infra freeze — watch for a repeat before raising its timeout.
 - `scripts/repository-integrity.test.mjs:280` (shared clone with clone-local GIT_DIR) hit the 20 s testTimeout in a full local `test:unit` on feat/1347 b88a3d143 (572 s run, four agent worktrees on the host) and passed 32/32 alone in 14.7 s (01.11.2026). Same class as the guard-preflight-core:546 timeout above; no player impact, infra freeze — watch for a repeat.
 - `scripts/batch-daemon.test.mjs` "gets a checkpoint acknowledged with the pushed SHA" failed once in a full local `test:unit` on feat/1478 683314415 (expected 1ecc5c1c…, got 5b6dffe5…; 02.11.2026) and passed 25/25 isolated on main a7eff028e; same sandbox-under-load class as the "cancels the attempt" entry above. Also: CI run 41393581230 on main a7eff02 red only by a vitest-worker `onTaskUpdate` RPC timeout with all 9990 tests green (runner-timeout class). Repeats: CI runs 41409116847 (main 0edc5af) and 41413354701 (main dc4c2fe) red the same way, shard fast (1) (02.11.2026); charged to point 803.

@@ -49756,3 +49756,1853 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   that colour, while a rendered frame and a declared near-uniform one pass; a
   full-page element frame serves the stand-still wait while a clipped or
   locator-bound one does not), and live the two Aswan frames stay green.
+
+- [x] 607. The evidence for criterion 20 names a control count that is two dozen short
+  (found while delivering point 605). `docs/acceptance-evidence.md` §20 states that the
+  completeness test pins "132 controls"; the debug menu now carries 158. The number was
+  right when it was written and has not been maintained since, which makes the evidence
+  chain read as current while it is not.
+  FINAL STATE: the count is not written in prose at all. §20 names the TEST that pins the
+  completeness (which is what actually holds the property) and states the count only
+  where a machine keeps it true — or, if the number stays in the document, the sync test
+  that already guards `docs/graphics-detail-levels.md` gains the same duty for this
+  figure, so a drifted count fails the unit layer instead of quietly aging. The rest of
+  `docs/acceptance-evidence.md` is swept for the same class of hand-maintained number in
+  the same commit.
+  IT DRIFTED AGAIN, measured 20.08.2026 (carried from the 10.08.2026 four-eyes work-order
+  analysis, not a fresh finding): `docs/acceptance-evidence.md` §20 now reads "a COMPLETENESS
+  pin names all 165 controls" where this point quotes 132 and the menu carried 158 when it
+  was written. Three figures for one hand-maintained sentence, in ten days — which is this
+  point's own thesis with a third data point under it. The fix is not to write 165 there;
+  it is to take the number out of the prose or put a test in charge of it.
+  VERIFIABLE: Vitest — the guard fails on a deliberately wrong count and passes on the
+  real one; `npm run test:unit` green.
+  Criticality: low — a documentation defect, but in the file the closing run reads as
+  proof.
+  Closed 17.12.2026 by 1673 as merged into point 531 (four-eyes triage, docs/triage-1673/union.json U8): Reconcile acceptance prose with the current collision rules and replace criterion 20's hand-maintained control count with its test reference.
+
+- [x] 609. The proof guard is built, taught and wired to nothing (found 10.08.2026 by the
+  second model while clearing point 594). `scripts/point-proof-guard.mjs` refuses the tick of
+  a point whose `PROOF:` line has not run at the current HEAD — the mechanism exists, has a
+  register, a `--status` and a CLI, and point 594 just taught it to recognise the landing
+  command. It has NO hook entry in `.claude/settings.json`. Its PreToolUse mode therefore
+  never runs: no `PROOF:` line has ever been demanded of anyone, and 594's teaching bites
+  only once somebody arms it. This is the retrospective's lesson "built, tested, documented — and
+  put in nobody's way" again, in the one family whose whole purpose is to be in the way.
+  FINAL STATE:
+  1. The guard is ARMED in `.claude/settings.json`, in the PreToolUse chain beside the other
+     tick gates, and a run proves it fires: a point carrying a `PROOF:` line cannot be ticked
+     until its command has run at HEAD, and one without such a line is untouched.
+  2. WIRING IS ATTENDED WORK — `.claude/settings.json` prompts on every edit, so this point is
+     done in a session with the user present, not by a delegated agent.
+  3. THE CLASS, NOT THE CASE: every guard the repository ships is checked for the same gap.
+     `scripts/guard-inventory-core.mjs` already knows the inventory — it gains the question
+     "is this guard reachable from the settings chain at all?", and an unwired guard is named
+     loudly rather than counted as present. `guard-health-guard` carries the verdict, so the
+     next one cannot sit unwired for a month.
+  CARRIED FROM THE 10.08.2026 four-eyes work-order analysis (not a fresh finding), which
+  judged this point a fold into point 542 — and 542 has since landed. RE-CHECKED
+  20.08.2026: `point-proof-guard` is named in `.claude/settings.json`,
+  `INTENTIONALLY_DORMANT` in `scripts/guard-health-core.mjs` is empty again, and item 3 is
+  built as well — `scripts/guard-inventory-core.mjs` raises an `orphan` finding for an
+  enforcer-named script no hook and no git hook names, with its Vitest case in
+  `scripts/guard-inventory-core.test.mjs`. What is left of this point is item 1's LIVE
+  proof alone: a recorded run in which a point carrying a `PROOF:` line is refused the tick
+  until its command has run at HEAD, and one without such a line is ticked untouched.
+  VERIFIABLE: Vitest — the inventory check fails on a fixture whose guard has no hook entry
+  and passes when it has one; plus the recorded live proof of 1, since an armed hook is the
+  one thing the unit layer cannot demonstrate about the real settings file.
+  Criticality: medium — nothing the player sees, but it is a gate everyone believed was
+  closed, and the belief is what made it worth nothing.
+  Closed 17.12.2026 by 1673 as obsolete (four-eyes triage, docs/triage-1673/union.json U12): .claude/settings.json wires the proof guard, and guard-inventory-core.mjs reports unwired enforcers.
+
+- [x] 498. What the software second lane costs the full regression, measured
+  (user 04.08.2026, asking against the open decision "Zweite Bahn läuft in
+  Software — reicht das?"). Point 493 restored both lanes and measured ONE
+  suite: `flow` runs 58 s on the hardware WebGL lane and 3 min 41 s on the
+  software WebGPU lane, a factor of 3.8. What nobody has measured is the number
+  the user actually decides on — the WHOLE regression. A LARGE run is two passes
+  (the full set on WebGL 2 with preflight and prod preview, then every suite
+  except `touch`/`voice` on WebGPU), so the software lane is not a small tail:
+  it is a second near-complete pass at software speed. The pre-container figure
+  on record is "30–40 minutes" (`docs/batch-resilience.md`), taken on Windows
+  where BOTH passes had the GPU.
+  FINAL STATE:
+  1. One LARGE run on `main` is timed end to end, and the two passes are timed
+     SEPARATELY — the WebGL pass and the WebGPU pass — because only the split
+     shows what the software lane costs and what the GPU gained.
+  2. `docs/host-environment.md` records all of it beside the existing per-suite
+     figures: the two pass durations, the total, the 30–40 min Windows baseline
+     it is compared against, and the date and machine state of the run (a
+     measurement taken under a running agent pool is worth less, and says so).
+  3. The comparison is stated HONESTLY in both directions: the WebGL pass is
+     faster than it was on Windows, the WebGPU pass slower, and the answer to
+     "is the total worse than before" follows from the measured numbers rather
+     than from the factor 3.8 extrapolated.
+  4. The measured total is carried onto the open decision card, so the user
+     decides against a number rather than an estimate.
+  5. THE MACHINE STATE IS PART OF THE NUMBER (user 05.08.2026). The host carried
+     other load through the morning, so a run taken then is a SECURED UPPER BOUND
+     and is labelled as one wherever it is written down. An upper bound settles
+     the question only while it stays BELOW the 30–40 min Windows baseline; above
+     it, the run is repeated on a quiet machine before any verdict is drawn.
+  6. The software-lane premise is gone (point 505): the WebGPU pass now draws on
+     the card at 0.73× the WebGL lane's rate rather than the software lane's 0.26,
+     so the factor 3.8 is history and the measurement records what REPLACED it.
+  VERIFIABLE: `docs/host-environment.md` names both pass durations, the total
+  and the baseline with its date; the run's own log is quoted for each figure;
+  and no figure in that section is an extrapolation — every one is a wall-clock
+  reading of a run that happened.
+  Closed 17.12.2026 by 1673 as obsolete (four-eyes triage, docs/triage-1673/union.json U5): Point 505 moved the second verification lane onto hardware WebGPU, ending the software-lane cost decision.
+
+- [x] 521. The enrichment suite aims by stopwatch and aborts before its own
+  EVIDENCE (found 05.08.2026 while closing point 323). `scripts/verify/
+  enrichments.mjs` jumps the traveller with `debugJumpTo` — which sets the
+  POSITION instantly while the travel camera SPRINGS toward it — and then waits a
+  fixed 1500 ms before shooting. Whether the camera has arrived is therefore a
+  question of frame rate: on a loaded machine, or on the slower backend, it has
+  not, and `72-water-victoria-falls` fails "subject not in the picture". The
+  failure is not cosmetic — it ABORTS the run before frame 137, the picture the
+  blood-stain criterion is judged by, so a green product looks red and its evidence
+  never gets taken. Measured: four such aborts on WebGPU under load, 245/245 green
+  on the same tree once the machine quietened.
+  Measured a third time on the WebGPU COMPATIBILITY lane (05.08.2026, charged here
+  from point 514 on 20.08.2026): the same `72-water-victoria-falls` frame missed its
+  subject there while the WebGL 2 run of the same suite, minutes apart, did not.
+  FINAL STATE: the wait after a jump POLLS the camera having arrived — the spring's
+  own settle, read through the existing `window.__camera` projection the shutter
+  already uses — instead of counting milliseconds, with a stated timeout that fails
+  with the measured distance still to go. `scripts/verify/fixedWaits.test.mjs`
+  already forbids fixed waits in the verify scripts; this one survives because it
+  is written as a bare `waitForTimeout` the rule's pattern misses, so the rule is
+  widened to catch it in the same pass.
+  THE SAME CLASS IN `polish`, measured 06.08.2026 while closing point 480: the tag
+  frame's standpoint took FOUR iterations to find (a tree and an empty paddock, two
+  children behind an adult, a hut wall filling the screen), and a fresh run on the
+  other backend still wrote a frame with the chase pair NOT in it while every tag
+  check passed — so the aim is fragile in both suites, and a frame can miss its
+  subject without anything failing. The frame that carries the criterion is
+  additionally shot from beside a hut whose unlit side fills the picture's left
+  quarter: legible, but the standpoint is chosen by luck rather than by a rule.
+  The aim therefore belongs where the shutter can judge it — the subject
+  declaration (§7.2, point 375) names the PAIR, and the shutter refuses the frame
+  when it is not drawn, instead of the script hunting for a standpoint by hand.
+  VERIFIABLE: pure Vitest that the fixed-wait rule flags this shape, and the
+  enrichments suite green on BOTH backends on a machine that is deliberately busy;
+  for the tag frame, a run whose standpoint misses the pair FAILS instead of
+  writing the frame.
+  FOLDED IN FROM POINT 572 (measure 11, "the capture is deterministic, or the attempt is
+  abandoned"): the settled camera is this point's own subject, so the rest of that measure
+  is delivered here rather than by a second owner of the capture path. Beyond the poll,
+  the PRNG is seeded and the timestep fixed exactly as in the F8 benchmark, and
+  `node scripts/picture-stability.mjs` is RE-MEASURED afterwards — point 375's shutter
+  closed part of this and the stability has not been re-measured since. The extension
+  carries its own ABORT criterion: if the noise floor does not fall below the smallest
+  real defect (0.75 %), the investment is written off and recorded as such in
+  `docs/picture-check-levers.md`, which is a result, not a failure. Nothing diff-based is
+  enabled by this point itself.
+  Closed 17.12.2026 by 1673 as merged into point 200 (four-eyes triage, docs/triage-1673/union.json U2): Replace load-sensitive timing with checks of simulation or scene state. Preserve the dressing-growth assertion and run the affected sections.
+
+- [x] 548. The panorama band's two review observations (second model, 07.08.2026; it
+  judged BOTH as non-blocking and asked for them as their own point rather than as
+  argument). (a) THE ONCE-PER-SESSION CAPTURE TARGETS DO NOT SURVIVE A RENDERER
+  RECREATION. `src/scenes/travel/panoramaCapture.ts` holds `targets` module-global, and
+  the band is GPU-initialised by one clearing pass on whichever renderer was live at the
+  FIRST capture. `WebGLTextureUtils.copyTextureToTexture` destructures the destination's
+  `textureGPU` with no lazy init, so a NEW renderer — a context loss, a canvas remount —
+  would copy into an uninitialised texture and the empty band of point 545 returns
+  SILENTLY, with every check green. Unreachable today (one renderer per app lifetime,
+  context loss unhandled app-wide), which is why it is low: the capture is no worse off
+  than the rest of the game. Remedy: re-run the band's init clear when the renderer
+  identity changes, and pin the identity check in the pure layer.
+  (b) THE ENTER-SIDE FIRST-CAPTURE STALL HAS NO BUDGET GATE. `withSynchronousPipelineCompile`
+  costs a measured ~3.4 s in ONE frame for the first capture on the slow WebGL 2 lane
+  (~0.2–0.4 s warm, none on WebGPU), and it lands on the APPROACH into a settlement —
+  a path every player on the fallback backend takes. Point 96's fluidity check bounds
+  the LEAVE only (`scripts/verify/polish.mjs`), and the capture fires outside its
+  measured window, so nothing today would notice that cost growing. It is bounded,
+  once per session and honestly documented — a hitch, not a hole — but this project
+  enforces rather than remembers. Remedy: a measured budget on the enter transition
+  the way `balance.startup.pictureFreezeBudgetMs` bounds the startup standstill,
+  calibratable and debug-editable like its sibling.
+  FINAL STATE: a renderer recreated mid-session gets a correctly initialised band rather
+  than a silently empty one, and the enter-side capture stall is bounded by a check that
+  fails when it grows.
+  VERIFIABLE: a Vitest case for the renderer-identity re-init, and a browser check that
+  measures the ENTER transition the way point 96 measures the leave.
+  Criticality: low — neither is reachable or harmful today; both are the kind of thing
+  that stays invisible until the day it is not.
+  Closed 17.12.2026 by 1673 as merged into point 523 (four-eyes triage, docs/triage-1673/union.json U7): Exercise panorama capture, renderer ownership and Nile and compass pixel evidence through the same lifecycle.
+
+- [x] 564. "Candidate real failure" is asserted with confidence the run did not earn
+  (measured 08.08.2026, 18:22Z). The retry classifier calls a check that fails in BOTH
+  runs a "CANDIDATE REAL FAILURE" and names the diff words it touches — here `polish`
+  "settlement walker (goat): the planted foot holds its ground spot (point 300)", twice,
+  with the note "[touches the diff: goat, foot, hold, point]" against a change that only
+  attached a metadata field to that group. Re-run on a quiet machine 100 minutes later,
+  same code: `polish` 164 pass, 0 fail, FIRST try. The failure was machine load, and the
+  classifier had already said so in its own log — the point-296 quiet-machine check ran
+  at the top of that same run and reported "MACHINE STATE UNKNOWN: GPU load NOT measured
+  (no GPU busy counter on this host)". The two verdicts never meet.
+  WHY THE HEURISTIC IS WRONG HERE, precisely: it reads a repeated failure as evidence of
+  a real defect because a FLAKE is assumed to rotate. Load does not rotate — a check that
+  measures a RATE (frames, stance intervals, settling) fails deterministically for as long
+  as the machine is busy, so the very checks most likely to be load-victims are the ones
+  the heuristic is most confident about. The diff-word match compounds it: matching on
+  "goat, foot, hold, point" against a spec that contains those words is a coincidence
+  detector, not evidence.
+  FINAL STATE:
+  1. The classifier's verdict CARRIES the machine reading it was made under. Where the
+     quiet-machine check reported UNKNOWN or LOADED, a twice-failing check is reported as
+     UNDECIDED — "failed twice, but the machine could not be shown to be quiet; re-run on
+     a quiet machine before believing this" — never as a candidate real failure.
+  2. The rate-sensitive checks are MARKED as such where they are defined (the same set
+     point 642 carries from the withdrawn point 506 for a lane that cannot answer a check),
+     and the classifier says so when one
+     of them is the twice-failing check.
+  3. The diff-word match is reported as what it is: a word overlap, not a causal link. It
+     may not appear at all in an UNDECIDED verdict, where it reads as corroboration.
+  WHAT COUNTS AS LOAD IS OWNED BY POINT 455 (20.08.2026). This point keeps its own subject — the
+  retry classifier's confidence wording, the marking of rate-sensitive checks and the demotion of
+  the diff-word match — and takes the definition of load from there: which evidence counts, that
+  a stale worktree and the session's own process never do, and what an unmeasurable machine
+  means. The two verdicts sit in different modules and are built separately, but they may not
+  disagree about the criterion. The one thing rule 1 may not become is a permanent verdict: 455
+  names the measurement of whether a measured-quiet reading is reachable on this host at all, and
+  rule 1 follows its answer — with a substitute reading if quiet is unreachable, so UNDECIDED
+  stays the exception it is written to be.
+  VERIFIABLE: pure Vitest over the classifier — the same twice-failed input yields
+  CANDIDATE REAL FAILURE under a measured-quiet machine and UNDECIDED under an unknown or
+  loaded one; a rate-marked check is named as rate-sensitive in the verdict; and the
+  diff-word list is absent from an UNDECIDED verdict.
+  Closed 17.12.2026 by 1673 as obsolete (four-eyes triage, docs/triage-1673/union.json U10): Point 1135 removed automatic retry and the old repeated-red verdict this item targets.
+
+- [x] 570. The children-photographable check reds on the pinned world (measured
+  09.08.2026 on `main` at 3e33ff83, WebGL 2, immediately after point 557 pinned the world
+  seed at the launcher; bundle Testinfrastruktur). `polish`'s check "the game is
+  photographable: both children read whole, apart and at least 67 px tall, unoccluded,
+  WITH the village behind them (point 524)" went RED. Point 524 is CLOSED, so this red
+  belongs to nobody: it is either a regression against a criterion the project already
+  accepted, or a check that was never stable and only looked stable because every run
+  walked a different world.
+  WHAT THE EVIDENCE SAYS SO FAR: the point-557 agent ran `polish` twice on the same
+  change and this check passed BOTH times; the first run on `main` failed it. So it is
+  not simply "the pinned world puts the children out of view" — that would fail every
+  time. Two candidates remain: a genuine intermittency in where the children are placed
+  or when the frame is taken, and a load sensitivity (the failing run shared the machine
+  with a finishing agent).
+  FINAL STATE: the cause is ESTABLISHED before anything is tuned — run the check ten
+  times on the pinned seed on a QUIET machine and record how many pass. If it fails
+  consistently, the children's placement regressed against point 524 and the PRODUCT is
+  fixed; if it rotates, it joins the staging-settle family of point 200 and is fixed the
+  same way (poll on the app's own clock, never a fixed wait). The threshold (67 px,
+  unoccluded, village behind) is NOT relaxed to make the red go away — it is the wording
+  point 524 was accepted against.
+  MEASURED FURTHER THE SAME MORNING, and it shifts the odds: across four `polish` runs on
+  09.08.2026 the suite failed with THREE DIFFERENT pairs of checks and passed twice — the
+  children pair, then the water check alone, then two `giza (wet)` checks, then two clean
+  runs (WebGL 2 exit 0, WebGPU exit 0 on the retry). So the children check is most likely
+  another member of the rotating staging family of point 200 rather than a regression
+  against point 524. It is NOT ruled out — the ten-run measurement below still decides —
+  but expect the staging fix, not a product fix.
+  VERIFIABLE: ten consecutive runs on the pinned seed with the same verdict, and the
+  cause named in the commit message with its evidence.
+  Criticality: medium — it may be a real regression against a closed criterion, and until
+  it is owned it blocks every render-set change from ever recording a covering run.
+  Closed 17.12.2026 by 1673 as merged into point 563 (four-eyes triage, docs/triage-1673/union.json U9): Verify that the children checks prove a drawn and readable subject, including the pinned world and full-pass framing.
+
+- [x] 303. Code review of all changes since v0.1 — validate every test is still valid (user
+  24.07.2026). QUEUE POSITION: first of the post-v0.1 review work — this stood as "the NEXT task after 224"
+  until the user withdrew 224 on 20.08.2026, and it must not point at an archived number. Stale tests keep surfacing only as
+  incidental findings (today alone: a strict type-check, heavy fuzz timeouts, and checks that
+  ASSUMED pre-276 defaults — SSAO on, campfire shadows off — so they measured the wrong
+  state; worst case is a check that stays GREEN while the feature is broken). Do a SYSTEMATIC
+  review of the ENTIRE diff since the `v0.1` tag (code AND tests): for each area, does the
+  test still assert what it claims, at a REACHABLE state, judged by the REAL signal — or has
+  a later change made it stale / tautological / always-green? Focus classes: checks that
+  assume a default a later point changed (the point-276 default flips are the template),
+  pixel/screenshot thresholds calibrated against a since-changed look, and invariants a
+  refactor turned into no-ops. Fix or re-validate each finding. METHOD: a COMBINATION of
+  Opus 5 and Fable 5 (model-diverse review, the point-298 spirit) — the two models review the
+  diff independently and cross-check findings. START ONLY AFTER the user's VS Code restart
+  (so it runs on Opus 5). ANCHORS: `git diff v0.1..HEAD`, all `src/**/*.test.ts[x]` and
+  `scripts/verify/*.mjs`. VERIFIABLE: a written report per reviewed area with a verdict
+  (valid / stale→fixed), each stale test fixed with its correction. No player-visible text.
+  Closed 17.12.2026 by 1673 as merged into point 184 (four-eyes triage, docs/triage-1673/union.json U1): Use one pre-tag audit to review existing assertions, exercise visual and liveness probes, and fix stale checks. Keep the stability gate on image diffs.
+
+- [x] 203. Extend 184 — a systematic visual + liveness bug-finder (user request
+  20.07.2026: "Bugs wie die … sollten leicht für dich zu finden sein … Kannst
+  du 184 dahingehend erweitern, dass es selbst viel mehr Bugs in der Richtung
+  findet?"). ROOT CAUSE of the miss: the invariant harness checks POSITIONS
+  (I1 pop-in / I5 ocean / I6 interpenetration), but the whole recurring class
+  the user keeps stumbling on is either RENDERED-GEOMETRY-vs-terrain (187 croc
+  submerged, 202 vultures clipping, 190 Lake Edward floating, 185 scavenger,
+  196 drinkers) or LIVENESS (188 predator pacing, 201 calf stuck, 193 idle
+  standoff, 191 foreign family) — neither systematically swept. THREE additions,
+  all cost-light (NO agent fan-out — pure/live checks + me inspecting
+  screenshots in the main loop; the point-200 token concern applies):
+  (A) ANCHORING INVARIANT — the highest-value one. A render hook exposes, per
+  rendered animal/bird/prop each frame, its world (x,z), the LOWEST point of its
+  POSED+SCALED mesh (bounding-box min-y after the live pitch/roll/scale — for a
+  bird that means the pecking head and the spread wing tips), and a support
+  point. A driven sweep over all regions asserts for every rendered thing: its
+  lowest point is NOT below the sampled ground at its footprint (no clip — sample
+  under the wing/limb EXTENTS, not just the centre), it is NOT far above the
+  ground with nothing under it (no float), and a water-dweller sits at the
+  rendered water SURFACE (no submerge/hover). This single check catches
+  187/202/190/185/196 and their future recurrences.
+  (B) LIVENESS INVARIANT — the deferred I3/I4 generalised. Over a long driven +
+  staged observation, track each actor's position and state; flag any actor in a
+  LIVE state (a hunt mode, a leave, a chase-victim, a caught, a finished feed)
+  whose position is FROZEN (variance ~0) or OSCILLATING (paces a short segment)
+  past a calibratable deadline, and any predator within touch range of LIVE prey
+  where for a window neither engages nor flees. Catches 188/201/193 and kin.
+  Extend (A) to STATIC water bodies too: every lake sheet / marsh fan sits at or
+  just above its own bed and no edge vertex hangs over the lower neighbouring
+  terrain (retro-catches 190 Lake Edward, 189 Sudd) — the same geometry-vs-terrain
+  idea applied to the placed water, swept over all 8 lakes + the natural sites.
+  (C) VISUAL SCREENSHOT SWEEP + INSPECTION — the catch-all for what the
+  invariants do not anticipate, done the way the USER finds them but
+  exhaustively: drive to a diverse set of spots and STAGE each drama (hunt,
+  rescue, crocodile, trample, drink, flood, each biome/season), screenshot each,
+  and VISUALLY inspect every image for anomalies (buried / floating / overlapping
+  / mis-posed / wrong-looking things). Each anomaly → verify against the code →
+  file a real one as its own point + fix. Keep a checklist of scenes so the sweep
+  is repeatable and grows.
+  KEEP THE VIRTUAL EYES OPEN FOR "LOOKS-WRONG" ODDITIES (user directive
+  21.07.2026): the inspection must catch not only functional bugs but things that
+  are functionally FINE yet look WEIRD to a human eye — the aesthetic/plausibility
+  class the user keeps spotting: the stepped coastline (209), the sea-arm poking
+  into the desert (210), a river that stops short of the sea with a beach gap or a
+  notch punched in the water (211), and any similar "it works but it's ugly/odd"
+  artefact (jagged edges, seams, holes, mismatched scale/colour, an object that
+  reads wrong even though nothing errors). These pass every functional check, so
+  ONLY the eye finds them — treat "does this look right to a human?" as a
+  first-class question on every frame, and file each real one as its own point.
+  (D) CROSS-SYSTEM / TARGETING SANITY — the class where a reaction or event fires
+  for the WRONG actor or situation (derived from the past reports 162 a flock
+  descends on a family the parent just SAVED, 168 carrion not shown when it
+  should be, 191 a foreign family chases the hunter, 194 the lion claims the
+  crocodile's prey). Invariant: every emergent system OWNS a unique actor (no two
+  claim one — the 194 seam), and every reaction is KEYED to its correct trigger
+  (only the victim's OWN parent charges/shields; a kill-flock forms only over a
+  real feed or remnant; a scavenger commits only to an unowned carcass). Track,
+  each frame, the (system → actor) map and the (reaction → trigger) link across a
+  driven + staged run and assert no shared claim and no mismatched reaction.
+  (E) VISIBLE-EFFECT / "the picture, not the uniform" — the point-147 lesson made
+  a standing check (three rounds of uniform-level checks once passed while the
+  player saw NOTHING; also 143 rain inside a settlement, 144 plants change,
+  164/167 season/rain transitions): for each state toggle (season month, rain,
+  flood, harmattan, fire, dress, dry-season bleach) assert the RENDERED frame
+  changes measurably in PIXELS between the two states at a spot that should show
+  it, AND that the state does NOT leak where it must not (no rain in a rainless
+  desert, the season is the PLACE's not the traveller's). Pixel-diff based, a
+  small fixed scene set. Retro-catches the whole "passes numerically, invisible
+  on screen" family.
+  (C) IS THE PRIMARY NET, NOT A FALLBACK (user insight 20.07.2026: "Es kann nicht
+  sein, dass ich eine Minute zufällig drauf los laufe und mir direkt mehrere Bugs
+  ins Auge springen, obwohl du gerade eine aufwändige Härtung vorgenommen hast").
+  The invariants only find what I THOUGHT to check; the game is visual + emergent,
+  so the reliable net is to LOOK at it the way the user does — but exhaustively.
+  Make (C) a DENSE, standing, repeatable sweep: a grid of locations (each biome,
+  each named place + landmark, coasts, river banks, lakes, the graveyard) × a set
+  of staged situations (each drama, drink/bathe, flood, fire, each season/weather).
+  CRITICAL (user 20.07.2026): a jump to a spot is only the POSITIONING — most bugs
+  appear only while MOVING and OVER TIME (pop-in, plants jumping, the predator
+  pacing, the calf snagging while it flees, streaming/edge artefacts). So at each
+  spot DRIVE (hold a walk, and also a longer traverse across the region) and
+  capture a FILMSTRIP of frames along the path, and LET the emergent dramas play
+  out — capture a temporal SEQUENCE over several seconds, not one static shot. The
+  static shot serves only the anchoring class; the driven filmstrip + the drama
+  sequence are what catch the movement/emergent bugs. I VISUALLY inspect every
+  frame (and the frame-to-frame deltas) for anything that looks off, logging each
+  anomaly. Aim for the coverage a human would need hours of play to hit.
+  TIME AXIS (user 20.07.2026): the sweep also varies the CALENDAR — MONTHS and
+  YEARS (1890-1895) — and checks the weather/season effects AND THEIR TRANSITIONS
+  are correct at the right place: harmattan Sahel Jan-Mar vs Aug, Atlas snow Feb
+  vs Jul, the Nile flood crest Oct vs low Apr (at Aswan), the Okavango flood in
+  the local-dry Jul vs Jan, equatorial ice, hail only in a heavy storm, the
+  rinderpest years vs a clear year, the dry-season bleach vs the wet green, and
+  the border-easing of rain (167). Sample intelligently — each feature at its
+  PEAK month and an OFF month at its OWN location, plus a couple of stepped
+  transitions to see the ease-in — not the full month×place cross product.
+  BACKEND AXIS: run the whole sweep on BOTH WebGL2 AND the real WebGPU (the
+  system-Chrome lane) — some visual bugs are WebGPU-ONLY (175 crown jitter, 181
+  silhouette float) and never show on the headless WebGL2 path the first pass
+  used.
+  FULL DIMENSION SET (thought through 20.07.2026 — the sweep varies ALL of these,
+  sampled intelligently, not the full cross product):
+   1. LOCATION (biome, named place, coast, river bank, lake, landmark, graveyard).
+   2. SITUATION/EVENT (each drama: hunt/rescue/sacrifice/crocodile/trample/vigil;
+      drink & bathe; the weather events: flood, fire, hail, lightning).
+   3. MONTH (season/weather + the transitions between them).
+   4. YEAR 1890-1895 (rinderpest years, the deadline stages, the flood cycle).
+   5. BACKEND (WebGL2 + real WebGPU).
+   6. MOVEMENT (static vs a driven filmstrip — the movement/streaming bugs).
+   7. ZOOM — the big one: the pop-in / streaming / far-sheet / haze / flora-edge
+      class is ZOOM-DEPENDENT (164/171/172/183). Sample the achievable 0.25 & 0.5
+      AND the unlocked wide debug zooms up to the whole-continent view; a bug at a
+      wide zoom is invisible at 0.5 and vice versa.
+   8. SCENE/PERSPECTIVE — the other big one: everything so far is the bird's-eye
+      TRAVEL scene, but the FIRST-PERSON SETTLEMENTS are a whole scene with their
+      own classes (walker stuck 155/198, collision/clipping into walls 16, dense
+      building fabric, inhabitants using dwellings, the §2.5 panorama + its
+      wildlife 181, the skyline landmarks). Sweep each port + a sample of villages:
+      walk around inside, press against walls, watch the inhabitants and the
+      panorama. Also the bird's-eye ⇄ settlement TRANSITION.
+   9. PLAYER STATE — the rendered traveller changes: canoe RIDDEN on water vs
+      DRAGGED on land, the wound on the figure by severity, swimming chest-deep,
+      the item-in-use glow, afflictions. Sweep the canoe on water AND land, a
+      wounded figure, a swim.
+   10. TIME OF DAY / SUN — if the sky/sun varies within a day (verify), sweep the
+      lighting extremes; else note it is fixed.
+   11. TRAVEL DIRECTION / CAMERA HEADING — the panorama capture is bearing-
+      dependent (82/99); drive several headings.
+  The two most important additions are ZOOM (7) and the SETTLEMENT scene (8) —
+  neither was in the first pass, and both hide whole bug families.
+  SAMPLING METHOD (user 20.07.2026 — the dimensions span a huge space that can
+  only be grazed; a principled sample beats a sparse grid). Three ideas combined:
+   • SPLIT BY COST. The automated invariants (A/B/D/E/F-N) are CHEAP (pass/fail,
+     no human) — run them on a DENSE sample (many location×time×zoom points, even
+     thousands). The VISUAL inspection (C) is EXPENSIVE (my eyes) — sample it
+     SPARSELY but smartly, and reserve extra visual budget for wherever an
+     invariant already flags something. This alone reallocates most of the space
+     to the cheap axis.
+   • TARGETED for CAUSALLY-LOCATED effects. Weather/season/flood/dress/rinderpest
+     do not need a cross product — each effect lives at KNOWN coordinates. Drive
+     the effect→coordinate map from docs/climate-1890.md and design.md §19.13:
+     each effect at its PEAK month + an OFF month + one stepped TRANSITION, at its
+     OWN place. Exact and complete for that family, ~40 cases, no combinatorics.
+   • PAIRWISE (2-wise) COVERING ARRAY for the GENERIC dimensions (location,
+     movement, zoom, backend, scene, player-state, heading). Empirically the large
+     majority of bugs are triggered by ONE factor or the interaction of TWO — a
+     covering array that hits every PAIR of dimension-values needs only ~dozens of
+     cases (generate with IPOG/AETG-style greedy), not the full product, yet
+     catches all 1- and 2-factor interactions. Generate the array in the finder.
+   • RISK-WEIGHTED + ADAPTIVE on top. Over-sample the known-hot regions (coasts,
+     water edges, the dramas, the exact user-reported spots) and the
+     recently-CHANGED code; and DENSIFY around any anomaly a pass turns up (an
+     invariant flag or a visual hunch) — a second, finer sample in that slice.
+   NET: dense-cheap invariants + a pairwise+targeted+risk visual sample (~100-150
+   inspected scenarios) + adaptive follow-up — good coverage at a feasible cost,
+   instead of a false-comfort sparse grid. This is the honest answer to "why did a minute of walking beat
+  the hardening"; A/B/D/E are the cheap automated first pass under it.
+  MORE INVARIANT CLASSES (derived by thinking through what else can look wrong —
+  the cheap automated complements to the visual sweep):
+   - (F) FACING/ORIENTATION: a moving animal's rendered facing tracks its
+     velocity (no walking backwards/sideways); a figure/sign/door faces a sane
+     direction (doors already checked — extend to animals + props).
+   - (G) SCALE/PROPORTION: every rendered thing is within its species/type size
+     band; a calf is smaller than its parent; no giant/tiny outlier; a landmark's
+     apparent size is plausible.
+   - (H) STATIC-OBJECT OVERLAP: no two solid statics interpenetrate (buildings,
+     rocks, large flora, props, landmark meshes) and no label overlaps a monument
+     — the I6 idea applied to the non-animal scene.
+   - (I) MATERIAL/COLOUR: no pure-black or magenta (missing-texture) pixels where
+     geometry renders; no z-fight flicker on a static camera (temporal diff);
+     colour plausible per biome (no snow in the desert, no bone-dry tropics).
+   - (K) WATER CONTINUITY/FLOW: rivers stay one unbroken descending ribbon (no
+     gap, no uphill run, flow direction matches the descent) — extend the pt-21
+     checks with a monotonic-descent + flow-direction assertion.
+   - (N) TELEPORT/FROZEN: no rendered thing jumps > a threshold in one frame (the
+     179/183 tunneling/pop class, generalised); a MOVING animal's animation phase
+     advances (no frozen T-pose).
+  BUILD ORDER: (A) first (retro-catches the most, cheap), then (B), (D), (E), the
+  cheap extras (F/G/H/I/K/N) as they fit, and (C) the dense visual sweep as the
+  standing pre-closing pass — run the WHOLE finder before the final closing.
+  Across all classes this would have caught the great majority of the past
+  emergent-scene reports without the user ever seeing them. Run the whole finder BEFORE the final
+  closing so the batch of finds is fixed in one push. Each real find is its own
+  atomic point/commit. Docs: CLAUDE §7.2 gains the anchoring + liveness invariant
+  suites; this is the pillar the harness was missing.
+  DONE (A) 21.07.2026 — the anchoring tripwire is BUILT and it immediately paid
+  for itself. Implementation: a throttled (~1/13 per frame) dev-only assert in
+  the wildlife render loop compares each rendered body's height against the
+  terrain sampled at its OWN anchor (a.x/a.z), tolerances −0.75·scale/+2.5·scale
+  (buried/floating), exemptions exactly mirroring the water-sweep's drama locks
+  (plus drink until 196) so scripted poses are never flagged; violations go
+  through the 207(i) devAssert channel and fail ANY suite. A `grounded` gate
+  (set on the animal's first water-sweep visit, which now HARD-sets the standing
+  height instead of easing) keeps test-staged injections with hard-coded y from
+  false-firing before their first sweep correction. WHAT IT CAUGHT (the real
+  class bug, fixed in the same commit): movers carried STALE standing heights —
+  every follow/flee/dodge/guard/charge/vigil step updated x/z but not y, so
+  on any slope the whole background herd slowly sank into (or floated off) the
+  earth as it drifted; the worst case was the ordinary calf-follow step (every
+  background calf tails its parent). Fixed by making EVERY mover carry its own
+  ground height (land only — water occupants belong to their dramas), including
+  the two sweep-skipped rescue-parent walks (the land approach to a calf in the
+  water and the escort back), and by refreshing the locally captured render
+  height in the same frame a correction lands (no one-frame buried render on a
+  long-dt hitch). Proof: enrichments 207 pass / 0 fail / 0 console-errors with
+  the tripwire armed; build+lint+vitest+audit clean. (B)-(N) and the visual
+  sweep (C) remain open above.
+  READ IT AS THE INSPECTION HALF, and nothing more (carried 20.08.2026 from the 10.08.2026
+  four-eyes work-order analysis, not a fresh finding): (A) is DELIVERED and standing in the
+  code — the anchoring tripwire with its `grounded` gate and its buried/floating visits
+  sits in `src/scenes/travel/Wildlife.tsx` and reports through the 207(i) assert channel —
+  yet the block still reads as sixty lines of unstarted work in every context that loads
+  the work order. WHAT REMAINS is (B), (D), (E), the cheap extras (F/G/H/I/K/N) and (C) as
+  the standing pre-closing sweep; the (A) paragraphs are history and are not work.
+  Closed 17.12.2026 by 1673 as merged into point 184 (four-eyes triage, docs/triage-1673/union.json U1): Use one pre-tag audit to review existing assertions, exercise visual and liveness probes, and fix stale checks. Keep the stability gate on image diffs.
+
+- [x] 207. Additional finding methods that complement the existing audits (Pillar
+  2 code, 203 visual/behaviour, 205 plausibility) and together lift coverage
+  sharply (user request 20.07.2026). The existing net is designed-scenario
+  invariants + an inspected visual sweep + static review; these orthogonal METHODS
+  raise sensitivity a lot:
+   (i) [DONE 21.07.2026] IN-GAME INVARIANT ASSERTIONS — built as
+     src/systems/devAssert.ts (dev-only, per-code rate limit, console.error so
+     EVERY suite's console-error gate fails on a violation, window.__assertLog
+     for probes; 3 pure tests). First invariants live, piggybacked on the
+     water-sweep slice at no extra pass: finite positions, the crossing/caught/
+     croc-grip deadlines (I4 made loud). Proven silent across two full
+     enrichments runs (207/0 incl. every staged drama). Extend the invariant
+     set opportunistically as systems change. ORIGINAL: the biggest force-multiplier. Instrument the
+     game code with DEV-MODE assertions that fire the MOMENT a rule breaks,
+     ANYWHERE (no animal rendered below its ground; no NaN/Infinity position;
+     every started drama carries a deadline; a lake sheet never below its bed;
+     herd counts within bounds; nothing on impassable ocean). One __assert channel
+     to the console → every test run AND every manual play session becomes a
+     detector, not just where a test happens to look. Turns silent corruption
+     loud. DO THIS FIRST — it multiplies every other test's and the user's own
+     play's sensitivity at once.
+   (ii) GOLDEN-IMAGE DIFFERENTIAL — cheap automated visual regression: bake a
+     baseline of the 203 sweep frames; future runs DIFF against them and flag any
+     unintended pixel change. A no-inspection alarm that a fix did not break the
+     look elsewhere; complements the inspection-heavy sweep.
+   (iii) PROPERTY FUZZING + DISTRIBUTION CHECKS — random-sample the state space
+     (positions, months, states) and run the cheap invariants on thousands of
+     random states (edge cases the designed grid misses); over a long run collect
+     distributions (hunt directions, calf ratios, drama outcomes, spawn counts)
+     and assert they are not degenerate (the 135/169 variety class).
+   (iv) SOAK / ENDURANCE — fast-forward a LONG sim run with the invariants +
+     assertions live, watching for leaks, herd ballooning, drama accumulation,
+     slowdown, drift (bugs that only surface after long play, e.g. the 186 pin).
+   (v) METAMORPHIC RELATIONS — checks needing no golden reference: a round trip
+     A→B→A returns to the same state; the same scene at two zooms shows the same
+     animals; month X and X+12 look the same; leave-and-re-enter is stable.
+   (vi) AUTOMATED PLAYER-JOURNEY across seeds/strategies — extend the one E2E flow
+     to many, asserting the goal stays reachable, the hint cascade always leads
+     there, no softlock, the deadline beatable.
+   (vii) CONSOLE/TELEMETRY MINING — scan every run's console for warnings / NaN /
+     shader-recompile / dropped-frame / THREE-deprecation noise, fail on new ones.
+  BUILD ORDER: (i) then (ii) first (highest leverage), the rest layer in over the
+  finder. These join 203/204/205 as the pre-tag quality framework.
+  READ IT AS (ii)-(vii), AND (ii) IS GATED (carried 20.08.2026 from the 10.08.2026
+  four-eyes work-order analysis, not a fresh finding). (i) is delivered, by this point's own
+  DONE record and `src/systems/devAssert.ts`, so the block is no longer a seven-part
+  proposal. And the golden-image differential of (ii) may NOT simply be built: point 361's
+  bug replay REJECTED it (`docs/picture-check-levers.md` — the quietest frame diverges
+  27.81 % against a 0.75 % signal, and the buggy season diffs 91.60 % and would sail through
+  a "did it change?" gate), and CLAUDE.md §7.2 admits the method only once
+  `scripts/picture-stability.mjs <suite>` reports STABLE. 361 also handed this point the
+  levers that survived as NEW controls rather than cheaper ones — the temporal-variance
+  probe, fail-fast on `enrichments`, frame-reading pixel probes, a WebGPU-primary lane. So
+  (ii) begins at the stability gate, not at a baseline bake.
+  Closed 17.12.2026 by 1673 as merged into point 184 (four-eyes triage, docs/triage-1673/union.json U1): Use one pre-tag audit to review existing assertions, exercise visual and liveness probes, and fix stale checks. Keep the stability gate on image diffs.
+
+- [x] 619. The dressing pair no longer gestures, and design.md says so (user decision
+  10.08.2026, answering the card the point-580 fix raised). The village's conversing pair
+  is pure dressing that never utters anything, and since gestures were tied to speech
+  behind the earshot gate it only stands, turns and shifts its weight. `design.md` §19.10
+  still promises the older behaviour, and the user chose the simpler of the two ways
+  offered: strike the gesturing rather than give the pair a voice.
+  FINAL STATE: in `design.md` §19.10 the vignette reads "pairs stand together in
+  conversation" — the ", gesturing" is struck, and nothing else in the sentence or the
+  list around it changes. No code changes: the behaviour the line now describes is what
+  already ships. The word count drops, so no budget question arises.
+  VERIFIABLE: the phrase "in conversation, gesturing" no longer occurs in `design.md`, and
+  the existing gesture tests stay green — the delivered behaviour is untouched, this point
+  only makes the document describe it.
+  Criticality: low — it is a documentation correction, but an uncorrected line is a
+  standing invitation to "restore" a behaviour that was deliberately removed.
+  Closed 17.12.2026 by 1673 as obsolete (four-eyes triage, docs/triage-1673/union.json U13): Design §19.10 already describes the pair standing in quiet conversation.
+
+- [x] 627. The Victoria Falls frame photographs somewhere else (measured 11.08.2026 on
+  `main` at 3f639f0d, after the point-585 landing; bundle Testinfrastruktur). `world`
+  reds on ONE of its seven landmark frames: `15-worldmodel-victoria-falls — its subject is
+  not in the rendered picture: off the left and bottom edge of the frame`. It survived the
+  suite's own retry, and it is WEBGPU-ONLY: the same suite on WebGL 2, in the same sitting,
+  writes all seven frames green — which is why the charge that accounts for it is scoped to
+  that lane and a WebGL 2 red stays a real red. On the 585 branch the WebGPU run had passed
+  minutes earlier, so it is either a genuine regression of the jump or a rotating timing
+  failure, and which of the two is exactly what this point must settle. The six
+  other landmarks (Khartoum, Lake Victoria, Kilimanjaro, the Congo mouth, Cape Town, Lake
+  Chad) pass in the same run, so it is not the shutter and not the projection: those refuse
+  correctly, which is why this was caught at all.
+  MEASURED AGAIN 26.08.2026 on `main` at f178ea6d, and it decides the question above: the
+  SAME failure, word for word — "its subject is not in the rendered picture: off the left and
+  bottom edge of the frame" — now reds on `11-worldmodel-khartoum-confluence` instead, twice
+  including the suite's own retry, in two separate sittings, the second on a quiet machine.
+  The other six landmarks pass, and `world` on WebGL 2 writes all seven green in the same
+  sitting. Khartoum was one of the six that PASSED on 11.08., so this is not a placement
+  change at one site: the signature ROTATES between landmarks, which is the second of the two
+  causes this point had to choose between. It is therefore an unsettled jump, and the fix is
+  the one point 514 already states for its own instance — the wait after a jump POLLS the
+  camera having arrived rather than counting milliseconds. Both frames are charged to this
+  point in `scripts/render-verify-charges.mjs`, each scoped to `world`/WebGPU.
+  MEASURED A THIRD TIME 13.09.2026, on main at 49cef70ee645, and this round carries the
+  DETAIL the earlier records lack. Two `baseline-classify.mjs world` runs on a quiet machine
+  (load 0.35 over sixteen cores) both red on `11-worldmodel-khartoum-confluence` with the same
+  wording, while the other six landmarks pass in both — the rotation stands, and point 995,
+  which owns making these entries narrowable at all, now has a recorded measurement to narrow
+  this one by.
+  AND THE CHARGE DID NOT REACH THE RED, which is a second thing this point has to carry. The
+  WebGPU world run of 13.09. reported both this frame and the talus pair as UNACCOUNTED, and
+  the reason is structural rather than a mis-filing: the entry is scoped to the compatibility
+  feature level, and a run that records no level — or records `core` — matches no level-scoped
+  charge. Measured against the shipped ledger that day: `chargeFor` on this red answers point
+  627 at `compatibility` and NOTHING at `core` or at no level at all. So a known, owned,
+  reproducible red reads as unowned whenever the world suite does not record the level it drew
+  at, and `render-verify-guard` then blocks on a defect that is already filed. Whatever this
+  point decides about the jump, the world run has to record its feature level, or this entry
+  cannot account for the red it was written for.
+  FINAL STATE: the cause is NAMED with evidence — the jump to (-17.9, 25.9) not settling
+  before the shutter opens, a camera clamp at that latitude, or a real placement change —
+  and fixed at that cause. If it is timing, the frame waits on the STATE the jump reaches,
+  never on a wall-clock; a fixed sleep is not an answer here (CLAUDE.md §7.2). The charge
+  entry in `scripts/render-verify-charges.mjs` that currently accounts for this red goes
+  when the point is ticked.
+  VERIFIABLE: `world` green on BOTH backends, three runs each, the falls frame written and
+  showing the falls; and the deliberate regression (a jump that does not settle) must make
+  the check red again.
+  Criticality: medium — it blocks no player, but an unaccounted red on `main` blinds the
+  render gate for every later change.
+  Closed 17.12.2026 by 1673 as merged into point 514 (four-eyes triage, docs/triage-1673/union.json U6): Investigate Victoria Falls and other unsettled landmark jumps together, with separate cases for compatibility-lane wildlife readiness and MSAA console errors.
+
+- [x] 653. Every acceptance criterion's detail section is bound to the code it describes (user
+  11.08.2026: "Ja, natürlich teste ich von der Kommunikationsmechanik nur den aktuellen Stand.
+  Den habe ich ja selbst spezifiziert und dich bauen lassen und für den bauen wir bald die 0.3.
+  Bevor die gebaut wird, will ich ihn testen."). MEASURED: `docs/acceptance-criteria-detail.md` §7 still describes the OLD
+  placeholder — the village elder handing out a glossary and direction words, plus the §13.4
+  notice that the real mechanic is undecided, "do not build on them — and do not PROTECT them
+  either" — while the user's specified mechanic is built and deployed on `main`:
+  `src/communication/` with `lexicon`, `speaking`, `heard`, `speechLabel`, `speechTarget`,
+  `spokenGesture`, `drumMessage` and `chiefReply`, and the teaching adults and children of the
+  Bambara village. That section is the text a closing and a version tag read as PROOF, so a
+  stale one signs off a built mechanic as a placeholder and invites the next change to sacrifice
+  it. Nothing in the repository notices, because no rule ties the section to the code.
+  
+  FINAL STATE:
+  
+  1. Every numbered section of `docs/acceptance-criteria-detail.md` carries a machine-readable
+     header declaring the source paths it describes and the revision it was last checked
+     against — the same shape the graphics-detail doc and the retrospective already use
+     (`src/config/qualityDoc.test.ts`, `scripts/retro-currency-guard.mjs`).
+  2. A Vitest FAILS when code under a declared path has moved since that revision, naming the
+     section, the paths and the commits, so the section is re-read and re-stamped (or rewritten)
+     in the same commit as the code change.
+  3. A section that declares NO path fails as well: no silent exemption, and a criterion whose
+     subject genuinely has no code (e.g. build/lint hygiene) declares that explicitly instead.
+  4. §7 is the first section STAMPED under 1 to 3, and only stamped. NARROWED 20.08.2026:
+     the concrete REWRITE of §7, of its short form in `CLAUDE.md` §7.1 point 7 and of the
+     evidence chain in `docs/acceptance-evidence.md` §7 is struck from this point and is
+     owned by the document sweep (point 692), because the communication mechanic was rebuilt
+     on 13.08.2026 — text written here would describe the superseded mechanic a second time,
+     and the concrete wording may only be written against the landed rebuild. What stays with
+     the sweep travels with it: what is REALLY still open from `design.md` §13.4 (the
+     invented, researched language per region) stands as a clearly bounded remainder. This
+     point keeps the durable half — the binding of every criterion's detail section to the
+     code it describes, for all 32 — and stamps §7 once the sweep has left it correct.
+  
+  VERIFIABLE: Vitest against a fixture — a section whose paths moved after its stamp fails, one
+  whose paths did not passes, a pathless section fails, and a section naming a path that does
+  not exist fails loudly rather than passing vacuously. The real repository run is the gate; the
+  initial stamping pass is part of this point, so it lands green.
+  
+  Note the cost honestly: the path map is written once for all 32 criteria, and the mechanism
+  catches "the text is STALE", not "the text is WRONG" — a section rewritten carelessly still
+  passes. It would have caught this case, because `src/communication/` is young and the section
+  is old.
+  Closed 17.12.2026 by 1673 as obsolete (four-eyes triage, docs/triage-1673/union.json U17): Points 645 and 692 updated the communication specification. The remaining repository-wide revision gate conflicts with the current infrastructure freeze.
+
+- [x] 827. The firewall that cuts Sol off is the image's copy, and nothing compares it with the
+  repository (measured 22.08.2026, 01:57-02:05, after the user said the recurring Sol outage is
+  ours to fix rather than his). The container boots the INSTALLED firewall script at
+  `/usr/local/bin` (`postStartCommand`, `/workspace/.devcontainer/devcontainer.json:86`), and that
+  script is BAKED INTO THE IMAGE by the Dockerfile (line 154, from the read-only outer
+  `/workspace/.devcontainer` copy). The repository's own `.devcontainer/init-firewall.sh` is a
+  DIFFERENT file and is never executed. Diffed on the day, the installed copy is missing exactly
+  the hosts the repository added on 11.08.2026 after the previous outage — `auth.openai.com`,
+  `api.openai.com`, `chatgpt.com`, plus `us.aws.cdn.hf.co` and `cdn.jsdelivr.net` — and nothing
+  else differs. THAT IS THE WHOLE RECURRENCE: every container start rebuilds the ipset from the
+  stale copy without Sol's hosts, a session tops it up by hand with `scripts/firewall-allow.mjs`,
+  and the next VS Code restart throws the top-up away. The repository fix of 11.08. has therefore
+  never taken effect once.
+  WHAT ALREADY HAPPENED AND WHAT DID NOT: the live top-up ran, all three OpenAI hosts answer, and
+  `node scripts/review-sol.mjs --probe` passes, so Sol works in the container that measured this.
+  Installing the repository copy over the one at `/usr/local/bin` was refused by the main-write
+  fence (point 821's subject) because that window held no batch lock, so the executed script is
+  still the stale one and the NEXT RESTART BREAKS SOL AGAIN.
+  FINAL STATE: (1) the executed firewall script is RECONCILED with the repository's copy rather
+  than trusted — either the boot path runs the repository's file, or a session-start step installs
+  it when the two differ — so a rebuilt image cannot silently reintroduce an old allowlist; (2) the
+  drift is DETECTED AND NAMED, never silently repaired, because a divergence between the file we
+  edit and the file that runs is the class of defect that has now cost this project its authoring
+  lane twice; (3) the reconciliation can never seal the container: it installs, and where the
+  running ipset lacks hosts the installed script names, it tops up ADDITIVELY through
+  `scripts/firewall-allow.mjs` — never a flush.
+  VERIFIABLE without a restart: Vitest over the pure comparison — identical files reconcile to
+  nothing, a missing host is reported by name, an unreadable installed script fails soft — plus an
+  assertion that the additive top-up is the only repair the reconciliation performs.
+  NOTE FOR WHOEVER TAKES IT: the container has passwordless root (`sudo -n -l` reports NOPASSWD
+  ALL), so the install itself is one command; the work is the detection and the test, not the
+  privilege.
+  QUEUE RANK: behind point 174, at the end of the order. Reason: the machine filed this point
+  itself out of a drained finding, and the user ruled on 20.08.2026 that such a point does not
+  overtake the release. The outage it describes is covered in the meantime by the live top-up
+  (`scripts/firewall-allow.mjs`), which any session can repeat after a restart — that repair is
+  what this point removes the need for, not what it waits on.
+  Criticality: medium — it installs a file the container boots from, so its dangerous direction is
+  a firewall that seals the container; the additive top-up and the never-flush rule are what the
+  test pins.
+  Bundle: Session- & Repo-Hygiene.
+  Closed 17.12.2026 by 1673 as obsolete (four-eyes triage, docs/triage-1673/union.json U22): Point 658 moved dynamic startup DNS refresh to the checkout's domain list and added a reachability report, superseding image-copy reconciliation for this outage.
+
+- [x] 906. The delegated author's interim push cannot recover a branch it rewrote itself, and its
+  failure report names an undefined range. MEASURED 25.08.2026 on `feat/894-daemon-control-plane`,
+  during GPT-5.6 Sol's second review leg on point 894. The runner pushed two commits, then rewrote
+  that same history locally — the trees were byte-identical on both sides (`2a98e852…`), only the
+  parent chain differed. From that moment every interim push failed as `non-fast-forward … the tip
+  of your current branch is behind its remote counterpart`, and `scripts/author-sol.mjs` retried the
+  identical plain push for the remaining ten minutes of the run instead of reconciling. Two defects
+  sit on that path. First, the interim push has no lease-gated recovery, so a branch the runner
+  itself rewrote stays unpushable for the rest of the run and every later checkpoint is invisible on
+  the remote — the exact exposure behind the house rule that only what was pushed survives. Second,
+  the diagnostic that should name the unpushed commits printed `fatal: ambiguous argument
+  'undefined..undefined'`, so it built its rev range from two undefined variables and reported
+  nothing usable about what was at risk. The run's closing report then said `PUSH FAILED — the work
+  is committed but only local`, which is true of the local ref and misleading about the work: the
+  content was already on the remote. This is the same class as the 24.08.2026 entry in the
+  retrospective timeline, but that one ended at the misleading report; this one adds that the run
+  cannot get out of the state on its own. SEEN AGAIN 25.08.2026 on `feat/907-interpreter-stdin-write`:
+  the run pushed `669b14e8`/`1430a855`/`a5293c31`, then rewrote the same three commits locally as
+  `8e0a2341`/`c6988d8c`/`293ae43d` with a `Rescue:` body, and `git diff HEAD origin/…` was EMPTY —
+  identical trees, different parents. The closing report again said the work was local-only, and the
+  main session recovered it by resetting the local branch onto the remote tip it already matched.
+  A THIRD INSTANCE, measured 27.08.2026 01:15-01:19 on `feat/953-never-started-ci-red`: the
+  wrapper pushed the leg's two commits at 01:15:17, and at 01:18:49 the local branch carried two
+  commits with the same subjects, a byte-identical tree (`91fd8e7b…` on both sides) and different
+  SHAs, so the final push was rejected and the closing report again said the work was local-only.
+  The main session recovered the same way as on 25.08. — proving the trees identical, then resetting
+  onto the remote tip — which is a hand-measured escape, not a path, and the only push that would
+  have "worked" from that state is a force push over the wrapper's own publication.
+  FINAL STATE: the interim push reconciles a rewritten branch through the same lease-gated
+  compare-and-swap the wrapper already uses for checkpoints — a rejected push is re-observed, an
+  already-contained head is accepted, and a head that legitimately supersedes the remote is pushed
+  under a lease on the observed tip rather than retried bare; a remote that moved outside the local
+  history still refuses. The failure diagnostic names the actual commits at risk or says it could
+  not determine them, and never prints an undefined range.
+  VERIFIABLE: unit cases over the interim-push path — a runner that rewrites its own pushed history
+  reconciles and reports the checkpoint transferred; a genuinely unpushed head still reports failure;
+  a divergent remote still refuses; and the diagnostic on each of those three paths contains no
+  `undefined` and names either the commits or its own inability to name them.
+  Criticality: medium — it loses no work, but it blinds the remote for the rest of a run and its
+  report sends the reader looking for work that was never lost.
+  Bundle: Session- & Repo-Hygiene.
+  Closed 17.12.2026 by 1673 as merged into point 824 (four-eyes triage, docs/triage-1673/union.json U21): Exercise terminated-author recovery with both uncommitted changes and rewritten branch history.
+
+- [x] 926. The world suite's Victoria Falls frame misses its subject, and it has been red for
+  a while. MEASURED 26.08.2026 on `main` (f14cf8e9) with
+  `node scripts/verify/baseline-classify.mjs world --ref main`: the frame
+  `15-worldmodel-victoria-falls` fails with "its subject is not in the rendered picture: off
+  the left and bottom edge of the frame", red in BOTH baseline runs, and red again in the
+  point-595 proof run on its merge candidate. It is NOT point 595's: the landmark loop and the
+  check are byte-identical between `main` and that branch apart from the section wrapper's
+  indentation, so 595 neither caused the red nor tightened the check — it is only the run that
+  finally read it out loud.
+  IT IS NOT THE VICTORIA FALLS — IT IS THE LANDMARK LOOP. Measured the same night on the
+  WebGL 2 lane of the same tree: there Victoria Falls PASSES and
+  `11-worldmodel-khartoum-confluence` fails instead, with the identical symptom "off the left
+  and bottom edge of the frame". One frame out of the seven-landmark loop misses its subject on
+  every run, and WHICH one it is moves between the lanes. So the camera aim for any single
+  landmark is NOT the defect; the loop's staging is: `jump(lat, lon)` returns before the camera
+  has settled where the shutter then judges it, and whichever landmark the shutter catches
+  mid-flight is the one that reddens. A verdict reached by nudging one landmark's coordinates
+  until its check goes green would only move the red to the next frame, and that is exactly the
+  papering-over CLAUDE.md §7.2 forbids.
+  FIRST JOB is therefore to make `jump` wait on the state the shutter reads — the same class as
+  the point-489 blank picture and the point-375 shutter, one layer further out — rather than to
+  re-aim a camera.
+  THE FRAME IS ACCEPTANCE EVIDENCE for criterion 3 (world model) and 13 (real geodata), so a
+  frame the shutter refuses is a missing proof, not a cosmetic blemish.
+  VERIFIABLE: `npm test -- world` green whole-suite on WebGPU and WebGL 2 — all seven landmark
+  frames present in `verification/` with their subjects visibly in the picture, on BOTH lanes
+  and without a retry, since a red that moves between frames is precisely what a single green
+  run cannot rule out.
+  Criticality: medium — acceptance evidence is missing, but nothing in the game is broken by it.
+  Bundle: Testinfrastruktur.
+  Closed 17.12.2026 by 1673 as merged into point 514 (four-eyes triage, docs/triage-1673/union.json U6): Investigate Victoria Falls and other unsettled landmark jumps together, with separate cases for compatibility-lane wildlife readiness and MSAA console errors.
+
+- [x] 948. A red vitest type-check reached `main` and blocked every tier for every point (measured
+  26.08.2026, 17:39, on `main` fe9ee0dc). `tsc -p tsconfig.vitest.json` failed with three errors:
+  two implicit-any `.mjs` imports in `fableEscalationDoc.test.ts` and `fauna.test.ts`, and one
+  `FootPlantBodyPose` call missing `y`. The verify tier stops at `test-types`, so NO point could
+  reach its suites until 928faee1 repaired it. The repair is landed; the CLASS is not. The open
+  question is how the landing gates of the points that introduced those imports and that call
+  reported green — either they never ran the vitest tier, or the type-check was skipped for them.
+  FINAL STATE:
+  - THE GATE'S OWN RECORD ANSWERS IT. For each of the three offending commits it is established
+    from the recorded run whether `test-types` ran, was skipped, or was never reached, and the
+    finding names which of the three it was. A gate whose record cannot answer that question is
+    itself the defect.
+  - THE HOLE THAT LET IT THROUGH IS CLOSED, wherever the answer puts it: a tier that reports green
+    while `test-types` did not run, a landing that accepts such a record, or a skip path that no
+    longer has a reason to exist.
+  VERIFIABLE: Vitest over the tier's own reporting — a run in which `test-types` did not execute
+  cannot produce a green verdict, and the record it writes names the omission. Plus the historical
+  proof: the three commits are classified from their stored records, not from a re-run.
+  Criticality: high — it is a repository-wide stop, it hit every point at once, and the mechanism
+  that should have caught it reported green.
+  Bundle: Testinfrastruktur.
+  Closed 17.12.2026 by 1673 as merged into point 909 (four-eyes triage, docs/triage-1673/union.json U23): Give the existing test type check one routine gate and confirm how it classifies a known failing commit.
+
+- [x] 996. A result line arriving as malformed bytes is stored under a name the suite never
+  printed, and the record still reads complete. MEASURED 28.08.2026 by the twenty-seventh and
+  twenty-eighth cross-vendor rounds of point 734. The tap decodes byte writes through a
+  `StringDecoder` (`feedBytes` in `scripts/render-verify-recorder.mjs`), which substitutes U+FFFD
+  for any sequence it cannot read — there and then, not at `end()`. A `FAIL` or `ERR:` line
+  carrying such a sequence therefore reaches `record.reds` under an identity nothing can match a
+  charge or a closure to, while `truncated` stays unset and the run counts as a complete recording.
+  Point 734 marks the other half — the INCOMPLETE tail `end()` surfaces — because that one is
+  exact.
+  WHY IT IS ITS OWN POINT AND NOT A LINE IN 734: marking this needs telling a SUBSTITUTED U+FFFD
+  from one the suite legitimately printed. Round 27 counted substitutions against the EF BF BD the
+  decoded window itself carried, and round 28 measured what that costs — a legitimate U+FFFD split
+  across two decode windows or two writes is emitted in the later piece, whose bytes no longer
+  carry the sequence, so the count reports a substitution that never happened and calls a sound run
+  INCOMPLETE. A false truncation blocks the render set, which is the failure point 734 exists to
+  end, so the marking was withdrawn and the reason pinned by a Vitest case.
+  FINAL STATE: the tap can say whether a decode really substituted — a fatal `TextDecoder` in
+  streaming mode, a decoder that reports it, or a per-stream accounting that survives a split — and
+  a result line that was substituted marks the run as an incomplete recording, while a line that
+  merely PRINTS U+FFFD marks nothing.
+  VERIFIABLE: Vitest over the real tap — malformed bytes inside a result line set `droppedLines`,
+  a legitimate U+FFFD split across two writes does not, and neither does one delivered whole.
+  Criticality: low — it needs a suite to emit malformed UTF-8, which none has; it is filed because
+  the silent rename is exactly what point 734 forbids everywhere else.
+  Bundle: Session- & Repo-Hygiene.
+  Closed 17.12.2026 by 1673 as merged into point 991 (four-eyes triage, docs/triage-1673/union.json U28): Give each run a distinct receipt identity and handle malformed result records at ingestion.
+
+- [x] 1009. The benchmark run borrows the world and never gives it back, and it leaves `Math.random`
+  replaced (measured 29.08.2026 in the LARGE run on `feat/687-roam-bound-fixes`, WebGL 2, then
+  classified against the merge-base `4acf6039abe0`: all six checks are already red on `main`, so
+  this is not the branch's).
+  Six checks of `scripts/verify/benchmark.mjs` fail on every run and NOTHING owns them: no open
+  point names them and `scripts/render-verify-charges.mjs` carries no `benchmark` entry at all. A
+  red with no owner is exactly what CLAUDE.md §7.2 forbids — it rides along in every LARGE run and
+  trains the reader to skip it.
+  WHAT IS MEASURED: `restored: ssaoEnabled — false -> true`, `restored: travelZoom — 1.5 -> 0.5`,
+  `restored: travelSpeed — 7.25 -> 5.6`, `restored: seed — 18900701 -> 42`, `restored: day — 181 ->
+  0`, and `Math.random is the original function again`. The F8 measurement run BORROWS the world to
+  make its rows comparable — it pins a seed and a day, fixes the travel zoom and speed, forces the
+  SSAO switch, and replaces `Math.random` so the same frame is drawn twice the same way — and it
+  returns none of it. The last one is the one that spreads: a session that has pressed F8 keeps a
+  patched `Math.random` for the rest of its life, so every later check and every later minute of
+  play draws from the benchmark's generator rather than the game's, and a world at seed 42 on day 0
+  is not the world the player stood in before pressing the key. The two WebGPU timestamp rows fail
+  on the baseline in the same run and belong to the same lane.
+  FINAL STATE: the benchmark restores every value it changed — the five settings by name and
+  `Math.random` by identity — whatever exit path it takes, including a throw and an early abort,
+  because a measurement that can poison the session it ran in is worse than no measurement. What it
+  borrowed is recorded in one place rather than assumed at each call site, so a value added to the
+  run cannot be forgotten on the way back. If a value genuinely CANNOT be restored, the run says so
+  by name and the check asserts that named exception rather than passing silently.
+  VERIFIABLE: the six named checks go green in the `benchmark` suite on both backends; a Vitest
+  case that a benchmark run which throws mid-way still restores every borrowed value and the
+  original `Math.random`; and a case that adding a borrowed value without registering it fails,
+  so the next one cannot be forgotten the same way.
+  Criticality: medium — it loses no code and no save, but it silently changes the world and the
+  random source of any session that measured itself, and it has stood unowned in every LARGE run.
+  ALSO MEASURED 19.11.2026 (main ae28726, WebGL 2): the world behind the finished benchmark dialog
+  renders black in `verification/136-benchmark-report.png` (WebGPU shows the street); likely the same
+  unreturned world — the fix's WebGL 2 frame must show the scene again, else file it separately.
+  Bundle: Session- & Repo-Hygiene.
+  Closed 17.12.2026 by 1673 as obsolete (four-eyes triage, docs/triage-1673/union.json U29): Point 1658 and benchmarkRun's tested finally path restore borrowed game and renderer state and the original Math.random after failure, superseding 1009 and 1565.
+
+- [x] 1011. The WebGPU compatibility lane throws five console errors in every run that no charge
+  names (measured 29.08.2026 in the LARGE run on `feat/687-roam-bound-fixes`, WebGPU,
+  recorded featureLevel=compatibility, twice in the same run).
+  `scripts/verify/settings.mjs` records two console pseudo-checks that `scripts/render-verify-charges.mjs`
+  does not match: `THREE.WebGPURenderer: Async render pipeline creation failed
+  (renderPipeline_ShadowMaterial_1867 / _1868, renderPipeline_MeshStandardMaterial_25 / _1005,
+  renderPipeline_MeshStandardNodeMaterial_999 / _1006, renderPipeline_RenderPipeline_9350):
+  [Invalid TextureView] is invalid due to a previous error` and `Uncaptured WebGPU
+  GPUValidationError: [Invalid CommandBuffer from CommandEncoder "renderContext_11/_14/_32/_42"]
+  is invalid due to a previous error`.
+  A CAUSE IS SUSPECTED AND NOT ESTABLISHED — and the difference is the whole of this point.
+  Point 514 §5 describes a root that would explain these: on the compatibility lane the MSAA
+  fallback cannot exist, `RGBA16Float does not support multisampling` arrives as an uncaptured
+  GPUValidationError, and its own `why` already lists "the invalid msaa-texture/view/command-buffer
+  and async-pipeline errors" as that cascade. But NOTHING IN THE RECORD TIES THESE TWO TEXTS TO
+  THAT ROOT: a charge reads one red and never the run around it, so the connection is a reading,
+  not a measurement. What IS measured is only this: two compatibility-level WebGPU runs of
+  29.08.2026 emitted both texts, and 514's four `match` patterns cover only `RGBA16Float ... does not sup`, `[Invalid Texture "output-msaa"]`,
+  `[Invalid Texture "normal-msaa"]` and `[Invalid TextureView] is invalid due to a previous error`.
+  The two texts above begin differently, so the anchored patterns never reach them and the same
+  measured lane fault blocks the gate through a third door.
+  FINAL STATE: every console error of this cascade that the compatibility lane emits is either
+  matched by a charge scoped exactly as its siblings are — `suite: 'settings'`, `backend: 'webgpu'`,
+  `featureLevel: 'compatibility'`, `kind: 'console'` — or the lane records the MSAA family as
+  UNAVAILABLE rather than red, which is the decision point 514 owes anyway. Scope stays narrow on
+  purpose: on a CORE adapter, the one the player runs, each of these stays a real red.
+  A CHARGE WAS WRITTEN FOR THIS AND WITHDRAWN, 30.08.2026 — read this before writing another.
+  Two cross-vendor rounds (GPT-5.6 Sol, effort high) returned do-not-merge on every pattern tried,
+  and the second one named why the family cannot be charged from the record as it stands:
+  - The stored console NAME is normalised to 120 characters. For the longest object measured,
+    `renderPipeline_MeshStandardNodeMaterial_1006`, the cut lands at `[Invalid Tex` — BEFORE the
+    cascade's own marker, `is invalid due to a previous error`. So the name can carry the prefix
+    and the downstream object's first letters, and nothing that establishes the root.
+  - The untruncated DETAIL does carry the whole sentence, but these seven texts share ONE derived
+    key while naming SEVEN different pipeline objects, so the recorder marks the detail VARIED and
+    refuses any `detailMatch` against it. That safeguard is working, not failing.
+  Every pattern that still matched the measured reds therefore also matched an unrelated pipeline
+  or command-buffer failure on the same lane — which is the one property a charge must never have.
+  FILING THIS POINT IS THE DISPOSITION; an over-broad charge would not be one. The reds stay REAL
+  REDS and the render gate stays blocked on them until this point or point 990 lands, and 990 is
+  the one that would make a charge writable at all: it owns letting an entry declare the ROOT its
+  downstream sentence depends on. This point should be worked AFTER 990 for that reason.
+  VERIFIABLE: the `settings` suite's recorded console reds on a compatibility-level WebGPU run are
+  all accounted for by `node scripts/render-verify-guard.mjs --status`; and a Vitest case in
+  `render-verify-core.test.mjs` that whatever mechanism closes them matches the measured text and
+  does NOT match the same wording without the cascade's signature.
+  Criticality: medium — it loses nothing and the cause is known, but a red nobody owns teaches the
+  reader to skip the whole report, which is the habit every charge in that table exists to prevent.
+  Bundle: Session- & Repo-Hygiene.
+  Closed 17.12.2026 by 1673 as merged into point 514 (four-eyes triage, docs/triage-1673/union.json U6): Investigate Victoria Falls and other unsettled landmark jumps together, with separate cases for compatibility-lane wildlife readiness and MSAA console errors.
+
+- [x] 1046. The children's bank round hardly ever carries anyone past the middle of the
+  stretch (measured 02.09.2026 while answering the cross-vendor findings of point 688).
+  The replay in `tagShuffle.test.ts` used to walk adult bodies to the water's FOOT, which
+  stands on the children's own stage — a place the shipped scene pointedly refuses as a
+  stroll target. A grown man crossing the round shoves children over the middle of the
+  stretch, and a good share of the "the stretch was run" events were his doing. With the
+  replay driving the shipped choreography instead, measured at `12b17c25a`, the event is
+  rare: bambara-village@42 needs 1711 s of play and 13 runs before its first crossing;
+  the other three cases fall at 175 s, 290 s and 358 s. The middle of the stretch is
+  exactly where the browser section plants the traveller, so "the children run PAST him"
+  is a thing the player rarely gets to see at all.
+  Final state:
+  - A round that reaches its stage ends at a rock often enough that a watching player sees
+    the stretch actually run, rather than a chase that peters out in a tag short of it.
+  - The number that says so is measured and stated, not assumed: the replay's first
+    crossing falls inside a window a player would plausibly watch.
+  Test: Vitest over the bank round — the first run-phase crossing of the stretch's middle
+  falls within the stated window at every swept village and seed.
+  Criticality: medium — the round is the whole of what the children teach, and its most
+  legible moment is the one that hardly happens.
+  Refs: src/scenes/place/bankGame.ts, src/scenes/place/tagShuffle.test.ts (the bank-round
+  replay and `BANK_ROUND_WINDOW`)
+  Bundle: Dorfleben.
+  Closed 17.12.2026 by 1673 as merged into point 698 (four-eyes triage, docs/triage-1673/union.json U19): Use timed bank-round replays to verify crossings through the middle and catcher regrouping before a charge.
+
+- [x] 1102. The drum picture is aimed by stopwatch and fires after the message has ended.
+  MEASURED 11.09.2026 on a quiet machine, during point 1086's covering WebGL 2 picture run:
+  `polish --section=chief-to-drummer` failed with "the drums were still speaking when the
+  picture was taken — the message had already ended at the shutter", then passed on the
+  retry. That pair is the signature this house already refuses to read as luck: a run that
+  passes the second time is recorded SUSPECT and covers no backend, so one timing race costs
+  a whole 56-minute pass. It is the first time this check has ever failed in the kept logs.
+  IT IS THE SAME SHAPE AS POINT 521, MIRRORED. 521 shoots too EARLY — a fixed wait after a
+  jump, and on a slow frame the camera has not arrived. This one shoots too LATE: the check
+  wants the drums mid-message and the message is already over when the frame is taken. Both
+  are a stopwatch standing in for a state nobody asked about.
+  Final state:
+  - The chief-to-drummer frame is taken when the drum message is PROVABLY still running —
+    the suite waits on the speaking state the game already holds, not on a duration, and the
+    check names that state in its failure text so the next reader is not guessing.
+  - If the window is genuinely short, the suite says so where it matters: either it sizes its
+    wait so both a fast and a slow frame land inside the message, or the check declares itself
+    NON-PREDICTIVE for the narrow rung (`nonPredictive(...)`, point 1086), which the ladder
+    then never credits.
+  - No retry is used as the fix. The pass must be green on the FIRST attempt, because the
+    second attempt is what makes the whole run suspect.
+  Test. Vitest over the pure half: a window whose message has ended fails, one that is still
+  running passes, and a declared non-predictive check never satisfies the ladder. Browser:
+  `npm test -- polish --section=chief-to-drummer` green on the first attempt on both lanes.
+  Refs: scripts/verify/polish.mjs (section `chief-to-drummer`), scripts/verify/sections.mjs,
+  points 521, 640, 1086.
+  Criticality: medium — it reddens no product code, but each occurrence burns a full covering
+  pass and produces a SUSPECT record that covers no backend, which is how a finished point
+  waits an extra hour.
+  Bundle: Testinfrastruktur.
+  Closed 17.12.2026 by 1673 as merged into point 200 (four-eyes triage, docs/triage-1673/union.json U2): Replace load-sensitive timing with checks of simulation or scene state. Preserve the dressing-growth assertion and run the affected sections.
+
+- [x] 1115. Repair pre-existing enrichments check: the streamed dressing does not grow over
+  a session at a fixed anchor (filed automatically by a LARGE run on 12.09.2026 under point
+  1089's ownership rule; the user ordered these three reds filed at once on 10.09.2026).
+  Streamed dressing stays bounded over a session at a fixed anchor as required by point 278.
+  Diagnose and repair the recurring dressing-growth failure without weakening the
+  bounded-growth check; add regression coverage. Prove enrichments --section=dressing-growth,
+  then the full enrichments suite on the affected backend.
+  Observed 10.09.2026: this red held point 1065 across 23 full LARGE runs without ever
+  touching its change. This point owns it.
+  Refs: scripts/verify/enrichments.mjs, point 1089, point 1065, point 278.
+  Bundle: Testinfrastruktur.
+  Closed 17.12.2026 by 1673 as merged into point 200 (four-eyes triage, docs/triage-1673/union.json U2): Replace load-sensitive timing with checks of simulation or scene state. Preserve the dressing-growth assertion and run the affected sections.
+
+- [x] 1123. When the batch owner dies mid-verification its run keeps going and nobody harvests the
+  receipt (measured 14.09.2026).
+  When the batch owner dies mid-verification, its run keeps going and NOBODY
+  harvests the receipt. Close that gap.
+
+  Measured 14.09.2026: owner 65f2ab12 (pid 739806) went `pid-dead` between
+  10:07:31 and 10:12:35 with its two-backend LARGE for point 1056 still running.
+  The successor took the lock and found run-all.mjs (pids 744989/745004) and a
+  chrome-headless burning CPU in .claude/worktrees/point-1056, all green so far,
+  with no process left that was waiting on the log.
+
+  Two defects, one point:
+
+  1. NO HARVESTER. A run whose waiter died is invisible: nothing declares the
+     wait, nothing reads the receipt, nothing charges a red to its point. The
+     next owner has to notice the stray processes by hand (`ps` for run-all.mjs
+     plus chrome-headless) to even learn a run exists. Make the successor ADOPT a
+     live run it finds — the wait-lease already models "this run belongs to a
+     session", so the reconciliation that names a missing worker should also name
+     an ownerless RUN and re-attach a waiter to it.
+
+  2. THE CLAIM PATH PROMISES SOMETHING IT DOES NOT DELIVER. The text printed by
+     `scripts/batch-claim.mjs` says the owner "releases the lock at the first
+     CLEAN moment — never mid-merge, never with a delegated agent still building
+     or a verification running, so nothing it is doing gets cut in half". Here
+     the lock came free by `pid-dead` with a verification running, and the
+     ledger records no `handover` and no boundary row for that session. Either
+     make the wording conditional on an actual clean release, or say plainly that
+     a dead owner frees the lock in whatever state it was in. The operator plans
+     around that sentence — the successor nearly committed to main on the
+     strength of it, which would have killed the orphaned LARGE at its unit stage
+     for the third time (01.09., 08.09., see the quiet-machine memory).
+
+  3. A KILLED RUN AND A SELF-EXIT LOOK THE SAME IN THE RECORD. Measured
+     14.09.2026 on the aborted LARGE of point 1056
+     (local/verify-logs/2026-09-14T07-41-21-135-large.log, 09:41-12:20): it stops
+     inside the automatic baseline classification before its fourth red suite and
+     never prints its own closing line. The receipt says exit 1, which proves
+     nothing - `scripts/verify/run-logged.mjs` flattens a signalled child to
+     `code === null ? 1 : code`, and the only place that names the signal is the
+     digest field `command: <cmd> (killed by SIGxxx)`, which goes to the
+     orderer's terminal and NOT into the `.run.json` record. Once the waiting
+     session is gone, kill and self-exit can no longer be told apart - so the six
+     red suites of that run cannot be classified at all, and each of them costs
+     the next session a re-run to rule out. Cheap remedy: write the signal (or
+     `exitedNormally`) into the record, not only into the digest.
+
+  4. A RUN ON A FEATURE BRANCH CAN NEVER BE HANDED OVER. Measured 14.09.2026 at
+     the context watermark, with the two-backend LARGE for point 1056 running:
+     `scripts/batch-in-flight-core.mjs` tests a declared run with
+     `sameHead(run.head, headNow)`, where `headNow` is the MAIN tree's HEAD while
+     the run carries the HEAD of the worktree it runs in. The two agree only when
+     main and the branch stand on the same commit — that is, essentially never
+     while a point is in progress. The handover is refused with "its run covers
+     HEAD <branch>, not the <main> being handed over" however well the run is
+     evidenced, and none of the four offered ways out applies: a test run has no
+     CHECKPOINT, RE-DECLARE with `--branch`/`--worktree` does not touch the
+     comparison, ABANDON throws away hours of machine, and DRAIN forces the
+     session to keep running above the watermark — which is exactly what the
+     watermark exists to prevent. So the two guards contradict each other by
+     construction. Cheap remedy: compare against the HEAD of the worktree the run
+     runs in (or the branch the declaration names), not against the main HEAD.
+  Criticality: high — a real blockade with a measured cost, plus a false-approval risk: the claim text
+  promises a clean release that a pid-dead owner does not deliver.
+  Refs: scripts/batch-claim.mjs, scripts/batch-in-flight.mjs, scripts/verify/run-wait.mjs,
+  scripts/verify/run-all.mjs, scripts/verify/run-logged.mjs
+  Bundle: Session- & Repo-Hygiene
+  Closed 17.12.2026 by 1673 as merged into point 1074 (four-eyes triage, docs/triage-1673/union.json U34): Prove a long run survives owner exit, is adopted, shows on the board and yields a receipt.
+
+- [x] 1171. A bank-game unit test runs into its 20-second timeout on CI and blocks every main
+  push (measured 21.09.2026 while landing the charge for point 1068's WebGPU sighting).
+  WHAT FAILED: CI run 35580966090 for `origin/main` 54033d9f0 concluded "failure" on the
+  `fast` job's unit stage — `src/scenes/place/bankGame.test.ts:1229`, "offers every play-rock
+  ROCK with a solved touch at the speaker`s own spot over a Bambara cycle", `Error: Test timed
+  out in 20000ms`. Everything else was green: 511 of 512 test files, 16,147 tests, 11 skipped.
+  The whole unit layer took 1148 s there.
+  THAT IT IS NOT THE COMMIT'S CONTENT IS MEASURED, NOT ASSUMED. The branch commit eaa481567,
+  which contains 54033d9f0 in full, ran the SAME workflow one minute later and went GREEN. The
+  red commit itself touches `scripts/render-verify-charges.mjs`, its test and `TASKS.md` — not
+  one line of `bankGame`. So the red is a property of the run, not of the diff under it.
+  WHAT IT COSTS, and why this is a point rather than a backlog line: `ci-status-guard` blocks
+  every turn until a fixing push, so an unowned red on main stops the whole batch. It stopped
+  this one.
+  WHAT IS NOT MEASURED, named rather than assumed: how close the test runs to its 20 s on a
+  quiet local machine; whether CI exceeds it reproducibly or only under load; and whether the
+  combinatorial breadth of the case ("every play-rock", a whole Bambara cycle) is what makes it
+  the one case in the layer that can hit a per-test bound.
+  Final state: the test's cost is measured on a quiet host and on CI, and EITHER the case is
+  made cheap enough to sit well inside the bound, OR the bound is raised for it with the
+  measurement that justifies the number. A raised bound with no measurement behind it does not
+  close this point.
+  Test: `npx vitest run src/scenes/place/bankGame.test.ts` timed on a quiet host, the figure
+  printed; then the same case green over three consecutive CI runs.
+  Criticality: medium — no player loses anything, but it blocks the push gate every batch pays
+  at, and an unowned red on main is exactly what the red policy forbids.
+  Refs: src/scenes/place/bankGame.test.ts:1229, src/scenes/place/bankGame.ts, CI run
+  35580966090
+  Bundle: Session- & Repo-Hygiene.
+  Closed 17.12.2026 by 1673 as merged into point 1111 (four-eyes triage, docs/triage-1673/union.json U35): Measure the unit gate under load, fixture the live-history cases and diagnose the place-scene cases separately in the same pass.
+
+- [x] 1175. A children's frame can pass green with no child in it: the shutter tests projection,
+  the vantage tests a circle (measured 21.09.2026 while landing point 690).
+  Bundle: Testinfrastruktur
+  MEASURED STATE. `polish --section=children-motion` photographs the children of every staged
+  settlement, and in `cairo` it returned GREEN six times with pictures holding one distant child,
+  then none at all — while both guards said the subject was there. Neither guard is wrong about
+  what it asks; they simply do not ask about occlusion:
+  - the SHUTTER (point 375) refuses a frame whose declared subject does not PROJECT into the
+    picture. A body standing behind a warehouse projects perfectly.
+  - the VANTAGE search models every solid as a CIRCLE and tests the sightline against it. A port
+    warehouse is a box collider; approximated by the circle through its corners it is too round
+    at the faces and too fat at the corners, and the search reads a child behind a long wall as
+    visible.
+  The village never showed it because a village quarter is 13 m across with round huts in it, so
+  the circle model is close to the truth and the group is always near its own centre. A port's
+  children's quarter is 9.5 m in radius inside a settlement of 40 m, its buildings are boxes, and
+  the group scatters — the two approximations meet their worst case together.
+  WHY IT MATTERS BEYOND THE PICTURE: a green run whose frame does not contain its subject is the
+  exact failure `CLAUDE.md` §7.2 exists against, and it is silent. Every settlement this check is
+  ever extended to inherits it.
+  Final state: the frame is refused unless a CHILD IS REALLY DRAWN in it, decided by the renderer
+  rather than by a geometric model of the settlement — the scene's own occlusion answer for the
+  declared child, not a circle the suite keeps its own copy of. A frame the game cannot supply is
+  a red with the settlement named, never a green with a wall in it.
+  Test: the check reds on a staged standpoint whose child is behind a building and passes on one
+  whose child is in the open, both asserted in the same run, so the repair cannot be read off a
+  lucky layout.
+  Criticality: medium — no player impact; it costs every settlement's children's frame its
+  meaning, and it does so silently, which is worse than a red.
+  Refs: `scripts/verify/polish.mjs` (`__pickChildVantage`, the `children-motion` frame),
+  the shutter's subject check (point 375). Sibling of the frame-aim points 1121 and 1125.
+  Closed 17.12.2026 by 1673 as merged into point 563 (four-eyes triage, docs/triage-1673/union.json U9): Verify that the children checks prove a drawn and readable subject, including the pinned world and full-pass framing.
+
+- [x] 1177. Every full polish run is recorded as died of an uncaught exception after its own
+  report, so no full polish pass has counted as a covering picture run since 21.09.2026 (owner
+  finding 22.09.2026, while landing 1157).
+  Bundle: Testinfrastruktur
+  MEASURED in `.claude/render-verify-state.json`: the six full polish runs recorded since
+  21.09.2026 15:43Z — 6c778f8 and 46c7120 on `main` (WebGPU and WebGL 2), 4fa7427, 9259d6d,
+  3a82cc1 and 02eec84 on `feat/1157-weaver-loom` — all carry `crashed: true`,
+  `crashSource: uncaught-exception`, `terminalVerdict: false`, although every one of them printed
+  its own terminal line (`FAIL polish 234 pass, 1 fail` and the like) and its reds were classified
+  against the charges. A `--section` run of the same suite never carries the marker. The recorder
+  (`scripts/render-verify-recorder.mjs`, `uncaughtExceptionMonitor`) is doing what it says: Node
+  really printed an uncaught exception in the polish process, after the report — but NOTHING
+  KEEPS THAT EXCEPTION: the kept log (`local/verify-logs/*.log`) holds the runner's summary lines
+  only, `.log.progress` is empty, and the suite's own stdout/stderr is not written anywhere. So the
+  cause cannot be read from any run that has happened, and `render-verify-guard` refuses every
+  full run as "incomplete — no charge may be accepted", which makes its covering-run demand
+  unsatisfiable through polish.
+  Final state: the exception is FOUND AND FIXED — the most likely seat is a section's teardown or
+  a top-level `await` that rejects after the terminal reporter has printed (a Playwright timeout
+  in a `finally`, or a dangling wait on a page already closed) — and, independently of the
+  fix, the runner KEEPS the child's stderr tail (the last 200 lines) beside the log, so the
+  next crash of this kind names itself. A full polish run then records `crashed: false` with a
+  terminal verdict, and a charged red counts as accounted for.
+  Test: a unit test on the recorder proves that a suite which prints its terminal line and then
+  rejects a top-level promise is recorded with the exception text kept; and one full polish pass
+  on WebGPU recorded without the crash marker is the evidence for the fix.
+  Criticality: high — no player impact, but every picture proof of a landed point is silently
+  refused, so the render guard either blocks every landing or is deferred around, which is the
+  false-approval path CLAUDE.md §2 names.
+  Refs: `scripts/render-verify-recorder.mjs` (armed.uncaught, line ~737), `scripts/verify/run-logged.mjs`,
+  `scripts/verify/polish.mjs`, the six run records above; deferred around once on 22.09.2026 for
+  point 1157 (`render-verify-guard --defer`).
+  Further evidence (finding 26.10.2026): five polish-villagers runs on feat/1415 d3201e61c/e8e50941d (WebGPU 05:00, 05:22, 07:24; WebGL 2 08:24, 08:41) ended crashSource uncaught-exception after 0-38 screenshots, each log stopping at '# → polish-villagers running' with no thrown message kept.
+  Closed 17.12.2026 by 1673 as merged into point 1044 (four-eyes triage, docs/triage-1673/union.json U33): Finish crash evidence at the recorder and guard boundary, including the frame-subject cause and the later thematic-suite crashes. Reuse the runner's raw logs.
+
+- [x] 1192. A verification run that ran no suite is RED, never GREEN.
+  PROBLEM. `npm test -- 'polish --section=village-loom'` (the suite and flag as ONE argument,
+  as an unsplit zsh variable passes them) printed `ALL GREEN — 0 suites run` and a GREEN
+  receipt with `suites: (none recorded)`, frames 0/0 (23.09.2026, 1174 worktree,
+  `local/verify-logs/2026-09-23T05-51-19-866-polish_--section_village-loom.log`). Such a
+  receipt can stand in for a ladder rung or a point's suite evidence: a false approval.
+  FINAL STATE: `scripts/verify/run-all.mjs` exits non-zero with a named cause when the
+  selected suite list is empty or an argument names no known suite; the receipt says RED.
+  A unit test calls the real selection with an unknown/merged argument and asserts the red.
+  Criticality: medium — permits a false approval (CLAUDE.md §2 finding intake).
+  Refs: scripts/verify/run-all.mjs:717, scripts/verify/tiers.mjs (`parseArgs`, `suitesFor`).
+  Bundle: Modell & Wächter
+  Closed 17.12.2026 by 1673 as merged into point 622 (four-eyes triage, docs/triage-1673/union.json U15): Handle help and invalid selections before boot, and fail a run that selects zero suites.
+
+- [x] 1197. The loom reads from the plaza in the eight village plans point 1191 left far.
+  (Drained from the findings carrier, 23.09.2026; follow-up of point 1191.)
+  Bundle: Dorfleben
+  PROBLEM, measured 23.09.2026 on main after point 1191 with `buildLayout` over the loom.test.ts
+  seeds (7, 42, 1337, 394349866, 1838110026): `loom-unseen-from-plaza` still fires for
+  swahili-village at 7/1337/394349866/1838110026, tuareg-village at 1337/1838110026,
+  hausa-village at 1838110026 and san-village at 394349866 (53 of 115 pairs on fd009039b, 8 now).
+  Separately, the shipped Bambara plan's station stands 16.4 m from the nearest plaza stand,
+  over the point's "~15 m", and bambara-village@42 keeps its 28.8 m seat because its plan
+  cannot spare a compound (three enclosures is the floor). Traced on Bambara: west of the
+  plaza the water head's talk separation, east the children's, north the 4 m inland slack
+  leave no free ground within reach; the swahili coastrow has no household that may give way.
+  FINAL STATE: none of these pairs fires the assert, the seat stays within 17 m of a stand,
+  and the plan floors of point 1191 (compounds, dwellings, ksar block, dressing) still hold —
+  the likely lever is a compound shifting outward on its ring rather than being left unbuilt.
+  Criticality: medium. Test: Vitest over the five seeds; `polish --section=village-loom`.
+  Refs: src/scenes/place/layout.ts (displacedBy, affordable, topUpCompounds),
+  src/scenes/place/loom.ts (placeLoom passes), point 1191
+  Closed 17.12.2026 by 1673 as merged into point 1187 (four-eyes triage, docs/triage-1673/union.json U41): Cover the parked loom's hand, plaza scale and river checks together and preserve 1300's mute-shore case in the same villager run.
+
+- [x] 1203. The voice suite reds on a network hiccup at huggingface.co.
+  PROBLEM, measured 23.09.2026 on feat/1174 e5b3b6407, webgl/voice: `TTS assets recorded into
+  the local cache` (scripts/verify/voice.mjs) failed with 12 assets served and one
+  `fetchErrors` entry — `voices/bm_george.bin` from huggingface.co, "fetch failed". The check
+  treats any fetch error as a product red, so an external network transient blocks the render
+  gate until someone charges it by hand.
+  FINAL STATE: a fetch error that is a network failure of the external model host (no HTTP
+  status) is reported as an ENVIRONMENT transient — the check fails soft with that label and the
+  run is not counted as a product red — while an HTTP error status or zero assets recorded stays
+  a hard red. CLAUDE.md §7.2 ("fail soft for environment/staging transients") is the rule.
+  Criticality: low — no player impact; it unblocks the gate from outside noise.
+  Test: `npm test -- voice` on WebGL 2 with the host reachable (green) and with a blocked host
+  route for one voice file (soft, labelled); a Vitest case if the classification is a pure helper.
+  Refs: scripts/verify/voice.mjs, scripts/render-verify-charges.mjs.
+  Bundle: Testinfrastruktur
+  Closed 17.12.2026 by 1673 as merged into point 951 (four-eyes triage, docs/triage-1673/union.json U27): Verify complete-cache operation and classify CDN failures consistently across Kokoro-dependent suites.
+
+- [x] 1223. The WebGPU polish suite finishes inside its wall timeout.
+  PROBLEM, measured 27.09.2026 in the closing LARGE on main 4f6c83e: polish was KILLED after the
+  45-minute wall timeout on WebGPU; the WebGL 2 pass of the same run finished (its reds charged to
+  1197 and 1202). No open point carries this red, and the kill hides every WebGPU polish result.
+  FINAL STATE: it is measured whether the suite hangs or is slow; a hang is fixed, a genuine slow
+  run is split or given a justified timeout; polish reports PASS/FAIL lines on WebGPU.
+  Criticality: high — the largest picture suite yields no WebGPU evidence.
+  Test: polish on WebGPU ends with its PASS/FAIL line inside the timeout.
+  Refs: scripts/verify/polish.mjs, VERIFY_SUITE_TIMEOUT_MS.
+  Bundle: Testinfrastruktur.
+  Closed 17.12.2026 by 1673 as obsolete (four-eyes triage, docs/triage-1673/union.json U43): Point 1129 split the monolithic polish suite. The current thematic timeout failures have their own points.
+
+- [x] 1224. The Victoria Falls enrichment frame shows its subject on WebGPU.
+  PROBLEM, measured 27.09.2026 in the closing LARGE on main 4f6c83e (WebGPU pass): enrichments
+  45 pass, 1 fail — frame `72-water-victoria-falls`: its subject is not in the rendered picture
+  (off the left and bottom edge of the frame). No open point carries this red.
+  FINAL STATE: the frame's camera frames the falls on both backends, or the subject declaration is
+  corrected to what a player sees there.
+  Criticality: medium — a water-realism evidence frame (§7.1 pt 21) is missing its subject.
+  Test: enrichments green on both backends; picture check of the frame.
+  Refs: scripts/verify/enrichments.mjs, the Victoria Falls water scene.
+  Bundle: Testinfrastruktur.
+  Closed 17.12.2026 by 1673 as merged into point 514 (four-eyes triage, docs/triage-1673/union.json U6): Investigate Victoria Falls and other unsettled landmark jumps together, with separate cases for compatibility-lane wildlife readiness and MSAA console errors.
+
+- [x] 1225. The place-scene unit tests pass in a full unit run under load.
+  PROBLEM, measured 27.09.2026 by the closing cleanup's chunk authors (branches feat/633-cleanup-c01
+  77fae9a1b, -c02 f77a6e33a, -c03 06843b44a, none touching src/): the full `npm run test:unit`
+  went red on 20-second timeouts in src/scenes/place/layout.test.ts (3 tests) and bankGame.test.ts
+  ("calls ROCK once with nobody arriving…") at machine load ~10-12; alone both files pass (669/669),
+  and bankGame failed 1 of 3 isolated runs. The mandatory unit gate turns red at random.
+  FINAL STATE: the cause is measured (slow setup, real-timer wait, or order dependence) and fixed so
+  both files pass inside their timeout in a full run under parallel load; bankGame is deterministic.
+  Criticality: medium — a random red blocks landings and invites a retry, which covers nothing.
+  Test: three consecutive full unit runs with both files green; bankGame alone 10/10.
+  Refs: src/scenes/place/layout.test.ts, src/scenes/place/bankGame.test.ts.
+  Bundle: Testinfrastruktur.
+  Closed 17.12.2026 by 1673 as merged into point 1111 (four-eyes triage, docs/triage-1673/union.json U35): Measure the unit gate under load, fixture the live-history cases and diagnose the place-scene cases separately in the same pass.
+
+- [x] 1244. 648-village-children misses its subject off the bottom edge only inside a whole polish pass
+  Split out of point 1145. MEASURED 22.09.2026 at e1b7d1561: a whole `polish` pass on WebGL 2 refused
+  `648-village-children` off the BOTTOM edge twice in a row, while `polish --section=children-tag`
+  passed 16/16 on the same tree and on `main` 86c4babaf; the same wording appeared in a whole WebGPU
+  pass at 9259d6dd8. So an earlier polish section leaves the children or the camera displaced. Since
+  point 1145 the miss is one failed check, not a dead pass.
+  FINAL STATE: the frame is written with its subject inside a whole pass on both backends, or the
+  leaking section is named and its state restored.
+  Test: whole `polish` on WebGL 2; the section rung `children-tag`.
+  Refs: scripts/verify/polish.mjs, point 1145.
+  Bundle: Testinfrastruktur.
+  Criticality: medium — one red check per polish pass until fixed.
+  Closed 17.12.2026 by 1673 as merged into point 563 (four-eyes triage, docs/triage-1673/union.json U9): Verify that the children checks prove a drawn and readable subject, including the pinned world and full-pass framing.
+
+- [x] 1263. The continuous route's river invitation never targets a speech label on WebGL 2
+  Source: covering WebGL 2 pass of point 1262 (02.10.2026).
+  THE RED. `VERIFY_GL=webgl npm test -- communication --section=continuous-route` on feat/1262 at
+  7f3ad701a (main 543689b21 merged): steps 1-3 green, then `FAIL frame
+  communication-webgl-1790917974739-04-river-invitation — its subject is not in the rendered
+  picture: no element matches .speech-label.targeted` and `FAIL continuous route at 4-guesses:
+  locator.waitFor: Timeout 30000ms exceeded` (log
+  `local/verify-logs/2026-10-02T05-12-50-731-communication.log`). Machine quiet unverified. The
+  same HEAD ran the section GREEN on WebGPU (log `…2026-10-02T04-58-15-452-…`).
+  Final state:
+  - The cause is named with its measurement (no RIVER speaker reaches the stand, or the label
+    exists but is never targeted on WebGL 2?).
+  - `communication --section=continuous-route` passes step 4 on WebGL 2 without a lengthened wait.
+  Tests: Vitest for a logic cause; the existing Playwright step is the scene check.
+  Bundle: Dorfleben.
+  Criticality: medium — a WebGL-2-only red; it blocks the covering WebGL 2 communication proof
+  in the next LARGE.
+  Closed 17.12.2026 by 1673 as merged into point 1043 (four-eyes triage, docs/triage-1673/union.json U31): Investigate speech-label speaker selection and the river invitation's targetability together while keeping both original reproductions.
+
+- [x] 1266. The parked loom reads too small from its plaza stand
+  Source: reopened 02.10.2026 from the backlog park of point 1255 (by point 1258), because the
+  `village-loom` section switches the loom on for its own checks and its plaza red is identical
+  on `main` and on feat/1129 (64.3-64.4 px at the 21.285 m stand); an unowned red blocks 1129's
+  covering proof, and the park left no owner. Decision recorded by the batch owner: reopen
+  rather than soften the check (1129 forbids weakening); veto = return it to the backlog and
+  accept that `polish-villagers` cannot read green while the loom is parked.
+  THE RED. `polish(-villagers) --section=village-loom`: "from the plaza the station stands at
+  least 70 px tall on the screen" — {"px":64.36,"viewport":900,"dist":21.285}. On 23.09.2026
+  the same search found 16.4 m and 94.9 px; candidates in `src/scenes/place/` include
+  0bd2d2992, a1f26c86c and 22ec01c17.
+  Final state:
+  - The commit that moved the stand is named with the reading on either side of it.
+  - Either the loom again reads from the plaza (>= 70 px from the nearest open stand), or the
+    threshold's premise is revised with the reason recorded.
+  - `polish-villagers --section=village-loom` green on WebGPU; frame 1183 picture-checked.
+  Tests: the existing Playwright check is the right layer; no new mechanism.
+  Bundle: Dorfleben.
+  Criticality: low — the loom is switched off for the player (`loom.placed: false`).
+  Closed 17.12.2026 by 1673 as merged into point 1187 (four-eyes triage, docs/triage-1673/union.json U41): Cover the parked loom's hand, plaza scale and river checks together and preserve 1300's mute-shore case in the same villager run.
+
+- [x] 1268. The bank game's announcing child is read without its pointing arm
+  Source: first measured 02.10.2026 ~17:50 in the WebGPU theme run of point 1129 on 74b86cc18
+  (`polish-children`, section `children-bank-game`); no earlier recorded log holds this
+  signature, and the check moved unchanged from `scripts/verify/polish.mjs`.
+  THE RED. `and the same child POINTS it — the arm carries as far as the voice` read
+  `{"kind":null,"t":0,"duration":0,"bearing":0}` while the preceding check (the announced
+  word READ over the calling child inside the picture) passed in the same poll. `announceRun`
+  (`src/scenes/place/bankGame.ts`) gives voice and `point` gesture together, so either the
+  word label outlives the gesture (or belongs to an earlier announcement of the same word),
+  or the gesture is cleared or never armed while the voice is offered — the second would be
+  a player-visible mute arm.
+  Final state:
+  - The cause is measured (label age and gesture state at the poll, over repeated
+    `--section=children-bank-game` runs on a quiet machine); a product cause is fixed in the
+    game, a check cause is fixed by reading the gesture of the announcement the label
+    belongs to, with no tolerance wider than the evidence.
+  - `polish-children --section=children-bank-game` green on WebGPU; a Vitest case pins the
+    voice/gesture pairing if the game owed the fix.
+  Tests: Vitest (jsdom) beside `bankGame.ts`; the existing Playwright section.
+  Bundle: Testinfrastruktur.
+  Criticality: low — no player impact measured yet; it blocks the green of `polish-children`.
+  Closed 17.12.2026 by 1673 as merged into point 1119 (four-eyes triage, docs/triage-1673/union.json U38): Use the bank-round replay to verify stone contact and the announcer's pointing arm.
+
+- [x] 1270. The two-close-speakers shot finds no pair whose tails sit on their own anchors on WebGL 2
+  Source: measured 02.10.2026 ~18:40 in the WebGL 2 covering run of point 1129 on 001ef76f1
+  (`polish-speech`, section `speech-owner`, log
+  `local/verify-logs/2026-10-02T16-39-56-622-polish-panorama-polish-speech-polish-settlement-polish-children-polish-villagers.log`);
+  the check came with point 1238 and was last red during its own development on 29.09.2026;
+  the section alone was green on the same head 27 min later, which does not close it.
+  THE RED. "two close speakers are shot unobstructed, each tail on its own speaker's anchor, the
+  older note receded and neither targeted (point 1238)": 16 pairs 1.2-4 m apart were tried; sight
+  was clear (0.97-0.99) but every attempt read `tails false`, and one was rejected at the shutter.
+  Final state:
+  - The cause is measured over repeated `--section=speech-owner` runs on WebGL 2 on a quiet
+    machine (which pairs, what each tail anchor read); a staging that gives up while an honest
+    pair exists is fixed in the staging, and a real tail-anchor defect is fixed in the speech
+    labels, with no check weakened.
+  - `polish-speech --section=speech-owner` green on WebGPU and WebGL 2; its frame picture-checked.
+  Tests: the existing Playwright section; no new mechanism.
+  Bundle: Testinfrastruktur.
+  Criticality: low — no player impact measured; it blocks the green of `polish-speech` on WebGL 2.
+  Closed 17.12.2026 by 1673 as merged into point 699 (four-eyes triage, docs/triage-1673/union.json U20): Test Ctrl decluttering and speech-note layout in crowded views, with separate assertions for overlap, tail ownership and viewport clipping.
+
+- [x] 1296. The full world suite crashes on WebGPU at the rock-relief click behind an open dialog
+  Measured 05.10.2026, 08:40-08:45, on main 69221cd36: `VERIFY_GL=webgpu` world (full suite) exits 1 twice in a row with
+  "7 pass, 0 fail" and an uncaught TimeoutError — `page.locator('[data-form="rock-relief"]').click()`
+  (`scripts/verify/world.mjs` ~412) retries 30× because `<div class="dialog-backdrop">` intercepts pointer events; last
+  frame written 19-worldmodel-communication-erratic. The same suite ran green on WebGL 2 in between. Log:
+  `local/verify-logs/2026-10-05T06-44-13-220-world.log`.
+  Done when: the dialog whose backdrop covers the click is identified (measured, not assumed), and either the staging
+  closes it before the act or a product defect that opens it there is fixed; the full world suite is green on both
+  backends with no check weakened.
+  Bundle: Testinfrastruktur.
+  Criticality: medium — the world suite cannot cover a render change on WebGPU until it is fixed.
+  Closed 17.12.2026 by 1673 as merged into point 1222 (four-eyes triage, docs/triage-1673/union.json U42): Verify the WebGPU world suite can click the rock relief without interception by the dialog backdrop.
+
+- [x] 1300. The loom station and the mute-shore boatman reading are red in polish-villagers independent of any branch
+  Queue position: end of the open work order.
+  MEASURED 05.10.2026, WebGPU full `polish-villagers` pass on feat/1295 b96a04e78, and with near-identical numbers on 85207f7c6 before any 1295 commit: `village-loom` station 52.8 px tall seen from the plaza (check needs 70); `mute-shore-scene` boatman reading taken at 9.7 s (red). Not yet reproduced on a quiet machine.
+  Final state:
+  1. Each of the two checks is reproduced on a quiet machine on WebGPU and WebGL 2, or shown to be a load transient (then recorded as such and closed).
+  2. A reproduced red is fixed at its cause (scene or check), not by loosening the threshold without a measured reason.
+  3. `polish --section=village-loom` and `polish --section=mute-shore-scene` green on both backends.
+  Test: the two sections above on both backends; a Vitest on the layer a fix touches.
+  Bundle: Testinfrastruktur.
+  Closed 17.12.2026 by 1673 as merged into point 1187 (four-eyes triage, docs/triage-1673/union.json U41): Cover the parked loom's hand, plaza scale and river checks together and preserve 1300's mute-shore case in the same villager run.
+
+- [x] 1428. Bank-game hands stand off their stones on main
+  Source: finding 23.10.2026 09:54 during point 1424 (landing gate 2, present on main e35b98a19, WebGPU, quiet host): polish-children --section=children-bank-game is red on main — tapping hand 34.1 cm off the flank 8.96 s into the hold with the touch gesture 0.04 s old; child 3's hand 38.6 cm off the stone in the word frame (shoulder drawn -0.07 rad against -2.65 rad written); the arriving runner's drawn hand 31.6 cm off the far stone; 7 of 15 frames missing. Log: local/verify-logs/2026-10-23T07-28-33-313-polish-children.log.
+  Final state: the tapping hand stays within 5 mm of the flank over the whole hold and is on the stone in the word frame; the arriving runner's drawn hand stays within 5 mm of the far stone; all 15 section frames are written.
+  Verifiable: polish-children --section=children-bank-game green on both backends; a Vitest on the touch-pose timing where the cause is browserless.
+  Criticality: medium - visible hands off the stone in every bank round.
+  Bundle: Dorfleben.
+  Closed 17.12.2026 by 1673 as merged into point 1119 (four-eyes triage, docs/triage-1673/union.json U38): Use the bank-round replay to verify stone contact and the announcer's pointing arm.
+
+- [x] 1434. Two unowned WebGL 2 reds in the children suite: a standpoint in the open, and a child walking without getting anywhere
+  Final state: the full WebGL 2 polish-children run on main is free of both reds, or each is traced to a named cause and fixed: (a) "the children are photographed from a standpoint in the open" (2 of 5 in the clear, maasai-village); (b) "no child walks without getting anywhere" (worst child 0 at 1.47 % of its own judged time, group 0.29 %, 18 of 5875 1 s windows). Read the log first and decide per red whether it is product or picture fixture; a fixture cause is fixed in scripts/verify, a product cause in the children's paths. Its charges in scripts/render-verify-charges.mjs die with this point.
+  Observed problem: both reds came up on the full WebGL 2 run on main ac714e5cf after point 1424 landed (log local/verify-logs/2026-10-23T10-51-21-476-polish-children.log), owned by no point; the predecessor session deferred them with the order to file them as a point (render-verify-guard deferral at fcbf6a1).
+  Source: render-verify-guard of 23.10.2026, deferral of the 1424 landing session.
+  Bundle: Dorfleben.
+  Closed 17.12.2026 by 1673 as merged into point 694 (four-eyes triage, docs/triage-1673/union.json U18): Replay the child-motion failures across frame cadences and retain the separate open-stand verdict in the same full-suite check.
+
+- [x] 1449. Two unowned calf-in-river reds in the enrichments suite on WebGPU
+  Final state: `npm test -- enrichments --section=calf-crossing-flee` and `--section=calf-shield-river` are green on WebGPU on a quiet machine, or each red is charged to its owning open point with the cause named: "the calf inside the traveller shy ring flees, into the river where its escape leads, its swim never taken for a fall-in" (measured `fallIn: true` at t 5.05 s, `chaseSwim: false`, `bouted: false`) and "a calf that swims the river ahead of its shield reaches the far bank and the hunt gives up (calf-in-water)" (measured: parent killed in the water at frame 34, the lion feeds and leaves, the calf alive on the savanna bank — the shield-ahead swim never staged). The stale charge of "every predator fits the region and period" to point 1013 is removed (it passed). The WebGL 2 run of both sections is recorded.
+  Observed problem: full enrichments run on WebGPU, 26.10.2026 03:21-03:42, main 64bed6b45, machine quiet UNVERIFIED: 314 pass, 5 fail; three charged (938, 1236 twice), these two owned by no open point. Both stem from the calf-shield-river work landed with point 1297. Log: local/enrichments-webgpu-run.log.
+  Source: findings carrier 26.10.2026 02:43 (enrichments run); a red closes only when fixed, charged or filed (CLAUDE.md §7.2).
+  Bundle: Tierverhalten.
+  Evidence 30.10.2026 23:44 (feat/642 724533d16, WebGPU, quiet unverified): `--section=calf-crossing-flee` ran the shy-ring flee check GREEN; its one red there is charged to 1236. One pass, not yet the final state.
+  Closed 17.12.2026 by 1673 as merged into point 1236 (four-eyes triage, docs/triage-1673/union.json U44): Share calf-river staging across the suites while separately proving shield behaviour, crossing arrival and the forced return to a bank.
+
+- [x] 1460. Covering enrichments suite run on both backends for the two suite fixes of 27.10.2026
+  Observed: commits 2eb353f2e (dressing-growth check sampled at the savanna anchor) and 27efb59ab (channel-crossing staged outside the shy ring) changed scripts/verify/enrichments.mjs; render-verify-guard records no covering run since — the last webgl run covered only section channel-crossing.
+  Final state: VERIFY_GL=webgpu and VERIFY_GL=webgl node scripts/verify/run-all.mjs enrichments recorded clean (or every red charged to an open point), frames of both backends inspected.
+  Criticality: low — verification debt; blocks the render-verify Stop guard. Needs a quiet machine.
+  Bundle: Session- & Repo-Hygiene.
+  Source: findings carrier 28.10.2026 04:10 'Enrichments covering run owed on both backends'.
+  Closed 17.12.2026 by 1673 as obsolete (four-eyes triage, docs/triage-1673/union.json U49): Archived point 1508 documents later full enrichments coverage on both backends, superseding the separate October coverage run.
+
+- [x] 1466. Ctrl actor labels fuse over most frames in a whole polish-speech run on WebGL 2
+  Source: measured 29.10.2026 07:29 by point 1465 on feat/1465-polish-speech-webgpu-reds 56d0a9ae6,
+  whole `polish-speech` on WebGL 2 (log `local/verify-logs/2026-10-29T06-29-04-941-polish-speech.log`).
+  THE RED. "no two Ctrl labels fuse in the village crowd (point 628)": 50/90 frames held a pair fused
+  beyond 6 px (allowed 13), 22 at the 18 px unreadable bar, deepest 19 px ["Child"×"Child" 30×19 px],
+  16-19 labels in the sample. A SUSTAINED fusion, not the single-frame shape point 1010's charge owns.
+  `--section=ctrl-actor-labels` alone was green on WebGL 2 on the same head minutes later (9/0), which
+  does not close it; the WebGPU whole run of the same head had no such red.
+  Final state:
+  - The cause is measured: what the preceding sections leave behind (children's run state, crowd
+    density, camera) that makes two child labels sit in each other over half the sample; a real
+    label-placement defect is fixed in the labels, a staging leftover in the suite, no check weakened.
+  - Whole `polish-speech` on WebGL 2 shows the check green; the charge in
+    scripts/render-verify-charges.mjs is struck.
+  Tests: the existing Playwright check; no new mechanism.
+  Bundle: Testinfrastruktur.
+  Criticality: low - WebGL 2 only, whole-suite only; a player may see two child Ctrl labels overlap.
+  Closed 17.12.2026 by 1673 as merged into point 699 (four-eyes triage, docs/triage-1673/union.json U20): Test Ctrl decluttering and speech-note layout in crowded views, with separate assertions for overlap, tail ownership and viewport clipping.
+
+- [x] 1469. Load-sensitive waits in touch virtual-stick and the enrichments river-mouth hygiene step
+  Source: findings carrier 30.10.2026 01:40/02:06. In the closing LARGE on a48606517
+  (`local/verify-logs/2026-10-29T22-40-04-498-large.log`, WebGL 2, UNDER LOAD) touch "lifting the
+  stick stops the walk — settled" was red and enrichments crashed at the river-mouth state-hygiene
+  `page.waitForFunction` (scripts/verify/enrichments.mjs:1245, 30 s timeout). Both were green alone on a
+  quiet machine 30.10.2026 03:05 (`local/verify-logs/2026-10-30T01-42-54-258-touch-enrichments.log`).
+  Final state:
+  - The touch settle wait (150 ms settle, then 200 ms drift < 0.1 m) cannot read a stalled frame as
+    "settled" or a resumed one as drift; the river-mouth return wait waits on the jump completing
+    with a cause-naming failure instead of a bare timeout.
+  - Both suites are green in a whole LARGE on WebGL 2; the touch charge is struck.
+  Tests: the existing Playwright checks.
+  Bundle: Testinfrastruktur.
+  Criticality: low - test-only; a false red costs a full LARGE.
+  Closed 17.12.2026 by 1673 as merged into point 200 (four-eyes triage, docs/triage-1673/union.json U2): Replace load-sensitive timing with checks of simulation or scene state. Preserve the dressing-growth assertion and run the affected sections.
+
+- [x] 1471. Moving capture of the turning errand adult reads it walking on between frames 1 and 2
+  Source: v0.3.1 closing LARGE on d6fe67e7c, WebGL 2 (`local/verify-logs/2026-10-30T02-55-25-354-large.log`,
+  30.10.2026): polish-villagers `adult-errands` "the filmed errand adult walks on between moving-capture
+  frames 1 and 2 (point 1404)" red with no detail printed; not red in the earlier closing LARGE runs.
+  Final state:
+  - The check prints what it measured (positions/yaw of frames 1 and 2) and the cause is named: the
+    adult standing still across the freeze, or the freeze holding life still between the two exposures.
+  - The capture or the check is corrected with that reason; green in a whole polish-villagers run on
+    WebGL 2 and WebGPU; its charge in scripts/render-verify-charges.mjs is struck.
+  Tests: the existing Playwright check.
+  Bundle: Testinfrastruktur.
+  Criticality: low - test-only; a false red costs a full LARGE.
+  Closed 17.12.2026 by 1673 as merged into point 1172 (four-eyes triage, docs/triage-1673/union.json U39): Make the adult-errands fixture wait for fresh state and verify its dig, water, set-off and earshot cases in the full pass.
+
+- [x] 1483. Branch-hygiene guard tells us to delete a remote branch that still carries unmerged commits
+  Source: Stop hook 03.11.2026 05:16 (owner session): branch-hygiene-guard listed origin/feat/1344-children-hand-contacts as "bereits in origin/main enthalten" with `git push origin --delete`, but `git cherry origin/main origin/feat/1344-children-hand-contacts` shows 2 unmerged commits (33671ebad, 43fd6e0d3) of open point 1344; only the stale local branch (c5dd0003a) was merged. Following the instruction deletes real work.
+  FINAL STATE: the guard judges every remote branch by its own tip against origin/main and never lists a branch with unmerged commits for deletion.
+  Test: Vitest for the guard core with a local branch merged and its remote ahead by one commit.
+  Criticality: high - a deletion instruction that loses pushed work (data risk, CLAUDE.md §2 intake).
+  Bundle: Session- & Repo-Hygiene.
+  Closed 17.12.2026 by 1673 as merged into point 917 (four-eyes triage, docs/triage-1673/union.json U25): Use one branch-state exercise for read-only reporting under a foreign lock, fresh remote ancestry and protection of a live author during takeover.
+
+- [x] 1484. Agent liveness check permits replacing a live author on an unfetched remote ref
+  Source: batch session 03.11.2026 13:53: `node scripts/batch-in-flight.mjs --agent-check --branch refs/remotes/origin/feat/1482-garment-driven-builder` printed "only a 27 min old commit ... A REPLACEMENT IS PERMITTED" from the stale local ref; origin held a 1 min old commit of the live cloud author session_019XD8QtXYcNHmCuQry2keV1. A duplicate author was started and stopped before its checkout.
+  FINAL STATE: the agent check fetches a remote branch ref before judging it (or refuses replacement and says the ref is unfetched when the fetch fails).
+  Test: Vitest for the check core with a remote ref whose fetched tip is newer than the local tracking ref.
+  Criticality: high - a possible false approval to replace a working agent (CLAUDE.md §2 intake).
+  Bundle: Session- & Repo-Hygiene.
+  Closed 17.12.2026 by 1673 as merged into point 917 (four-eyes triage, docs/triage-1673/union.json U25): Use one branch-state exercise for read-only reporting under a foreign lock, fresh remote ancestry and protection of a live author during takeover.
+
+- [x] 1493. The tag catcher's hand misses the caught child in the full WebGPU polish-children run under load
+  Final state: the full WebGPU polish-children run is free of the tag-catch red "at the catch frame the catcher's drawn hand is ON the caught child" (hand-right 9.0 cm off the trunk, hand radius 3.2 cm, catcher 1 -> caught 3) on a quiet machine, or it is traced to a named cause (fixture timing or product) and fixed. Its charge in scripts/render-verify-charges.mjs dies with this point. It also owns the tag-catch red "inside the prepare window one of the catcher's hands is held readied in front while the other keeps swinging" (WebGPU, a17e2f8e1, 09.11.2026 06:38; readied left sweep 0.074 / free right sweep 0.208, NOT HELD in a window from 2.30 m), charged there too.
+  Observed problem: full WebGPU polish-children+report run on feat/680-place-life-dump a75df90ca, 09.11.2026 (log local/verify-logs/2026-11-09T12-08-14-648-polish-children-report.log), quiet-machine check "MACHINE NOT QUIET (busy)". The same head ran --section=tag-catch alone (log 2026-11-09T12-53-10-287), GREEN. Point 680 only adds a read-on-dump callback, so the red is owned by no point. The run's two bank-game reds belong to 1268 and 1470.
+  Source: picture check of the 680 landing session, 09.11.2026.
+  Bundle: Dorfleben.
+  Closed 17.12.2026 by 1673 as merged into point 1470 (four-eyes triage, docs/triage-1673/union.json U51): Observe both caught-child failures in one full-suite run, keeping distinct acquisition cases for bank game and tag.
+
+- [x] 1502. The Nile panorama water check sits on its own threshold
+  Finding 11.11.2026 (render-verify-guard, covering polish-panorama run on main fe6570d, WebGPU): 'the Nile shows as a water signal in the band' failed with sectors 0.0010/0.0000/0.0002/0.0016 (total 0.0028 against the required > 0.003), while the `travel-panorama-capture` section alone passed it minutes later on the same tree. The capture's water fraction depends on the camera height over the bank dunes, so the check flips at its threshold; no open point owned it. Player impact: none measured, but the red blocks the covering run every render point owes.
+  Final state: the check measures the Nile's presence with a margin the capture reliably clears (e.g. a capture aimed at the river or a threshold calibrated from recorded totals over repeated captures), and it still fails when the band shows no water at all (the 07.08.2026 all-zero signature).
+  Test: `npm test -- polish-panorama --section=travel-panorama-capture` green on both backends across a throttle probe (`node scripts/throttle-probe.mjs polish-panorama --section=travel-panorama-capture --runs 8`).
+  Bundle: Wetter & Wasser.
+  Closed 17.12.2026 by 1673 as merged into point 523 (four-eyes triage, docs/triage-1673/union.json U7): Exercise panorama capture, renderer ownership and Nile and compass pixel evidence through the same lifecycle.
+
+- [x] 1528. WebGL 2: a driven-off crossing pair is not on a bank at the crossing deadline
+  Measured 16.11.2026: `VERIFY_GL=webgl npm test -- wildlife` on main 36e83d5: 5 pass, 2 fail — "every ending resolves on a bank within the crossing deadline" and "the forced drive-off leaves parent and calf alive, both on a bank" fail with survivorsOnBank=false, survivors=2, parentAlive=true; WebGPU at the same HEAD 7/7 green. Likely a frame-rate dependent return or landing in point 362's channel return.
+  Player impact: a parent and its calf can be left swimming past the crossing deadline.
+  Final state: the driven-off pair reaches a bank within the crossing deadline at WebGL 2 frame rates; the cause is named (frame-rate dependence in the return step or the check's budget).
+  Test: a Vitest case stepping the channel return at a low frame rate, plus the two wildlife sections green on WebGL 2 and WebGPU.
+  Source: finding of the 362 session, 16.11.2026 04:00.
+  Bundle: Tierverhalten.
+  Closed 17.12.2026 by 1673 as merged into point 1236 (four-eyes triage, docs/triage-1673/union.json U44): Share calf-river staging across the suites while separately proving shield behaviour, crossing arrival and the forced return to a bank.
+
+- [x] 1533. The full polish-settlement pass hangs on WebGPU after its inhabitants section
+  Measured 17.11.2026 on main 579e7c4e6, WebGPU, no other local job: `VERIFY_GL=webgpu node scripts/verify/run-all.mjs polish-settlement` wrote its frames up to 356-inhabitant-glance (00:25), then wrote nothing for 20 min and was KILLED at the 45 min wall timeout. The three sections after it pass alone on the same SHA and backend: fire-smoke 1m 28s, walker-dust 2m 19s, kraal-cattle 3m 05s (local/verify-logs/2026-11-16T23-45-35-035-polish-settlement.log and its two successors).
+  Player impact: none directly; the settlement render changes of 384 (and every later settlement point) cannot get a covering both-backend run, so the render-verify guard stays red.
+  Final state: the cause of the stall inside the long pass is named (state carried from an earlier section, a wait that never resolves, GPU resource exhaustion, ...) and fixed, or the suite is split so each part finishes inside its timeout; a full polish-settlement pass completes on WebGPU and WebGL 2.
+  Test: the full polish-settlement pass green on both backends; if a wait is the cause, a bounded wait that fails loud instead of hanging.
+  Source: finding of the 1529 session, 17.11.2026 00:53.
+  Bundle: Testinfrastruktur.
+  Closed 17.12.2026 by 1673 as merged into point 1525 (four-eyes triage, docs/triage-1673/union.json U52): Diagnose the full WebGPU settlement-suite hang after inhabitants-glance with one instrumented run.
+
+- [x] 1539. The calf-shield-river staging flakes on main and on branches alike
+  Measured 18.11.2026 on a quiet WebGPU host, `--section=calf-shield-river` alternated between main
+  d0a27cfc3 and feat/1063 93502b805: 5 of 7 green on each. Reds on main: calf-in-water ('a calf that swims
+  the river ahead of its shield reaches the far bank and the hunt gives up') and calf-at-far-bank ('the
+  lion reaches the shielding parent first …', 'the feeding lion is drawn at the body it reached …');
+  logs local/verify-logs/2026-11-18T09-41-59-263 and 09-44-31-961. The same calf-in-water red stood in the
+  full enrichments run 2026-11-18T09-00-34-933.
+  Player impact: none directly; the section turns roughly every third enrichments run red without an owner.
+  Final state: the cause is named by measurement (an unseeded random draw in the staging, or a chase whose
+  timing depends on frame pacing), the staging is made deterministic or the check reads the outcome it
+  means, and the section passes over at least six quiet runs on both backends. The charges in
+  scripts/render-verify-charges.mjs die with this point.
+  Test: Playwright enrichments --section=calf-shield-river on both backends, six runs each.
+  Source: finding of the 1063 session, 18.11.2026 10:51.
+  Bundle: Tierverhalten.
+  Closed 17.12.2026 by 1673 as merged into point 1236 (four-eyes triage, docs/triage-1673/union.json U44): Share calf-river staging across the suites while separately proving shield behaviour, crossing arrival and the forced return to a bank.
+
+- [x] 1553. A bank-game catcher is not back in line when the charge starts
+  Measured 19.11.2026: WebGPU `polish-children --section=children-bank-game` on feat/1164 7ba7344cc
+  (only change a scatter-rock material; log local/verify-logs/2026-11-19T15-11-36-540-polish-children.log)
+  red "the charge starts with every catcher back in one line before its rock": child 4 at -45.65/-7.19
+  against its station -50.07/-1.24 (about 7.5 m off). The same section on main bb81bc0a9 ran green
+  (log 2026-11-19T15-47-17-013), so the red is intermittent and owned by no point.
+  Player impact: a child can still be running back across the bank while the others already charge
+  the rock, which breaks the line the game is about.
+  Final state: the charge waits until every catcher stands within its station tolerance (or the
+  intermittent cause — fixture timing or product — is named and fixed); its charge in
+  scripts/render-verify-charges.mjs dies with this point.
+  Test: Vitest for the charge-start condition (no charge while a catcher is outside its station
+  tolerance), mutation-checked.
+  Picture check: polish-children --section=children-bank-game on WebGPU, green, the line frame showing
+  every catcher in line.
+  Source: finding of the 1164 session, 19.11.2026 16:30.
+  Bundle: Dorfleben.
+  Closed 17.12.2026 by 1673 as merged into point 698 (four-eyes triage, docs/triage-1673/union.json U19): Use timed bank-round replays to verify crossings through the middle and catcher regrouping before a charge.
+
+- [x] 1570. WebGL 2 pipeline count still drifts per settlement hop
+  Final state: on WebGL 2, consecutive settlement hops (`render-place-hop-leak` chain, `src/render/renderLeak.ts`) hold the renderer's cached pipeline count at a bounded level like WebGPU does (the cause named: which programs or render-object variants WebGL 2 keeps per visit); the hop judge's pipelines leg is then armed on WebGL 2 too (`judgePlaceHop(..., judgePipelines)`, today WebGPU only).
+  Observed problem: `polish-settlement`, WebGL 2, feat/1447 e79992b5f, 21.11.2026 22:14 UTC: places settle at 190-270 pipelines (WebGPU ~40-104), net growth over a 39-hop chain 129 -> 188 (bound 120 calibrated on WebGPU); same-place readings rise slowly (zulu-village 194 -> 257, bemba-village 192 -> 269 over ~30 hops, ~2 per hop). The WebGPU chain stays within the bound. Plain hops do NOT drift on WebGL 2 (probes 21.11.2026 23:20/23:28, worktree point-1447 `local/hop-probe-keys.mjs`, VERIFY_GL=webgl: zulu<->bemba 7 hops 65-87, cairo/tangier/bemba/maasai/zulu 12 hops 76-84); the growth comes from what polish-settlement does inside a visit (bisect its sections with the hop invariant on WebGL 2). Split 21.11.2026 from point 1447, whose pipelines bound is WebGPU-judged and WebGL-2-reported.
+  Source: split from point 1447 (point did not converge on both backends); reproducible player impact on the WebGL 2 fallback (CLAUDE.md §2 finding intake). Related: 1447, 1566, 285.
+  Bundle: Session- & Repo-Hygiene.
+  Closed 17.12.2026 by 1673 as merged into point 285 (four-eyes triage, docs/triage-1673/union.json U3): Use the recurring leak audit and round-trip harness to measure whether WebGL pipelines and WebGPU textures plateau over repeated visits.
+
+- [x] 1571. Village-loom river check reads no river although every water point is in frame
+  Final state: `polish-villagers --section=village-loom` on WebGPU either sees the river at its projected water points or the check is shown wrong and corrected; the cause is named (water not drawn at the loom shot, or a stale colour reading), and the four held reds are closed by that fix.
+  Observed problem: 'the river is in the captured frame, read at the projected water points' FAILS on WebGPU in polish-villagers runs of 21.11.2026 (logs local/verify-logs/2026-11-21T19-58-30-412, 21-09-30-877, 21-22-22-092), the last on the main verify baseline e45b6baa7, so pre-existing and not caused by 1447 or 1566; all 9 projected water points report inFrame=true.
+  Source: findings carrier 22.11.2026 06:26 UTC; render-verify-guard holds the reds unexplained and a charge needs an open point (CLAUDE.md §2: a held red is a real blockade of the render gate). Related: 1566, backlog entry 2026-11-21.
+  Bundle: Wetter & Wasser.
+  Closed 17.12.2026 by 1673 as merged into point 1187 (four-eyes triage, docs/triage-1673/union.json U41): Cover the parked loom's hand, plaza scale and river checks together and preserve 1300's mute-shore case in the same villager run.
+
+- [x] 1576. Maasai tag round shuffles a child under uneven frame cadence
+  Final state: the tag round in maasai-village keeps every child covering ground under an uneven frame cadence: a browserless replay at seed 2972259115 (and the six bambara-problem seeds' maasai layouts) over 60 s with dt jittered between 1/60 and 4/60 s reads the worst child below `CHILD_MOTION.shareGate` for every jitter seed swept; the cause in the catch steering (`src/scenes/place/tagGame.ts`) is named and repaired, not the gate; the `1576/polish-children` render charges are then struck.
+  Observed problem: 23.11.2026, replay of `maasai-village` seed 2972259115 for 60 s with dt=(lo + rand*span)/60, 12 jitter seeds per (lo,span) in {1,2}x{3,6}: worst child 0.42 %, 0.59 % and 0.39 % against the 0.25 % gate in 3 of 48 runs; identical numbers on main be47d1311 (pre-existing); fixed cadences 60/45/30/20 fps read 0.00 %; cairo reads 0.00 % throughout. It is the WebGL 2 `polish-children --section=children-motion` red on feat/1169 6aa8d136b (local/verify-logs/2026-11-23T02-39-57-646-polish-children.log: worst child 0 at 0.42 %, group 0.08 %), the transient earlier charged to 1068/1169.
+  Test: Vitest case in `src/scenes/place/tagShuffle.test.ts` replaying maasai-village under a jittered cadence (one of the red jitter seeds), mutation-checked.
+  Source: main-session diagnosis 23.11.2026 while landing 1169 (split: the 1169 fix is the bank round's seed axis; maasai plays the tag round). Reproducible player impact (CLAUDE.md §2 finding intake). Related: 1169, 1068, 690.
+  Bundle: Dorfleben.
+  Closed 17.12.2026 by 1673 as merged into point 694 (four-eyes triage, docs/triage-1673/union.json U18): Replay the child-motion failures across frame cadences and retain the separate open-stand verdict in the same full-suite check.
+
+- [x] 1585. Errand set-off and walk-on captures miss their adult in the full villager pass
+  Source: finding 24.11.2026 22:59 from the full WebGPU polish-villagers run on main cbe76ad2a: 'an errand adult is caught about to set off from its stop, to film its start (point 1582)' and 'the filmed errand adult walks on between moving-capture frames 3 and 4 (point 1404)' are red with empty detail in the full run, green in --section=adult-errands on both backends at 5c0eb8aa3; the errand state after earlier sections likely differs. The full suite also outruns the default 45-min VERIFY_SUITE_TIMEOUT_MS. Also intermittent in the adult-errands section run on WebGPU (25.11.2026: cf2d83c13 red 02:58, green 03:09; ba4b100f1 red 06:46), charged here in scripts/render-verify-charges.mjs.
+  Final state: both errand captures find and film their adult in the full polish-villagers run as in the section run, and a red names what it missed instead of an empty detail; the full pass finishes inside its suite timeout.
+  Verifiable: a full polish-villagers run on both backends with both captures green and non-empty detail on any red.
+  Criticality: medium - the render guard cannot close villager points while the full pass carries uncharged reds.
+  Bundle: Dorfleben.
+  Absorbed 16.12.2026 (findings carrier, review of point 1476): the set-off catch is also red on WebGL 2 in the adult-errands section, 2 of 3 runs at feat/1476 8c4566d9f under machine load (local/verify-logs/2026-12-16T13-31-19-513-polish-villagers.log, 2026-12-16T13-40-55-571-polish-villagers.log); charged here for WebGL 2 as well.
+  Closed 17.12.2026 by 1673 as merged into point 1172 (four-eyes triage, docs/triage-1673/union.json U39): Make the adult-errands fixture wait for fresh state and verify its dig, water, set-off and earshot cases in the full pass.
+
+- [x] 1588. Villager knee steps when a resumed start is stopped again during its hold
+  Source: finding 25.11.2026 from point 1587 and its cross review: stopped again 0.15 s or 0.35 s into a resumed start (resume case of gltfClipLayers.test.ts with stopAgainAt), the knee steps 0.33-0.39 rad a frame against the clip's 0.20-0.23, measured alike on main before 1587. The stop during the hold reuses the first stop's heldLegs/heldHips/heldPhase, and the cut-short handoff sets anchor 1, which blocks a second resume (both as on main).
+  Final state: a resumed start stopped again during its hold keeps the knee within the clip's per-frame range, and a walk can resume a second time after such a stop.
+  Verifiable: the stop-during-hold case of gltfClipLayers.test.ts bounded by the clip's 240 Hz range instead of its 0.4 regression bound; a second-resume case that begins a resumed start.
+  Criticality: low - a knee step when a hesitating villager stops again at once.
+  Bundle: Dorfleben.
+  Closed 17.12.2026 by 1673 as merged into point 1397 (four-eyes triage, docs/triage-1673/union.json U46): Cover resumed starts, stop holds, heel strike, swing and stance in one villager gait investigation, with a WebGL 2 walk regression case.
+
+- [x] 1589. Villager knee steps at a resumed start's first landing while the stop's hold is still released
+  Source: split from point 1587 on 25.11.2026: in the resume case of gltfClipLayers.test.ts (turning 0, resumed after 0.40 s, +28 frames) the first foot's landing steps the knee 0.215 rad against the clip's 0.197, the hold still at 0.167 (whether hold or the heel strike of point 1423 is yet to measure: the gait must be read inside applyClipLayers, before the hold slerp); no resumeHoldSeconds between 0.30 and 0.80 clears it without breaking the take-over or the waiting stand foot's case.
+  Final state: a resumed start's first landing steps the knee no faster than the clip's range while the hold is still being released.
+  Verifiable: the resume case of gltfClipLayers.test.ts without its RESUME_LANDING_BOUND exception, bounded by the clip's 240 Hz range.
+  Criticality: low - a one-degree knee excess in one frame of the first stride after a hesitation.
+  Bundle: Dorfleben.
+  Closed 17.12.2026 by 1673 as merged into point 1397 (four-eyes triage, docs/triage-1673/union.json U46): Cover resumed starts, stop holds, heel strike, swing and stance in one villager gait investigation, with a WebGL 2 walk regression case.
+
+- [x] 1600. Resumed villager's first foot landing slides under the fading stop hold
+  Source: split from point 1594 on 30.11.2026 (cross review of 582f474ba, GPT-6.2 Sol, do-not-merge; measured by the 1594 author, present on main and at brake share 0): on a resume the first foot lands while the stop's hold still fades (hold 0.06-0.17), and the drawn heel slides 9-31 cm at up to 4.3 m/s over 6-8 frames. Cause is the fading hold, not the heel brake; point 1589 covers only the knee.
+  Final state: a foot that lands while the stop's hold still fades stays planted (no slide beyond the 4 mm bound of the other first landings), with the stop/resume knee bounds unchanged.
+  Verifiable: gltfClipLayers.test.ts resume cases measure the planted displacement of every first landing, including those under the fading hold, without the current OPEN exclusion; a moving capture on both backends.
+  Criticality: medium - visible foot skate when a villager sets off again.
+  Bundle: Dorfleben.
+  Closed 17.12.2026 by 1673 as merged into point 1397 (four-eyes triage, docs/triage-1673/union.json U46): Cover resumed starts, stop holds, heel strike, swing and stance in one villager gait investigation, with a WebGL 2 walk regression case.
+
+- [x] 1603. Villager heel nearly stops for one frame mid-swing after a pace step
+  Source: agent finding of 01.12.2026 while answering review pass 1 of point 1598: reading the pace-step skip in villagerClipPose.test.ts at near rest (<= 0.10 of peak, as beforeTouchLoss) instead of exact 0 turns 'the heel strike brakes through a pace changing mid-swing' red: 144 Hz, steps 1.00-1.98 per leg every 1.37 s, foot 0, lift-off 373, touchdown 454, frame 399 heel pace 0.636 -> 0.056 -> 0.131 of its swing peak (stop 0.58 > 0.15).
+  Final state: a pace step mid-swing no longer drops the swinging heel below 0.10 of its swing peak for a frame; the skipped-frame read in heelStrikeRun uses near rest (OPEN comment there removed).
+  Verifiable: villagerClipPose.test.ts near-rest pace-step read green at its bounds, plus a creep-to-0.05 mutation case that fails; a moving capture on both backends.
+  Criticality: low - a one-frame hitch of the swinging foot, barely visible.
+  Bundle: Dorfleben.
+  Closed 17.12.2026 by 1673 as merged into point 1397 (four-eyes triage, docs/triage-1673/union.json U46): Cover resumed starts, stop holds, heel strike, swing and stance in one villager gait investigation, with a WebGL 2 walk regression case.
+
+- [x] 1604. Heel-strike checks still miss five second-order swing and stance cases
+  Source: split from point 1598 on 01.12.2026 (cross review of 935d541, GPT-6.2 Sol, merge-with-fixes on both passes; test reach only, product code unchanged): (1) villagerClipPose.test.ts:554 clip-relative drop lets a 0.45 -> 0 dead stop pass at 60/144 Hz when the reference clip loses 0.06 on the same frame, and the raw pre-touchdown bound runs only at 30 Hz; (2) its skipped-frame read catches only an exact stop, so a 0.75 -> 0.06 snap inside the skipped frames passes at 144 Hz (overlaps point 1603); (3) `stanceDrift` breaks on `!read && !heelHeld`, so one heel-released frame with the held ball above the ground cutoff hides any later slide after re-hold; (4) gltfClipLayers.test.ts:1108 compares a braked run-end `openStance` against an unbraked reference that excludes run-end stances, so equal 6 mm drift in both can falsely fail; (5) gltfClipLayers.test.ts:1246 checks the partial score from `heelStrikes` but never runs the mutation through `strikes().add()` and `check()`.
+  Final state: each of the five cases is read: the two drops and the re-hold slide fail their mutation case, the run-end comparison uses a like-for-like reference, and the partial-read mutation runs through the final gate.
+  Verifiable: villagerClipPose.test.ts and gltfClipLayers.test.ts reject a mutation per case; both files green at their current bounds.
+  Criticality: low - test reach only, no player-visible change.
+  Bundle: Dorfleben.
+  Closed 17.12.2026 by 1673 as merged into point 1397 (four-eyes triage, docs/triage-1673/union.json U46): Cover resumed starts, stop holds, heel strike, swing and stance in one villager gait investigation, with a WebGL 2 walk regression case.
+
+- [x] 1606. Village-walk low preset finds no kneeling primitive figure
+  Source: polish-villagers --section=village-walk red on both backends since point 1597's runs (01.12.2026): "every kneeling primitive figure keeps a uniform scale" and "no kneeling primitive's drawn hand sinks into the ground" report kneeling:0, legs/hands seen:0.
+  Final state: decided whether the low-preset kneeling workers vanished (player-visible regression, then restored) or the check's staging lost them (then re-staged); both checks measure at least one kneeling primitive and pass.
+  Verifiable: polish-villagers --section=village-walk green on both backends with kneeling > 0.
+  Criticality: medium - possibly missing kneeling villagers on the low preset.
+  Bundle: Dorfleben.
+  Closed 17.12.2026 by 1673 as merged into point 1572 (four-eyes triage, docs/triage-1673/union.json U53): Stage or wait for a real low-preset kneel so the primitive pose is measured on both backends.
+
+- [x] 1607. Village-loom station too small and river check red from the plaza
+  Source: finding 01.12.2026 from a full WebGPU polish-villagers diagnostic run on feat/1605 (13:14-14:06 CET): village-loom FAIL "the river is in the captured frame, read at the projected water points" (all 9 points inFrame) and FAIL "from the plaza the station stands at least 70 px tall on the screen" (64.8 px at 27.3 m).
+  Final state: both village-loom checks green on both backends, or each red decided as a staging fault (re-staged) versus a player-visible change (fixed).
+  Verifiable: polish-villagers --section=village-loom green on WebGPU and WebGL 2.
+  Criticality: medium - a section red hides loom regressions.
+  Bundle: Dorfleben.
+  Closed 17.12.2026 by 1673 as merged into point 1187 (four-eyes triage, docs/triage-1673/union.json U41): Cover the parked loom's hand, plaza scale and river checks together and preserve 1300's mute-shore case in the same villager run.
+
+- [x] 1612. Bambara water-back errand: fix the lost carrier once a forced-release trace exists
+  Source: split from point 1473 (02.12.2026). Seen once: communication `continuous-route`, WebGPU,
+  30.10.2026 (`local/verify-logs/2026-10-30T09-58-38-857-communication.log`): `adult-atom-lost —
+  bambara-village: water-back pair 2/3/walk: forced after 239.96s; overrun situation water-out pair
+  3/2 (speaker blocked)`; not reproduced 02.12.2026.
+  Precondition: a recorded occurrence carrying the trace point 1473 adds to the message. Until one
+  exists this point waits; do not guess a fix.
+  Final state: the cause is named from that trace; the errand completes or releases inside its bound
+  with that cause fixed, with a Vitest case reproducing the traced state; the assert stays loud.
+  Green in a whole communication run on both backends.
+  Criticality: medium - a villager stuck on an errand is player-visible.
+  Bundle: Dorfleben.
+  Closed 17.12.2026 by 1673 as merged into point 1435 (four-eyes triage, docs/triage-1673/union.json U47): Trace pairing, forced release, progress and jar handoff through a whole water errand.
+
+- [x] 1626. A predator chase visibly closes on its prey or ends
+  A predator chase must visibly close on its prey, or end.
+
+  Findings (src/scenes/travel/Wildlife.tsx):
+  - In water both the hunter (swimBrakedPace(huntPredatorSpeed(), ...)) and the fleeing calf (chaseFleeMove -> swimBrakedPace(CALF_FLEE_SPEED, ...)) are capped to the same swim pace, so the gap stays constant: the chase reads as two animals walking in step.
+  - An elderly hunter (balance.elderly.speedFactor 0.7) runs 5.6 * 0.7 = 3.92 against the calf's 3.8 on land: it practically never closes.
+
+  Fix:
+  - When the prey takes to the water and the hunter is not already within pounce reach, the hunter gives up into the ordinary walk-off (the water stays a real escape, design.md §19.5) instead of swimming behind at equal pace.
+  - The elderly hunter's chase speed gets a floor clearly above CALF_FLEE_SPEED (calibratable, in src/config/balance.ts), so an old hunter still visibly gains, only more slowly.
+
+  Tests (Vitest): water entry beyond pounce reach aborts into leave; an elderly hunter's chase speed exceeds the calf flee speed by the configured margin.
+
+  Evidence: user bug report 03.12.2026, seed 3111111061 (leopard vs warthog calf at a river bend): "the prey could never be caught because it was as fast as the hunter".
+  Source: user request of 03.12.2026 18:59 UTC via the findings carrier (session unknown).
+  Bundle: Tierverhalten.
+  Closed 17.12.2026 by 1673 as merged into point 1625 (four-eyes triage, docs/triage-1673/union.json U54): Verify a calf chase ends when it cannot close and that an uninjured escape leaves no blood stain.
+
+- [x] 1627. Bug report records the last seconds before the trigger without running cost
+  The bug report (src/systems/wildlifeDump.ts and the report builder) carries the last seconds before the trigger, not only the state at the trigger. The player always triggers AFTER noticing something; the report of 03.12.2026 (seed 3111111061, false blood stain under an escaped calf) lost exactly those seconds.
+
+  1. Event log, always on: a fixed-size ring buffer (allocated once, entries overwritten in place — no per-event allocation, so no garbage-collection hitches) of the last ~120 s of sim time across all systems: hunt/drama mode changes with reason (kill / swim escape / crocodile steal / offstage abort), catches, deaths with cause, escapes, stain/burn patch starts, random events, health and affliction changes, place enter/leave, journal entries, player inputs. Each entry: sim time, kind, position, ids.
+  2. Wildlife detail in the dump: hunt elderly flag, startRegion, timer, current hunter speed, last mode-change reason; per animal the drama flags (lame, chaseSwim, inWater, rescued, caughtBy, deathCause, fleeing, parent/child ids).
+  3. Picture history, OFF by default: a debug-menu switch records a small low-resolution frame series of the last 10-15 s (about 2 frames/s) into the report. Never on by default on any preset.
+
+  Budget (binding, the goal of point 1623: playable without hitches on very slow PCs): the report's running cost appears as its own CPU phase in the F8 benchmark report; on the low preset with the picture history off it is not measurable against the baseline.
+
+  Order: after points 1623 and 1624.
+
+  Tests: Vitest — ring buffer wraps without allocation growth; a staged aborted calf chase yields the abort reason and the event sequence in the dump. Playwright benchmark on WebGPU for the running-cost budget.
+  Source: user request of 03.12.2026 19:08 UTC via the findings carrier (session unknown).
+  Bundle: Testinfrastruktur.
+  Closed 17.12.2026 by 1673 as merged into point 927 (four-eyes triage, docs/triage-1673/union.json U26): Make the F6 archive carry its picture, bounded lead-up trace, drawn state and observed events under one capture contract.
+
+- [x] 1628. Bug report carries what was drawn and what the game noticed
+  The bug report also carries what was DRAWN and what the game itself NOTICED — computed only at the trigger, zero running cost.
+
+  1. Camera: position, target, zoom, view direction, so the screenshot maps to world coordinates.
+  2. Drawn objects near the traveller (bounded radius and caps, omitted counts stated): ground patches (stains, burns) with centre, radius, source and age; markers, effects, instanced animal slots including hidden ones; each with the system that owns it. The false blood stain of 03.12.2026 was render-only and invisible in the state dump.
+  3. Noticed by the game: the last console warnings/errors and every invariant check hit (devAssert, e.g. death-without-visible-cause), recorded also in the production build into a small fixed-size buffer.
+  4. Balance values changed through the debug menu, as a diff against src/config/balance.ts.
+
+  The txt summary names the new parts. Read-only: building the report changes no game state.
+
+  Tests: Vitest for each new section (bounds, omitted counts, devAssert capture in production mode, balance diff).
+  Source: user request of 03.12.2026 19:08 UTC via the findings carrier (session unknown).
+  Bundle: Testinfrastruktur.
+  Closed 17.12.2026 by 1673 as merged into point 927 (four-eyes triage, docs/triage-1673/union.json U26): Make the F6 archive carry its picture, bounded lead-up trace, drawn state and observed events under one capture contract.
+
+- [x] 1636. Full enrichments run: calf-crossing-flee arrival variant ends on a mountain cell
+  MEASURED 07.12.2026 20:38 on WebGPU, full `enrichments` on main d65bb9e: "with the traveller outside every ring the archived crossing arrives" fails — crossingEndedAt 0.18, atEnd toTarget 0.264, terrain mountain, dH 12.92 [--section=calf-crossing-flee].
+  Measure first: the section alone on WebGPU (order dependence like 1635?), then attribute to a product or check defect.
+  Final state: green on both backends, or charged to an owning open point with the cause named.
+  Tests: `enrichments --section=calf-crossing-flee` on both backends.
+  Source: agent finding of 07.12.2026 19:38 UTC via the findings carrier.
+  Bundle: Testinfrastruktur.
+  Closed 17.12.2026 by 1673 as merged into point 1236 (four-eyes triage, docs/triage-1673/union.json U44): Share calf-river staging across the suites while separately proving shield behaviour, crossing arrival and the forced return to a bank.
+
+- [x] 1647. Handwriting frame 81 accepts a finished entry and, on WebGL 2, an undrawn scene
+  MEASURED 08.12.2026, `handwriting --section=entry-written`: on WebGPU (main d6c35b8eb and feat/519 alike) the `81-handwriting` shutter fires on a fully written entry with no `.writing-hand` visible (FPS 0-2), although the shot is aimed at `.journal .entry.writing` — a possible false approval of criterion 29's "visibly written by a hand" evidence; the 60 ms reveal interval (src/ui/JournalPanel.tsx:227) outlasts the short foodLow entry on a slow shutter. On WebGL 2 (feat/519 11e2f9bf2) the same frame shows the Cairo scene blank grey with only building labels, 2 FPS: the shutter fires before the scene has drawn.
+  Final state: the frame-81 shutter requires a visible `.writing-hand` mid-entry and a drawn scene behind the journal; otherwise the check is red.
+  Tests: `handwriting --section=entry-written` on both backends; frame 81 judged on both.
+  Source: two agent findings of 08.12.2026 19:12 UTC via the findings carrier.
+  Bundle: Testinfrastruktur.
+  Closed 17.12.2026 by 1673 as merged into point 620 (four-eyes triage, docs/triage-1673/union.json U14): Require a drawn scene and the intended subject state at the shutter, including on cold section starts.
+
+- [x] 1649. Drop the Opus 4.8 review fallback: review waits for Sol
+  User decision 09.12.2026: "Opus 4.8 raus, Review wartet auf Sol".
+
+  Target state:
+  - The main-fallback role (Opus 4.8) is removed from every review chain in scripts/cross-review-core.mjs (REVIEW_CHAINS) and from the lane registry scripts/model-lanes.mjs (fallback record, EXECUTION_ROLES, cliKeys opus48). Legacy readers that only parse old ledger rows may keep recognising the name.
+  - Review of work authored by Anthropic models (main or scarce): when the cross lane (Sol) is unreachable or out of quota, there is no hand-over to another Anthropic model. The review WAITS. The point stays unmerged with a recorded "waiting for cross lane" state, and the batch goes on with other work. It is retried once Sol is reachable again.
+  - Work Sol co-authored keeps its role-swap review by an Anthropic model (crossAuthored chain without main-fallback).
+  - Any doc, help text or test naming Opus 4.8 as a review fallback is updated or deleted.
+  - This is a deletion/simplification under the CLAUDE.md §2 infrastructure freeze: no new guard or ledger field. Reuse the existing unavailable/retry state.
+  Source: user request of 09.12.2026 10:26 UTC via the findings carrier (session unknown).
+  Bundle: Modell & Wächter.
+  Closed 17.12.2026 by 1673 as merged into point 1648 (four-eyes triage, docs/triage-1673/union.json U55): Remove the same-vendor review fallback and complete the pending cross-vendor re-review under the resulting routing rules.
+
+- [x] 1652. Refuse placeholder measures texts when a card is closed
+  `requireMeasuresText` in scripts/board-core.mjs (the `board.mjs done` refusal from point 1535) judges only presence, so a placeholder such as "-" passes (happened on the 658 card, 09.12.2026: 1 of 1114 done cards).
+  FINAL STATE: `done` refuses a measures text that contains no real words, e.g. one made only of dashes, dots, punctuation or whitespace, or shorter than a few words. Refusal message as today, naming DONE_USAGE. A placeholder can no longer close a card with an empty "Umgesetzte Maßnahmen".
+  This deliberately loosens the user order of 17.11.2026 ("only PRESENCE is judged — no content heuristic") at exactly this one point, by user decision 09.12.2026; update the comment at board-core.mjs ~2499 accordingly. No new mechanism: tighten the existing check only.
+  VERIFIABLE: unit test in scripts/board-core.test.mjs. "-", "--", "…", " . " and a one-word text are refused; a normal 1-sentence measures text passes.
+  Source: user request of 09.12.2026 15:57 UTC via the findings carrier (session unknown).
+  Bundle: Chat & Tafel.
+  Closed 17.12.2026 by 1673 as merged into point 1651 (four-eyes triage, docs/triage-1673/union.json U56): Repair the 658 card, reject empty measures at close and check the generator's stale closing-status text on completed cards.
+
+- [x] 1654. WebGPU render textures grow by 20 after the first place visit
+  Observed: full run VERIFY_GL=webgpu run-all communication on main 7b7a679 (10.12.2026 ~00:00): 11 pass, 1 fail at
+  9-fit-and-journal: [ASSERT] render-texture-return-leak — textures after place visit 1: 62 -> 82 (+20, allowed +8).
+  Log local/1646-full-webgpu.out. Not caused by 1646 (verify harness only).
+  Final state: the cause is named (a real texture leak on returning from a place, or an allowance that does not
+  match a legitimate one-time cache) and fixed on its side; `npm test -- communication --section=continuous-route`
+  passes twice in a row on WebGPU, then the whole communication suite on both backends.
+  Verifiable: Vitest for any pure disposal logic; the continuous-route section on WebGPU.
+  Related: 1578 (render-pipeline-leak assertion on the first place visit) — check for a shared cause first.
+  Source: agent finding of 09.12.2026 23:02 UTC via the findings carrier.
+  Bundle: Testinfrastruktur.
+  Closed 17.12.2026 by 1673 as merged into point 285 (four-eyes triage, docs/triage-1673/union.json U3): Use the recurring leak audit and round-trip harness to measure whether WebGL pipelines and WebGPU textures plateau over repeated visits.
+
+- [x] 1666. The set-off check fails a carrier crossing the shoreline on WebGPU
+  `polish-villagers --section=adult-errands` on WebGPU at main f02d3514f is red on "the setting-off errand adult stands on land or wades with the water over the feet (point 1590)": the moving carrier's drawn feet match the ground at -0.28 m, but the assertion demands 5 cm of water depth even mid-crossing of the shoreline. Reproduced on main and on feat/1476 at 8c4566d9f; not caused by point 1476.
+  Final state: the set-off check accepts a carrier whose drawn feet stand on the drawn ground while it crosses the shoreline, and still fails a carrier floating above or sunk below the ground; the check is green on WebGPU and WebGL 2 in three consecutive adult-errands section runs.
+  Verifiable: `polish-villagers --section=adult-errands` on both backends.
+  Source: agent finding of 16.12.2026 14:12 UTC via the findings carrier (review of point 1476).
+  Bundle: Dorfleben.
+  Closed 17.12.2026 by 1673 as merged into point 1172 (four-eyes triage, docs/triage-1673/union.json U39): Make the adult-errands fixture wait for fresh state and verify its dig, water, set-off and earshot cases in the full pass.
+
+- [x] 1667. The water order and the dig-pair stroke can no longer be photographed after the rim-water landing
+  The full `polish-villagers` pass on WebGPU at main 9e917597d (16.12.2026 19:30, first full pass after point 1476 landed) is red on two adult-errands checks no open point owns: "the order at the stand can be photographed: a sender still there and a carrier already going" (no order in 10800 frames; the returning carrier stops 0.95 m from the stand, which is where its goal sits) and "and both are still at the stroke, on opposite sides of the hole" (count 0, striking 0). Neither red appears in any earlier polish-villagers log; point 1476 lowered `bankFillArrivalRadius` from 0.2 to 0.05 and changed the errand step length, so it is the first suspect. The run was flagged as taken on an unverified machine.
+  Measure first: re-run `polish-villagers --section=adult-errands` alone on a quiet machine at main and at 1090c9645^1; only a red that reproduces at main and not before 1476 is charged to the 1476 changes.
+  Final state: both checks are green on WebGPU and WebGL 2, or each red is explained and owned by the point whose change caused it.
+  Verifiable: `polish-villagers --section=adult-errands` on both backends.
+  Source: owner run of 16.12.2026 after landing point 1476.
+  Bundle: Dorfleben.
+  Closed 17.12.2026 by 1673 as merged into point 1172 (four-eyes triage, docs/triage-1673/union.json U39): Make the adult-errands fixture wait for fresh state and verify its dig, water, set-off and earshot cases in the full pass.
+
+- [x] 1673. Four-eyes triage of queue and backlog: delete obsolete points, merge overlapping ones, reorder with game before infrastructure as a soft rule
+  User order 17.12.2026, given in chat to a session that did not hold the batch. The queue holds 177 open points plus the backlog; many are old and some may be obsolete or overlapping. The order is placed at the head of the queue so that later work runs on a cleaned, sensibly ordered queue.
+  FINAL STATE (four-eyes queue and backlog triage, placed at the HEAD of the queue):
+  1. OBSOLETE: every open point in TASKS.md and every entry in docs/backlog.md is judged obsolete or still valid. An obsolete one is deleted (point: moved to docs/tasks-archive.md as closed-obsolete with a one-line reason; backlog entry: removed with its reason recorded in the closing commit). Obsolete means e.g. already delivered elsewhere, replaced by a later point or decision, its subject no longer existing, or contradicting design.md/CLAUDE.md as they stand now.
+  2. MERGE: among the survivors, points or backlog entries that should sensibly be one piece of work (same mechanism, same files, same defect class, one depends on the other being done in the same change) are merged into one; the merged text keeps every distinct requirement of its sources and names the merged numbers.
+  3. ORDER: the remaining points are put into a sensible work order. Game tasks tend to come before infrastructure tasks, but this is NOT a hard rule: an infrastructure task may come earlier whenever there is a good reason for it. The user's two examples are only examples, not a closed list: it clearly speeds up working the queue and its effort pays for itself quickly, or it clearly reduces token consumption. Each infrastructure task placed ahead of game tasks names its reason in the evidence.
+  4. FOUR EYES (CLAUDE.md section 6, divergent work): two models judge blind-parallel from identical inputs (obsolete list, merge list, proposed order, each with a one-line reason per item); a third model merges and counts ids through scripts/blind-merge.mjs; cross-vendor pairs preferred, a weaker same-model fallback recorded as such. Only the merged result is applied.
+  5. EVIDENCE: the point records counts before and after (open points, backlog entries), the list of deletions and merges with reasons, and the new order's head with its rationale.
+  VERIFIABLE: scripts/tasks-source.mjs and the board read the new order; every deleted or merged number appears in the record with its reason; no open requirement is lost in a merge.
+  Source: user request of 17.12.2026 09:33 UTC via the findings carrier (session unknown); approved: "Ja, übergib den Auftrag."
+  Bundle: Chat & Tafel.
+
+- [x] 622. A verify run that ran nothing reports green, and an unknown flag runs
+  EVERYTHING (found 10.08.2026 while verifying point 592; bundle Prüfkosten).
+  Two shapes of the same hole in `scripts/verify/tiers.mjs`' `parseArgs`, both
+  reproduced today: `node scripts/verify/run-logged.mjs --help` sorted `--help`
+  into `flags`, left `filter` empty and therefore started a FULL both-backends
+  LARGE run (killed after it had booted); `node scripts/verify/run-all.mjs helth`
+  intersected a typo'd suite name to the EMPTY set and printed `ALL GREEN — 0
+  suites run` in under a second. The second is the dangerous one — it is a green
+  verdict for a run that proved nothing, the failure class points 375 and 574
+  exist for; the first only burns 42 minutes.
+  FINAL STATE:
+  1. An argument the runner does not know is REFUSED before anything is built or
+     booted — an unknown flag and a filter token naming no suite each exit
+     non-zero within a tenth of a second and name what does exist. The
+     `--section` path's early validation in `run-all.mjs` is the model and the
+     place to join.
+  2. `--help` / `-h` prints the usage of `run-all.mjs` and of
+     `scripts/verify/run-logged.mjs` and exits 0 WITHOUT running anything.
+  3. A run whose chosen suite set is EMPTY is never GREEN: it exits non-zero and
+     names the filter that matched nothing. "0 suites run" is a failure verdict.
+  4. `scripts/verify/tiers.test.mjs` pins all three in the fast layer, including
+     that a KNOWN flag (`--baseline`, `--section=…`, `--quiet`) still parses.
+  VERIFIABLE: `node scripts/verify/run-all.mjs helth` exits non-zero naming the
+  suites, `node scripts/verify/run-logged.mjs --help` prints usage and runs
+  nothing, `npm run test:unit` green.
+  Criticality: medium — it touches the argument path of every regression command,
+  so a mistake there silences the whole gate; the other model's mechanism review
+  applies.
+  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U15): Handle help and invalid selections before boot, and fail a run that selects zero suites.
+  Merged from point 1192 (verbatim):
+    - [ ] 1192. A verification run that ran no suite is RED, never GREEN.
+      PROBLEM. `npm test -- 'polish --section=village-loom'` (the suite and flag as ONE argument,
+      as an unsplit zsh variable passes them) printed `ALL GREEN — 0 suites run` and a GREEN
+      receipt with `suites: (none recorded)`, frames 0/0 (23.09.2026, 1174 worktree,
+      `local/verify-logs/2026-09-23T05-51-19-866-polish_--section_village-loom.log`). Such a
+      receipt can stand in for a ladder rung or a point's suite evidence: a false approval.
+      FINAL STATE: `scripts/verify/run-all.mjs` exits non-zero with a named cause when the
+      selected suite list is empty or an argument names no known suite; the receipt says RED.
+      A unit test calls the real selection with an unknown/merged argument and asserts the red.
+      Criticality: medium — permits a false approval (CLAUDE.md §2 finding intake).
+      Refs: scripts/verify/run-all.mjs:717, scripts/verify/tiers.mjs (`parseArgs`, `suitesFor`).
+      Bundle: Modell & Wächter
+  Merged from backlog entry (verbatim):
+    ## `run-logged.mjs --help` starts a full LARGE run instead of printing help (measured 10.09.2026)
+    Non-blocking, collected — and the third relative of the two entries above, all of them a run paid
+    for by something other than the work it was meant to cover. `scripts/verify/run-logged.mjs` treats
+    every argument as a suite selector and has no help branch, so `node scripts/verify/run-logged.mjs
+    --help` does not print usage: it launches the default LARGE regression — build, lint, the whole
+    unit suite, then both browser lanes — under the command name `verify --help`.
+    It is not a one-off. The run store holds five such records: `local/verify-logs` in the main tree
+    carries `verify --help` runs from 07.09., 08.09. and 09.09., the point-1065 worktree carries one
+    from 09.09., and this session started a sixth at 11:43 UTC while looking for the launch command
+    and killed it by hand a minute later. Each accident costs up to a two-hour run on a shared machine
+    and leaves a junk receipt that `run-wait --status` will happily report as the last run — the
+    09.09. one still reads `verify --help — RED` there, which is the shape of a real red.
+    The fix is a few lines: recognise `--help`/`-h` before the suite parse and print the usage block
+    `run-wait.mjs` already prints. Nobody needs to do it today; whoever next touches that file can.
+    It is also not confined to that one file. Two more of the same shape were measured the same day,
+    both of them by a session that was only looking for a usage line: `node scripts/verify/run-all.mjs
+    --help` opened the LARGE regression and had passed build, lint and the type-check before it was
+    killed by hand, and `node scripts/retro-refresh.mjs --help` silently RAN the refresh and rewrote
+    the retrospective's timestamp. Neither refuses an unknown flag; both treat it as ordinary input.
+    Whoever takes the fix should recognise `--help`/`-h` in all three.
+  Merged from backlog entry (verbatim):
+    ## `--help` startet auf den beiden schwersten Einstiegen einen vollen Prüflauf (16.09.2026)
+    Beim Bearbeiten von Punkt 1137 selbst aufgelaufen: `node
+    scripts/verify/run-logged.mjs --help` und `node scripts/verify/run-all.mjs
+    --help` geben keine Hilfe aus, sondern starten die volle LARGE-Regression über
+    beide Grafikwege — gemessen rund zwei Stunden. `parseArgs` in
+    `scripts/verify/tiers.mjs` sammelt jedes `-`-Argument nur in `flags` ein; damit
+    bleibt `filter` leer und `tier` null, und genau das ist die Signatur des
+    vollen Laufs (`fullRun`, `isLargeEquivalent`). `run-logged.mjs` reicht alles
+    weiter, was es nicht selbst verbraucht, also auch `--help`.
+    Verschärfend ist die Uneinheitlichkeit: `scripts/verify/run-wait.mjs --help`
+    gibt eine ordentliche Hilfe aus. Wer sie dort lernt, probiert sie beim Nachbarn.
+    Wirkung am 16.09.2026: ein ungewollter LARGE-Lauf, der dem echten Lauf desselben
+    Punktes die Maschine streitig machte und dessen Ruhe-Annahme entwertete. Weil
+    der Aufruf in `head -40` lief, wäre er zusätzlich mitten im Lauf über ein
+    geschlossenes Rohr gestorben.
+    Nicht als Punkt eingereiht: kein Spielerimpakt, keine Datenfrage, keine
+    Blockade, und der Lauf wird korrekt aufgezeichnet — es gibt keine falsche
+    Freigabe. Der billige Weg wäre eine Zeile in beiden Einstiegen, die `--help`
+    und `-h` vor jeder Arbeit abfängt und die Nutzungszeile druckt, die in
+    `run-logged.mjs` bereits im Kopfkommentar steht.
+    WIEDERHOLUNG AM 17.09.2026, und zwar genau auf dem hier beschriebenen Weg: Die
+    Nachfolgesitzung kannte `run-wait.mjs --help`, probierte es beim Nachbarn
+    `run-all.mjs` und startete einen vollen Lauf, den sie nach rund 40 Sekunden
+    abbrach. Zweimal in zwölf Stunden, von zwei verschiedenen Sitzungen, ist keine
+    Unachtsamkeit mehr, sondern die vorhergesagte Wirkung. Der Eintrag wird nicht
+    verdoppelt; die Lehre steht jetzt zusätzlich im Gedächtnis, wo sie vor dem
+    Aufruf gelesen wird, statt nur hier, wo sie danach gefunden wird.

@@ -742,12 +742,13 @@ describe('the real docs/work-packages.md', () => {
   it('still places every point the prose reader placed and the work order still has open', () => {
     const measured = JSON.parse(readFileSync(repoPath('scripts/fixtures/work-packages-placed-before-1003.json'), 'utf8'))
     const open = parseOpenPoints(readFileSync(repoPath('TASKS.md'), 'utf8'))
-    expect(open.size).toBeGreaterThan(100)
+    expect(open.size).toBeGreaterThan(50)
     const placedThen = measured.placed.filter((n) => open.has(n))
     // The old reader placed 609 numbers, most of which were never points; what
     // matters is the OPEN ones, and there must still be a real set of them
-    // (71 after the 1463-plan cleanup of 20.11.2026 moved 253 points out).
-    expect(placedThen.length).toBeGreaterThan(40)
+    // (71 after the 1463-plan cleanup of 20.11.2026 moved 253 points out, 33
+    // after the four-eyes queue triage of 17.12.2026 merged and deleted more).
+    expect(placedThen.length).toBeGreaterThan(25)
 
     const bundles = parseBundles(md)
     const placedNow = new Set(parseUnbundled(md).points)
@@ -843,7 +844,7 @@ describe('the real docs/work-packages.md', () => {
 
   it('gives every open point exactly one home', () => {
     const open = parseOpenPoints(readFileSync(repoPath('TASKS.md'), 'utf8'))
-    expect(open.size).toBeGreaterThan(100)
+    expect(open.size).toBeGreaterThan(50)
     const bundles = parseBundles(md)
     const exemptions = parseUnbundled(md)
 
@@ -874,7 +875,7 @@ describe('the real docs/work-packages.md', () => {
     const measured = JSON.parse(readFileSync(repoPath('scripts/fixtures/work-packages-placed-before-1003.json'), 'utf8'))
     const tasksMd = readFileSync(repoPath('TASKS.md'), 'utf8')
     const open = parseOpenPoints(tasksMd)
-    expect(open.size).toBeGreaterThan(100)
+    expect(open.size).toBeGreaterThan(50)
     const blocks = new Map()
     let current = null
     for (const line of tasksMd.split('\n')) {
@@ -892,7 +893,10 @@ describe('the real docs/work-packages.md', () => {
     const withoutAuthority = []
     const wrong = []
     for (const n of [...open].sort((a, b) => a - b)) {
-      const named = /^\s*Bundle:\s*(.+?)\s*$/m.exec(blocks.get(n) ?? '')
+      // Only the point's own spec is its authority: a verbatim block merged in
+      // by a triage carries the Bundle line of the point it came from.
+      const own = (blocks.get(n) ?? '').split(/^\s*Merged from point /m)[0]
+      const named = /^\s*Bundle:\s*(.+?)\s*$/m.exec(own)
       // The line often runs on into prose about coupling, so the bundle is the
       // NAME it starts with.
       const spec = named ? bundles.find((b) => named[1].startsWith(b.name)) : null

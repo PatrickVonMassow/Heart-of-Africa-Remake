@@ -1,13 +1,14 @@
 {
   "ranked": {
+    "523": {
+      "at": "2026-12-18T12:35:00.157Z",
+      "why": "User order 18.12.2026: finish the already started 523 branch next",
+      "origin": "user",
+      "place": "ahead"
+    },
     "647": {
       "at": "2026-08-11T18:08:07.037Z",
       "why": "Der unerklaerte Rot-Lauf ist auf einem Zweig, nicht auf main; das Fast-Gate steht davor",
-      "place": "last"
-    },
-    "653": {
-      "at": "2026-08-11T21:10:45.801Z",
-      "why": "Last is right for the mechanism; the ONE stale section it names (criterion 7) is corrected inside point 174, which gates the release anyway.",
       "place": "last"
     },
     "694": {
@@ -41,21 +42,9 @@
       "origin": "machine",
       "place": "last"
     },
-    "827": {
-      "at": "2026-08-22T00:13:54.202Z",
-      "why": "Behind point 174: the machine filed it from a drained finding, and the user's ruling of 20.08.2026 keeps such a point out of the release's way; the live top-up covers the outage until it runs.",
-      "origin": "machine",
-      "place": "last"
-    },
     "851": {
       "at": "2026-08-23T06:22:10.145Z",
       "why": "Maschinell gemeldeter Befund ohne Produktverhalten; er kostet eine selbst verursachte zweite Stornierung, keine Arbeit — er steht wie 845–850 hinter der Veröffentlichung.",
-      "origin": "machine",
-      "place": "last"
-    },
-    "906": {
-      "at": "2026-08-25T02:50:59.229Z",
-      "why": "Machine-filed, loses no work: the run stays blind for its remainder but its commits survive, so it waits behind the release like the other reporting defects of its class",
       "origin": "machine",
       "place": "last"
     },
@@ -71,12 +60,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "926": {
-      "at": "2026-08-26T01:26:40.592Z",
-      "why": "Vorbestehender Abnahme-Frame-Roter ohne Spielwirkung — er wartet hinter der laufenden Warteschlange, weil nichts auf ihm blockiert.",
-      "origin": "machine",
-      "place": "last"
-    },
     "927": {
       "at": "2026-08-26T01:26:40.709Z",
       "why": "Der Fehlerbericht ohne Bild ist hoch kritisch, aber er betrifft einen Meldeweg, keinen Spielzustand; er steht am Ende, bis der Nutzer ihn vorzieht.",
@@ -86,12 +69,6 @@
     "939": {
       "at": "2026-08-26T10:10:38.893Z",
       "why": "Ein einzelner Lauf mit einer Umgebungsstoerung; er faellt aus dem Fenster, sobald startup wieder gruen laeuft, deshalb steht er hinter der Arbeit, die das Tor selbst betrifft.",
-      "origin": "machine",
-      "place": "last"
-    },
-    "948": {
-      "at": "2026-08-26T17:21:21.643Z",
-      "why": "The forensic question behind it is worth answering carefully, but the red itself is repaired and nothing is blocked by it today — it stands behind the user-ordered standstill work.",
       "origin": "machine",
       "place": "last"
     },
@@ -119,24 +96,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "996": {
-      "at": "2026-08-28T17:49:08.678Z",
-      "why": "It needs a suite to emit malformed UTF-8, which none has; last is where an unreached hole belongs.",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1009": {
-      "at": "2026-08-29T17:57:14.248Z",
-      "why": "It reddens every full regression until it is fixed, but it is charged to itself now, so it blocks no landing and waits behind the communication strand rather than in front of it.",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1011": {
-      "at": "2026-08-29T21:45:20.218Z",
-      "why": "Gehoert hinter 990, das eine Buchung ihre Ursache benennen laesst — ohne das ist fuer diese Fehler keine Buchung schreibbar, die nicht auch fremde Fehler derselben Bahn traefe; ausserdem hinter 1009 und 1010, die dieselben Dateien anfassen.",
-      "origin": "machine",
-      "place": "last"
-    },
     "1012": {
       "at": "2026-08-29T21:45:20.305Z",
       "why": "Gehoert hinter 1009, das dieselbe Datei umschreibt; die beiden Pruefungen sind gebucht und melden bis dahin nichts Falsches mehr.",
@@ -152,12 +111,6 @@
     "1044": {
       "at": "2026-09-02T07:23:31.982Z",
       "why": "Last is right: the freeze keeps it waiting, and this session showed the hand route through it — run the two suites outside run-all and read the throw. That costs half an hour per occurrence, which is cheaper than jumping the game work.",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1046": {
-      "at": "2026-09-02T12:46:16.575Z",
-      "why": "Last is right: whether the round's rarity reads as a defect can only be judged once the other five points of the rebuilt slice are playable",
       "origin": "machine",
       "place": "last"
     },
@@ -185,12 +138,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1102": {
-      "at": "2026-09-11T03:37:19.134Z",
-      "why": "Testinfrastruktur ohne Spielerwirkung: es kostet je Vorkommen einen deckenden Lauf, verschiebt aber kein Bild, das ein Spieler sieht — es wartet hinter der Arbeit, die das tut.",
-      "origin": "machine",
-      "place": "last"
-    },
     "1111": {
       "at": "2026-09-11T15:32:01.606Z",
       "why": "Infrastruktur-Defekt unter dem Einfrieren aus CLAUDE.md §2: Er blockiert keine laufende Spielarbeit, sondern nur Tore auf einer belasteten Maschine, und dafuer gilt bereits die Regel, Suiten nur auf ruhiger Maschine zu fahren.",
@@ -199,12 +146,6 @@
     },
     "1114": {
       "at": "2026-09-12T10:19:26.026Z",
-      "why": "Testinfrastruktur-Rot ohne Spielwirkung: Nach Punkt 1089 haelt es keinen fremden Punkt mehr fest, also darf es hinten warten.",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1115": {
-      "at": "2026-09-12T10:19:26.137Z",
       "why": "Testinfrastruktur-Rot ohne Spielwirkung: Nach Punkt 1089 haelt es keinen fremden Punkt mehr fest, also darf es hinten warten.",
       "origin": "machine",
       "place": "last"
@@ -221,57 +162,15 @@
       "origin": "machine",
       "place": "last"
     },
-    "1123": {
-      "at": "2026-09-14T08:31:47.121Z",
-      "why": "Infrastructure under the freeze: real but worked around today by measuring the processes instead of trusting the claim text, so it waits behind the playable queue despite its high criticality.",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1171": {
-      "at": "2026-09-21T09:35:16.194Z",
-      "why": "Das Rot heilt mit dem naechsten gruenen CI-Lauf von selbst; der Punkt existiert, damit das Rot einen Besitzer hat, nicht weil der Batch darauf wartet — seine Reparatur ist eine Messuebung ohne Spielerwirkung",
-      "origin": "machine",
-      "place": "last"
-    },
     "1172": {
       "at": "2026-09-21T10:54:00.691Z",
       "why": "Die Ladung im Rot-Register verbucht das Rot ab sofort, also wartet kein Punkt darauf; der Punkt existiert, damit das Rot einen Eigentümer hat, und er gehört zu 1121 ins Bündel Testinfrastruktur.",
       "origin": "machine",
       "place": "last"
     },
-    "1175": {
-      "at": "2026-09-21T15:56:48.717Z",
-      "why": "Maschinell eingereiht beim Landen von 690; kein Spielerimpakt, und die Reparatur steht hinter den Bildziel-Punkten derselben Suite.",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1177": {
-      "at": "2026-09-22T04:09:46.332Z",
-      "why": "Infrastruktur-Befund ohne Spielereffekt; er reiht sich hinter die offene Spielarbeit, weil der Render-Guard fuer 1157 bereits laut deferiert ist und jede weitere Landung dieselbe Deferral nehmen kann, bis 1177 an der Reihe ist",
-      "origin": "machine",
-      "place": "last"
-    },
     "1187": {
       "at": "2026-09-22T13:28:41.849Z",
       "why": "Testinfrastruktur hinter der Release-Reihenfolge: zuerst die Kommunikationsmechanik, dann 633, dann 174 — ein rotierender Pruefschritt kostet Laufzeit, aber keinen Spielzustand, und Punkt 642 entscheidet die Klasse ohnehin vor ihm.",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1192": {
-      "at": "2026-09-23T07:08:05.043Z",
-      "why": "False-approval infra point homed in its bundle; the queue order places it with that bundle, not ahead of game work",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1197": {
-      "at": "2026-09-23T12:48:00.322Z",
-      "why": "Follow-up refinement of a landed point; medium urgency, waits behind the release",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1203": {
-      "at": "2026-09-24T02:38:25.192Z",
-      "why": "low-criticality test-infrastructure noise with no player impact; last is right",
       "origin": "machine",
       "place": "last"
     },
@@ -287,24 +186,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1223": {
-      "at": "2026-09-27T00:24:51.896Z",
-      "why": "same closing lane; last is fine while the closing runs",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1224": {
-      "at": "2026-09-27T00:24:52.036Z",
-      "why": "same closing lane; last is fine while the closing runs",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1225": {
-      "at": "2026-09-27T10:03:20.321Z",
-      "why": "a flaky unit gate blocks no player path; it ranks with the other test-infrastructure points behind the closing",
-      "origin": "machine",
-      "place": "last"
-    },
     "1228": {
       "at": "2026-09-28T10:35:57.317Z",
       "why": "visible-defect finding from the closing cleanup; its bundle runs after the closing, so last is right",
@@ -317,27 +198,9 @@
       "origin": "machine",
       "place": "last"
     },
-    "1244": {
-      "at": "2026-09-30T10:19:04.531Z",
-      "why": "since 1145 the miss is one red check, not a dead pass; last is right",
-      "origin": "machine",
-      "place": "last"
-    },
     "1253": {
       "at": "2026-10-01T05:56:11.111Z",
       "why": "Test-coverage lesson from 1250; no player-visible change, so it waits behind the user-ordered front",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1263": {
-      "at": "2026-10-02T06:55:05.825Z",
-      "why": "WebGL-2-only red, which may wait for the next LARGE (CLAUDE.md §7.2); no player report behind it",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1266": {
-      "at": "2026-10-02T12:02:39.192Z",
-      "why": "the loom is switched off for the player; reopened only to own its red, so last is right",
       "origin": "machine",
       "place": "last"
     },
@@ -347,33 +210,9 @@
       "origin": "machine",
       "place": "last"
     },
-    "1268": {
-      "at": "2026-10-02T16:28:47.963Z",
-      "why": "low-criticality test-infra red, first occurrence; behind the open Testinfrastruktur work, no player impact measured",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1270": {
-      "at": "2026-10-02T19:14:30.224Z",
-      "why": "low-criticality test-infra red, first occurrence on WebGL 2; behind the open Testinfrastruktur work, no player impact",
-      "origin": "machine",
-      "place": "last"
-    },
     "1292": {
       "at": "2026-10-04T06:57:54.981Z",
       "why": "Low-criticality test-side race with its red charged; behind the user's ordered work is right.",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1296": {
-      "at": "2026-10-05T06:47:26.283Z",
-      "why": "test-staging crash with no measured player impact; it stands with the other suite reds behind the feature work",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1300": {
-      "at": "2026-10-05T11:24:02.990Z",
-      "why": "unreproduced test reds that block no point; last is right until reproduced",
       "origin": "machine",
       "place": "last"
     },
@@ -401,45 +240,15 @@
       "origin": "machine",
       "place": "last"
     },
-    "1428": {
-      "at": "2026-10-23T08:18:42.030Z",
-      "why": "finding present on main, not a user order; behind the user-reported Dorfleben points",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1434": {
-      "at": "2026-10-23T16:20:39.419Z",
-      "why": "follows 1427/1428 on the same children files; unowned WebGL-2 reds, not user-ranked",
-      "origin": "machine",
-      "place": "last"
-    },
     "1435": {
       "at": "2026-10-23T17:26:42.446Z",
       "why": "WebGL-2-only follow-up split from the landed 1405; may wait until the next LARGE (CLAUDE.md 7.2), so it stays behind the user-report points",
       "origin": "machine",
       "place": "last"
     },
-    "1449": {
-      "at": "2026-10-26T04:13:03.990Z",
-      "why": "a suite red with no reported player sighting; it waits behind the user-reported points, its charge keeps the guard honest meanwhile",
-      "origin": "machine",
-      "place": "last"
-    },
     "1453": {
       "at": "2026-10-27T03:31:31.622Z",
       "why": "low-criticality test-hook crash with no player impact; last in the order is right",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1460": {
-      "at": "2026-10-28T05:42:05.460Z",
-      "why": "verification debt with no product effect; last is right until a quiet machine is free",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1466": {
-      "at": "2026-10-29T07:41:42.233Z",
-      "why": "low criticality, WebGL-2 whole-suite-only red, charged; no release blocker, so it waits behind the ranked work",
       "origin": "machine",
       "place": "last"
     },
@@ -455,20 +264,8 @@
       "origin": "machine",
       "place": "last"
     },
-    "1469": {
-      "at": "2026-10-30T06:00:04.005Z",
-      "why": "test-only load/bound flake charged in the 1462 closing run; last in order is right",
-      "origin": "machine",
-      "place": "last"
-    },
     "1470": {
       "at": "2026-10-30T06:21:48.366Z",
-      "why": "test-only acquisition red charged in the 1462 closing run; last in order is right",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1471": {
-      "at": "2026-10-30T06:21:48.474Z",
       "why": "test-only acquisition red charged in the 1462 closing run; last in order is right",
       "origin": "machine",
       "place": "last"
@@ -485,24 +282,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1483": {
-      "at": "2026-11-03T04:36:52.830Z",
-      "why": "a guard data-risk fix in Session- & Repo-Hygiene; it blocks no point and nobody follows the wrong order now that it is filed",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1484": {
-      "at": "2026-11-03T13:07:55.414Z",
-      "why": "infra hygiene behind the active garment point; it blocks no point while agent checks fetch by hand",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1493": {
-      "at": "2026-11-09T13:14:24.408Z",
-      "why": "load-only test reds with charges; nothing waits on them, so they stand behind the user's ordered work",
-      "origin": "machine",
-      "place": "last"
-    },
     "1497": {
       "at": "2026-11-10T19:08:12.751Z",
       "why": "split-off performance lever (c) of 310; follows the open queue, no release blocker",
@@ -512,12 +291,6 @@
     "1500": {
       "at": "2026-11-11T05:37:44.730Z",
       "why": "LOW-preset tree density defect: low player impact (only under LOW detail), stays behind the front-order points",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1502": {
-      "at": "2026-11-11T17:09:38.075Z",
-      "why": "test calibration with no player impact; last in the order is right",
       "origin": "machine",
       "place": "last"
     },
@@ -557,18 +330,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1528": {
-      "at": "2026-11-16T05:52:33.045Z",
-      "why": "a WebGL-2-only defect may wait (CLAUDE.md §7.2); it ranks behind the queued bundle work",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1533": {
-      "at": "2026-11-17T00:42:13.248Z",
-      "why": "test-infrastructure hang; homed in its bundle, no player impact ahead of game points",
-      "origin": "machine",
-      "place": "last"
-    },
     "1534": {
       "at": "2026-11-17T08:53:36.355Z",
       "why": "Side finding split from 1532; it edits the same backdrop files, so it follows 1532 rather than running beside it",
@@ -587,21 +348,9 @@
       "origin": "machine",
       "place": "last"
     },
-    "1539": {
-      "at": "2026-11-18T12:33:42.902Z",
-      "why": "test flake without player impact; already placed in the animal behaviour bundle, behind the open work",
-      "origin": "machine",
-      "place": "last"
-    },
     "1540": {
       "at": "2026-11-18T15:55:17.267Z",
       "why": "Kosmetischer Hüttenbefund aus der 1167-Prüfung, niedrige Kritikalität; hinten im Bündel Siedlungsgeometrie richtig",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1553": {
-      "at": "2026-11-19T16:06:51.652Z",
-      "why": "Intermittent village-life red, low player impact; behind the ready Dorfleben points",
       "origin": "machine",
       "place": "last"
     },
@@ -623,18 +372,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1570": {
-      "at": "2026-11-21T22:59:29.377Z",
-      "why": "WebGL-2-only residual of 1447; CLAUDE.md 7.2 lets WebGL-2-only defects wait, WebGPU meets the bound",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1571": {
-      "at": "2026-11-22T07:07:27.960Z",
-      "why": "a pre-existing suite red with no reported player sighting; it waits behind the user-reported points, its charge keeps the render gate honest meanwhile",
-      "origin": "machine",
-      "place": "last"
-    },
     "1572": {
       "at": "2026-11-22T08:08:45.337Z",
       "why": "test-robustness fix of one check; it blocks no landing while charged, so it waits behind the player-facing points",
@@ -650,12 +387,6 @@
     "1575": {
       "at": "2026-11-22T22:38:54.551Z",
       "why": "a test-noise red already charged in the ledger; it holds no landing now, so it waits behind the open hygiene points",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1576": {
-      "at": "2026-11-23T03:37:24.961Z",
-      "why": "pre-existing tag-round defect split from 1169; queued behind the village-life front, no release dependency",
       "origin": "machine",
       "place": "last"
     },
@@ -677,86 +408,14 @@
       "origin": "machine",
       "place": "last"
     },
-    "1585": {
-      "at": "2026-11-24T23:49:05.086Z",
-      "why": "test-harness red behind the knee points it does not block; Dorfleben tail is right",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1588": {
-      "at": "2026-11-25T06:12:01.460Z",
-      "why": "follows 1587 on the resumed start in gltfClipLayers.ts",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1589": {
-      "at": "2026-11-25T06:12:01.571Z",
-      "why": "follows 1588 on the resumed start in gltfClipLayers.ts",
-      "origin": "machine",
-      "place": "last"
-    },
     "1599": {
       "at": "2026-11-30T16:08:00.172Z",
       "why": "Medium Dorfleben finding without user order; dig invitation only, behind the open village-life points",
       "origin": "machine",
       "place": "last"
     },
-    "1600": {
-      "at": "2026-11-30T18:53:31.097Z",
-      "why": "Split off 1594; same Dorfleben bundle, its fix builds on 1594's landed brake, so after it at the end is right",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1603": {
-      "at": "2026-12-01T08:29:22.529Z",
-      "why": "Low-criticality one-frame gait hitch; behind the open Dorfleben gait points",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1604": {
-      "at": "2026-12-01T08:29:22.644Z",
-      "why": "Test reach only, low criticality; after 1603 which it overlaps",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1606": {
-      "at": "2026-12-01T11:07:06.671Z",
-      "why": "Medium criticality village-walk check gap; behind the open Dorfleben gait points",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1607": {
-      "at": "2026-12-01T13:32:31.313Z",
-      "why": "medium section red, after the high-criticality suite and gait points",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1612": {
-      "at": "2026-12-02T16:55:55.439Z",
-      "why": "waits for a recorded trace from 1473's assert; nothing earlier depends on it",
-      "origin": "machine",
-      "place": "last"
-    },
     "1625": {
       "at": "2026-12-03T21:14:46.271Z",
-      "why": "user order 03.12.2026 without placement (1627/1628 after 1623/1624); last is right",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1626": {
-      "at": "2026-12-03T21:14:46.901Z",
-      "why": "user order 03.12.2026 without placement (1627/1628 after 1623/1624); last is right",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1627": {
-      "at": "2026-12-03T21:14:47.555Z",
-      "why": "user order 03.12.2026 without placement (1627/1628 after 1623/1624); last is right",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1628": {
-      "at": "2026-12-03T21:14:48.227Z",
       "why": "user order 03.12.2026 without placement (1627/1628 after 1623/1624); last is right",
       "origin": "machine",
       "place": "last"
@@ -773,45 +432,15 @@
       "origin": "machine",
       "place": "last"
     },
-    "1636": {
-      "at": "2026-12-07T20:50:58.016Z",
-      "why": "test-infrastructure red of the full enrichments run; no player impact, worked in its bundle",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1647": {
-      "at": "2026-12-08T20:20:16.014Z",
-      "why": "test-check hardening without player impact; behind the open product points of its bundle",
-      "origin": "machine",
-      "place": "last"
-    },
     "1648": {
       "at": "2026-12-09T11:30:34.464Z",
       "why": "Infrastructure follow-up review; game-facing work in the order stays ahead under the CLAUDE.md infrastructure freeze",
       "origin": "machine",
       "place": "last"
     },
-    "1649": {
-      "at": "2026-12-09T11:30:35.023Z",
-      "why": "Deletion of the review fallback; no player impact, so it queues behind the game-facing work",
-      "origin": "machine",
-      "place": "last"
-    },
     "1651": {
       "at": "2026-12-09T16:16:50.629Z",
       "why": "small board bookkeeping without player impact; behind the diagnosis run is right",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1652": {
-      "at": "2026-12-09T16:16:51.232Z",
-      "why": "small board-check tightening without player impact; behind the diagnosis run is right",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1654": {
-      "at": "2026-12-09T23:05:45.384Z",
-      "why": "Agent finding, appended at the end; not a player blockade",
       "origin": "machine",
       "place": "last"
     },
@@ -836,18 +465,6 @@
     "1665": {
       "at": "2026-12-16T06:05:35.735Z",
       "why": "Aesthetic leg patch from the 1629 picture check; no gameplay blockade, so it waits behind the ranked work in the Dorfleben bundle",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1666": {
-      "at": "2026-12-16T14:23:34.564Z",
-      "why": "check-side red owned by the set-off check; follows 1476 in the same bundle, no user priority",
-      "origin": "machine",
-      "place": "last"
-    },
-    "1667": {
-      "at": "2026-12-16T19:20:41.291Z",
-      "why": "Stands with its sibling post-landing finding 1666 at the tail; it needs a quiet-machine re-measurement before any fix",
       "origin": "machine",
       "place": "last"
     },
@@ -880,7 +497,118 @@
       "why": "Audit-Befund aus 205 ohne Blockadewirkung; hinter die bestehende Reihenfolge, Nutzer kann vorziehen",
       "origin": "machine",
       "place": "last"
+    },
+    "1674": {
+      "at": "2026-12-18T11:32:30.976Z",
+      "why": "no current suite emits zero-check output, so it is a latent hole and waits behind the user-ordered front of the queue",
+      "origin": "machine",
+      "place": "last"
     }
+  },
+  "settled": {
+    "at": "2026-12-18T12:02:02.900Z",
+    "points": [
+      184,
+      200,
+      285,
+      322,
+      330,
+      422,
+      514,
+      523,
+      531,
+      532,
+      563,
+      611,
+      615,
+      618,
+      620,
+      626,
+      647,
+      694,
+      698,
+      699,
+      725,
+      733,
+      824,
+      851,
+      909,
+      917,
+      927,
+      939,
+      949,
+      951,
+      968,
+      991,
+      1012,
+      1043,
+      1044,
+      1050,
+      1074,
+      1079,
+      1101,
+      1111,
+      1114,
+      1119,
+      1120,
+      1172,
+      1187,
+      1217,
+      1222,
+      1228,
+      1236,
+      1253,
+      1267,
+      1292,
+      1381,
+      1382,
+      1383,
+      1397,
+      1435,
+      1453,
+      1467,
+      1468,
+      1470,
+      1472,
+      1479,
+      1497,
+      1500,
+      1503,
+      1515,
+      1517,
+      1519,
+      1522,
+      1525,
+      1534,
+      1537,
+      1538,
+      1540,
+      1564,
+      1565,
+      1569,
+      1572,
+      1574,
+      1575,
+      1577,
+      1580,
+      1581,
+      1599,
+      1625,
+      1634,
+      1635,
+      1648,
+      1651,
+      1655,
+      1660,
+      1662,
+      1665,
+      1668,
+      1669,
+      1670,
+      1671,
+      1672,
+      1674
+    ]
   },
   "boundary": {
     "at": "2026-08-21T00:55:14.962Z",
@@ -888,187 +616,5 @@
       733
     ],
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
-  },
-  "settled": {
-    "at": "2026-12-17T08:34:12.811Z",
-    "points": [
-      184,
-      200,
-      203,
-      207,
-      285,
-      303,
-      322,
-      330,
-      422,
-      498,
-      514,
-      521,
-      523,
-      531,
-      532,
-      548,
-      563,
-      564,
-      570,
-      607,
-      609,
-      611,
-      615,
-      618,
-      619,
-      620,
-      622,
-      626,
-      627,
-      647,
-      653,
-      694,
-      698,
-      699,
-      725,
-      733,
-      824,
-      827,
-      851,
-      906,
-      909,
-      917,
-      926,
-      927,
-      939,
-      948,
-      949,
-      951,
-      968,
-      991,
-      996,
-      1009,
-      1011,
-      1012,
-      1043,
-      1044,
-      1046,
-      1050,
-      1074,
-      1079,
-      1101,
-      1102,
-      1111,
-      1114,
-      1115,
-      1119,
-      1120,
-      1123,
-      1171,
-      1172,
-      1175,
-      1177,
-      1187,
-      1192,
-      1197,
-      1203,
-      1217,
-      1222,
-      1223,
-      1224,
-      1225,
-      1228,
-      1236,
-      1244,
-      1253,
-      1263,
-      1266,
-      1267,
-      1268,
-      1270,
-      1292,
-      1296,
-      1300,
-      1381,
-      1382,
-      1383,
-      1397,
-      1428,
-      1434,
-      1435,
-      1449,
-      1453,
-      1460,
-      1466,
-      1467,
-      1468,
-      1469,
-      1470,
-      1471,
-      1472,
-      1479,
-      1483,
-      1484,
-      1493,
-      1497,
-      1500,
-      1502,
-      1503,
-      1515,
-      1517,
-      1519,
-      1522,
-      1525,
-      1528,
-      1533,
-      1534,
-      1537,
-      1538,
-      1539,
-      1540,
-      1553,
-      1564,
-      1565,
-      1569,
-      1570,
-      1571,
-      1572,
-      1574,
-      1575,
-      1576,
-      1577,
-      1580,
-      1581,
-      1585,
-      1588,
-      1589,
-      1599,
-      1600,
-      1603,
-      1604,
-      1606,
-      1607,
-      1612,
-      1625,
-      1626,
-      1627,
-      1628,
-      1634,
-      1635,
-      1636,
-      1647,
-      1648,
-      1649,
-      1651,
-      1652,
-      1654,
-      1655,
-      1660,
-      1662,
-      1665,
-      1666,
-      1667,
-      1668,
-      1669,
-      1670,
-      1671,
-      1672
-    ]
   }
 }

@@ -139,6 +139,102 @@ export function parseArgs(argv) {
   }
 }
 
+/** Filter tokens run-all.mjs reads as a preflight STAGE rather than a suite. */
+export const STAGE_SELECTORS = ['build', 'lint', 'unit', 'preview', 'crossbrowser']
+/** The flags run-all.mjs reads, each with its value attached (`--x=v`). */
+export const RUN_ALL_FLAGS = ['--section', '--baseline', '--on-load']
+/** The values `--on-load=` accepts (machine-load-core.mjs ON_LOAD). */
+const ON_LOAD_MODES = ['flag', 'defer', 'off', 'proceed']
+
+export const RUN_ALL_USAGE = [
+  'Usage: node scripts/verify/run-all.mjs [small|large] [<suite|stage>…] [flags]',
+  '  (no selector)       the whole LARGE regression, both backends unless VERIFY_GL is pinned',
+  '  small | large       a tier',
+  '  <suite>…            only the named suite(s), e.g. `flow`',
+  `  <stage>…            only a preflight stage: ${STAGE_SELECTORS.join(', ')}`,
+  '  --section=<name>    ONE declared section of ONE suite (`--section=list` names them)',
+  '  --on-load=<mode>    machine-load handling: flag (default), defer, proceed, off',
+  '  --baseline          print the baseline-classify hint for a red',
+  '  --help, -h          this text; nothing runs',
+  `Suites: ${DEV_SUITES.join(', ')}`,
+].join('\n')
+
+/** `--help` / `-h` anywhere on the command line: print usage, run nothing. */
+export function wantsHelp(argv) {
+  return Array.isArray(argv) && argv.some((a) => a === '--help' || a === '-h')
+}
+
+/**
+ * Why run-all.mjs must refuse this command line BEFORE anything is built or
+ * booted, or null. An unknown flag used to be ignored (and with no selector
+ * left, start a full LARGE run); a selector naming no suite used to intersect
+ * to the empty set and report `ALL GREEN — 0 suites run`. Total: never throws.
+ */
+export function argsRefusal(argv) {
+  const { filter, flags, section } = parseArgs(Array.isArray(argv) ? argv : [])
+  // Exact spellings only: `--baseline=true` would pass a name check and then do nothing.
+  const known = (f) => f === '--baseline' || f === '--section' || f.startsWith('--section=') ||
+    ON_LOAD_MODES.some((m) => f === `--on-load=${m}`)
+  const unknownFlags = flags.filter((f) => !known(f))
+  if (unknownFlags.length) {
+    return `unknown flag(s): ${unknownFlags.join(' ')} — run-all.mjs reads --baseline, --section=<name>, ` +
+      `--on-load=<${ON_LOAD_MODES.join('|')}>; --help prints the usage`
+  }
+  // One section per run: parseArgs reads the first, so a second would be silently dropped.
+  if (flags.filter((f) => f === '--section' || f.startsWith('--section=')).length > 1) {
+    return '--section given more than once — a run takes ONE section: `--section=<name>`'
+  }
+  // Refused here, before the ladder: a bare `--section x` would leave `x` looking like a suite.
+  if (section === '') return '--section needs a section NAME attached to it: `--section=<name>`'
+  const unknown = filter.filter((t) => !DEV_SUITES.includes(t) && !STAGE_SELECTORS.includes(t))
+  if (unknown.length) {
+    return `no suite or stage named ${unknown.map((t) => JSON.stringify(t)).join(', ')} — nothing would run.\n` +
+      `Suites: ${DEV_SUITES.join(', ')}\nStages: ${STAGE_SELECTORS.join(', ')}\nTiers: small, large`
+  }
+  return null
+}
+
+/**
+ * Exit status of a both-backend PASS that ran nothing. Never 0: only the parent,
+ * which saw the sibling pass run, may accept it (`large voice` leaves the WebGPU
+ * pass empty), so a hand-set pass env can never turn an empty run green.
+ */
+export const EXIT_EMPTY_PASS = 3
+
+/** The parent's verdict over its passes' exit statuses: every pass empty = nothing ran. */
+export function everyPassEmpty(statuses) {
+  return statuses.length > 0 && statuses.every((s) => s === EXIT_EMPTY_PASS)
+}
+
+/**
+ * A finished run that ran NOTHING it was asked for is a failure, never ALL GREEN.
+ * With a filter, every named item must be judged: a suite runs only if it is in
+ * `picked` (the set after backend skips), a preflight stage only without
+ * `skipPreflight`, `crossbrowser` only without `crossSkipped`. A selection whose
+ * every item was skipped proved nothing, even if the tier's preflight ran
+ * (review rounds 5 and 6: `small voice crossbrowser` on a covered WebGPU pass).
+ */
+export function emptyRunRefusal({ ran, filter = [], picked = null, skipPreflight = false, crossSkipped = false }) {
+  const what = filter.length ? `the selection ${JSON.stringify(filter.join(' '))}` : 'the selection'
+  if (ran === 0) return `NOTHING RAN — 0 suites run is a failure verdict: ${what} matched no suite or stage`
+  if (!picked || filter.length === 0) return null
+  const runs = (t) => DEV_SUITES.includes(t) ? picked.includes(t)
+    : t === 'crossbrowser' ? !crossSkipped
+    : STAGE_SELECTORS.includes(t) ? !skipPreflight
+    : false
+  if (filter.some(runs)) return null
+  return `NOTHING REQUESTED RAN — every item ${what} named was skipped on this backend; the rest proves nothing`
+}
+
+/**
+ * A clean crossbrowser exit with zero PASS and zero FAIL lines checked nothing:
+ * every engine was missing and skipped (review round 7). Its pass is graceful,
+ * but a selection naming crossbrowser must treat it as skipped, not as run.
+ */
+export function crossbrowserCheckedNothing({ ok, pass, fail }) {
+  return ok && pass + fail === 0
+}
+
 /** The tier's set, or the explicit filter intersected with the known suites. */
 function chosenSuites(tier, filter) {
   return filter.length ? DEV_SUITES.filter((s) => filter.includes(s)) : tier === 'small' ? SMALL_SUITES : DEV_SUITES
@@ -182,6 +278,57 @@ export function planBackends({ isLargeEquivalent, verifyGl, ranBoth = false }) {
     { backend: 'webgl', skipPreflight: false, webglOnlyCovered: false },
     { backend: 'webgpu', skipPreflight: true, webglOnlyCovered: true },
   ]
+}
+
+/**
+ * The both-backend parent's sequence over its planned passes (run-all.mjs):
+ * `runPass(pass)` returns the pass's exit status. A red that HOLDS stops the
+ * sequence; a red charged elsewhere (`notHeld`) runs on and fails at the END
+ * (point 1135); a pass that ran nothing (EXIT_EMPTY_PASS) is judged only here —
+ * every pass empty is a failure (point 622). Returns the run's exit status.
+ */
+export function runBackendPlan(plan, runPass, { notHeld: exitNotHeld, filter = [], log = console.log }) {
+  const notHeld = []
+  const statuses = []
+  for (const [i, pass] of plan.entries()) {
+    const label = pass.backend === 'webgpu' ? 'WebGPU' : 'WebGL 2'
+    const shape = pass.skipPreflight ? 'render suites; preflight/preview already proven' : 'full, with preflight'
+    log(`\n===== LARGE regression — backend ${i + 1}/${plan.length}: ${label} (${shape}) =====`)
+    const status = runPass(pass)
+    statuses.push(status)
+    if (status === EXIT_EMPTY_PASS) continue
+    if (status === exitNotHeld) {
+      notHeld.push(label)
+      log(
+        `\nThe ${label} pass is RED, and its own accounting charges every red elsewhere — regression verdict unchanged. ` +
+          'Continuing to the remaining backend(s); this run fails at its END (point 1135).',
+      )
+      continue
+    }
+    if (status !== 0) {
+      log(`\nLARGE FAILED on the ${label} backend — a red that HOLDS; not proceeding to the remaining backend(s).`)
+      return status
+    }
+  }
+  if (everyPassEmpty(statuses)) {
+    log(`\n${emptyRunRefusal({ ran: 0, filter })}`)
+    return 1
+  }
+  if (notHeld.length > 0) {
+    log(`\nLARGE FAILED AT ITS END — red on ${notHeld.join(' and ')}, every red charged elsewhere. Every planned backend ran; none was skipped.`)
+    return exitNotHeld
+  }
+  return 0
+}
+
+/** The env a planned backend pass is re-invoked with (run-all.mjs). */
+export function passEnv(pass) {
+  return {
+    RVA_RAN_BOTH: '1',
+    VERIFY_GL: pass.backend,
+    ...(pass.skipPreflight ? { RVA_SKIP_PREFLIGHT: '1' } : {}),
+    ...(pass.webglOnlyCovered ? { RVA_WEBGL_COVERED: '1' } : {}),
+  }
 }
 
 /** The map and how to run it — printed when this module is started directly:

@@ -67,12 +67,12 @@ import { framesWrittenSince, gitPosition, logDir, newestFrameMtimeMs, openProgre
 import { emitActivity } from '../batch-activity-journal.mjs'
 import { ACTIVITY_EVENTS } from '../batch-activity-journal-core.mjs'
 import { budgetToolOutput } from '../tool-output-budget-core.mjs'
-import { developmentRunRefusal, echoesLive, parseRunLoggedArgs } from './run-logged-args.mjs'
+import { RUN_LOGGED_USAGE, developmentRunRefusal, echoesLive, ownArgsRefusal, parseRunLoggedArgs } from './run-logged-args.mjs'
 import {
   cacheEnvironment, cleanWorktree, findGreenReceipt, formatCachedGreen, formatRejudged, neutralDiffReader, readSuiteSink, rejudgeLarge,
   snapshotSuiteRuns,
 } from './run-green-cache.mjs'
-import { parseArgs } from './tiers.mjs'
+import { RUN_ALL_USAGE, argsRefusal, parseArgs, wantsHelp } from './tiers.mjs'
 import { SUITE_SINK_ENV } from '../render-verify-state.mjs'
 import { chargeablePoints } from '../render-verify-core.mjs'
 import { readTasksAll } from '../tasks-source.mjs'
@@ -620,10 +620,19 @@ function openPointsNow() {
   }
 }
 
-const { own, forward } = parseRunLoggedArgs(process.argv.slice(2))
-if (own.show) process.exitCode = showLog(own.show)
+const parsedArgs = parseRunLoggedArgs(process.argv.slice(2))
+const { own, forward } = parsedArgs
+// Help is read from the FORWARDED args, so `--grep -h` stays a pattern.
+// Refused before either mode (point 622): `--show` too, so its stray args are not ignored.
+const ownRefusal = wantsHelp(forward) ? null : ownArgsRefusal(parsedArgs)
+if (wantsHelp(forward)) console.log(`${RUN_LOGGED_USAGE}\n\n${RUN_ALL_USAGE}`)
+else if (ownRefusal) {
+  console.log(ownRefusal)
+  process.exitCode = 1
+} else if (own.show) process.exitCode = showLog(own.show)
 else {
-  const refusal = developmentRunRefusal(forward, own)
+  // Refused here too (point 622), before a log, record or browser exists.
+  const refusal = argsRefusal(forward) ?? developmentRunRefusal(forward, own)
   if (refusal) {
     console.log(refusal)
     process.exitCode = 1

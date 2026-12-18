@@ -3017,13 +3017,13 @@ describe('the shipped charge ledger', () => {
       // shape the check prints since 23.11.2026, which no recorded red of this
       // composition carries yet. At these field widths the signature ends at
       // character 196 of 200.
-      '1576/polish-children/webgl':
+      '694/polish-children/webgl':
         'at maasai-village: worst child 0 at 0.34 % of its own judged time; group 0.07 % (4 of 5805 1s windows, ' +
         '151.4 judged child-seconds). Least judgeable child 4 at 96.9 %, group 96.9 % of 156.3 ' +
         'traced. In 0.5s bursts: worst child -1 at 0.00 %, group 0.00 % of 153.8 judged ' +
         'child-seconds, least judgeable child 4 at 98.5 %. Bad = over 1 m walked inside 0.35 m',
       // The real WebGPU text, from local/verify-logs/2026-12-02T06-48-52-300-polish-children.log.
-      '1434/polish-children/webgpu':
+      '694/polish-children/webgpu':
         'at cairo: worst child 1 at 0.26 % of its own judged time; group 0.05 % (4 of 5925 1s windows, ' +
         '375.0 judged child-seconds). Least judgeable child 4 at 98.7 %, group 98.7 % of 379.7 traced. ' +
         'In 0.5s bursts: worst child -1 at 0.00 %, group 0.00 % of 377.3 judged child-seconds, least ' +
@@ -3035,7 +3035,7 @@ describe('the shipped charge ledger', () => {
         '2.44 m/s (frame 81, hand, 0.134 m in 55 ms, body turned 0.000 rad and moved 0.000 m, phase take, gesture none)',
       // The real WebGL 2 text, from local/verify-logs/2026-11-16T08-13-29-780-wildlife.log; both
       // crossing checks of point 1528 share this id.
-      '1528/wildlife/webgl':
+      '1236/wildlife/webgl':
         '{"samples":458,"herdReversed":0,"matesAcross":true,"parentBack":2.94,"herdGainWhileBack":1.76,' +
         '"worstRate":7,"turnedThrough":3.04,"survivorsOnBank":false,"survivors":2,"parentAlive":true,' +
         '"parentDeath":null,"calfAlive":true,"settledAfter":7.47,"deadlineBudget":32}',
@@ -3084,7 +3084,7 @@ describe('the shipped charge ledger', () => {
   // A CONSTRUCTED SAMPLE throughout (no recorded red carries the place prefix).
   // The WebGPU compatibility charge was removed in review round 4 of 1169: no
   // compatibility red AT maasai-village is recorded, so that lane stays red.
-  it('charges a webgl children-motion red to 1576 only when it was measured at maasai-village', () => {
+  it('charges a webgl children-motion red to 694 only when it was measured at maasai-village', () => {
     const lane = { suite: 'polish-children', backend: 'webgl', featureLevel: null }
     const body =
       'worst child 0 at 0.42 % of its own judged time; group 0.08 % (5 of 5810 1s windows, ' +
@@ -3099,7 +3099,7 @@ describe('the shipped charge ledger', () => {
     })
     const [maasai, bambara, cairo] = chargeReds([at('maasai-village'), at('bambara-village'), at('cairo')], lane)
     expect(maasai.detailCut).toBe(true)
-    expect(maasai.point).toBe(1576)
+    expect(maasai.point).toBe(694)
     expect(bambara.detailCut).toBe(true)
     expect(bambara.point).toBeNull()
     expect(chargeFor(bambara, lane)).toBeNull()
@@ -3169,8 +3169,8 @@ describe('the shipped charge ledger', () => {
   })
 
   it.each([
-    [521, 'enrichments', 'frame 72-water-victoria-falls', 'subject is not in the rendered picture'],
-    [1102, 'polish-speech', 'the drums were still speaking when the picture was taken', 'the drums had stopped'],
+    [200, 'enrichments', 'frame 72-water-victoria-falls', 'subject is not in the rendered picture'],
+    [200, 'polish-speech', 'the drums were still speaking when the picture was taken', 'the drums had stopped'],
   ])('keeps the measured WebGL red owned by open point %i: %s / %s', (point, suite, name, detail) => {
     const scope = { suite, backend: 'webgl' }
     const [red] = failedChecks(`FAIL  ${name} — ${detail}`)
@@ -3685,64 +3685,12 @@ describe('the shipped charge ledger', () => {
   // took these two blocks with it, and neither depends on the stripper — their
   // details carry no tag. Both ledger entries stand, so the deletion was a
   // silent loss of the backend and feature-level isolation they pin.
-  it('charges the borrowed world on both measured lanes and no further', () => {
-    // Point 1009's six reds were measured on webgl/benchmark and on
-    // webgpu/benchmark at recorded featureLevel=compatibility, twice each
-    // (30.08.2026). One entry without a backend used to cover them, resting on
-    // the argument that the restore path is plain JavaScript — reasoning, not a
-    // measurement, and it also reached the CORE adapter the player runs and a run
-    // that recorded no level at all (cross-vendor review).
-    const restored = { name: 'restored: ssaoEnabled', detail: 'false -> true', kind: 'check' }
-    const on = (scope) => chargeFor(restored, { suite: 'benchmark', ...scope })
-    expect(on({ backend: 'webgl' }).point).toBe(1009)
-    expect(on({ backend: 'webgpu', featureLevel: 'compatibility' }).point).toBe(1009)
-    // Neither the core adapter nor a run whose level went unrecorded was measured.
-    expect(on({ backend: 'webgpu', featureLevel: 'core' })).toBeNull()
-    expect(on({ backend: 'webgpu' })).toBeNull()
-    // EACH HALF IS ISOLATED, not only the WebGL one (cross-vendor review):
-    // dropping the WebGPU entry's suite, kind or backend must not leave
-    // this file green, so the negatives are asserted on BOTH scopes.
-    const gpu = { backend: 'webgpu', featureLevel: 'compatibility' }
-    expect(chargeFor(restored, { suite: 'settings', backend: 'webgl' })).toBeNull()
-    expect(chargeFor(restored, { suite: 'settings', ...gpu })).toBeNull()
-    expect(chargeFor({ ...restored, kind: 'console' }, { suite: 'benchmark', backend: 'webgl' })).toBeNull()
-    expect(chargeFor({ ...restored, kind: 'console' }, { suite: 'benchmark', ...gpu })).toBeNull()
-    // A WebGL scope carrying a level must be answered by the WebGL entry and not
-    // by the other one. Both entries are point 1009, so the POINT cannot tell
-    // them apart (cross-vendor review) — the matched entry's own
-    // backend can.
-    expect(chargeFor(restored, { suite: 'benchmark', backend: 'webgl', featureLevel: 'compatibility' }).backend).toBe('webgl')
-    expect(on({ backend: 'webgl' }).backend).toBe('webgl')
-    expect(on({ backend: 'webgpu', featureLevel: 'compatibility' }).backend).toBe('webgpu')
-    // THE NAME IS THE WHOLE OF THE EVIDENCE — this entry reads no detail, so its
-    // six names are the only thing keeping it narrow. A seventh setting nobody
-    // measured stays red on both lanes, and so does a name that merely starts
-    // with one of the six.
-    for (const scope of [{ backend: 'webgl' }, gpu]) {
-      expect(chargeFor({ ...restored, name: 'restored: fog' }, { suite: 'benchmark', ...scope })).toBeNull()
-      expect(
-        chargeFor({ ...restored, name: 'restored: seed and the day it pins' }, { suite: 'benchmark', ...scope }),
-      ).toBeNull()
-      expect(
-        chargeFor(
-          { ...restored, name: 'Math.random is the original function again, and so is Date.now' },
-          { suite: 'benchmark', ...scope },
-        ),
-      ).toBeNull()
-      // And text in FRONT of one of the six is a different check name too — the
-      // pattern is anchored at both ends, and this is what proves the leading
-      // anchor holds (same review).
-      expect(chargeFor({ ...restored, name: 'also restored: seed' }, { suite: 'benchmark', ...scope })).toBeNull()
-      expect(
-        chargeFor({ ...restored, name: 'after F8, Math.random is the original function again' }, { suite: 'benchmark', ...scope }),
-      ).toBeNull()
-      // While every one of the six charges, on both measured lanes — except the
-      // Math.random check on WebGPU, struck 10.12.2026 after it passed there.
-      for (const name of ['restored: ssaoEnabled', 'restored: travelZoom', 'restored: travelSpeed',
-        'restored: seed', 'restored: day', 'Math.random is the original function again']) {
-        const struck = scope.backend === 'webgpu' && name.startsWith('Math.random')
-        if (struck) expect(chargeFor({ ...restored, name }, { suite: 'benchmark', ...scope }), name).toBeNull()
-        else expect(chargeFor({ ...restored, name }, { suite: 'benchmark', ...scope }).point, name).toBe(1009)
+  it('leaves the borrowed-world restore reds uncharged now that 1009 is resolved', () => {
+    // Point 1009 closed in the 1673 triage: 1658 and benchmarkRun's tested finally
+    // path restore the borrowed state, so a restore red is a real red again.
+    for (const scope of [{ backend: 'webgl' }, { backend: 'webgpu', featureLevel: 'compatibility' }]) {
+      for (const name of ['restored: ssaoEnabled', 'restored: seed', 'Math.random is the original function again']) {
+        expect(chargeFor({ name, detail: 'false -> true', kind: 'check' }, { suite: 'benchmark', ...scope }), name).toBeNull()
       }
     }
   })
@@ -4111,7 +4059,7 @@ describe('the shipped charge ledger', () => {
       ...red('frame 15-worldmodel-victoria-falls'),
       detail: 'its subject is not in the rendered picture: off the left and bottom edge of the frame',
     }
-    expect(chargeFor(measured, scoped).point).toBe(627)
+    expect(chargeFor(measured, scoped).point).toBe(514)
     const different = { ...red('frame 15-worldmodel-victoria-falls'), detail: 'the frame is a solid black plate' }
     expect(chargeFor(different, scoped)).toBeNull()
   })
