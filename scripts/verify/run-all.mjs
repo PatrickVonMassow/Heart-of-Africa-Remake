@@ -565,7 +565,7 @@ function runCrossBrowser(baseUrl, depth) {
   const countedErrors = countedConsoleErrors(out)
   const ok = res.status === 0 && failing.length === 0 && countedErrors === 0
   if (crossbrowserCheckedNothing({ ok, pass, fail })) crossCheckedNothing = true
-  console.log(`${ok ? 'PASS' : 'FAIL'}  crossbrowser  ${pass} pass, ${fail} fail, ${skip} skip (${depth}, exit ${res.status})`)
+  console.log(`${crossCheckedNothing ? 'SKIP' : ok ? 'PASS' : 'FAIL'}  crossbrowser  ${pass} pass, ${fail} fail, ${skip} skip (${depth}, exit ${res.status})`)
   writeSuiteLog('crossbrowser', 'engines', out)
   // Always surface the per-engine backend + any skips; on failure also the FAILs.
   for (const line of out.split('\n')) {
@@ -711,7 +711,9 @@ try {
     for (const s of devPick) results.push(runSuiteOnce(s, server.base))
     if (wantCross) {
       const depth = process.env.CROSSBROWSER_DEPTH ?? (tier === 'small' ? 'minimal' : 'standard')
-      results.push(runCrossBrowser(server.base, depth))
+      const crossOk = runCrossBrowser(server.base, depth)
+      // Every engine skipped: nothing was checked, so it is no suite run (review round 8).
+      if (!crossCheckedNothing) results.push(crossOk)
     }
   }
 } finally {
