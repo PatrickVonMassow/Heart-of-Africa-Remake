@@ -959,6 +959,23 @@ interface BalanceConfig {
      * applies on the next reload.
      */
     mouthSlackDeg: number
+    /** Width calibration around the two separate channels at Lake Albert. */
+    junction: {
+      lakeAlbertNorthernJunction: { lat: number; lon: number }
+      narrowRadiusDeg: number
+      widthBlendDeg: number
+      narrowWidthFactor: number
+      lakeContactWidthFactor: number
+      lakeContactFadeStart: number
+      /** Flat reach and taper around the Lake Albert shore contacts. */
+      levelRadiusDeg: number
+      levelBlendDeg: number
+      levelLatitudeScale: number
+      levelLongitudeScale: number
+      bedBlendStartWidths: number
+      bedBlendEndWidths: number
+      murchisonCascadeFootprint: number
+    }
   }
   sun: {
     /** Fixed local solar hour the sun is derived at (design.md §2.7). 16 is
@@ -2406,6 +2423,25 @@ export const balance: BalanceConfig = {
   river: {
     widthFactor: 1.6, // wider-than-scale rivers for canoe playability (point 136)
     mouthSlackDeg: 0.6, // calibratable: ~65 km of slack water at a sea mouth (point 316)
+    junction: {
+      // Calibratable: preserve the strip of land between the inlet and outlet.
+      lakeAlbertNorthernJunction: { lat: 2.34, lon: 31.37 },
+      narrowRadiusDeg: 0.24,
+      widthBlendDeg: 0.36,
+      narrowWidthFactor: 0.5,
+      lakeContactWidthFactor: 0.5,
+      // Calibratable: carry opaque river water to the shoreline before fading the tip.
+      lakeContactFadeStart: 0.8,
+      // Calibratable: taper sooner to the east to keep the drop at Murchison Falls.
+      levelRadiusDeg: 0.26,
+      levelBlendDeg: 0.30,
+      levelLatitudeScale: 0.68,
+      levelLongitudeScale: 1.82,
+      bedBlendStartWidths: 0.9,
+      bedBlendEndWidths: 1.35,
+      // Calibratable: keep the cascade and its plunge pool within the narrow reach.
+      murchisonCascadeFootprint: 0.55,
+    },
   },
   sun: {
     hour: 16, // 16:00 local solar time, 7°-37° over the map and year; calibratable, debug-editable

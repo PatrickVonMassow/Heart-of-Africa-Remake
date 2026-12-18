@@ -80,3 +80,5 @@ export const LAKES: LakeDef[] = [
     ],
   },
 ]
+
+export const LAKE_ALBERT_INDEX = LAKES.findIndex((lake) => lake.id === 'lake-albert')

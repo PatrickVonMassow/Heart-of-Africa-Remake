@@ -28,15 +28,17 @@ import {
   time,
   uniform,
   uv,
+  vec2,
   vec3,
 } from 'three/tsl'
 import { useGame } from '../../state/store'
 import { seaSheetCover } from '../../render/demElevation'
-import { latLonToWorld, worldToLatLon } from '../../world/geo'
-import { sampleTerrain, RIVER_WIDTH_DEG } from '../../world/terrain'
-import { lakeContains } from '../../world/hydro'
+import { latLonToWorld, UNITS_PER_DEGREE, worldToLatLon } from '../../world/geo'
+import { sampleTerrain } from '../../world/terrain'
+import { RIVER_WIDTH_DEG, riverHalfWidthAt } from '../../world/riverWidth'
+import { lakeContains, lakeOutline } from '../../world/hydro'
 import { RIVERS_DATA } from '../../world/data/rivers'
-import { LAKES } from '../../world/data/lakes'
+import { LAKE_ALBERT_INDEX, LAKES } from '../../world/data/lakes'
 import { WATERFALLS } from '../../world/data/landmarks'
 // The surface heights and the axis sampling are shared with the module the
 // floating canoe reads (waterSurface.ts), so a floater and the rendered
@@ -70,7 +72,6 @@ import { getSpringMaterial, SPRING_BUBBLE_AMP_U, SPRING_GLOW_U } from './springM
 import { balance } from '../../config/balance'
 import { useUi, effectiveSpringBubbles, effectiveSpringSegments } from '../../state/ui'
 
-const HALF_WIDTH = RIVER_WIDTH_DEG * 10 // ribbon half width in world units (1° = 10 units)
 
 interface FallDef {
   x: number
@@ -78,6 +79,7 @@ interface FallDef {
   yTop: number
   yBottom: number
   yaw: number
+  footprint: number
 }
 
 interface SpringDef {
@@ -105,6 +107,7 @@ function buildRivers(seed: number): {
   const banks: number[] = []
   const merges: number[] = [] // point 233: 0 where a junior arm hands the junction water to its senior
   const seaFades: number[] = [] // point 234: 0 upstream → 1 at the mouth, the ribbon dissolving into the sea
+  const lakeJoins: number[] = []
   const floodK: number[] = [] // 1 on the Nile: its vertices ride the flood uniform
   const indices: number[] = []
   const falls: FallDef[] = []
@@ -175,14 +178,16 @@ function buildRivers(seed: number): {
           best = i
         }
       }
+      const murchison = w.id === 'murchison-falls'
       const up = Math.max(0, best - 3)
-      const down = Math.min(world.length - 1, best + 3)
+      const down = Math.min(world.length - 1, best + (murchison ? 1 : 3))
       falls.push({
         x: world[best].x,
         z: world[best].z,
         yTop: surf[up],
         yBottom: surf[down],
         yaw: Math.atan2(world[down].x - world[up].x, world[down].z - world[up].z),
+        footprint: murchison ? balance.river.junction.murchisonCascadeFootprint : 1,
       })
     }
 
@@ -208,9 +213,8 @@ function buildRivers(seed: number): {
     // water, so the point-234 in-lake head strip must NOT be drawn over it — it
     // showed through the sheet (the ribbon draws without depth write) as a
     // visible strip.
-    // The ribbon resumes at the shore (first row outside the lake): the outflow
-    // still reads, no spring returns, and `strips` stays the ocean-continuity
-    // count (a lake crossing is continuous water under its sheet, not a gap).
+    // At an interior lake crossing only the shore rows are emitted to carry the
+    // ribbon into the lake sheet. The sheet draws the rest of the passage.
     const plan = planRibbonRows(
       rows.map((r) => r.ocean),
       rows.map((r) => r.lake),
@@ -233,7 +237,6 @@ function buildRivers(seed: number): {
       if (sampleTerrain(q.lat, q.lon, seed).type === 'ocean') return 0
       return 1
     }
-    const PROBE = (HALF_WIDTH + BANK_PROBE_DEG * 10) / HALF_WIDTH
     for (let i = 0; i < world.length; i++) {
       if (i > 0) arc += Math.hypot(world[i].x - world[i - 1].x, world[i].z - world[i - 1].z)
       // Skips the ocean-beyond-bridge rows AND the in-lake rows (point 254): a
@@ -241,12 +244,17 @@ function buildRivers(seed: number): {
       // row starts fresh (planRibbonRows already cleared its `connected`).
       if (!plan.emitted[i]) continue
       const isOcean = rows[i].ocean
-      if (!isOcean && surf[i] < rows[i].bed - 0.05) buried++
+      const lakeContact = plan.lakeContact[i]
+      const lakeBlend = rows[i].lakeBlend
+      if (!isOcean && !lakeContact && surf[i] < rows[i].bed - 0.05) buried++
       const a = world[Math.max(0, i - 1)]
       const b = world[Math.min(world.length - 1, i + 1)]
+      const widthFactor = lakeContact ? balance.river.junction.lakeContactWidthFactor : 1
+      const halfWidth = riverHalfWidthAt(rows[i].lat, rows[i].lon) * widthFactor * UNITS_PER_DEGREE
+      const probe = (halfWidth + BANK_PROBE_DEG * UNITS_PER_DEGREE) / halfWidth
       let px = -(b.z - a.z)
       let pz = b.x - a.x
-      const inv = HALF_WIDTH / (Math.hypot(px, pz) || 1)
+      const inv = halfWidth / (Math.hypot(px, pz) || 1)
       px *= inv
       pz *= inv
       const vi = positions.length / 3
@@ -256,11 +264,11 @@ function buildRivers(seed: number): {
       const fk = river.id === 'nile' && !isOcean ? 1 : 0
       // A mouth-bridge vertex sits in the sea: no real bank, and it must not count
       // as an interior edge (the bank/foam metric stays about land banks only).
-      const bankL = isOcean ? 0 : bankAt(world[i].x - px * PROBE, world[i].z - pz * PROBE, i)
-      const bankR = isOcean ? 0 : bankAt(world[i].x + px * PROBE, world[i].z + pz * PROBE, i)
+      const bankL = isOcean ? 0 : bankAt(world[i].x - px * probe, world[i].z - pz * probe, i)
+      const bankR = isOcean ? 0 : bankAt(world[i].x + px * probe, world[i].z + pz * probe, i)
       // The interior-edge metric counts every edge whose outside probe is not a
       // land bank — a junction band, a lake or the ocean beside the ribbon.
-      if (!isOcean) interiorEdges += (1 - bankL) + (1 - bankR)
+      if (!isOcean && !lakeContact) interiorEdges += (1 - bankL) + (1 - bankR)
       // Point 233: per-vertex junction hand-over — a junior arm's water fades
       // out inside its senior partner's band so the shared region blends once.
       // Point 1243: sampled at every column, not only at the two edges.
@@ -279,7 +287,8 @@ function buildRivers(seed: number): {
         // Foam is gated to the edges by the uv distance, so a linear bank
         // value across the interior columns only matters at each edge.
         banks.push(bankL + (bankR - bankL) * t)
-        merges.push(rowMerges[c])
+        merges.push(lakeContact && lakeBlend === 0 ? 0.5 * rowMerges[c] : rowMerges[c])
+        lakeJoins.push(lakeBlend, lakeContact ? lakeBlend : 0)
         seaFades.push(seaness[i])
       }
       if (plan.connected[i]) {
@@ -298,6 +307,8 @@ function buildRivers(seed: number): {
   geometry.setAttribute('flow', new THREE.BufferAttribute(new Float32Array(flows), 1))
   geometry.setAttribute('bank', new THREE.BufferAttribute(new Float32Array(banks), 1))
   geometry.setAttribute('merge', new THREE.BufferAttribute(new Float32Array(merges), 1))
+  // Use one vertex buffer for the calm-water weight and the tip fade.
+  geometry.setAttribute('lakeJoin', new THREE.BufferAttribute(new Float32Array(lakeJoins), 2))
   geometry.setAttribute('seaFade', new THREE.BufferAttribute(new Float32Array(seaFades), 1))
   geometry.setAttribute('floodK', new THREE.BufferAttribute(new Float32Array(floodK), 1))
   geometry.setIndex(indices)
@@ -354,6 +365,11 @@ function createRiverMaterial(): THREE.MeshStandardNodeMaterial {
     // the sea sheet's nearshore tone and its opacity dissolves, so the river
     // fades into the sea with no recognizable boundary.
     const seaFade = attribute('seaFade', 'float') as unknown as ReturnType<typeof float>
+    const lakeJoin = attribute('lakeJoin', 'vec2') as unknown as ReturnType<typeof vec2>
+    const riverDetail = lakeJoin.x.oneMinus()
+    const lakeTip = lakeJoin.y
+    // The lake covers the tip. Start the fade late so the ribbon stays visible over the shore bed.
+    const lakeOpacity = smoothstep(float(balance.river.junction.lakeContactFadeStart), float(1), lakeTip).oneMinus()
 
 
     // Streaks elongated along the flow, scrolling downstream with the current.
@@ -387,7 +403,7 @@ function createRiverMaterial(): THREE.MeshStandardNodeMaterial {
     const rapidFoam = smoothstep(float(1.7), float(3.0), flow)
       .mul(smoothstep(float(0.3), float(0.62), streak))
       .mul(froth)
-    const foam = max(bankFoam, rapidFoam).mul(0.85)
+    const foam = max(bankFoam, rapidFoam).mul(0.85).mul(riverDetail)
     // The sea-mouth crossfade is applied LAST, over base and foam alike, so
     // streaks and whitewater dissolve along with the ribbon ('#1c5c86' is the
     // sea sheet's nearshore mid tone, render/water.ts).
@@ -400,7 +416,7 @@ function createRiverMaterial(): THREE.MeshStandardNodeMaterial {
     // (floodK = 1), matching the CPU float height exactly. Vertical ONLY — the
     // ribbon keeps its width, so the flood cannot reach new ground.
     const floodRise = (attribute('floodK', 'float') as unknown as ReturnType<typeof float>).mul(NILE_FLOOD_U)
-    m.positionNode = positionLocal.add(vec3(0, ripple.mul(0.035).add(floodRise), 0))
+    m.positionNode = positionLocal.add(vec3(0, ripple.mul(0.035).mul(riverDetail).add(floodRise), 0))
 
     // Point 314: the ribbon dissolves only where the sea sheet really draws.
     // Over its final approach the widened channel still lies on terrain LAND,
@@ -412,7 +428,7 @@ function createRiverMaterial(): THREE.MeshStandardNodeMaterial {
     // Point 1243: full opacity inside the ribbon. At 0.9 a single strip let
     // 10 % sand through and two overlapping strips only 1 %, so every overlap
     // (the Khartoum confluence) read as a darker, straight-edged wedge.
-    m.opacityNode = merge.mul(seaFade.mul(sheetHere).oneMinus())
+    m.opacityNode = merge.mul(seaFade.mul(sheetHere).oneMinus()).mul(lakeOpacity)
     m.roughnessNode = foam.mul(0.6).add(0.12)
     return m
   }
@@ -450,7 +466,8 @@ function buildLakeSurfaces(
 ): Array<{ geometry: THREE.BufferGeometry; y: number; bedMax: number }> {
   return LAKES.map((lake, li) => {
     const shape = new THREE.Shape()
-    lake.points.forEach(([lon, lat], i) => {
+    const outline = li === LAKE_ALBERT_INDEX ? lakeOutline(li) : lake.points
+    outline.forEach(([lon, lat], i) => {
       const w = latLonToWorld(lat, lon)
       if (i === 0) shape.moveTo(w.x, -w.z)
       else shape.lineTo(w.x, -w.z)
@@ -469,7 +486,12 @@ function buildLakeSurfaces(
 function Waterfall({ fall }: { fall: FallDef }) {
   const drop = Math.max(0.8, fall.yTop - fall.yBottom)
   return (
-    <group name="river-waterfall" position={[fall.x, 0, fall.z]} rotation={[0, fall.yaw, 0]}>
+    <group
+      name="river-waterfall"
+      position={[fall.x, 0, fall.z]}
+      rotation={[0, fall.yaw, 0]}
+      scale={[fall.footprint, 1, fall.footprint]}
+    >
       {/* Cascade sheet leaning down the flow direction */}
       <mesh position={[0, fall.yBottom + drop / 2, 0]} rotation={[0.22, 0, 0]}>
         <planeGeometry args={[2.4, drop + 0.4]} />

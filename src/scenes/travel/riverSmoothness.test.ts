@@ -24,7 +24,8 @@ import { RIVERS_DATA } from '../../world/data/rivers'
 import { LAKES } from '../../world/data/lakes'
 import { RIVER_WIDTH_DEG, sampleTerrain } from '../../world/terrain'
 import { bedProfiles, rawSampleTerrain } from '../../world/riverProfile'
-import { lakeContains, lakeIndexAt, lakeShoreDistanceExact } from '../../world/hydro'
+import { riverHalfWidthAt } from '../../world/riverWidth'
+import { lakeContains, lakeIndexAt, lakeOutline, lakeShoreDistanceExact, riverFlowExact } from '../../world/hydro'
 import { setupGeodata } from '../../test/geodata'
 
 /** Worst direction change between consecutive densified segments, degrees. */
@@ -141,8 +142,9 @@ describe('ribbon continuity at mouths and across the band (point 211)', () => {
         const a = pts[Math.max(0, i - 1)]
         const b = pts[Math.min(pts.length - 1, i + 1)]
         const len = Math.hypot(b.lat - a.lat, b.lon - a.lon) || 1
-        const pLat = (-(b.lon - a.lon) / len) * RIVER_WIDTH_DEG
-        const pLon = ((b.lat - a.lat) / len) * RIVER_WIDTH_DEG
+        const width = riverHalfWidthAt(pts[i].lat, pts[i].lon)
+        const pLat = (-(b.lon - a.lon) / len) * width
+        const pLon = ((b.lat - a.lat) / len) * width
         for (const f of [-0.9, -0.7, -0.5, -0.3, 0.3, 0.5, 0.7, 0.9]) {
           const q = sampleTerrain(pts[i].lat + pLat * f, pts[i].lon + pLon * f, SEED)
           if (q.type !== 'water') continue // band-edge land is the bank itself
@@ -240,9 +242,9 @@ describe('longitudinal bed smoothing (point 232)', () => {
       const rows = riverAxisRows(r, SEED)
       const pts = rows.map((row) => ({ lat: row.lat, lon: row.lon }))
       for (let i = 0; i < rows.length; i++) {
-        // Sea rows dive under the sea sheet, lake rows hug their lake sheet
-        // (point 234) — the terrain-clearance floor is about open-land rows.
-        if (rows[i].ocean || rows[i].lake) continue
+        // Sheet contacts use their receiving water level. Lake Albert's
+        // level reaches have a separate cross-channel clearance check below.
+        if (rows[i].ocean || rows[i].lake || rows[i].lakeBlend === 1) continue
         expect(rows[i].surf, `${r.id} row ${i}`).toBeGreaterThanOrEqual(
           ribbonRowSurfaceAt(pts, i, SEED) - 1e-9,
         )
@@ -360,6 +362,87 @@ describe('river↔water-body transitions (point 234)', () => {
     expect(lakeIndexAt(rows[0].lat, rows[0].lon)).toBe(tana)
     expect(rows[0].surf).toBeLessThan(lakeSurfaceY(tana, SEED))
     expect(springForRiver(river, rows)).toBe(false)
+  })
+
+  it('narrows both Lake Albert reaches and restores the normal width smoothly', () => {
+    expect(riverHalfWidthAt(2.34, 31.37)).toBeCloseTo(RIVER_WIDTH_DEG * 0.5)
+    expect(riverHalfWidthAt(2.34, 31.79)).toBeCloseTo(RIVER_WIDTH_DEG * 0.75)
+    expect(riverHalfWidthAt(2.34, 31.97)).toBeCloseTo(RIVER_WIDTH_DEG)
+  })
+
+  it('the White Nile enters Lake Albert below Murchison Falls and leaves at the north tip', () => {
+    const river = riverById('white-nile')
+    const albert = lakeIdxById('lake-albert')
+    const rows = riverAxisRows(river, SEED)
+    const inAlbert = rows.map(({ lat, lon }) => lakeIndexAt(lat, lon) === albert)
+    const inlet = inAlbert.indexOf(true)
+    const outlet = inAlbert.lastIndexOf(true)
+    const falls = rows.findIndex(({ lat, lon }) => lat === 2.28 && lon === 31.68)
+
+    expect(falls).toBeGreaterThan(0)
+    expect(inlet).toBeGreaterThan(falls)
+    expect(outlet).toBeGreaterThan(inlet)
+    expect(outlet + 1).toBeLessThan(rows.length)
+    expect(inAlbert.slice(inlet, outlet + 1).every(Boolean)).toBe(true)
+    expect(rows[inlet].lon).toBeGreaterThan(rows[outlet].lon)
+    expect(rows[inlet].lat).toBeGreaterThan(2.15)
+    expect(rows[outlet].lat).toBeGreaterThan(2.35)
+    expect(rows[outlet + 1].lat).toBeGreaterThan(rows[outlet].lat)
+    const outline = lakeOutline(albert)
+    expect(outline.length).toBeGreaterThan(LAKES[albert].points.length)
+    for (const [lon, lat] of outline) {
+      expect(lakeShoreDistanceExact(lat, lon)).toBeCloseTo(0, 8)
+    }
+
+    const plan = planRibbonRows(rows.map((r) => r.ocean), rows.map((r) => r.lake))
+    expect(plan.lakeContact[inlet]).toBe(true)
+    expect(plan.connected[inlet]).toBe(true)
+    expect(plan.emitted.slice(inlet + 1, outlet).some(Boolean)).toBe(false)
+    expect(plan.lakeContact[outlet]).toBe(true)
+    expect(plan.connected[outlet]).toBe(false)
+    expect(plan.connected[outlet + 1]).toBe(true)
+    expect(plan.strips).toBe(1)
+    for (const { lat, lon } of rows.slice(inlet - 1, outlet + 2)) {
+      expect(sampleTerrain(lat, lon, SEED).type).toBe('water')
+    }
+    const approach = rows[inlet - 1]
+    const departure = rows[outlet + 1]
+    expect(riverFlowExact(approach.lat, approach.lon).dirLon).toBeLessThan(0)
+    expect(riverFlowExact(departure.lat, departure.lon).dirLat).toBeGreaterThan(0)
+    expect(sampleTerrain(2.46, 31.5, SEED).type).not.toBe('water')
+  })
+
+  it.each([42, 2026])('keeps both Lake Albert contacts flat and clear of their beds (seed %i)', (seed) => {
+    const albert = lakeIdxById('lake-albert')
+    const rows = riverAxisRows(riverById('white-nile'), seed)
+    const inAlbert = rows.map(({ lat, lon }) => lakeIndexAt(lat, lon) === albert)
+    const inlet = inAlbert.indexOf(true)
+    const outlet = inAlbert.lastIndexOf(true)
+    const sheet = lakeSurfaceY(albert, seed)
+
+    for (const i of [inlet - 1, inlet, outlet, outlet + 1]) {
+      const row = rows[i]
+      expect(row.surf).toBeCloseTo(sheet, 6)
+      expect(row.lakeBlend).toBe(1)
+      const a = rows[i - 1]
+      const b = rows[i + 1]
+      const width = riverHalfWidthAt(row.lat, row.lon)
+      const len = Math.hypot(b.lat - a.lat, b.lon - a.lon)
+      for (const offset of [-0.75, 0, 0.75]) {
+        const lat = row.lat - (b.lon - a.lon) / len * width * offset
+        const lon = row.lon + (b.lat - a.lat) / len * width * offset
+        expect(sampleTerrain(lat, lon, seed).height).toBeLessThan(sheet)
+      }
+    }
+
+    for (let i = outlet + 1; rows[i].lakeBlend > 0; i++) {
+      expect(rows[i].surf).toBeLessThanOrEqual(rows[i - 1].surf + 1e-6)
+      expect(rows[i - 1].surf - rows[i].surf).toBeLessThan(0.16)
+    }
+
+    const falls = rows.find(({ lat, lon }) => lat === 2.28 && lon === 31.68)!
+    expect(falls.lakeBlend).toBe(0)
+    expect(falls.surf - sheet).toBeGreaterThan(0.5)
   })
 
   it('open-land sources keep their springs', () => {
@@ -530,6 +613,15 @@ describe('in-lake ribbon rows are suppressed (point 254)', () => {
     expect(rows.strips).toBe(strip.strips)
   })
 
+  it('planRibbonRows (pure): adjacent shore rows join their own river reach only', () => {
+    const ocean = [false, false, false, false]
+    const inLake = [false, true, true, false]
+    const plan = planRibbonRows(ocean, inLake)
+    expect(plan.lakeContact).toEqual(inLake)
+    expect(plan.emitted).toEqual([true, true, true, true])
+    expect(plan.connected).toEqual([false, true, false, true])
+  })
+
   for (const [river, lake] of [
     ['white-nile', 'Lake Victoria'],
     ['blue-nile', 'Lake Tana'],
@@ -543,8 +635,11 @@ describe('in-lake ribbon rows are suppressed (point 254)', () => {
       // The head really entered the lake (point 234) …
       expect(inLake.some(Boolean), `${river}: no in-lake head`).toBe(true)
       // … and every in-lake row draws NOTHING (no strip over the lake sheet) …
+      const sourceLake = lakeIndexAt(rows[0].lat, rows[0].lon)
       for (let i = 0; i < rows.length; i++) {
-        if (rows[i].lake) expect(emitted[i], `${river} row ${i} over the lake sheet`).toBe(false)
+        if (lakeIndexAt(rows[i].lat, rows[i].lon) === sourceLake) {
+          expect(emitted[i], `${river} row ${i} over the source lake sheet`).toBe(false)
+        }
       }
       // … while the ribbon RESUMES at the first row outside the lake — the
       // shore, where the original source sits — so the outflow still reads …

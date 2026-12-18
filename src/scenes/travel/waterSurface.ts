@@ -8,12 +8,13 @@
 // the ribbons are built from: at confluences and bends more than one ribbon
 // stretch can cover a point, and the floater clears the highest of them.
 
-import { LAKES } from '../../world/data/lakes'
+import { LAKE_ALBERT_INDEX, LAKES } from '../../world/data/lakes'
 import { RIVERS_DATA, type RiverDef } from '../../world/data/rivers'
 import { lakeIndexAt } from '../../world/hydro'
 import { AXIS_STEP_DEG, densifyRiverAxis } from '../../world/riverProfile'
 import { coastDistance } from '../../world/geoIndex'
-import { RIVER_WIDTH_DEG, sampleTerrain } from '../../world/terrain'
+import { sampleTerrain } from '../../world/terrain'
+import { lakeAlbertJunctionBlend, RIVER_WIDTH_DEG, riverHalfWidthAt } from '../../world/riverWidth'
 
 /** River surfaces (and a floater's local-bed floor) sit this far above the
  *  carved bed (ribbon lift); lake sheets use LAKE_LIFT. */
@@ -79,8 +80,8 @@ export function planRibbonStrips(
 /**
  * Which ribbon rows are actually EMITTED as geometry, and which connect to the
  * previously emitted row (point 254) — refining planRibbonStrips: a row inside a
- * LAKE is never emitted, because the lake sheet ALREADY renders that water. The
- * point-234 outflow extension marched the ribbon head into its source lake; with
+ * LAKE is normally suppressed, because the lake sheet already renders that
+ * water. The point-234 outflow extension marched the head into its source lake; with
  * both the ribbon and the lake sheet drawing depthWrite-off, that underlapping
  * head strip was not occluded and showed through as a visible semi-transparent
  * strip ACROSS the lake (the user's Lake Victoria / Lake Albert / Lake Tana
@@ -89,6 +90,8 @@ export function planRibbonStrips(
  * lake — the shore, where the original source sits — while the source row itself
  * still lies in the lake (so no spring returns), and nothing draws over the
  * sheet. A suppressed row breaks the strip so the next emitted row starts fresh.
+ * At an interior lake crossing, one row at each shore carries the ribbon into
+ * the lake sheet. Each of these rows connects only to its own river reach.
  * `strips` stays the OCEAN-continuity count: a lake crossing reads as continuous
  * WATER under its own sheet, not a gap, so the never-a-gap invariant is unmoved.
  */
@@ -96,22 +99,31 @@ export function planRibbonRows(
   isOcean: boolean[],
   inLake: boolean[],
   bridge = MOUTH_BRIDGE,
-): { emitted: boolean[]; connected: boolean[]; strips: number } {
+): { emitted: boolean[]; connected: boolean[]; lakeContact: boolean[]; strips: number } {
   const base = planRibbonStrips(isOcean, bridge)
   const n = isOcean.length
   const emitted = new Array<boolean>(n).fill(false)
   const connected = new Array<boolean>(n).fill(false)
+  const lakeContact = new Array<boolean>(n).fill(false)
+  for (let i = 1; i < n - 1; i++) {
+    if (!inLake[i] || inLake[i - 1]) continue
+    const end = inLake.indexOf(false, i + 1)
+    if (end <= i + 1) continue
+    lakeContact[i] = true
+    lakeContact[end - 1] = true
+    i = end - 1
+  }
   let prev = false
   for (let i = 0; i < n; i++) {
-    if (!base.drawn[i] || inLake[i]) {
+    if (!base.drawn[i] || (inLake[i] && !lakeContact[i])) {
       prev = false
       continue
     }
     emitted[i] = true
-    connected[i] = base.connected[i] && prev
+    connected[i] = base.connected[i] && prev && !(inLake[i] && inLake[i - 1])
     prev = true
   }
-  return { emitted, connected, strips: base.strips }
+  return { emitted, connected, lakeContact, strips: base.strips }
 }
 
 // point 211(b): the flat ribbon cross-section rides the AXIS height while the
@@ -150,8 +162,9 @@ export function ribbonRowSurfaceAt(
   const dLat = b.lat - a.lat
   const dLon = b.lon - a.lon
   const len = Math.hypot(dLat, dLon) || 1
-  const pLat = (-dLon / len) * RIVER_WIDTH_DEG
-  const pLon = (dLat / len) * RIVER_WIDTH_DEG
+  const width = riverHalfWidthAt(p.lat, p.lon)
+  const pLat = (-dLon / len) * width
+  const pLon = (dLat / len) * width
   for (const f of NOTCH_FRACTIONS) {
     const q = sampleTerrain(p.lat + pLat * f, p.lon + pLon * f, seed)
     if (q.type === 'water' && q.height + NOTCH_CLEARANCE > surf) surf = q.height + NOTCH_CLEARANCE
@@ -192,16 +205,15 @@ interface AxisRow {
   bed: number
   /** The axis sample lies in the sea (mouth-bridge candidates). */
   ocean: boolean
-  /** The axis sample lies inside a lake polygon — its height is pinned just
-   *  beneath the lake sheet (point 234) for the float index; the ribbon does
-   *  not emit it (planRibbonRows, point 254). */
+  /** The axis sample lies inside a lake polygon, just beneath the lake sheet. */
   lake: boolean
+  /** Water settles to lake level and loses foam and ripple at the contacts. */
+  lakeBlend: number
 }
 
 // Point 234 — smooth river↔water-body transitions. An axis row that lies
-// inside a lake is pinned this far BELOW the lake sheet (the ribbon no longer
-// emits such rows — planRibbonRows, point 254 — but the float index and the
-// downstream smoothing's chain reset still read them) …
+// inside a lake is pinned this far BELOW the lake sheet for the shore handover,
+// the float index and the downstream smoothing's chain reset …
 const LAKE_UNDERLAP = 0.02
 // … and the sea-mouth bridge rows dive to this height, safely under the sea
 // plane at y = 0, so the tail merges beneath the sea sheet instead of
@@ -286,13 +298,21 @@ export function riverAxisRows(river: RiverDef, seed: number): AxisRow[] {
     if (ocean) surf = SEA_MERGE_Y
     else if (li >= 0) surf = Math.max(-0.05, lakeSurfaceY(li, seed) - LAKE_UNDERLAP)
     else surf = ribbonRowSurfaceAt(pts, i, seed)
-    return { lat: p.lat, lon: p.lon, surf, bed: s.height, ocean, lake: !ocean && li >= 0 }
+    const lakeBlend = river.id === 'white-nile' && !ocean ? lakeAlbertJunctionBlend(p.lat, p.lon) : 0
+    return { lat: p.lat, lon: p.lon, surf, bed: s.height, ocean, lake: !ocean && li >= 0, lakeBlend }
   })
-  const smoothed = smoothRowsDownstream(
-    rows.map((r) => r.surf),
-    rows.map((r) => r.ocean || r.lake),
-  )
-  for (let i = 0; i < rows.length; i++) rows[i].surf = smoothed[i]
+  const baseSurf = rows.map((r) => r.surf)
+  const smoothed = smoothRowsDownstream(baseSurf, rows.map((r) => r.ocean || r.lake))
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]
+    row.surf = smoothed[i]
+    // The outlet's downstream relief must not lift the contact in the smoothing pass.
+    if (row.lakeBlend === 1) row.surf = lakeSurfaceY(LAKE_ALBERT_INDEX, seed)
+    else if (row.lakeBlend > 0) {
+      const sheet = lakeSurfaceY(LAKE_ALBERT_INDEX, seed)
+      row.surf = Math.max(row.surf + (sheet - row.surf) * row.lakeBlend, baseSurf[i])
+    }
+  }
   return rows
 }
 
@@ -420,7 +440,7 @@ function axisIndex(seed: number): AxisIndex {
   const grid: AxisIndex = new Map()
   for (const river of RIVERS_DATA) {
     // The SAME rows Rivers.tsx registers — every riverAxisRows row (211b lift
-    // + downstream smoothing), incl. the in-lake rows the ribbon does not emit.
+    // + downstream smoothing), including the suppressed rows inside lakes.
     // Sea rows never ride the flood: the mouth bridge stays under the sea
     // sheet at flood peak (the rendered ribbon zeroes floodK there too).
     for (const row of riverAxisRows(river, seed)) {
@@ -436,7 +456,7 @@ function riverSurfaceAt(lat: number, lon: number, seed: number): number | null {
   const grid = axisIndex(seed)
   const bx = Math.floor(lon / GRID)
   const by = Math.floor(lat / GRID)
-  const rangeSq = COVER_RANGE_DEG * COVER_RANGE_DEG
+  const rangeSq = (riverHalfWidthAt(lat, lon) + STEP_DEG) ** 2
   let best: number | null = null
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
@@ -462,7 +482,7 @@ function nearestRiverRowSurfaceAt(lat: number, lon: number, seed: number): numbe
   const grid = axisIndex(seed)
   const bx = Math.floor(lon / GRID)
   const by = Math.floor(lat / GRID)
-  const rangeSq = COVER_RANGE_DEG * COVER_RANGE_DEG
+  const rangeSq = (riverHalfWidthAt(lat, lon) + STEP_DEG) ** 2
   let best: number | null = null
   let bestDistSq = Infinity
   for (let dy = -1; dy <= 1; dy++) {
