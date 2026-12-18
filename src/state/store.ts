@@ -489,11 +489,11 @@ function generateGrave(seed: number): LatLon {
   for (let i = 0; i < 200; i++) {
     const lat = 24 + rand() * 3.5
     const lon = 29 + rand() * 4
-    const t = sampleTerrain(lat, lon, seed)
-    if (t.type === 'desert' || t.type === 'savanna') {
-      // Round to 0.1° so the hint coordinates match exactly.
-      return { lat: Math.round(lat * 10) / 10, lon: Math.round(lon * 10) / 10 }
-    }
+    // Round to 0.1° first so the hint coordinates match exactly, and judge the
+    // ROUNDED spot: rounding can carry a dry draw onto the Nile (seed 42).
+    const r = { lat: Math.round(lat * 10) / 10, lon: Math.round(lon * 10) / 10 }
+    const t = sampleTerrain(r.lat, r.lon, seed)
+    if (t.type === 'desert' || t.type === 'savanna') return r
   }
   return { lat: 25.5, lon: 30.5 } // fallback, always desert
 }
@@ -1978,6 +1978,13 @@ export const useGame = create<GameState>()((set, get) => ({
       set({ toast: getStrings().toasts.digNoShovel })
       return
     }
+    // No excavation while swimming: river, lake and sea ground cannot be dug.
+    const here = worldToLatLon(s.pos.x, s.pos.z)
+    const ground = sampleTerrain(here.lat, here.lon, s.seed).type
+    if (ground === 'water' || ground === 'ocean') {
+      set({ toast: getStrings().toasts.digInWater })
+      return
+    }
     const g = latLonToWorld(s.graveLatLon.lat, s.graveLatLon.lon)
     const d = Math.hypot(s.pos.x - g.x, s.pos.z - g.z)
     if (d <= balance.digRadius) {
@@ -1985,7 +1992,7 @@ export const useGame = create<GameState>()((set, get) => ({
       get().addEntry({ key: 'journal.titles.victory' }, { key: 'journal.victory', params: { day: s.day } }, 'event', 'grave')
       return
     }
-    const cur = worldToLatLon(s.pos.x, s.pos.z)
+    const cur = here
     const digDeg = balance.digRadius / 10 // world units → degrees
 
     // Ivory at the elephant graveyard (design.md §4.4), a limited supply. Each

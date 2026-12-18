@@ -469,6 +469,7 @@ export const de: Strings = {
     notEnoughMoney: 'Nicht genug Geld.',
     digNoShovel: 'Ohne Schaufel in der Hand kann ich nicht graben.',
     digInSettlement: 'Den Boden, auf dem Menschen leben, grabe ich nicht um.',
+    digInWater: 'Im Wasser kann ich nicht graben.',
     formNoFit: 'Hier ist nichts, das diese Form aufnehmen würde.',
     formInSettlement: 'Ich presse sie draußen im Freien gegen Stein, nicht hier.',
     rifleReady: 'Sobald Gefahr droht, nehme ich das Gewehr von selbst an die Schulter.',

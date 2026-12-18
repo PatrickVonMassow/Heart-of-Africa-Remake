@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { balance } from '../config/balance'
 import { g, freshGame, withWorld, useGame, standBeforeChief, leaveTheChief } from '../test/store'
 import { communicationRockSite } from '../world/communicationRock'
+import { sampleTerrain } from '../world/terrain'
 import { drumMessagePhrase } from '../communication/drumMessage'
 import { hasHeard, hypothesisFor } from '../communication/heard'
 import { utteranceOf } from '../communication/lexicon'
@@ -55,7 +56,12 @@ describe('digging at the landmark boulder (point 487)', () => {
     useGame.setState({ treasureSites: [] }) // no cache may answer instead
     const site = rock()
     const off = (balance.digRadius / 10) * 3
-    g().debugJumpTo(site.lat + off, site.lon + off)
+    // A dry step: digging from water is refused before any site is consulted.
+    const step = [[1, 1], [1, -1], [-1, 1], [-1, -1]]
+      .map(([a, b]) => ({ lat: site.lat + a * off, lon: site.lon + b * off }))
+      .find((p) => !['water', 'ocean'].includes(sampleTerrain(p.lat, p.lon, g().seed).type))
+    expect(step).toBeDefined()
+    g().debugJumpTo(step!.lat, step!.lon)
     g().debugAddEquipment('shovel')
     g().dig()
     expect(g().rockArtefact).toBe('buried')

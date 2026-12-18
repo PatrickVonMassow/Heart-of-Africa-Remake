@@ -6,7 +6,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { balance } from '../config/balance'
 import { g, freshGame, withWorld, useGame } from '../test/store'
-import { getStrings } from '../i18n'
+import { startState } from './store'
+import { sampleTerrain } from '../world/terrain'
+import { getStrings, useLocale } from '../i18n'
+import { de } from '../i18n/de'
+import { en } from '../i18n/en'
 import { stripVoiceMarkup } from '../journal/voiceMarkup'
 
 withWorld()
@@ -104,5 +108,82 @@ describe('bazaar buy guards in a port (design.md §10)', () => {
     g().buy('gold')
     expect(g().gifts.gold).toBe(gold0 + 1)
     expect(g().money).toBeLessThan(money0)
+  })
+})
+
+describe('the tomb lies on dry land and water cannot be dug', () => {
+  const dry = (lat: number, lon: number, seed: number) => {
+    const t = sampleTerrain(lat, lon, seed).type
+    return t === 'desert' || t === 'savanna'
+  }
+
+  it('seed 42 no longer rounds its tomb onto the Nile', () => {
+    const grave = startState(42, 'cairo').graveLatLon
+    expect(dry(grave.lat, grave.lon, 42)).toBe(true)
+  })
+
+  it('every generated tomb across a seed sweep lies on land', () => {
+    for (let seed = 0; seed < 300; seed++) {
+      const grave = startState(seed, 'cairo').graveLatLon
+      expect(dry(grave.lat, grave.lon, seed), `seed ${seed} at ${grave.lat},${grave.lon}`).toBe(true)
+      // The hint quotes 0.1° coordinates, so the tomb sits exactly on that grid.
+      expect(Math.round(grave.lat * 10) / 10).toBe(grave.lat)
+      expect(Math.round(grave.lon * 10) / 10).toBe(grave.lon)
+    }
+  })
+
+  it('a dig from a water cell is refused, even right over the tomb', () => {
+    const seed = g().seed
+    // The Nile reach the point-205 audit reproduced the swimming dig on.
+    let spot: { lat: number; lon: number } | null = null
+    for (let lat = 25.5; lat <= 26 && !spot; lat += 0.01) {
+      for (let lon = 32.6; lon <= 33.1 && !spot; lon += 0.01) {
+        if (sampleTerrain(lat, lon, seed).type === 'water') spot = { lat, lon }
+      }
+    }
+    expect(spot).not.toBeNull()
+    useGame.setState({ graveLatLon: { lat: spot!.lat, lon: spot!.lon } })
+    g().debugJumpTo(spot!.lat, spot!.lon)
+    g().debugAddEquipment('shovel')
+    g().dig()
+    expect(g().victory).toBe(false)
+    expect(g().toast).toBe(getStrings().toasts.digInWater)
+  })
+  const firstCell = (type: string, lat0: number, lat1: number, lon0: number, lon1: number) => {
+    const seed = g().seed
+    for (let lat = lat0; lat <= lat1; lat += 0.05) {
+      for (let lon = lon0; lon <= lon1; lon += 0.05) {
+        if (sampleTerrain(lat, lon, seed).type === type) return { lat, lon }
+      }
+    }
+    return null
+  }
+
+  it('a dig from the open sea is refused as well', () => {
+    // Red Sea off the Egyptian coast.
+    const spot = firstCell('ocean', 24, 27, 34.5, 36.5)
+    expect(spot).not.toBeNull()
+    useGame.setState({ graveLatLon: { lat: spot!.lat, lon: spot!.lon } })
+    g().debugJumpTo(spot!.lat, spot!.lon)
+    g().debugAddEquipment('shovel')
+    g().dig()
+    expect(g().victory).toBe(false)
+    expect(g().toast).toBe(getStrings().toasts.digInWater)
+  })
+
+  it('the water refusal speaks in the current language', () => {
+    expect(de.toasts.digInWater).not.toBe(en.toasts.digInWater)
+    const spot = firstCell('water', 25.5, 26, 32.6, 33.1)
+    expect(spot).not.toBeNull()
+    const lang0 = useLocale.getState().lang
+    try {
+      useLocale.getState().setLang('de')
+      g().debugJumpTo(spot!.lat, spot!.lon)
+      g().debugAddEquipment('shovel')
+      g().dig()
+      expect(g().toast).toBe(de.toasts.digInWater)
+    } finally {
+      useLocale.getState().setLang(lang0)
+    }
   })
 })
