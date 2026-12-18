@@ -683,6 +683,8 @@ export function DebugMenu() {
         (v) => { balance.crocodile.gripSeconds = Math.max(0.5, v); bump() }, 0.5),
       num(t.debug.crocDriveOffRest, balance.crocodile.driveOffRestSeconds,
         (v) => { balance.crocodile.driveOffRestSeconds = Math.max(0, v); bump() }, 1),
+      num(t.debug.crocEstuaryReach, balance.crocodile.estuaryReachDeg,
+        (v) => { balance.crocodile.estuaryReachDeg = Math.max(0, v); bump() }, 0.05),
       num(t.debug.huntLeaveOvertime, balance.hunt.leaveOvertimeSeconds,
         (v) => { balance.hunt.leaveOvertimeSeconds = Math.max(5, v); bump() }, 5),
       num(t.debug.waterCrossMax, balance.waterCross.maxUnits,

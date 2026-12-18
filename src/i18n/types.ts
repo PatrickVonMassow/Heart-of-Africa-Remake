@@ -831,6 +831,7 @@ export interface Strings {
     crocDragSeconds: string
     crocGripSeconds: string
     crocDriveOffRest: string
+    crocEstuaryReach: string
     huntLeaveOvertime: string
     waterCrossMax: string
     waterCrossChance: string
