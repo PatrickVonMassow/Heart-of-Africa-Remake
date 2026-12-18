@@ -77,7 +77,7 @@ export function parseRunLoggedArgs(argv) {
     // that leaves the selection empty and so starts a full LARGE.
     const number = () => (/^\d+$/.test(argv[i + 1] ?? '') ? argv[++i] : (misuse.push(`${a} needs a number`), undefined))
     const path = () => (argv[i + 1] && !argv[i + 1].startsWith('-') ? argv[++i] : (misuse.push(`${a} needs a path`), undefined))
-    if (a === '--show') own.show = path()
+    if (a === '--show') own.show !== null ? (misuse.push('--show given more than once'), path()) : (own.show = path())
     else if (a === '--grep') own.grep = argv[i + 1] !== undefined ? value() : (misuse.push('--grep needs a pattern'), null)
     else if (a === '--tail') own.tail = Number(number())
     else if (a === '--max') { own.max = Number(number()); maxGiven = true }

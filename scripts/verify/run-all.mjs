@@ -767,7 +767,9 @@ if (redSuites.length > 0) {
 }
 
 const failed = results.filter((r) => !r).length
-const nothingRan = emptyRunRefusal({ ran: results.length, filter, picked: devPick })
+const nothingRan = emptyRunRefusal({
+  ran: results.length, filter, picked: devPick, skipPreflight, crossSkipped: WEBGL_ONLY_COVERED,
+})
 if (nothingRan) {
   // A pass of a both-backend run hands the judgement to its parent (EXIT_EMPTY_PASS).
   if (process.env.RVA_RAN_BOTH === '1') {

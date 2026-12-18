@@ -208,19 +208,22 @@ export function everyPassEmpty(statuses) {
 
 /**
  * A finished run that ran NOTHING it was asked for is a failure, never ALL GREEN.
- * `picked` is the browser-suite set after backend skips: a selection naming only
- * suites, all of them skipped, proved nothing even if the tier's preflight ran
- * (review round 5: `small voice` on a covered WebGPU pass). Null otherwise.
+ * With a filter, every named item must be judged: a suite runs only if it is in
+ * `picked` (the set after backend skips), a preflight stage only without
+ * `skipPreflight`, `crossbrowser` only without `crossSkipped`. A selection whose
+ * every item was skipped proved nothing, even if the tier's preflight ran
+ * (review rounds 5 and 6: `small voice crossbrowser` on a covered WebGPU pass).
  */
-export function emptyRunRefusal({ ran, filter = [], picked = null }) {
+export function emptyRunRefusal({ ran, filter = [], picked = null, skipPreflight = false, crossSkipped = false }) {
   const what = filter.length ? `the selection ${JSON.stringify(filter.join(' '))}` : 'the selection'
   if (ran === 0) return `NOTHING RAN — 0 suites run is a failure verdict: ${what} matched no suite or stage`
-  const named = filter.filter((t) => DEV_SUITES.includes(t))
-  const onlySuites = named.length > 0 && named.length === filter.length
-  if (picked && onlySuites && !named.some((s) => picked.includes(s))) {
-    return `NOTHING REQUESTED RAN — every suite ${what} named was skipped on this backend; the preflight alone proves nothing`
-  }
-  return null
+  if (!picked || filter.length === 0) return null
+  const runs = (t) => DEV_SUITES.includes(t) ? picked.includes(t)
+    : t === 'crossbrowser' ? !crossSkipped
+    : STAGE_SELECTORS.includes(t) ? !skipPreflight
+    : false
+  if (filter.some(runs)) return null
+  return `NOTHING REQUESTED RAN — every item ${what} named was skipped on this backend; the rest proves nothing`
 }
 
 /** The tier's set, or the explicit filter intersected with the known suites. */

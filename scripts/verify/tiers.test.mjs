@@ -386,6 +386,13 @@ describe('a command line that would run nothing or the wrong thing is refused (p
     expect(emptyRunRefusal({ ran: 3, filter: ['voice'], picked: [] })).toMatch(/NOTHING REQUESTED RAN/)
     expect(emptyRunRefusal({ ran: 3, filter: ['voice', 'flow'], picked: ['flow'] })).toBeNull()
     expect(emptyRunRefusal({ ran: 3, filter: ['voice', 'build'], picked: [] })).toBeNull()
+    // Round 6: a mixed selection whose every item was skipped is not green either.
+    expect(emptyRunRefusal({ ran: 3, filter: ['voice', 'crossbrowser'], picked: [], crossSkipped: true }))
+      .toMatch(/NOTHING REQUESTED RAN/)
+    expect(emptyRunRefusal({ ran: 3, filter: ['voice', 'build'], picked: [], skipPreflight: true }))
+      .toMatch(/NOTHING REQUESTED RAN/)
+    expect(emptyRunRefusal({ ran: 3, filter: ['voice', 'crossbrowser'], picked: [] })).toBeNull()
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'a.log', '--show', 'b.log']))).toMatch(/more than once/)
     expect(emptyRunRefusal({ ran: 3, filter: [], picked: [] })).toBeNull()
     expect(ownArgsRefusal(parseRunLoggedArgs(['--no-ladder', '--again']))).toMatch(/malformed.*--no-ladder needs a reason/)
     expect(ownArgsRefusal(parseRunLoggedArgs(['flow', 'polish', '--no-ladder', 'covering proof']))).toBeNull()
@@ -415,11 +422,14 @@ describe('a command line that would run nothing or the wrong thing is refused (p
   })
 
   it('run-logged.mjs: --help prints both usages and runs nothing; a typo is refused', () => {
-    const help = run('run-logged.mjs', ['--help'])
-    expect(help.status).toBe(0)
-    expect(help.stdout).toMatch(/run-logged\.mjs/)
-    expect(help.stdout).toMatch(/run-all\.mjs/)
-    expect(help.stdout).not.toMatch(/ALL GREEN|SUITE\(S\) FAILED|=====/)
+    for (const spelling of ['--help', '-h']) {
+      const help = run('run-logged.mjs', [spelling])
+      expect(help.status).toBe(0)
+      // Both usage blocks, by their own headers (round 6).
+      expect(help.stdout).toMatch(/^Usage: node scripts\/verify\/run-logged\.mjs/m)
+      expect(help.stdout).toMatch(/^Usage: node scripts\/verify\/run-all\.mjs/m)
+      expect(help.stdout).not.toMatch(/ALL GREEN|SUITE\(S\) FAILED|=====/)
+    }
     const typo = run('run-logged.mjs', ['helth'])
     expect(typo.status).toBe(1)
     expect(typo.stdout).toMatch(/"helth"/)
