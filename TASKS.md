@@ -88,13 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1670. The crocodile random event can strike on the open ocean
-  `src/state/store.ts` sets `inWater = terrain === 'water' || terrain === 'ocean'`, and the `crocodileAttack` chance in `src/systems/events.ts` only requires `inWater`, while the drawn crocodile ambush in `src/scenes/travel/wildlifeBehavior.ts` excludes the ocean. Two rules for one animal disagree, and the event one is wrong for a freshwater/estuarine animal (audit `docs/audits/205-world-plausibility.md` section D).
-  Final state: one shared, coordinate-aware crocodile-habitat predicate governs both the event and the ambush: rivers, lakes and coastal estuaries yes, open ocean no.
-  Verifiable: Vitest cases for freshwater, coastal ocean and offshore contexts on both paths.
-  Source: point 205 audit, 16.12.2026.
-  Bundle: Tierverhalten.
-
 - [ ] 1669. The White Nile bypasses Lake Albert
   The river line runs east of the Lake Albert polygon without touching it, although Baker (The Albert N'yanza, 1866, ch. XXI) attests the Victoria Nile entering and the White Nile leaving the lake at its northern end (`src/world/data/rivers.ts`, `src/world/data/lakes.ts`; audit `docs/audits/205-world-plausibility.md` section D).
   Final state: the river graph has an inlet into and an outlet from Lake Albert at the attested northern end; travel and drawn flow stay continuous across the junction.

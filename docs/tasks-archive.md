@@ -51698,3 +51698,10 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   Verifiable: a Vitest case for seed 42 and a sweep of seeds asserting every generated tomb lies on land; a unit case refusing a dig in water.
   Source: point 205 audit, 16.12.2026.
   Bundle: unbundled.
+
+- [x] 1670. The crocodile random event can strike on the open ocean
+  `src/state/store.ts` sets `inWater = terrain === 'water' || terrain === 'ocean'`, and the `crocodileAttack` chance in `src/systems/events.ts` only requires `inWater`, while the drawn crocodile ambush in `src/scenes/travel/wildlifeBehavior.ts` excludes the ocean. Two rules for one animal disagree, and the event one is wrong for a freshwater/estuarine animal (audit `docs/audits/205-world-plausibility.md` section D).
+  Final state: one shared, coordinate-aware crocodile-habitat predicate governs both the event and the ambush: rivers, lakes and coastal estuaries yes, open ocean no.
+  Verifiable: Vitest cases for freshwater, coastal ocean and offshore contexts on both paths.
+  Source: point 205 audit, 16.12.2026.
+  Bundle: Tierverhalten.
