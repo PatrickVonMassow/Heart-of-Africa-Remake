@@ -1950,6 +1950,7 @@ export const RED_CHARGES = [
     point: 1676,
     suite: 'visualsweep',
     backend: 'webgpu',
+    featureLevel: 'compatibility',
     kind: 'check',
     match,
     why:
