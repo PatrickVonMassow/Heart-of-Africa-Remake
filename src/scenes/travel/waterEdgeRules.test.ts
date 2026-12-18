@@ -127,12 +127,12 @@ describe('crocodileNeedsReanchor (a resting crocodile must be ON water, design.m
   })
 
   it('the ocean is never a crocodile home either — re-anchor away from it', () => {
-    expect(crocodileNeedsReanchor('ocean')).toBe(true)
+    expect(crocodileNeedsReanchor('ocean', 33.5, 20)).toBe(true)
   })
 
   it('mirrors crocodileAllowedAt: needs-reanchor is the negation of allowed-at', () => {
     for (const t of ['water', 'ocean', 'coast', 'desert', 'savanna', 'jungle', 'mountain']) {
-      expect(crocodileNeedsReanchor(t), t).toBe(!crocodileAllowedAt(t))
+      expect(crocodileNeedsReanchor(t, 33.5, 20), t).toBe(!crocodileAllowedAt(t, 33.5, 20))
     }
   })
 })

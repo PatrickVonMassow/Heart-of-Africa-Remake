@@ -4,6 +4,7 @@
 // so the channel-clearance behaviour is unit-testable.
 
 import { RIVER_WIDTH_DEG } from '../../world/terrain'
+import { crocodileHabitatAt } from '../../world/crocodileHabitat'
 
 /** Extra clearance beyond the water band for solid dressing (canopy/body). */
 export const CHANNEL_CLEARANCE_DEG = 0.06
@@ -41,12 +42,12 @@ export function solidDressingAllowed(terrainType: string, riverD: number, lakeSh
  * a once-water spawn cell now reading as bank/sand, beaching the ambusher flat
  * and fully exposed — a lifeless prop. This rule decides whether a resting
  * crocodile on a cell of the given terrain must be RE-ANCHORED to the nearest
- * water: true for any non-water cell (bank, sand, land) and for the ocean (never
- * its home), false only on river/lake water. Mirrors `crocodileAllowedAt` in
- * wildlifeBehavior.ts (a crocodile exists only where terrain === 'water').
+ * water: the exact negation of the shared habitat predicate (point 1670) —
+ * false on river/lake water and inside a sea mouth's estuary, true on land and
+ * on the open ocean.
  */
-export function crocodileNeedsReanchor(terrainType: string): boolean {
-  return terrainType !== 'water'
+export function crocodileNeedsReanchor(terrainType: string, lat: number, lon: number): boolean {
+  return !crocodileHabitatAt(terrainType, lat, lon)
 }
 
 /**

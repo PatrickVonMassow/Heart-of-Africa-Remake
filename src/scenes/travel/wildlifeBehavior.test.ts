@@ -945,10 +945,11 @@ describe('grassFireEligible (design.md §19.8/§19.13, point 145a — the burnin
 })
 
 describe('crocodile placement and ambush trigger (design.md §19.16, point 130)', () => {
-  it('a crocodile exists only in river/lake water — never on any land type or the ocean', () => {
-    expect(crocodileAllowedAt('water')).toBe(true)
+  it('a crocodile exists only in river/lake water — never on any land type or the open ocean', () => {
+    // Mid-Mediterranean: far from any sea mouth (estuaries: crocodileHabitat.test.ts).
+    expect(crocodileAllowedAt('water', 33.5, 20)).toBe(true)
     for (const t of ['ocean', 'coast', 'desert', 'savanna', 'jungle', 'mountain']) {
-      expect(crocodileAllowedAt(t)).toBe(false)
+      expect(crocodileAllowedAt(t, 33.5, 20)).toBe(false)
     }
   })
 

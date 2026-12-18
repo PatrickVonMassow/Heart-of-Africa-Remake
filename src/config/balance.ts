@@ -681,6 +681,10 @@ interface BalanceConfig {
      *  still standing at the bank, is a legal target again the very next frame
      *  and the croc re-seizes it at once — the rescue would read as failed. */
     driveOffRestSeconds: number
+    /** Crocodile habitat (point 1670): ocean within this many degrees of a
+     *  river's sea mouth counts as estuary — crocodile water for both the
+     *  random event and the drawn ambush. */
+    estuaryReachDeg: number
   }
   /** Purposeful water crossings (point 192 — the user's water-rule revision:
    *  animals may cross rivers/lakes and flee into them; never the ocean). */
@@ -2379,6 +2383,7 @@ export const balance: BalanceConfig = {
     gripSeconds: 8, // calibratable: hard release cap on the grip (> the ~5 s caught window) so a vanished victim never pins the crocodile (point 186)
     sinkDepth: 1.6, // calibratable (point 319): a water death sinks this far under the sheet over its dissolve window — past a lying body's height, so it is gone before removal
     driveOffRestSeconds: 20, // calibratable: a repelled crocodile keeps to its water this long — long enough for the freed victim to leave the bank, so a rescue is not undone the next frame
+    estuaryReachDeg: 0.25, // calibratable (point 1670): ~28 km of brackish estuary off a sea mouth counts as crocodile water; beyond it is open ocean
   },
   waterCross: {
     maxUnits: 6, // calibratable: swimmable channel width (point 192) — the widened rivers span ~2-4 units
