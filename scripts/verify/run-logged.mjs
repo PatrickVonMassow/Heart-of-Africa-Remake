@@ -620,12 +620,14 @@ function openPointsNow() {
   }
 }
 
-const { own, forward } = parseRunLoggedArgs(process.argv.slice(2))
-if (wantsHelp(process.argv.slice(2))) console.log(`${RUN_LOGGED_USAGE}\n\n${RUN_ALL_USAGE}`)
+const parsedArgs = parseRunLoggedArgs(process.argv.slice(2))
+const { own, forward } = parsedArgs
+// Help is read from the FORWARDED args, so `--grep -h` stays a pattern.
+if (wantsHelp(forward)) console.log(`${RUN_LOGGED_USAGE}\n\n${RUN_ALL_USAGE}`)
 else if (own.show) process.exitCode = showLog(own.show)
 else {
   // Refused here too (point 622), before a log, record or browser exists.
-  const refusal = ownArgsRefusal(own) ?? argsRefusal(forward) ?? developmentRunRefusal(forward, own)
+  const refusal = ownArgsRefusal(parsedArgs) ?? argsRefusal(forward) ?? developmentRunRefusal(forward, own)
   if (refusal) {
     console.log(refusal)
     process.exitCode = 1

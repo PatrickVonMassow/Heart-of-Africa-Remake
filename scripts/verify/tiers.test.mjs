@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { describe, it, expect } from 'vitest'
 import {
   DEFAULT_BACKEND, DEV_SUITES, POLISH_THEME_SUITES, SMALL_SUITES, WEBGL_ONLY_SUITES,
-  RUN_ALL_USAGE, argsRefusal, emptyRunRefusal, passEnv, siblingPassCovered, wantsHelp,
+  RUN_ALL_USAGE, argsRefusal, emptyRunRefusal, EXIT_EMPTY_PASS, everyPassEmpty, passEnv, wantsHelp,
   laneFor, needsDevServer, needsGpuBackendProbe, parseArgs, planBackends, selectBackend, skippedSuites, suitesFor,
 } from './tiers.mjs'
 import { spawnSync } from 'node:child_process'
@@ -325,17 +325,18 @@ describe('a command line that would run nothing or the wrong thing is refused (p
   it('never calls a run that ran nothing green', () => {
     expect(emptyRunRefusal({ ran: 0, filter: ['helth'] })).toMatch(/NOTHING RAN.*"helth"/)
     expect(emptyRunRefusal({ ran: 3, filter: [] })).toBeNull()
-    // Review round 1: the WebGPU pass of `large voice` has nothing left to run.
-    expect(emptyRunRefusal({ ran: 0, filter: ['voice'], siblingPassRan: true })).toBeNull()
+    // Review round 3: an empty pass is never 0; only the parent may accept it, and
+    // a run whose EVERY pass was empty fails (`large voice` leaves only WebGPU empty).
+    expect(EXIT_EMPTY_PASS).not.toBe(0)
+    expect(everyPassEmpty([0, EXIT_EMPTY_PASS])).toBe(false)
+    expect(everyPassEmpty([EXIT_EMPTY_PASS, EXIT_EMPTY_PASS])).toBe(true)
   })
 
   it('review round 2: env, duplicate section, swallowed selectors, backend wiring', () => {
     // Only the WebGPU pass the parent planned may end empty — never a hand-set env.
     const [webgl, webgpu] = planBackends({ ...parseArgs(['large', 'voice']), verifyGl: undefined })
-    expect(siblingPassCovered({ env: passEnv(webgpu), isLargeEquivalent: true })).toBe(true)
-    expect(siblingPassCovered({ env: passEnv(webgl), isLargeEquivalent: true })).toBe(false)
-    expect(siblingPassCovered({ env: { RVA_SKIP_PREFLIGHT: '1' }, isLargeEquivalent: true })).toBe(false)
-    expect(siblingPassCovered({ env: passEnv(webgpu), isLargeEquivalent: false })).toBe(false)
+    expect(passEnv(webgl)).toMatchObject({ VERIFY_GL: 'webgl', RVA_RAN_BOTH: '1' })
+    expect(passEnv(webgl).RVA_SKIP_PREFLIGHT).toBeUndefined()
     expect(passEnv(webgpu)).toMatchObject({ VERIFY_GL: 'webgpu', RVA_SKIP_PREFLIGHT: '1', RVA_WEBGL_COVERED: '1' })
     // A second --section is refused, not silently dropped.
     expect(argsRefusal(['enrichments', '--section=a', '--section=b'])).toMatch(/more than once/)
@@ -345,15 +346,31 @@ describe('a command line that would run nothing or the wrong thing is refused (p
     // --grep / --max on a run would swallow the selector: refused unless --show.
     const grep = parseRunLoggedArgs(['--grep', 'flow'])
     expect(grep.forward).toEqual([])
-    expect(ownArgsRefusal(grep.own)).toMatch(/--grep only read a log/)
-    expect(ownArgsRefusal(parseRunLoggedArgs(['--max', '10', 'flow']).own)).toMatch(/--max/)
-    expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'x.log', '--grep', 'FAIL']).own)).toBeNull()
-    expect(ownArgsRefusal(parseRunLoggedArgs(['flow', '--quiet']).own)).toBeNull()
+    expect(ownArgsRefusal(grep)).toMatch(/--grep only read a log/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--max', '10', 'flow']))).toMatch(/--max/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--max', '400', 'flow']))).toMatch(/--max/)
+    expect(ownArgsRefusal(parseRunLoggedArgs(['--show', 'x.log', '--grep', 'FAIL']))).toBeNull()
+    expect(ownArgsRefusal(parseRunLoggedArgs(['flow', '--quiet']))).toBeNull()
+    // Round 3: a missing value is refused, never a silent default (that empties the selection).
+    for (const bad of [['--keep'], ['--tail'], ['--show'], ['--log-file', '--bogus'], ['--grep']]) {
+      expect(ownArgsRefusal(parseRunLoggedArgs(bad))).toMatch(/malformed/)
+    }
+    // `--grep -h` is a pattern, not a help request.
+    const dashGrep = parseRunLoggedArgs(['--show', 'x.log', '--grep', '-h'])
+    expect(dashGrep.own.grep).toBe('-h')
+    expect(wantsHelp(dashGrep.forward)).toBe(false)
   })
 
   // The real entrypoints, end to end: each answers before the ladder, a log or a build.
   const script = (name) => fileURLToPath(new URL(`./${name}`, import.meta.url))
   const run = (name, args) => spawnSync(process.execPath, [script(name), ...args], { encoding: 'utf8', timeout: 20_000 })
+
+  it('run-all.mjs: an empty backend pass never exits 0, even with a hand-set pass env (round 3)', () => {
+    const env = { ...process.env, RVA_RAN_BOTH: '1', RVA_SKIP_PREFLIGHT: '1', RVA_WEBGL_COVERED: '1', RVA_LADDER_ASKED: '1', VERIFY_GL: 'webgpu' }
+    const pass = spawnSync(process.execPath, [script('run-all.mjs'), 'large', 'build', '--on-load=off'], { encoding: 'utf8', timeout: 20_000, env })
+    expect(pass.status).toBe(EXIT_EMPTY_PASS)
+    expect(pass.stdout).not.toMatch(/ALL GREEN/)
+  })
 
   it('run-all.mjs: a typo exits non-zero naming the suites; --help exits 0 with usage', () => {
     const typo = run('run-all.mjs', ['helth'])

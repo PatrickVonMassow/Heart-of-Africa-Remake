@@ -194,11 +194,21 @@ export function argsRefusal(argv) {
   return null
 }
 
+/**
+ * Exit status of a both-backend PASS that ran nothing. Never 0: only the parent,
+ * which saw the sibling pass run, may accept it (`large voice` leaves the WebGPU
+ * pass empty), so a hand-set pass env can never turn an empty run green.
+ */
+export const EXIT_EMPTY_PASS = 3
+
+/** The parent's verdict over its passes' exit statuses: every pass empty = nothing ran. */
+export function everyPassEmpty(statuses) {
+  return statuses.length > 0 && statuses.every((s) => s === EXIT_EMPTY_PASS)
+}
+
 /** A finished run that ran NOTHING is a failure, never ALL GREEN. Null when it ran something. */
-export function emptyRunRefusal({ ran, filter = [], siblingPassRan = false }) {
-  // The WebGPU pass of a both-backend run may be empty: its sibling pass already
-  // ran the preflight and the WebGL2-only suites (`large voice`).
-  if (ran > 0 || siblingPassRan) return null
+export function emptyRunRefusal({ ran, filter = [] }) {
+  if (ran > 0) return null
   const what = filter.length ? `the selection ${JSON.stringify(filter.join(' '))}` : 'the selection'
   return `NOTHING RAN — 0 suites run is a failure verdict: ${what} matched no suite or stage`
 }
@@ -256,16 +266,6 @@ export function passEnv(pass) {
     ...(pass.skipPreflight ? { RVA_SKIP_PREFLIGHT: '1' } : {}),
     ...(pass.webglOnlyCovered ? { RVA_WEBGL_COVERED: '1' } : {}),
   }
-}
-
-/**
- * Is this process the second pass of a both-backend LARGE run, whose sibling
- * already ran the preflight and the WebGL2-only suites? Only then may it end
- * with nothing run (point 622). A hand-set or leftover RVA_SKIP_PREFLIGHT alone
- * is not that pass and must not turn an empty run green.
- */
-export function siblingPassCovered({ env, isLargeEquivalent }) {
-  return isLargeEquivalent && env.RVA_RAN_BOTH === '1' && env.RVA_SKIP_PREFLIGHT === '1'
 }
 
 /** The map and how to run it — printed when this module is started directly:

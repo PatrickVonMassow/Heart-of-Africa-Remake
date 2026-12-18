@@ -20,9 +20,10 @@ export const RUN_LOGGED_USAGE = [
  * swallow the next token, so `--grep flow` dropped the selector and started a
  * full LARGE (point 622). Null when the own flags fit the mode.
  */
-export function ownArgsRefusal(own) {
+export function ownArgsRefusal({ own, misuse = [] }) {
+  if (misuse.length) return `malformed run-logged option(s): ${misuse.join(', ')} — --help prints the usage`
   if (own.show) return null
-  const stray = [own.grep !== null && '--grep', own.max !== MAX_SELECTED_LINES && '--max'].filter(Boolean)
+  const stray = [own.grep !== null && '--grep', own.maxGiven && '--max'].filter(Boolean)
   return stray.length ? `${stray.join(' and ')} only read a log: \`--show <log> ${stray.join(' … ')} …\`` : null
 }
 
@@ -57,18 +58,23 @@ export function parseRunLoggedArgs(argv) {
     noLadder: null,
   }
   const forward = []
+  const misuse = []
+  let maxGiven = false
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const value = () => argv[++i]
     // A numeric option takes only a NUMBER: a following flag (`--keep --help`) or
     // selector (`--keep flow`) stays in `forward`, where help and the refusal see it.
-    const number = () => (/^\d+$/.test(argv[i + 1] ?? '') ? argv[++i] : undefined)
-    if (a === '--show') own.show = value()
-    else if (a === '--grep') own.grep = value()
+    // A missing or wrong-shaped value is MISUSE, refused — never a silent default
+    // that leaves the selection empty and so starts a full LARGE.
+    const number = () => (/^\d+$/.test(argv[i + 1] ?? '') ? argv[++i] : (misuse.push(`${a} needs a number`), undefined))
+    const path = () => (argv[i + 1] !== undefined && !argv[i + 1].startsWith('-') ? argv[++i] : (misuse.push(`${a} needs a path`), undefined))
+    if (a === '--show') own.show = path()
+    else if (a === '--grep') own.grep = argv[i + 1] !== undefined ? value() : (misuse.push('--grep needs a pattern'), null)
     else if (a === '--tail') own.tail = Number(number())
-    else if (a === '--max') own.max = Number(number())
+    else if (a === '--max') { own.max = Number(number()); maxGiven = true }
     else if (a === '--keep') own.keep = Number(number())
-    else if (a === '--log-file') own.logFile = value()
+    else if (a === '--log-file') own.logFile = path()
     else if (a === '--no-ladder') {
       // A REASON, NOT THE NEXT FLAG. Consuming the next argument unconditionally
       // meant `npm test -- polish --no-ladder --quiet` waived the ladder with
@@ -87,7 +93,8 @@ export function parseRunLoggedArgs(argv) {
   own.tail = boundedLines(own.tail, DEFAULTS.tailLines)
   own.max = boundedLines(own.max, MAX_SELECTED_LINES)
   own.keep = boundedLines(own.keep, DEFAULTS.maxKeptLines)
-  return { own, forward }
+  own.maxGiven = maxGiven
+  return { own, forward, misuse }
 }
 
 /** Whether a classified live line is echoed: every structured line under

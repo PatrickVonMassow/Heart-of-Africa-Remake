@@ -33,7 +33,7 @@ import { backendProbeDetail, gpuBackendVerdict } from './gpu-backend-probe-core.
 import { probeGpuBackends } from './gpu-backend-probe.mjs'
 import {
   DEV_SUITES, RUN_ALL_USAGE, argsRefusal, emptyRunRefusal, laneFor, needsDevServer, needsGpuBackendProbe, parseArgs,
-  passEnv, planBackends, selectBackend, siblingPassCovered, skippedSuites, suitesFor, wantsHelp,
+  EXIT_EMPTY_PASS, everyPassEmpty, passEnv, planBackends, selectBackend, skippedSuites, suitesFor, wantsHelp,
 } from './tiers.mjs'
 import { LADDER_STATUS, formatLadderRefusal } from './ladder-core.mjs'
 import { ladderCheck } from './ladder.mjs'
@@ -191,6 +191,7 @@ if (backendPlan.length > 0) {
   // still stops it: there is nothing to learn from a second backend about a
   // defect the first one has already pinned on this change.
   const notHeld = []
+  const statuses = []
   for (const [i, pass] of backendPlan.entries()) {
     const label = pass.backend === 'webgpu' ? 'WebGPU' : 'WebGL 2'
     const shape = pass.skipPreflight
@@ -198,6 +199,8 @@ if (backendPlan.length > 0) {
       : 'full, with preflight'
     console.log(`\n===== LARGE regression — backend ${i + 1}/${backendPlan.length}: ${label} (${shape}) =====`)
     const status = runBackend(pass)
+    statuses.push(status)
+    if (status === EXIT_EMPTY_PASS) continue
     if (status === EXIT_NOT_HELD) {
       notHeld.push(label)
       console.log(
@@ -210,6 +213,10 @@ if (backendPlan.length > 0) {
       console.log(`\nLARGE FAILED on the ${label} backend — a red that HOLDS; not proceeding to the remaining backend(s).`)
       process.exit(status)
     }
+  }
+  if (everyPassEmpty(statuses)) {
+    console.log(`\n${emptyRunRefusal({ ran: 0, filter })}`)
+    process.exit(1)
   }
   if (notHeld.length > 0) {
     console.log(`\nLARGE FAILED AT ITS END — red on ${notHeld.join(' and ')}, every red charged elsewhere. Every planned backend ran; none was skipped.`)
@@ -792,8 +799,13 @@ if (redSuites.length > 0) {
 }
 
 const failed = results.filter((r) => !r).length
-const nothingRan = emptyRunRefusal({ ran: results.length, filter, siblingPassRan: siblingPassCovered({ env: process.env, isLargeEquivalent }) })
+const nothingRan = emptyRunRefusal({ ran: results.length, filter })
 if (nothingRan) {
+  // A pass of a both-backend run hands the judgement to its parent (EXIT_EMPTY_PASS).
+  if (process.env.RVA_RAN_BOTH === '1') {
+    console.log('\nThis backend pass ran nothing — the both-backend parent judges it.')
+    process.exit(EXIT_EMPTY_PASS)
+  }
   console.log(`\n${nothingRan}`)
   process.exit(1)
 }
