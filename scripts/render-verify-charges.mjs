@@ -1946,4 +1946,14 @@ export const RED_CHARGES = [
       'MEASURED 18.11.2026 on a quiet WebGPU host: --section=calf-shield-river 5 of 7 green on main d0a27cfc3 and '
       + '5 of 7 on feat/1063 93502b805, the same checks red on both. The flake is point 1539\'s. The charge dies with it.',
   })),
+  ...[/^frame nile-bank-f0$/i, /^frame aswan-flood-f0$/i].map((match) => ({
+    point: 1676,
+    suite: 'visualsweep',
+    backend: 'webgpu',
+    kind: 'check',
+    match,
+    why:
+      'RECORDED 17.12.2026 on WebGPU, feat/518 219107159: both frames report their subject outside the depth range and '
+      + 'off the frame edge. The misaimed staging is point 1676\'s. The charge dies with it.',
+  })),
 ]

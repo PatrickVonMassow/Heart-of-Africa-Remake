@@ -4040,3 +4040,19 @@ put it is the mistake this line exists to stop.
   Test: a picture check of the leave band on both backends; a pure test for whichever scale is corrected.
   Source: agent finding via the findings carrier, 18.12.2026 13:28 UTC.
   Bundle: Siedlungsgeometrie.
+
+- [ ] 1676. Visualsweep frames nile-bank-f0 and aswan-flood-f0 shoot without their subject on WebGPU
+  The WebGPU visualsweep run of 17.12.2026 (feat/518 at 219107159) went red on two frames whose shutter reports the subject outside the depth range (behind the camera or beyond the far plane) and off the top (and for nile-bank also the left) edge. No open point owned the reds; point 518 (shutter re-judges its aim) has since landed.
+  Final state: the cause is measured — the staged camera pose for these two Nile shots versus the subject anchor — and both frames contain their declared subject at the shutter on both backends.
+  Player impact: none directly; an unowned red blocks the bundle run and a misaimed shot can hide a picture defect.
+  Test: `npm test -- visualsweep` sections for both frames green on WebGPU and WebGL 2, frames judged.
+  Source: agent finding via the findings carrier, 18.12.2026 16:59 UTC (render-verify-guard record 1be77e93).
+  Bundle: Testinfrastruktur.
+
+- [ ] 1677. The river ribbon ends square over the coast at an estuary
+  Picture check 18.12.2026 of `verification/383-crocodile-feeds-in-water.png` (feat/1670, WebGL 2): where the river meets the coastal shallows, the river water surface stops in a hard rectangular edge laid over the sea, and the shore beside it shows a stepped outline. To a person the mouth reads as a cut-off blue slab, not a river opening into the sea.
+  Final state: the river surface fades or blends into the coastal water at the mouth on both backends, without a hard straight cut-off.
+  Player impact: every coastal river mouth in the travel view.
+  Test: a picture check of the estuary on both backends; a pure test for the mouth taper if one is added.
+  Source: agent finding via the findings carrier, 18.12.2026 17:58 UTC.
+  Bundle: Wetter & Wasser.
