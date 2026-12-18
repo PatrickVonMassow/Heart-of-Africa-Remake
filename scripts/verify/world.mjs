@@ -554,11 +554,12 @@ if (section('lake-albert-junction')) {
   const world = { lat: 2.34, lon: 31.37 }
   const ui = await page.evaluate(() => {
     const state = window.__ui.getState()
-    state.setTravelZoom(0.125)
+    state.setTravelZoom(0.22)
     window.__game.getState().setJournalOpen(false)
     return state.travelZoom
   })
-  if (await jumpBeside(page, world.lat, world.lon, name)) {
+  // Stage west of the junction so the current cannot move the camera.
+  if (await jumpBeside(page, 2.35, 31.0, name)) {
     await shot(name, { world, label: 'Lake Albert’s northern shore with the Victoria Nile inlet and White Nile outlet' })
   }
   await page.evaluate((zoom) => window.__ui.getState().setTravelZoom(zoom), ui)
