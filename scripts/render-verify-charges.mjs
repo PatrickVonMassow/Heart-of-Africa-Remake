@@ -1936,4 +1936,15 @@ export const RED_CHARGES = [
       'MEASURED 19.12.2026 on WebGPU, feat/1671 6051c2028: the shutter reports the subject off the bottom edge while the '
       + 'stored picture shows the canoe centred. The misaimed anchor is point 1679\'s. The charge dies with it.',
   },
+  {
+    point: 285,
+    suite: 'communication',
+    backend: 'webgl',
+    kind: 'check',
+    match: /^communication at 7-return-and-give: page\.waitForFunction: Timeout 15000ms exceeded/i,
+    why:
+      'RECORDED 19.12.2026 00:46 UTC on WebGL 2 (local/verify-logs/2026-12-19T00-17-19-004-communication.log): the '
+      + 'continuous-route section times out on the return after a place visit. Point 285 (merged 1654) owns that '
+      + 'section passing on both backends after the return-path leak. The charge dies with it.',
+  },
 ]
