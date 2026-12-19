@@ -1457,6 +1457,8 @@ interface BalanceConfig {
       gatherSeconds: number
       /** Backstop on one run. */
       runSeconds: number
+      /** Game-time target for the first crossing past a spectator at mid-stretch. */
+      crossingWaitSeconds: number
       /** Visible held-standing pause while the catcher taps ROCK. */
       tapPauseSeconds: number
       /** Backstop for the tapper's short walk into the line. */
@@ -2799,6 +2801,7 @@ export const balance: BalanceConfig = {
       // Gather previously needed 34.5 s in Mandinka even at a run.
       gatherSeconds: 60,
       runSeconds: 20,
+      crossingWaitSeconds: 30,
       // One complete atom lasts 1.2 s. The extra beat lets the player connect
       // the catcher's held indication to ROCK before either side charges.
       tapPauseSeconds: 1.5,

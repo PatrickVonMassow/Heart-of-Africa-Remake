@@ -8,9 +8,10 @@
 // traveller rather than through him.
 
 import { describe, expect, it } from 'vitest'
+import { balance } from '../../config/balance'
 import { BANK_CFG, NPC_RADIUS, village, frame, RIVER_VILLAGES } from './tagShuffleHarness'
 import { PLAYER_RADIUS } from './collision'
-import { type BankEnd, rockAt, stationAt } from './bankGame'
+import { type BankEnd, openVisitAtBank, rockAt, stationAt } from './bankGame'
 
 describe('the children`s bank round can reach its own stage (work-order 687)', () => {
   for (const [placeId, seed] of RIVER_VILLAGES) {
@@ -79,6 +80,53 @@ describe('the children`s bank round can reach its own stage (work-order 687)', (
     expect(minGap).toBeGreaterThanOrEqual(bodies)
     expect(minGap).toBeGreaterThanOrEqual(owed)
   })
+
+  it('carries a child past the mid-stretch spectator soon after a visit opens', () => {
+    // At shipped settings the first pass took 8.80, 8.80, 8.75, 8.90, 8.88,
+    // and 8.85 s respectively, timed from the visit opening. The last two
+    // layouts retain the Nubian and Mandinka cases of the original sweep.
+    const cases = [
+      ...RIVER_VILLAGES,
+      ['nubian-village', 42],
+      ['mandinka-village', 99],
+    ] as const
+    const wait = balance.villageLife.bankGame.crossingWaitSeconds
+    const dt = 1 / 60
+    const crossings = cases.map(([placeId, seed]) => {
+      const v = village(placeId, seed)
+      const stage = v.stage!
+      const bank = v.bank!
+      const up = rockAt(stage, 'upstream')
+      const down = rockAt(stage, 'downstream')
+      const him = { x: (up.x + down.x) / 2, z: (up.z + down.z) / 2, radius: PLAYER_RADIUS }
+      const span = Math.hypot(down.x - up.x, down.z - up.z)
+      const ax = (down.x - up.x) / span
+      const az = (down.z - up.z) / span
+      v.world.stranger = him
+      if (balance.villageLife.bankGame.visitOpensAtBank) openVisitAtBank(bank, stage, BANK_CFG, v.world)
+
+      const sides = bank.children.map(() => 0)
+      for (let step = 1; step <= wait / dt; step++) {
+        const run = bank.runs
+        frame(v, dt)
+        if (bank.phase !== 'run' || bank.runs !== run || bank.returnFor !== null) {
+          sides.fill(0)
+          continue
+        }
+        for (const [i, child] of bank.children.entries()) {
+          const along = (child.x - him.x) * ax + (child.z - him.z) * az
+          if (Math.abs(along) <= 1) continue
+          const side = Math.sign(along)
+          if (sides[i] !== 0 && sides[i] !== side) return { placeId, seed, first: step * dt }
+          sides[i] = side
+        }
+      }
+      return { placeId, seed, first: Infinity }
+    })
+    for (const { placeId, seed, first } of crossings) {
+      expect(first, `${placeId}@${seed}: first crossing at ${first.toFixed(2)} s`).toBeLessThanOrEqual(wait)
+    }
+  }, 60_000)
 
   /**
    * AND THE BROWSER SECTION'S OWN LANE RULE, REPLAYED (work-order 687). The
