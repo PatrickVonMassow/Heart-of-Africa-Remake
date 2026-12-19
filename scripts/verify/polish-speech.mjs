@@ -1765,11 +1765,9 @@ if (section('ctrl-actor-labels')) {
         `[${held.map((l) => l.kind).join(', ')}]: ${rendered.slice(0, 4).join(' | ')}`
       : `no layer (appeared: ${appeared})`,
   )
-  // A settlement's actors are its INHABITANTS and their animals — nothing else
-  // is drawn here that could pass for one.
-  // The elder is not in this list on purpose: he carries his own standing label,
-  // so the Ctrl layer leaves him to it (see PlaceScene's Villager).
-  const INHABITANTS = ['villager', 'child', 'trader', 'porter', 'goat']
+  // The Maasai kraal's cattle are marked actors alongside the village goats.
+  // The elder carries a standing label, so he has no Ctrl annotation.
+  const INHABITANTS = ['villager', 'child', 'trader', 'porter', 'goat', 'cattle']
   check(
     'the named subjects are inhabitants or their animals (point 342)',
     !!held && held.length > 0 && held.every((l) => INHABITANTS.includes(l.kind)),
