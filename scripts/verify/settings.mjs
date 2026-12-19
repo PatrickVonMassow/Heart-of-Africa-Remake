@@ -20,6 +20,7 @@ import { frameShutter, capturePixels, captureFrame } from './frameSubject.mjs'
 import { leakVerdict } from './textureLeak.mjs'
 import { SETTINGS_VIEWPORT, SETTINGS_SCENE_LUMA_MIN, settingsSceneLuma } from './settingsSceneLuma.mjs'
 import { settingsGroundEdgeEnergy } from './settingsGroundDetail.mjs'
+import { sampleAnimalCallFrame } from './settingsAnimalCall.mjs'
 import { settingsPipelineState, startSettingsFrameTiming, stopSettingsFrameTiming } from './settingsPipelineState.mjs'
 import { sectionGate } from './sections.mjs'
 import { fileURLToPath } from 'node:url'
@@ -794,12 +795,16 @@ if (section('animal-calls')) {
   // The travel subtree can suspend while the terrain loads. A timed pause can
   // expire before wildlife processes the jump or the fixture, leaving stale
   // zeroes in both the proximity report and the audio layer.
-  await page.waitForFunction(({ wildlife, frame }) => {
-    const current = window.__wildlife
-    return current?.herdsRef.current && window.__lionHunt?.state &&
-      current.frames() > (current === wildlife ? frame : 0)
-  }, beforeJump, { timeout: 60000 })
-  await beforeJump.dispose()
+  try {
+    const ready = await page.waitForFunction(({ wildlife, frame }) => {
+      const current = window.__wildlife
+      return current?.herdsRef.current && window.__lionHunt?.state &&
+        current.frames() > (current === wildlife ? frame : 0)
+    }, beforeJump, { timeout: 60000 })
+    await ready.dispose()
+  } finally {
+    await beforeJump.dispose()
+  }
 
   const fixture = await page.evaluateHandle(() => {
     const wildlife = window.__wildlife
@@ -810,22 +815,13 @@ if (section('animal-calls')) {
     return { wildlife, herds, frame: wildlife.frames(), injected: null }
   })
   const sample = async () => {
-    const reading = await page.waitForFunction(({ wildlife, herds, frame, injected }) => {
-      if (window.__wildlife !== wildlife || wildlife.herdsRef.current !== herds ||
-        wildlife.frames() <= frame) return false
-      return {
-        started: window.__ambience.started(),
-        frame: wildlife.frames(),
-        present: injected === null || herds.elephant.includes(injected),
-        layer: window.__ambience.layerTarget('aniElephant'),
-        proximity: window.__ambience.animalProx().elephant,
-      }
-    }, fixture, { timeout: 60000 })
+    const reading = await page.waitForFunction(sampleAnimalCallFrame, fixture, { timeout: 60000 })
     const result = await reading.jsonValue()
     await reading.dispose()
     return result
   }
   const remove = () => fixture.evaluate((f) => {
+    if (f.injected === null) return
     // Match by identity. Streaming can replace the species array each frame.
     f.herds.elephant = f.herds.elephant.filter((a) => a !== f.injected)
     f.injected = null
@@ -851,7 +847,8 @@ if (section('animal-calls')) {
   const aniSound = { baseline, near, gone }
   check('ambience engine starts on demand', baseline.started === true, '')
   check('a nearby animal raises its proximity call',
-    near.present && near.proximity > 0.5 && near.layer > baseline.layer + 0.02, JSON.stringify(aniSound))
+    baseline.proximity < 0.1 && baseline.layer < 0.02 &&
+      near.present && near.proximity > 0.5 && near.layer > baseline.layer + 0.02, JSON.stringify(aniSound))
   // Both halves of the fade: the reported proximity falls AND the audible layer
   // target follows it down (the ramp reaches silence, not only the report).
   check('the animal call fades once the player moves away',
