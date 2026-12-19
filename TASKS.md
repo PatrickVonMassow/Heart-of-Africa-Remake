@@ -88,24 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1497. LOW geometry lever for the travel terrain (split from point 310, 10.11.2026)
-  Source: point 310's cloud author (handover 799bbdd, 10.11.2026) named every travel system for F8
-  and recomputed the constant unnamed 425,118-triangle group at LOW (docs/bench/310-projection.md):
-  `travel-terrain` 352,832 tris (83 %), `travel-sea` 64,800 (15 %), the river ribbon at most 5,876
-  (1.4 %). Point 310's lever (c) assumed the group was river water; a coarser ribbon would remove at
-  most ~2,900 triangles, so (c) was not built there and is split off here with the corrected target.
-  Final state:
-  - A calibratable LOW geometry lever for the terrain chunks (e.g. fewer segments per ring at LOW,
-    in `src/config/quality.ts` with entries in all three QUALITY_PRESETS levels, debug-tunable,
-    read through the effective-selector pattern); the touch preset stays a subset of low.
-  - Every §11.3 invariant keeps passing at LOW: rivers lie in their carved beds, never buried, one
-    continuous ribbon (enrichments `rivers` and `water-stability` sections), no seam between chunks.
-  - The removed triangles are computed against the 310 projection table, and a before/after F8 run
-    of the three bench phases at LOW confirms the relative drop.
-  Tests: a Vitest case per new preset key; the enrichments river sections and a LOW picture on both
-  backends.
-  Bundle: Steuerung & Performance.
-
 - [ ] 1500. LOW detail: every collidable tree keeps its body under the density lever
   Finding 11.11.2026 (render-verify-guard): recorded enrichments runs before 11.11.2026 04:05 on both backends (webgpu and webgl) each carry the red 'LOW: collidable trees draw in full under the density lever' (scripts/verify/enrichments.mjs, LOW preset block); no open point owns it, the LOW preset point was settled in e16d89fe1. Player impact: under the LOW detail level a collidable plant (acacia, jungle, palm, baobab, kopje) of the full fill can be missing from the thinned fill, so the traveller collides with a tree that is not drawn.
   Final state: under LOW every collidable plant of the full fill is drawn in the thinned fill on the same ground (thinned count equals full count, none missing); only the small dressing (bush, rock, termite, deadtree, papyrus) is thinned.
