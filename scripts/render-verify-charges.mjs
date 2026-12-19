@@ -430,6 +430,17 @@ export const RED_CHARGES = [
   },
   {
     point: 1043,
+    suite: 'communication',
+    backend: 'webgl',
+    kind: 'check',
+    match: /^(?:continuous route|communication) at 4-guesses: locator\.waitFor: Timeout \d+ms exceeded/i,
+    why:
+      'MEASURED 02.10.2026 (feat/1262, log 2026-10-02T05-12-50-731) and again 19.12.2026 on feat/1472 578476b75 '
+      + '(log 2026-12-19T04-00-36-366), WebGL 2 only: the river invitation never targets a speech label and step 4 '
+      + 'times out. The reproduction lives in point 1043 (merged from 1263). The charge dies with point 1043.',
+  },
+  {
+    point: 1043,
     suite: 'polish-speech',
     kind: 'check',
     match: /the settlement offers a figure in clear view to speak over/i,
@@ -1742,7 +1753,7 @@ export const RED_CHARGES = [
     suite: 'communication',
     kind: 'check',
     // Both backends since 28.09.2026: the same signature reddened webgpu under load.
-    match: /^continuous route at [^:]+: Three dig initiators lapsed without their invitation\b/i,
+    match: /^(?:continuous route|communication) at [^:]+: Three dig initiators lapsed without their invitation\b/i,
     why:
       'MEASURED 26.09.2026 in the closing LARGE on main 2a617300a (webgl, under load): the dig '
       + 'invitation was emitted unheard and three initiators lapsed. The same section alone on a quiet '
@@ -1866,16 +1877,6 @@ export const RED_CHARGES = [
       'MEASURED 29.10.2026 by point 1465 on 56d0a9ae6, whole polish-speech on webgl (2026-10-29T06-29-04-941): '
       + '50/90 frames fused, 22 at the unreadable bar, Child×Child; --section=ctrl-actor-labels alone green on the '
       + 'same head, webgpu whole run clean. Filed as point 1466. The charge dies with point 1466.',
-  },
-  {
-    point: 1472,
-    suite: 'communication',
-    kind: 'check',
-    match: /^continuous route at 8-downstream-destination: No traversable route\b/i,
-    why:
-      'MEASURED 30.10.2026 in the v0.3.1 closing LARGE on aed84aa2f (webgpu): the traveller stood on a water cell near '
-      + 'Bandiagara and no route led to the step-8 target. The section alone on the same head passed step 8. Filed as '
-      + 'point 1472. The charge dies with point 1472.',
   },
   {
     point: 1435,

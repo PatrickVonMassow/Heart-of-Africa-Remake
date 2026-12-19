@@ -32,3 +32,20 @@ it('retries only when an obstruction moves or leaves, ignoring small idle motion
   expect(positionsMoved(before, [])).toBe(true)
   expect(positionsMoved([], [])).toBe(false)
 })
+
+it('stands in front of a socket within reach and steps beside a trunk on the spot', async () => {
+  const { clearStand, socketStands } = await import('./communicationRouteCore.mjs')
+  const socket = { x: 0, z: 0 }
+  const stands = socketStands(socket, 2.5, 3)
+  expect(stands[0]).toEqual({ x: 0, z: 2.5 })
+  for (const s of stands) {
+    expect(s.z).toBeGreaterThan(0)
+    expect(Math.hypot(s.x, s.z)).toBeLessThan(3)
+  }
+  expect(clearStand(stands, [])).toEqual({ x: 0, z: 2.5 })
+  const stand = clearStand(stands, [[0, 2.5, 0.5]])
+  expect(Math.hypot(stand.x, stand.z - 2.5)).toBeGreaterThan(1.5)
+  // Only the tighter clearance fits between two trunks.
+  expect(clearStand([{ x: 0, z: 0 }], [[0.85, 0, 0], [-0.85, 0, 0]])).toEqual({ x: 0, z: 0 })
+  expect(clearStand([{ x: 0, z: 0 }], [[0.6, 0, 0]])).toBeNull()
+})
