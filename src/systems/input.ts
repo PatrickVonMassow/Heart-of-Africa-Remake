@@ -133,6 +133,9 @@ export function onKeyPress(
   const handler = (e: KeyboardEvent) => {
     if (isTypingTarget(e)) return
     if (options.ignoreModified && (e.ctrlKey || e.altKey || e.metaKey)) return
+    // Meta chords are the browser's and the OS's (Cmd+G/C/M run their own
+    // command), so a game key acts on Meta only when it asks for it (point 618).
+    if (e.metaKey && !options.exactModifiers?.metaKey) return
     if (e.code !== code) return
     if (options.exactModifiers) {
       for (const flag of ['ctrlKey', 'altKey', 'metaKey', 'shiftKey'] as const) {

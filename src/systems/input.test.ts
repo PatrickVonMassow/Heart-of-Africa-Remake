@@ -56,7 +56,9 @@ describe('onKeyPress (design.md §17)', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyM', ...mod }))
     }
     expect(guarded).not.toHaveBeenCalled()
-    expect(plain).toHaveBeenCalledTimes(3) // a prevented chord still reaches its handler
+    // A prevented Ctrl/Alt chord still reaches its handler; Meta is the
+    // browser's and the OS's, so it does not (point 618).
+    expect(plain).toHaveBeenCalledTimes(2)
     // Shift is no browser chord, so it is not "modified" for this purpose.
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit3', shiftKey: true }))
     expect(guarded).toHaveBeenCalledTimes(1)
@@ -353,5 +355,30 @@ describe('wheelTargetsScene — a scrollable overlay keeps the wheel to itself',
     expect(wheelTargetsScene(null)).toBe(true)
     expect(wheelTargetsScene(window)).toBe(true)
     expect(wheelTargetsScene(document)).toBe(true)
+  })
+})
+
+// Point 618: Meta counts as a modifier wherever Ctrl and Alt do. Cmd+G (dig),
+// Cmd+C (camp), Cmd+M (map) run the browser's or the OS's own command, so the
+// game's handler stands down unless it asks for Meta explicitly.
+describe('onKeyPress under Meta (point 618)', () => {
+  it('leaves a Meta-modified game key untaken and acts on the plain key', () => {
+    for (const code of ['KeyG', 'KeyC', 'KeyM', 'Space', 'KeyE', 'KeyU', 'KeyT']) {
+      const cb = vi.fn()
+      const off = onKeyPress(code, cb)
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, metaKey: true }))
+      expect(cb).not.toHaveBeenCalled()
+      window.dispatchEvent(new KeyboardEvent('keydown', { code }))
+      expect(cb).toHaveBeenCalledTimes(1)
+      off()
+    }
+  })
+
+  it('still reaches a handler that asks for Meta exactly', () => {
+    const cb = vi.fn()
+    const off = onKeyPress('KeyK', cb, { exactModifiers: { metaKey: true } })
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK', metaKey: true }))
+    expect(cb).toHaveBeenCalledTimes(1)
+    off()
   })
 })
