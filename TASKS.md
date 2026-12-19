@@ -390,6 +390,26 @@ put it is the mistake this line exists to stop.
     diese Landung dagegen dauerhaft hinterlässt: das Tor läuft jetzt auch über den Hafen und
     das banklose Dorf, und jedes `children-motion`-Urteil nennt die Siedlung, in der es
     gefällt wurde.
+Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
+  - The first repair is already on main: the run record keeps the measured detail
+    (`render-verify-core.mjs`, "THE RECORD KEEPS THE MEASUREMENT"), so a `detailMatch`
+    charge now clears a red after the fact.
+  - 1576 part: the jitter sweep (3 of 48 red on 23.11.2026) reads 0 of 432 red; pinned on the
+    branch as a Vitest case. The cause in the catch steering was not named — it vanished
+    between be47d1311 and 6dd541a8c.
+  - LIVE RATE (the measurement this point owes): of the 72 local verify logs that judge
+    `no child walks without getting anywhere`, 35 are red (14.08.-02.12.2026). Most read
+    3-9 one-second windows at 0.25-0.74 % (the marginal single-event shape), but four read
+    1.47 / 2.58 / 2.80 / 0.99 % with 11-43 windows, which is NOT one event. So it is far from
+    "one run in ten", and (b) with a single-event signature would not cover the run set.
+  - REPLAY DOES NOT REPRODUCE IT: 144 replays (bambara 2972259115/42/30, cairo, maasai
+    2972259115/42; 8 dt seeds each; dt 1/60-6/60 with 0/30/60 % of frames at the live clamp of
+    0.1 s, `PlaceLife.tsx` `Math.min(rawDt, 0.1)`), all 0 red. The live trace samples one
+    record per rAF on the game clock (`polish-children.mjs` ~line 850), the same way the
+    replay does. So the cause is something only the live settlement has (player body, earlier
+    `__placeHoldCatch` sections, speech, the camera), not the cadence alone. NEXT: record a red
+    live trace (dump `trace.log` on FAIL) and replay its own dt sequence in the harness. That
+    tells whether it is game state or the measure.
 
 - [ ] 1435. WebGL 2 water stand reds: the recorded water errand runs past its window, and the empty jar moves too fast in his first steps
   Final state: polish-villagers --section=water-stand-table is green on WebGL 2 as it is on WebGPU, or each red is traced to a named cause and fixed: (a) "one whole water errand was recorded" timed out (villager 1, 4052 frames in 240 s), which pulls "he sets the full jar down standing at the table" and "his report points at the water he set down" red with it; (b) "the empty jar is taken up from the plank" with the fastest move in his first steps 6.66 m/s (frame 230, 0.296 m in 45 ms, body turned 0.121 rad) against the 6 m/s carry-walk bound. Decide per red whether it is product (the jar pops as he turns off the table, or the carrier stalls on the way) or fixture (wall-clock window, frame pacing); a fixture cause is fixed in scripts/verify, a product cause in the water errand or the carried-prop hand-off. Its charges in scripts/render-verify-charges.mjs die with this point.
