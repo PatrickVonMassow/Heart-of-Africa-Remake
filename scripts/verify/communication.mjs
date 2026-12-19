@@ -286,6 +286,9 @@ async function chief(prefix = '05') {
   }
   const drummer = await d.read(() => ({ x: window.__placeSpots.drummer[0], z: window.__placeSpots.drummer[1] }))
   await d.waitForChiefArrival()
+  return drummer
+}
+async function approachDrumPrompt(drummer) {
   // The market door stands 2.84 m from the drum, so on its side the nearer door
   // can win the key, and the chief beside the drummer can block a spot: step up
   // closer until the key asks for his message, as a player would.
@@ -307,7 +310,6 @@ async function chief(prefix = '05') {
     if (reached && await d.wait((labels) => labels.some((l) => document.querySelector('.prompt')?.textContent.includes(l)), labels, 3000)
       .then(() => true, () => false)) break
   }
-  return drummer
 }
 async function message(which, trigger, point) {
   const count = which === 'errand' ? 16 : 8
@@ -327,7 +329,6 @@ async function message(which, trigger, point) {
   // the shutter's readiness wait cannot consume the performance.
   const ready = await waitForSceneReady(page, { mode: 'drawn' })
   assert(!ready.timedOut, `Scene not drawn before the ${which} performance: ${ready.reason}`)
-  if (which === 'answer') await event('before-give', await d.chiefContext())
   await trigger()
   await d.waitWithChiefContext(`${which} drum performance starts`,
     (which) => window.__ui.getState().drumPerformance?.plan.message === which, which, 15000)
@@ -367,6 +368,7 @@ async function message(which, trigger, point) {
 async function errand() {
   await step('5-errand')
   const drummer = await chief()
+  await approachDrumPrompt(drummer)
   await message('errand', async () => {
     await prompt('message')
     await page.keyboard.press('Space')
@@ -755,6 +757,8 @@ try {
     await page.keyboard.press('Space')
     await d.wait(() => window.__game.getState().placeId === 'bambara-village' && window.__placePlayer)
     const drummer = await chief('07')
+    // The inventory key gives the find directly. Use the chief's stay for
+    // reaching the pair, with no search for the drummer's Space prompt.
     const chiefAt = await d.read(() => ({ x: window.__chief.x, z: window.__chief.z }))
     // Stand square to the pair, 1.8 m before their middle: within the chief's
     // give reach, and far enough that the drummer stays above the frame's foot.
@@ -766,9 +770,15 @@ try {
       if (stood) break
     }
     assert(stood, 'No reachable stand square to the chief and the drummer')
-    await d.aim(chiefAt)
-    await event('give-input', { pointerLocked: await d.read(() => !!document.pointerLockElement), control: 'inventory number key' })
-    await message('answer', () => d.inventory('[data-find="rockArtefact"]'), drummer)
+    await message('answer', async () => {
+      const before = await d.chiefContext()
+      assert(before.chiefPhase === 'at-drummer' && before.chiefDistance !== null && before.chiefDistance <= before.giveReach,
+        `Chief unavailable at the drum for the find handoff: ${JSON.stringify(before)}`)
+      await d.inventory('[data-find="rockArtefact"]')
+      const after = await d.chiefContext()
+      await event('give-input', { before, after, control: 'inventory number key' })
+      assert.equal(after.find, 'given', `Chief did not receive the find: ${JSON.stringify(after)}`)
+    }, drummer)
     check('find given and named impression carried', !await page.locator('[data-find="rockArtefact"]').count() && await page.locator('[data-form="rock-relief"]').count() === 1)
     await frame('07-clay-impression', { element: '[data-form="rock-relief"]', label: 'the named clay impression retained in inventory' })
     await reopen('errand', '07-old-errand'); await reopen('answer', '07-answer-reopened')
