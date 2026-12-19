@@ -1732,7 +1732,7 @@ if (section('ctrl-actor-labels')) {
         const step = () => {
           const labels = window.__actorLabels ? window.__actorLabels() : null
           if (labels === null) return res(null)
-          const rendered = [...document.querySelectorAll('.actor-label')].map((el) => el.textContent ?? '')
+          const rendered = [...document.querySelectorAll('.actor-label')].filter((el) => getComputedStyle(el).visibility !== 'hidden').map((el) => el.textContent ?? '')
           if (rendered.length === labels.length || ++frames > 240) return res({ labels, rendered, frames })
           requestAnimationFrame(step)
         }

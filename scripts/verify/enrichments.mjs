@@ -12067,7 +12067,7 @@ if (section('ctrl-actor-labels')) {
         const read = () => {
           const labels = window.__actorLabels ? window.__actorLabels() : null
           if (labels === null) return null
-          const rendered = [...document.querySelectorAll('.actor-label')].map((el) => el.textContent ?? '')
+          const rendered = [...document.querySelectorAll('.actor-label')].filter((el) => getComputedStyle(el).visibility !== 'hidden').map((el) => el.textContent ?? '')
           return {
             labels,
             rendered,
