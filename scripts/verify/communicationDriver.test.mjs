@@ -110,7 +110,8 @@ it('shoots the departing chief once he walks clear and into the view', async () 
   const context = () => ({ window: { __chief: chief, __placePlayer: player }, Math })
   const driver = {
     read: async (fn) => runInNewContext(`(${fn.toString()})()`, context()),
-    wait: async (fn) => {
+    waitWithChiefContext: async (label, fn) => {
+      expect(label).toBe('chief clears hut in view')
       for (const at of [{ x: 0, z: -0.5 }, { x: 3, z: -1 }, { x: 0.5, z: -2 }]) {
         Object.assign(chief, at)
         seen.push(runInNewContext(`(${fn.toString()})()`, context()))
@@ -119,6 +120,37 @@ it('shoots the departing chief once he walks clear and into the view', async () 
   }
   expect(await faceWalkingChief(driver)).toEqual({ x: 0.5, y: 1.2, z: -2 })
   expect(seen).toEqual([false, false, true])
+})
+
+it('reports a named timeout with elapsed time from the chief’s arrival and the live give context', async () => {
+  const window = {
+    __chief: { phase: 'at-drummer', stayStartedAt: 12, x: 0, z: 0 },
+    __placePlayer: { x: 3, z: 4 },
+    __balance: { communication: { giveReach: 2.6 } },
+    __game: { getState: () => ({ mode: 'place', rockArtefact: 'carried', toast: 'Give it to the chief' }) },
+  }
+  const document = { querySelector: () => ({ textContent: 'Market' }) }
+  const evaluate = async (fn, arg) => runInNewContext(`(${fn.toString()})(arg)`, {
+    window, document, arg, performance: { now: () => 73500 },
+  })
+  const timeouts = []
+  const timeout = Object.assign(new Error('Timeout 15000ms exceeded'), { name: 'TimeoutError' })
+  const d = communicationDriver({
+    evaluate,
+    waitForFunction: async (fn, arg, options) => {
+      if (options.timeout === 15000) throw timeout
+      return { jsonValue: () => evaluate(fn, arg) }
+    },
+  }, { onWaitTimeout: (context) => timeouts.push(context) })
+  await d.waitForChiefArrival()
+  window.__chief.phase = 'walking-back'
+  await expect(d.waitWithChiefContext('answer drum performance starts', () => false, null, 15000))
+    .rejects.toThrow('answer drum performance starts: Timeout 15000ms exceeded')
+  expect(timeouts).toEqual([{
+    label: 'answer drum performance starts', timeout: 15000, chiefPhase: 'walking-back',
+    secondsSinceArrival: 61.5, chiefDistance: 5, giveReach: 2.6, find: 'carried',
+    toast: 'Give it to the chief', prompt: 'Market',
+  }])
 })
 
 it.each([false, true].flatMap((invertLook) => [10, 450, 890].flatMap((cursorY) =>

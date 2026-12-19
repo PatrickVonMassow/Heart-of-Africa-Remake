@@ -14,7 +14,7 @@ export function travelKeys(from, target, tolerance = 0.12) {
 /** With the view already facing his path, wait until the departing chief has
  * walked 1.5 m clear of the traveller and within 0.45 rad of the view centre. */
 export async function faceWalkingChief(d) {
-  await d.wait(() => {
+  await d.waitWithChiefContext('chief clears hut in view', () => {
     const p = window.__placePlayer, c = window.__chief
     if (c.phase !== 'walking-out') return true
     const off = Math.atan2(-(c.x - p.x), -(c.z - p.z)) - p.yaw
@@ -141,9 +141,44 @@ export async function followInvitation({ budgetMs, sample, pause, labelSeconds, 
 
 /** All writes after entry are Playwright keyboard/mouse input. evaluate reads
  * poses or computes routes on private grids; it never changes the live pose. */
-export function communicationDriver(page, { onTravelProgress = async () => {} } = {}) {
+export function communicationDriver(page, { onTravelProgress = async () => {}, onWaitTimeout = async () => {} } = {}) {
   const read = (fn, arg) => page.evaluate(fn, arg)
   const wait = (fn, arg, timeout = 180000) => page.waitForFunction(fn, arg, { timeout, polling: 'raf' })
+  let chiefArrival = null
+  async function chiefContext() {
+    return read((arrival) => {
+      const chief = window.__chief
+      const player = window.__placePlayer
+      const game = window.__game.getState()
+      return {
+        chiefPhase: chief?.phase ?? (game.mode === 'place' ? 'in-hut' : null),
+        secondsSinceArrival: arrival === null ? null : performance.now() / 1000 - arrival,
+        chiefDistance: chief && player ? Math.hypot(chief.x - player.x, chief.z - player.z) : null,
+        giveReach: window.__balance.communication.giveReach,
+        find: game.rockArtefact,
+        toast: game.toast ?? null,
+        prompt: document.querySelector('.prompt')?.textContent ?? null,
+      }
+    }, chiefArrival)
+  }
+  async function waitWithChiefContext(label, fn, arg, timeout) {
+    try {
+      return await wait(fn, arg, timeout)
+    } catch (error) {
+      if (error.name !== 'TimeoutError') throw error
+      const context = await chiefContext().catch((error) => ({ unreadable: error.message }))
+      await onWaitTimeout({ label, timeout, ...context })
+      throw new Error(`${label}: ${error.message}; ${JSON.stringify(context)}`, { cause: error })
+    }
+  }
+  async function waitForChiefArrival() {
+    chiefArrival = null
+    const arrival = await waitWithChiefContext('chief arrives at drummer', () => {
+      const chief = window.__chief
+      return chief?.phase === 'at-drummer' && { at: chief.stayStartedAt }
+    }, null, 180000)
+    chiefArrival = (await arrival.jsonValue()).at
+  }
   async function held(keys, action) {
     try {
       for (const key of keys) await page.keyboard.down(key)
@@ -239,7 +274,7 @@ export function communicationDriver(page, { onTravelProgress = async () => {} } 
         const { nearbyTeachingCrowd } = await import('/scripts/verify/communicationRouteCore.mjs')
         return nearbyTeachingCrowd(at)
       }, stuck.at)
-      await wait(async ({ before, at }) => {
+      await waitWithChiefContext('settlement crowd moves off blocked walk', async ({ before, at }) => {
         const { nearbyTeachingCrowd, positionsMoved } = await import('/scripts/verify/communicationRouteCore.mjs')
         return positionsMoved(before, nearbyTeachingCrowd(at))
       }, { before, at: stuck.at }, 15000)
@@ -415,5 +450,7 @@ export function communicationDriver(page, { onTravelProgress = async () => {} } 
     assert(/^[1-9]$/.test(digit), `No inventory shortcut for ${selector}`)
     await page.keyboard.press(`Digit${digit}`)
   }
-  return { read, wait, held, aim, walk, inspect, leave, travelTo, close, inventory }
+  return { read, wait, waitWithChiefContext, waitForChiefArrival, chiefContext,
+    resetChiefArrival: () => { chiefArrival = null },
+    held, aim, walk, inspect, leave, travelTo, close, inventory }
 }

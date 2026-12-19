@@ -83,6 +83,19 @@ it('aims before the drum trigger and rejects missed action frames', () => {
   expect(source).toContain("h.userData.errand.phase === 'walk'")
 })
 
+it('goes directly from the chief’s arrival to the inventory handoff on the return visit', () => {
+  const arrival = source.slice(source.indexOf('async function chief('), source.indexOf('async function approachDrumPrompt('))
+  const errand = source.slice(source.indexOf('async function errand('), source.indexOf('async function observations('))
+  const handoff = source.slice(source.indexOf("await step('7-return-and-give')"), source.indexOf("await step('8-downstream-destination')"))
+  expect(arrival).toMatch(/await d\.waitForChiefArrival\(\)\s+return drummer/)
+  expect(errand).toContain('await approachDrumPrompt(drummer)')
+  expect(handoff).not.toContain('approachDrumPrompt')
+  expect(handoff).toContain('before.chiefDistance <= before.giveReach')
+  expect(handoff.indexOf("await event('give-input'")).toBeLessThan(handoff.indexOf('await d.inventory('))
+  expect(handoff).toContain("await d.inventory('[data-find=\"rockArtefact\"]')")
+  expect(handoff).toContain("check('find given and named impression carried'")
+})
+
 it('frames the departing chief after walking-out begins and checks the phase before and at the shutter', () => {
   const chief = source.slice(source.indexOf('async function chief('), source.indexOf('async function message('))
   const stand = chief.indexOf('await d.aim({ ...drum, y: 1.2 })')
