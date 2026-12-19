@@ -3,21 +3,11 @@
 // many consecutive frames; this pure half judges the series, so the bar itself
 // is testable in the fast layer.
 //
-// Why a series and not one instant: the declutter decides at the layer's own
-// 10 Hz refresh while the subjects walk on every frame, so the single moment
-// right after a refresh — which is exactly when a converged DOM poll returns —
-// is the moment LEAST able to see a stale decision. The defect this bar exists
-// for (the point-600 evidence frame reading "Villager llager") is a STANDING
-// fusion: pairs tens of pixels deep, in most frames of any window. What it
-// must not red on is the mechanism's own cadence: between two refreshes a
-// walking pair can drift a few pixels into each other on a fast machine, for
-// a frame or two, and the next refresh separates them again.
-//
-// The bar therefore refuses the first and tolerates the second: frames holding
-// a pair fused beyond FUSE_TOLERANCE, and frames whose deepest pair reaches
-// FUSE_HARD in both axes (one full line height — the unreadable class), may
-// each stand in at most the shared share (FUSE_MAX_SHARE by default) of the
-// sampled frames (point 1067).
+// Keep the bracketed series around the shutter. A stationary collision can
+// stand for the whole window, while a portal may commit between two rendered
+// frames. The original measurements below set the thresholds for both the
+// sparse savanna and the dense village. Moving placement after projection
+// does not change those thresholds.
 
 /** Overlap in BOTH axes beyond this many CSS pixels counts as a fused pair. */
 export const FUSE_TOLERANCE = 6
@@ -34,8 +24,8 @@ export const FUSE_TOLERANCE = 6
 export const FUSE_HARD = 18
 /** Grazes may stand in at most this share of frames — the cushion the count and
  *  the depth now share.
- *  Why a cushion at all: the declutter decides at the layer's 10 Hz refresh
- *  while the subjects walk every frame, so two boxes decided a legal LABEL_GAP
+ *  The measurements used placement at the layer's 10 Hz refresh. Subjects moved
+ *  every frame, so two boxes decided a legal LABEL_GAP
  *  apart can drift past the tolerance for a frame or two before the next
  *  refresh separates them — the mechanism's cadence, not a standing layout. A
  *  REAL defect is not in this band: the measured old-code failure held fused
@@ -102,16 +92,8 @@ export const FUSE_CROWD_SHARE = 0.15
  * script-side reading exists for the compositor's exact screenshot instant:
  * rAF sampling observes the frames around the capture, never the captured
  * composite itself — which is the very reason the shutter is bracketed rather
- * than "measured". What makes the hole improbable rather than impossible, and
- * the honest form of that claim (same round): the SUBJECTS move every frame, so
- * geometry does change on the capture's timescale — but the placement does not.
- * The declutter's decisions persist until its next 10 Hz refresh, so per-frame
- * drift moves a box by the distance a villager walks in one frame (~16 ms on a
- * quiet lane, 130–170 ms on a loaded one, where it can pass the line-height
- * bar) — the transient class (2) already names, not the STANDING overlap this
- * bar exists for. A defect of THAT class stands for whole refresh intervals and lands in
- * at least one window; only a capture-synchronous unmount could take the floor
- * out, and nothing schedules one.
+ * than "measured". A standing defect lands in at least one window. The
+ * picture review covers the captured composite itself.
  */
 export function mergeFusionReadings(a, b) {
   // BOTH halves are required (Sol re-review, 17.08.): a merge that fell back to
@@ -148,8 +130,9 @@ export function mergeFusionReadings(a, b) {
  *   deepFrames   — of those, the frames whose deepest pair reached FUSE_HARD,
  *   worstDepth   — deepest min(across, down) overlap any pair ever showed,
  *   worstPair    — that pair, described ("A"ד B" WxH px),
- *   labelsMin    — fewest labels any sampled frame held,
- *   labelsMax    — most labels any sampled frame held.
+ *   labelsMin    — fewest actor labels any sampled frame held,
+ *   labelsMax    — most actor labels any sampled frame held,
+ *   worldLabelsMin — fewest standing map labels any sampled frame held.
  * A reading that measured no crowd is a FAILURE: this bar exists for the dense
  * scene, and an empty sample would certify nothing (the point-628 lesson —
  * the defective frame stood in the repo while every check was green). The

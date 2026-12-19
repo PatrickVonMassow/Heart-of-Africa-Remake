@@ -12249,18 +12249,8 @@ if (section('ctrl-actor-labels')) {
     `reached=${ownBoat.reached} ownedByPlayer=${ownBoat.flagged} labels=${ownBoat.named} boxes=${ownBoat.boxes}`,
   )
 
-  // NO TWO LABELS FUSE INTO ONE BOX (point 628). Every earlier check asks the
-  // DOM whether a text is PRESENT, which is exactly what let "Villager llager"
-  // through: two correct labels printed into each other. This one asks where
-  // the boxes really stand — the rectangles the browser laid out — SAMPLED
-  // over many frames rather than one instant: the declutter decides at the
-  // layer's 10 Hz refresh while the subjects walk every frame, and the single
-  // moment a converged poll returns is the one least able to catch a stale
-  // decision. The dense-crowd twin of this check lives in polish.mjs at the
-  // village frame; the verdict and its bar are scripts/verify/labelFusion.mjs.
-  // The shot is BRACKETED between two windows judged as one series — a sample
-  // that closed before the capture would certify a picture it never measured
-  // (the Sol-review gap, 17.08.).
+  // Measure the border boxes in two windows around the shutter. The
+  // same sampler checks the village crowd in polish-speech.mjs.
   // The streamed herd can wander clear of the world text before the shutter.
   // Place a real giraffe on land with its natural label anchor in the crater's
   // label, and keep it there through both windows. The placement under test

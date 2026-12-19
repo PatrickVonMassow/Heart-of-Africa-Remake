@@ -1866,21 +1866,8 @@ if (section('ctrl-actor-labels')) {
     `${walking.named}/${walking.moved} moved figures named after ${walking.frames} frame(s) [${walking.kinds.join(', ')}]`,
   )
 
-  // NO TWO DRAWN BOXES FUSE IN THIS CROWD (point 628). The label checks above
-  // ask which TEXT is present and where its figure stands, never how its drawn
-  // box lies — which is exactly what let the evidence
-  // frame below read "Villager llager" while the whole suite was green: the
-  // defective frame had been written by ANOTHER revision's run (main, 14.08,
-  // before the declutter), and no assertion in THIS suite — the one that owns
-  // the frame — ever measured a rectangle. The only rect check lived in the
-  // sparse savanna half (enrichments.mjs). So the rects are measured HERE, in
-  // the dense scene the defect was reported in, at the very state the frame
-  // photographs — and SAMPLED over many frames rather than one instant, since
-  // the declutter decides at the layer's 10 Hz refresh while the subjects walk
-  // every frame (the verdict and its reasoning: scripts/verify/labelFusion.mjs).
-  // The shutter is BRACKETED: one window before the frame, one after, judged as
-  // one series — a sample that closed before the capture would certify a
-  // picture it never measured (the Sol-review gap, 17.08.).
+  // Two sampled windows bracket the screenshot, measuring the boxes
+  // the browser actually drew while the settlement is active.
   const fusionPre = await sampleLabelFusion(page, 45)
 
   await frame('148-ctrl-actor-labels-village', {
