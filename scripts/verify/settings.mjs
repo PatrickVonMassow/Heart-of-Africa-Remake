@@ -782,53 +782,80 @@ if (section('tab-focus')) {
 // not asserted headless). The engine is started on demand.
 if (section('animal-calls')) {
   await ensureTravel()
-  await page.evaluate(() => {
+  const beforeJump = await page.evaluateHandle(() => {
+    const wildlife = window.__wildlife
+    const frame = wildlife?.frames() ?? 0
     window.__game.getState().setJournalOpen(false)
     window.__balance.ambienceVolume = 0.5 // clear signal for the assertion
     window.__game.getState().debugJumpTo(-2.2, 34.8) // open savanna with herds
     window.__ambience.start()
+    return { wildlife, frame }
+  })
+  // The travel subtree can suspend while the terrain loads. A timed pause can
+  // expire before wildlife processes the jump or the fixture, leaving stale
+  // zeroes in both the proximity report and the audio layer.
+  await page.waitForFunction(({ wildlife, frame }) => {
+    const current = window.__wildlife
+    return current?.herdsRef.current && window.__lionHunt?.state &&
+      current.frames() > (current === wildlife ? frame : 0)
+  }, beforeJump, { timeout: 60000 })
+  await beforeJump.dispose()
+
+  const fixture = await page.evaluateHandle(() => {
+    const wildlife = window.__wildlife
     window.__lionHunt.state.mode = 'idle'
     window.__lionHunt.state.timer = 90
+    const herds = wildlife.herdsRef.current
+    herds.elephant = []
+    return { wildlife, herds, frame: wildlife.frames(), injected: null }
   })
-  await page.waitForTimeout(1800)
-  const aniSound = await page.evaluate(async () => {
-    const w = window.__wildlife
-    const herds = w.herdsRef.current
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-    const started = window.__ambience.started()
-    const p = window.__game.getState().pos
-    // Quiet baseline: no elephants near.
-    herds.elephant = herds.elephant.filter(() => false)
-    await sleep(1200)
-    const baseline = window.__ambience.layerTarget('aniElephant')
-    // Inject one right beside the player and let the proximity report settle.
-    // UNTAGGED (`chunk: undefined`) like every other verification-injected animal:
-    // a SYNTHETIC chunk tag does not survive a frame — the streaming re-homes an
-    // animal whose tag is not a live chunk into the live chunk under its feet
-    // (keepStreamedAnimal, point 282), overwriting the tag. An untagged animal is
-    // never re-homed and never chunk-culled, so the harness alone owns its life.
-    const injected = { x: p.x + 4, z: p.z + 2, y: 0.2, rot: 0, scale: 1, phase: 0, chunk: undefined, herd: 999 }
-    herds.elephant.push(injected)
-    await sleep(1600)
-    const near = window.__ambience.layerTarget('aniElephant')
-    const prox = window.__ambience.animalProx().elephant
-    // Remove it again BY IDENTITY; the call fades back toward silence. (A
-    // `chunk !== 'inject'` filter matched nothing once the re-home landed, so the
-    // elephant stayed beside the player and its call — correctly — stayed up: the
-    // false red of point 292, where `gone` read exactly `prox`.)
-    herds.elephant = herds.elephant.filter((a) => a !== injected)
-    const left = herds.elephant.filter((a) => !a.dead).length // reported, not asserted: a fresh herd may stream in
-    await sleep(1600)
-    const gone = window.__ambience.animalProx().elephant
-    const layerGone = window.__ambience.layerTarget('aniElephant')
-    return { started, baseline, near, prox, left, gone, layerGone }
+  const sample = async () => {
+    const reading = await page.waitForFunction(({ wildlife, herds, frame, injected }) => {
+      if (window.__wildlife !== wildlife || wildlife.herdsRef.current !== herds ||
+        wildlife.frames() <= frame) return false
+      return {
+        started: window.__ambience.started(),
+        frame: wildlife.frames(),
+        present: injected === null || herds.elephant.includes(injected),
+        layer: window.__ambience.layerTarget('aniElephant'),
+        proximity: window.__ambience.animalProx().elephant,
+      }
+    }, fixture, { timeout: 60000 })
+    const result = await reading.jsonValue()
+    await reading.dispose()
+    return result
+  }
+  const remove = () => fixture.evaluate((f) => {
+    // Match by identity. Streaming can replace the species array each frame.
+    f.herds.elephant = f.herds.elephant.filter((a) => a !== f.injected)
+    f.injected = null
+    f.frame = f.wildlife.frames()
   })
-  check('ambience engine starts on demand', aniSound.started === true, '')
-  check('a nearby animal raises its proximity call', aniSound.prox > 0.5 && aniSound.near > aniSound.baseline + 0.02, JSON.stringify(aniSound))
+  let baseline, near, gone
+  try {
+    baseline = await sample()
+    await fixture.evaluate((f) => {
+      const { x, z } = window.__game.getState().pos
+      // An untagged fixture is exempt from streaming re-home and culling.
+      f.injected = { x: x + 4, z: z + 2, y: 0.2, rot: 0, scale: 1, phase: 0, herd: 999 }
+      f.herds.elephant.push(f.injected)
+      f.frame = f.wildlife.frames()
+    })
+    near = await sample()
+    await remove()
+    gone = await sample()
+  } finally {
+    await remove()
+    await fixture.dispose()
+  }
+  const aniSound = { baseline, near, gone }
+  check('ambience engine starts on demand', baseline.started === true, '')
+  check('a nearby animal raises its proximity call',
+    near.present && near.proximity > 0.5 && near.layer > baseline.layer + 0.02, JSON.stringify(aniSound))
   // Both halves of the fade: the reported proximity falls AND the audible layer
   // target follows it down (the ramp reaches silence, not only the report).
   check('the animal call fades once the player moves away',
-    aniSound.gone < 0.1 && aniSound.layerGone < 0.02, JSON.stringify(aniSound))
+    gone.proximity < 0.1 && gone.layer < 0.02, JSON.stringify(aniSound))
 }
 
 // --- Ambience sources: coastal surf fade and per-source birdsong slider (point
