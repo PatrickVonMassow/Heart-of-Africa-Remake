@@ -4078,10 +4078,13 @@ describe('the shipped charge ledger', () => {
     expect(chargeFor(leak, { suite: 'polish-children', backend: 'webgpu' })).toBeNull()
   })
 
-  it('leaves a burning-grass frame failure uncharged on either backend', () => {
+  // The retired timing charge stays retired; the open journal leak (point 1635)
+  // owns the burning-grass red, and only in its own suite.
+  it('charges a burning-grass frame failure only to the open journal-leak point', () => {
     const fire = red('frame 131 shows the burning fire: flame at the front')
     for (const backend of BACKENDS) {
-      expect(chargeFor(fire, { suite: 'enrichments', backend })).toBeNull()
+      expect(chargeFor(fire, { suite: 'enrichments', backend }).point).toBe(1635)
+      expect(chargeFor(fire, { suite: 'polish', backend })).toBeNull()
     }
   })
 })
