@@ -88,16 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1564. The FPS counter keeps reading 60 FPS after the GPU device is lost
-  Measured 20.11.2026 (point 507 probe, CDP Browser.crashGpuProcess, both backends): after the loss
-  three's render() returns early, the picture is black and the device-lost notice shows, yet the
-  corner counter still reads "60 FPS" — the empty-frame rate the benchmark now refuses to report.
-  Player impact: a dead picture is labelled as running smoothly.
-  Final state: while `isDeviceLost()` the counter shows that drawing stopped instead of a rate.
-  Test: Vitest (HUD counter with a simulated lost device).
-  Source: finding of the 507 session, 20.11.2026 23:00.
-  Bundle: Steuerung & Performance.
-
 - [ ] 285. Hunt accumulation bugs and memory leaks — a repeatable Fable analysis
   (user 24.07.2026, learning from point 278: a fixed anchor drew ever more animals
   because streamed wildlife re-seeded on every return without releasing the

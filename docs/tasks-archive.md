@@ -51780,3 +51780,13 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   Test: Vitest on the density-lever fill (collidable species exempt from thinning); `npm test -- enrichments` LOW section green on both backends with the 310-low-savanna picture.
   Bundle: Steuerung & Performance.
   Closed 19.12.2026 as done by earlier work, no code change: collidable species are exempt from thinning in `floraKeptAtDensity` (`src/scenes/travel/floraStreaming.ts`, Vitest `floraDensity.test.ts`); the 10.11.2026 red was a test artefact (whole-circle counts differ at the spawn-circle edge), the check compares plant by plant on shared ground since 13.11.2026. Evidence: `enrichments --section=low-preset-levers` on main 5b6580d87, 6/6 checks green on WebGPU and WebGL 2 (logs local/verify-logs/2026-12-19T10-18-29Z, 2026-12-19T10-20-59Z), both savanna pictures judged: same collidable trees at the same places, small dressing thinned. The WebGPU render-resource-leak assertion of that run is filed as 1681.
+
+- [x] 1564. The FPS counter keeps reading 60 FPS after the GPU device is lost
+  Measured 20.11.2026 (point 507 probe, CDP Browser.crashGpuProcess, both backends): after the loss
+  three's render() returns early, the picture is black and the device-lost notice shows, yet the
+  corner counter still reads "60 FPS" — the empty-frame rate the benchmark now refuses to report.
+  Player impact: a dead picture is labelled as running smoothly.
+  Final state: while `isDeviceLost()` the counter shows that drawing stopped instead of a rate.
+  Test: Vitest (HUD counter with a simulated lost device).
+  Source: finding of the 507 session, 20.11.2026 23:00.
+  Bundle: Steuerung & Performance.
