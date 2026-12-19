@@ -1680,11 +1680,12 @@ if (section('speech-guess')) {
 // checked here is that the SAME layer answers in this perspective, over the
 // inhabitants and their animals, and that it leaves nothing behind.
 if (section('ctrl-actor-labels')) {
-  await page.evaluate(() => {
+  const previousPlace = await page.evaluate(() => {
     const g = window.__game.getState()
     g.setJournalOpen(false)
     if (g.placeId) g.leavePlace()
     g.enterPlace('maasai-village')
+    return g.placeId
   })
   await page.waitForFunction(
     () => window.__game.getState().placeId === 'maasai-village' && !!window.__placeLayout,
@@ -1713,9 +1714,9 @@ if (section('ctrl-actor-labels')) {
       kinds[kind] = (kinds[kind] ?? 0) + 1
     })
     const { x, z, yaw, pitch } = window.__placePlayer
-    return { kinds, x, z, yaw, pitch }
+    return { kinds, player: { x, z, yaw, pitch }, camera: window.__placeCamera.position.toArray() }
   })
-  console.log(`Ctrl crowd at setup: ${JSON.stringify(crowdAtStart)}`)
+  console.log(`Ctrl crowd at setup: ${JSON.stringify({ previousPlace, ...crowdAtStart })}`)
 
   const idle = await page.evaluate(() => document.querySelectorAll('.actor-label').length)
   check('a settlement stands unlabelled while Ctrl is up (point 342)', idle === 0, `${idle} labels`)
@@ -1868,6 +1869,11 @@ if (section('ctrl-actor-labels')) {
 
   // Two sampled windows bracket the screenshot, measuring the boxes
   // the browser actually drew while the settlement is active.
+  const tagState = () => page.evaluate(() => {
+    const tag = window.__placeTag?.()
+    return tag && { playing: tag.playing, chaser: tag.chaser, target: tag.target, tags: tag.tags }
+  })
+  const tagBefore = await tagState()
   const fusionPre = await sampleLabelFusion(page, 45)
 
   await frame('148-ctrl-actor-labels-village', {
@@ -1876,6 +1882,7 @@ if (section('ctrl-actor-labels')) {
   })
 
   const fusionPost = await sampleLabelFusion(page, 45)
+  console.log(`Tag round during Ctrl sample: ${JSON.stringify({ before: tagBefore, after: await tagState() })}`)
   // The DENSE-CROWD cushion, not the sparse one (point 1067): this scene holds
   // roughly 17–24 labels, so a loaded lane's drift crosses the tolerance in several
   // frames of the ninety where the savanna twin sees none. The measurement
