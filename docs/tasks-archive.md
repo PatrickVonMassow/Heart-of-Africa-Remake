@@ -51731,3 +51731,19 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   Test: `communication --section=continuous-route` green on WebGPU; a pure test for a corrected walk path if one is changed.
   Source: agent finding via the findings carrier, 18.12.2026 23:14 UTC.
   Bundle: Kommunikation.
+
+- [x] 1472. Continuous route's downstream step finds no route from a water standpoint near Bandiagara
+  Source: v0.3.1 closing LARGE on aed84aa2f, WebGPU (`local/verify-logs/2026-10-30T06-59-46-060-large.log`,
+  30.10.2026): communication `continuous-route` "continuous route at 8-downstream-destination: No
+  traversable route" — the traveller stood at lat 14.5628 / lon -3.8854 on terrain "water" (target
+  x -34, z -141, toast "Discovered: Bandiagara"). The section alone on the same head (09:58 run) passed
+  step 8, so it does not reproduce on every run.
+  Final state:
+  - The cause is measured: how the traveller came to stand on a water cell at the step-8 start (route
+    overshoot, river crossing, spawn) and whether a player can reach the same state.
+  - If a player can: the route or the movement keeps the traveller off untraversable water, with a unit
+    test; otherwise the test's standpoint is corrected with that reason. Green in a whole communication
+    run on WebGL 2 and WebGPU; its charge in scripts/render-verify-charges.mjs is struck.
+  Tests: Vitest for a movement/route fix; the existing Playwright step.
+  Bundle: Testinfrastruktur.
+  Criticality: medium - possibly a player stuck on water; until measured, a false red costs a full LARGE.

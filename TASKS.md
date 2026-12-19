@@ -88,22 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1472. Continuous route's downstream step finds no route from a water standpoint near Bandiagara
-  Source: v0.3.1 closing LARGE on aed84aa2f, WebGPU (`local/verify-logs/2026-10-30T06-59-46-060-large.log`,
-  30.10.2026): communication `continuous-route` "continuous route at 8-downstream-destination: No
-  traversable route" — the traveller stood at lat 14.5628 / lon -3.8854 on terrain "water" (target
-  x -34, z -141, toast "Discovered: Bandiagara"). The section alone on the same head (09:58 run) passed
-  step 8, so it does not reproduce on every run.
-  Final state:
-  - The cause is measured: how the traveller came to stand on a water cell at the step-8 start (route
-    overshoot, river crossing, spawn) and whether a player can reach the same state.
-  - If a player can: the route or the movement keeps the traveller off untraversable water, with a unit
-    test; otherwise the test's standpoint is corrected with that reason. Green in a whole communication
-    run on WebGL 2 and WebGPU; its charge in scripts/render-verify-charges.mjs is struck.
-  Tests: Vitest for a movement/route fix; the existing Playwright step.
-  Bundle: Testinfrastruktur.
-  Criticality: medium - possibly a player stuck on water; until measured, a false red costs a full LARGE.
-
 - [ ] 1671. The Kilwa Great Mosque landmark shows a straight lintel instead of its coral-stone vaulting
   `src/render/landmarks.ts` draws the Kilwa ruin as a lone straight span; the Great Mosque of Kilwa Kisiwani is a coral-masonry building with domes and vaults (UNESCO World Heritage List 144), ruined by 1890.
   Final state: the landmark shows a broken coral-masonry arch/vault silhouette instead of the lintel, kept conservative where the 1890 roof state is not evidenced.
