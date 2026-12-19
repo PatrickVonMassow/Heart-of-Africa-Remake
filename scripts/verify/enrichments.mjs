@@ -569,7 +569,10 @@ if (section('cultural-landmarks')) {
   // Kilwa (point 1671): the Great Mosque's broken coral-stone arcade, no lintel.
   await page.evaluate(() => window.__game.getState().debugJumpTo(-8.96, 39.51))
   await page.waitForTimeout(1800)
+  // The site label sits on the ruin from this camera; hide labels for the frame.
+  const hideLabels = await page.addStyleTag({ content: '.map-label{visibility:hidden !important}' })
   await shot('97-cultural-landmark-kilwa', { world: { lat: -8.96, lon: 39.51 }, label: 'the Kilwa ruins and their broken arcade' })
+  await hideLabels.evaluate((el) => el.remove())
   await page.evaluate(() => window.__game.getState().debugJumpTo(-3.16, 35.58)) // Ngorongoro
   await page.evaluate(() =>
     window.__game.setState({ landmarksSeen: [...window.__game.getState().landmarksSeen, 'ngorongoro'] }),
