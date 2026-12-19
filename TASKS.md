@@ -4019,3 +4019,11 @@ put it is the mistake this line exists to stop.
   Test: the enrichments section that shoots 1378-traveller-canoe on both backends.
   Source: picture check of the red during point 1671, 19.12.2026.
   Bundle: Siedlungsgeometrie.
+
+- [ ] 1680. Owed picture check of the Kilwa coral-stone arcade on both backends
+  Point 1671 (Kilwa Great Mosque arcade, `src/render/landmarks.ts`) was merged by an interrupted session and landed 19.12.2026 without a covering `enrichments` run on either backend; the only recorded run (webgpu/enrichments 09:12Z) crashed. The landing is therefore a possible false approval.
+  Final state: the Kilwa evidence frame of the cultural-landmarks section is shot and judged on WebGPU and on WebGL 2; it shows the broken coral-masonry arcade at the shutter; any red is fixed or charged to its owning point (the traveller-canoe red belongs to 1679).
+  Player impact: an unseen render defect at a landmark the player visits.
+  Test: the `enrichments` section that photographs the Kilwa ruins, VERIFY_GL=webgpu and VERIFY_GL=webgl.
+  Source: findings carrier, agent finding of 19.12.2026 09:55 UTC.
+  Bundle: Siedlungsgeometrie.
