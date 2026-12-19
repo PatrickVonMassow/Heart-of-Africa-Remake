@@ -1742,7 +1742,7 @@ export const RED_CHARGES = [
     suite: 'communication',
     kind: 'check',
     // Both backends since 28.09.2026: the same signature reddened webgpu under load.
-    match: /^continuous route at [^:]+: Three dig initiators lapsed without their invitation\b/i,
+    match: /^(?:continuous route|communication) at [^:]+: Three dig initiators lapsed without their invitation\b/i,
     why:
       'MEASURED 26.09.2026 in the closing LARGE on main 2a617300a (webgl, under load): the dig '
       + 'invitation was emitted unheard and three initiators lapsed. The same section alone on a quiet '
