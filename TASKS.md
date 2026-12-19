@@ -88,18 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1678. The Bambara chief does not reach the drummer at the return in the communication drive
-  The WebGPU communication run (`--section=continuous-route`) of 18.12.2026 on feat/1472 at 1d71402a7 went red at
-  `7-return-and-give`: after the `07-chief-walks-out` shot, `window.__chief.phase` never became `at-drummer` within
-  15 s. Point 1472 only changes step 8, so no open point owns the red.
-  Final state: the cause is measured first (blocked walk path, crowd, door, or a too-short wait for a legitimately
-  slower walk); a player-visible stuck chief is fixed in the product, a pure timing slack in the drive is corrected
-  there; the section runs green on WebGPU.
-  Player impact: possibly the chief stays stuck on his way to the drummer at the return; unmeasured.
-  Test: `communication --section=continuous-route` green on WebGPU; a pure test for a corrected walk path if one is changed.
-  Source: agent finding via the findings carrier, 18.12.2026 23:14 UTC.
-  Bundle: Kommunikation.
-
 - [ ] 1472. Continuous route's downstream step finds no route from a water standpoint near Bandiagara
   Source: v0.3.1 closing LARGE on aed84aa2f, WebGPU (`local/verify-logs/2026-10-30T06-59-46-060-large.log`,
   30.10.2026): communication `continuous-route` "continuous route at 8-downstream-destination: No
