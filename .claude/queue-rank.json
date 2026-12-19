@@ -493,18 +493,11 @@
       "place": "last"
     },
     "1678": {
-      "at": "2026-12-18T23:30:14.659Z",
-      "why": "Kommunikation-Befund aus dem 1472-Lauf; folgt 1472 nach, unbekannte Spielerwirkung, kein Vorziehen vor ältere Punkte",
+      "at": "2026-12-19T00:47:27.134Z",
+      "why": "Blockiert 1472: Ganzläufe brechen an Schritt 7 ab (auf WebGL 2 reproduziert), bevor Schritt 8 erreicht wird",
       "origin": "machine",
       "place": "last"
     }
-  },
-  "boundary": {
-    "at": "2026-08-21T00:55:14.962Z",
-    "points": [
-      733
-    ],
-    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
     "at": "2026-12-18T23:30:14.663Z",
@@ -609,5 +602,12 @@
       1677,
       1678
     ]
+  },
+  "boundary": {
+    "at": "2026-08-21T00:55:14.962Z",
+    "points": [
+      733
+    ],
+    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   }
 }
