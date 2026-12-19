@@ -30,9 +30,9 @@ import { verifiedBase } from './server-stamp.mjs'
 const BASE = await verifiedBase()
 const OUT = fileURLToPath(new URL('../../verification/', import.meta.url))
 
-// SECTIONS (point 566). Everything below the boot prologue sits in a named block
+// SECTIONS (point 566). Each check below the boot prologue sits in a named block
 // that owns the setup it needs: `if (section('<slug>')) { … }`. Without a request
-// every one runs, in file order, exactly as before; `--section=<slug>`
+// every one runs in file order; `--section=<slug>`
 // (VERIFY_SECTION) runs ONE of them, so a check that itself needs repairing no
 // longer costs the whole pass. The names are read out of THIS FILE by
 // scripts/verify/sections.mjs, so an unknown one is refused with the list of the
@@ -48,6 +48,12 @@ const check = (name, ok, detail) => {
   const tail = [detail, sections.tag().trim()].filter(Boolean).join('  ')
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${tail ? ' — ' + tail : ''}`)
   if (!ok) failures++
+}
+
+// A URL startup has its own scene and needs none of the shared settings page.
+if (sections.requested === 'quality-url') {
+  await checkQualityUrl()
+  finishSettings([])
 }
 
 const browser = await launchVerifyBrowser()
@@ -1287,41 +1293,6 @@ if (section('graphics-levels')) {
     errors.slice(errsBeforeLow).join(' | ').slice(0, 300))
 }
 
-// --- Start level from the URL (design.md §21.1, point 347) ------------------
-// `?quality=` seeds the store before the first frame. A fresh page per level
-// records the level at the first animation frame that sees the store, so a
-// level applied after mount (a medium frame, then a rebuild) reads wrong here.
-// The parser and the seed are pure-tested in src/config/startQuality.test.ts
-// and src/state/uiStartQuality.test.ts; this proves the live wiring.
-if (section('quality-url')) {
-  for (const [param, level, expectShadows] of [['low', 'low', false], ['HIGH', 'high', true]]) {
-    const p = await browser.newPage({ viewport: SETTINGS_VIEWPORT })
-    const errs = []
-    p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()) })
-    p.on('pageerror', (e) => errs.push(String(e)))
-    await p.addInitScript(() => {
-      const raf = window.requestAnimationFrame.bind(window)
-      window.requestAnimationFrame = (cb) => raf((t) => {
-        if (window.__firstFrameLevel === undefined && window.__ui) window.__firstFrameLevel = window.__ui.getState().detailLevel
-        cb(t)
-      })
-    })
-    await p.goto(`${BASE}?quality=${param}`)
-    const built = await waitForSceneBuilt(p)
-    // The SHIPPED selector, imported from the dev server's own module graph
-    // (the same instance the app uses), not a re-derivation of the preset.
-    const r = await p.evaluate(async () => {
-      const { useUi, effectiveShadows } = await import('/src/state/ui.ts')
-      const s = useUi.getState()
-      return { first: window.__firstFrameLevel, now: s.detailLevel, shadows: effectiveShadows(s) }
-    })
-    check(`?quality=${param} opens at ${level} on the first frame, sun shadows ${expectShadows ? 'on' : 'off'}`,
-      built.built && r.first === level && r.now === level && r.shadows === expectShadows, JSON.stringify({ ...r, built }))
-    check(`?quality=${param}: no console errors`, errs.length === 0, errs.join(' | ').slice(0, 300))
-    await p.close()
-  }
-}
-
 // --- Point 325: a wheel over the debug panel never moves the zoom -------------
 // The bird's-eye zoom listens on `window`, so a wheel over the long debug menu
 // used to scroll the panel AND zoom the view underneath it (the panel's own
@@ -2167,15 +2138,61 @@ if (section('village-bed')) {
   check('village bed: no new console errors', errors.length === errsBeforeBed, errors.slice(errsBeforeBed).join(' | ').slice(0, 300))
 }
 
-// A selected section that never executed is a FAILURE, not a quiet pass: it is
-// the one way a --section run could report green having verified nothing.
-const unrun = sections.unrun()
-if (unrun) check('the selected section actually ran', false, unrun)
-
-console.log('console errors:', errors.length)
-for (const e of errors) console.log('ERR:', e.slice(0, 300))
-// Said again where the verdict is read: a green one-section run is not a green
-// suite, and nothing downstream may quote it as one.
-if (sections.banner()) console.log(sections.banner())
 await browser.close()
-process.exit(failures > 0 || errors.length > 0 ? 1 : 0)
+await checkQualityUrl()
+finishSettings(errors)
+
+// --- Start level from the URL (design.md §21.1, point 347) ------------------
+// `?quality=` seeds the store before the first frame. A fresh page per level
+// records the level at the first animation frame that sees the store, so a
+// level applied after mount (a medium frame, then a rebuild) reads wrong here.
+// The parser and the seed are pure-tested in src/config/startQuality.test.ts
+// and src/state/uiStartQuality.test.ts; this proves the live wiring.
+// Keep just one renderer alive at a time. In the previous setup the shared
+// settings page was still rendering while each cold URL page initialized and
+// compiled its scene. On the WebGPU verification host this left little headroom
+// under the 120 s scene-build deadline, even when both cases eventually drew.
+async function checkQualityUrl() {
+  if (section('quality-url')) {
+    for (const [param, level, expectShadows] of [['low', 'low', false], ['HIGH', 'high', true]]) {
+      const startupBrowser = await launchVerifyBrowser()
+      try {
+        const p = await startupBrowser.newPage({ viewport: SETTINGS_VIEWPORT })
+        const errs = []
+        p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()) })
+        p.on('pageerror', (e) => errs.push(String(e)))
+        await p.addInitScript(() => {
+          const raf = window.requestAnimationFrame.bind(window)
+          window.requestAnimationFrame = (cb) => raf((t) => {
+            if (window.__firstFrameLevel === undefined && window.__ui) window.__firstFrameLevel = window.__ui.getState().detailLevel
+            cb(t)
+          })
+        })
+        await p.goto(`${BASE}?quality=${param}`)
+        const built = await waitForSceneBuilt(p)
+        if (built.built) await assertBackend(p)
+        // Read the shipped selector from the same dev-server module graph as the app.
+        const r = await p.evaluate(async () => {
+          const { useUi, effectiveShadows } = await import('/src/state/ui.ts')
+          const s = useUi.getState()
+          return { first: window.__firstFrameLevel, now: s.detailLevel, shadows: effectiveShadows(s) }
+        })
+        check(`?quality=${param} opens at ${level} on the first frame, sun shadows ${expectShadows ? 'on' : 'off'}`,
+          built.built && r.first === level && r.now === level && r.shadows === expectShadows, JSON.stringify({ ...r, built }))
+        check(`?quality=${param}: no console errors`, errs.length === 0, errs.join(' | ').slice(0, 300))
+      } finally {
+        await startupBrowser.close()
+      }
+    }
+  }
+}
+
+function finishSettings(errors) {
+  // A selected section that never executed is a failure.
+  const unrun = sections.unrun()
+  if (unrun) check('the selected section actually ran', false, unrun)
+  console.log('console errors:', errors.length)
+  for (const e of errors) console.log('ERR:', e.slice(0, 300))
+  if (sections.banner()) console.log(sections.banner())
+  process.exit(failures > 0 || errors.length > 0 ? 1 : 0)
+}
