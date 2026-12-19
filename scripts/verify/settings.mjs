@@ -20,6 +20,7 @@ import { frameShutter, capturePixels, captureFrame } from './frameSubject.mjs'
 import { leakVerdict } from './textureLeak.mjs'
 import { SETTINGS_VIEWPORT, SETTINGS_SCENE_LUMA_MIN, settingsSceneLuma } from './settingsSceneLuma.mjs'
 import { settingsGroundEdgeEnergy } from './settingsGroundDetail.mjs'
+import { sampleAnimalCallFrame } from './settingsAnimalCall.mjs'
 import { settingsPipelineState, startSettingsFrameTiming, stopSettingsFrameTiming } from './settingsPipelineState.mjs'
 import { sectionGate } from './sections.mjs'
 import { fileURLToPath } from 'node:url'
@@ -29,9 +30,9 @@ import { verifiedBase } from './server-stamp.mjs'
 const BASE = await verifiedBase()
 const OUT = fileURLToPath(new URL('../../verification/', import.meta.url))
 
-// SECTIONS (point 566). Everything below the boot prologue sits in a named block
+// SECTIONS (point 566). Each check below the boot prologue sits in a named block
 // that owns the setup it needs: `if (section('<slug>')) { … }`. Without a request
-// every one runs, in file order, exactly as before; `--section=<slug>`
+// every one runs in file order; `--section=<slug>`
 // (VERIFY_SECTION) runs ONE of them, so a check that itself needs repairing no
 // longer costs the whole pass. The names are read out of THIS FILE by
 // scripts/verify/sections.mjs, so an unknown one is refused with the list of the
@@ -47,6 +48,12 @@ const check = (name, ok, detail) => {
   const tail = [detail, sections.tag().trim()].filter(Boolean).join('  ')
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${tail ? ' — ' + tail : ''}`)
   if (!ok) failures++
+}
+
+// A URL startup has its own scene and needs none of the shared settings page.
+if (sections.requested === 'quality-url') {
+  await checkQualityUrl()
+  finishSettings([])
 }
 
 const browser = await launchVerifyBrowser()
@@ -782,53 +789,76 @@ if (section('tab-focus')) {
 // not asserted headless). The engine is started on demand.
 if (section('animal-calls')) {
   await ensureTravel()
-  await page.evaluate(() => {
+  const beforeJump = await page.evaluateHandle(() => {
+    const wildlife = window.__wildlife
+    const frame = wildlife?.frames() ?? 0
     window.__game.getState().setJournalOpen(false)
     window.__balance.ambienceVolume = 0.5 // clear signal for the assertion
     window.__game.getState().debugJumpTo(-2.2, 34.8) // open savanna with herds
     window.__ambience.start()
+    return { wildlife, frame }
+  })
+  // The travel subtree can suspend while the terrain loads. A timed pause can
+  // expire before wildlife processes the jump or the fixture, leaving stale
+  // zeroes in both the proximity report and the audio layer.
+  try {
+    const ready = await page.waitForFunction(({ wildlife, frame }) => {
+      const current = window.__wildlife
+      return current?.herdsRef.current && window.__lionHunt?.state &&
+        current.frames() > (current === wildlife ? frame : 0)
+    }, beforeJump, { timeout: 60000 })
+    await ready.dispose()
+  } finally {
+    await beforeJump.dispose()
+  }
+
+  const fixture = await page.evaluateHandle(() => {
+    const wildlife = window.__wildlife
     window.__lionHunt.state.mode = 'idle'
     window.__lionHunt.state.timer = 90
+    const herds = wildlife.herdsRef.current
+    herds.elephant = []
+    return { wildlife, herds, frame: wildlife.frames(), injected: null }
   })
-  await page.waitForTimeout(1800)
-  const aniSound = await page.evaluate(async () => {
-    const w = window.__wildlife
-    const herds = w.herdsRef.current
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-    const started = window.__ambience.started()
-    const p = window.__game.getState().pos
-    // Quiet baseline: no elephants near.
-    herds.elephant = herds.elephant.filter(() => false)
-    await sleep(1200)
-    const baseline = window.__ambience.layerTarget('aniElephant')
-    // Inject one right beside the player and let the proximity report settle.
-    // UNTAGGED (`chunk: undefined`) like every other verification-injected animal:
-    // a SYNTHETIC chunk tag does not survive a frame — the streaming re-homes an
-    // animal whose tag is not a live chunk into the live chunk under its feet
-    // (keepStreamedAnimal, point 282), overwriting the tag. An untagged animal is
-    // never re-homed and never chunk-culled, so the harness alone owns its life.
-    const injected = { x: p.x + 4, z: p.z + 2, y: 0.2, rot: 0, scale: 1, phase: 0, chunk: undefined, herd: 999 }
-    herds.elephant.push(injected)
-    await sleep(1600)
-    const near = window.__ambience.layerTarget('aniElephant')
-    const prox = window.__ambience.animalProx().elephant
-    // Remove it again BY IDENTITY; the call fades back toward silence. (A
-    // `chunk !== 'inject'` filter matched nothing once the re-home landed, so the
-    // elephant stayed beside the player and its call — correctly — stayed up: the
-    // false red of point 292, where `gone` read exactly `prox`.)
-    herds.elephant = herds.elephant.filter((a) => a !== injected)
-    const left = herds.elephant.filter((a) => !a.dead).length // reported, not asserted: a fresh herd may stream in
-    await sleep(1600)
-    const gone = window.__ambience.animalProx().elephant
-    const layerGone = window.__ambience.layerTarget('aniElephant')
-    return { started, baseline, near, prox, left, gone, layerGone }
+  const sample = async () => {
+    const reading = await page.waitForFunction(sampleAnimalCallFrame, fixture, { timeout: 60000 })
+    const result = await reading.jsonValue()
+    await reading.dispose()
+    return result
+  }
+  const remove = () => fixture.evaluate((f) => {
+    if (f.injected === null) return
+    // Match by identity. Streaming can replace the species array each frame.
+    f.herds.elephant = f.herds.elephant.filter((a) => a !== f.injected)
+    f.injected = null
+    f.frame = f.wildlife.frames()
   })
-  check('ambience engine starts on demand', aniSound.started === true, '')
-  check('a nearby animal raises its proximity call', aniSound.prox > 0.5 && aniSound.near > aniSound.baseline + 0.02, JSON.stringify(aniSound))
+  let baseline, near, gone
+  try {
+    baseline = await sample()
+    await fixture.evaluate((f) => {
+      const { x, z } = window.__game.getState().pos
+      // An untagged fixture is exempt from streaming re-home and culling.
+      f.injected = { x: x + 4, z: z + 2, y: 0.2, rot: 0, scale: 1, phase: 0, herd: 999 }
+      f.herds.elephant.push(f.injected)
+      f.frame = f.wildlife.frames()
+    })
+    near = await sample()
+    await remove()
+    gone = await sample()
+  } finally {
+    await remove()
+    await fixture.dispose()
+  }
+  const aniSound = { baseline, near, gone }
+  check('ambience engine starts on demand', baseline.started === true, '')
+  check('a nearby animal raises its proximity call',
+    baseline.proximity < 0.1 && baseline.layer < 0.02 &&
+      near.present && near.proximity > 0.5 && near.layer > baseline.layer + 0.02, JSON.stringify(aniSound))
   // Both halves of the fade: the reported proximity falls AND the audible layer
   // target follows it down (the ramp reaches silence, not only the report).
   check('the animal call fades once the player moves away',
-    aniSound.gone < 0.1 && aniSound.layerGone < 0.02, JSON.stringify(aniSound))
+    gone.proximity < 0.1 && gone.layer < 0.02, JSON.stringify(aniSound))
 }
 
 // --- Ambience sources: coastal surf fade and per-source birdsong slider (point
@@ -1261,41 +1291,6 @@ if (section('graphics-levels')) {
     JSON.stringify(atHigh))
   check('Graphics levels: no new console errors across the F9 cycle', errors.length === errsBeforeLow,
     errors.slice(errsBeforeLow).join(' | ').slice(0, 300))
-}
-
-// --- Start level from the URL (design.md §21.1, point 347) ------------------
-// `?quality=` seeds the store before the first frame. A fresh page per level
-// records the level at the first animation frame that sees the store, so a
-// level applied after mount (a medium frame, then a rebuild) reads wrong here.
-// The parser and the seed are pure-tested in src/config/startQuality.test.ts
-// and src/state/uiStartQuality.test.ts; this proves the live wiring.
-if (section('quality-url')) {
-  for (const [param, level, expectShadows] of [['low', 'low', false], ['HIGH', 'high', true]]) {
-    const p = await browser.newPage({ viewport: SETTINGS_VIEWPORT })
-    const errs = []
-    p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()) })
-    p.on('pageerror', (e) => errs.push(String(e)))
-    await p.addInitScript(() => {
-      const raf = window.requestAnimationFrame.bind(window)
-      window.requestAnimationFrame = (cb) => raf((t) => {
-        if (window.__firstFrameLevel === undefined && window.__ui) window.__firstFrameLevel = window.__ui.getState().detailLevel
-        cb(t)
-      })
-    })
-    await p.goto(`${BASE}?quality=${param}`)
-    const built = await waitForSceneBuilt(p)
-    // The SHIPPED selector, imported from the dev server's own module graph
-    // (the same instance the app uses), not a re-derivation of the preset.
-    const r = await p.evaluate(async () => {
-      const { useUi, effectiveShadows } = await import('/src/state/ui.ts')
-      const s = useUi.getState()
-      return { first: window.__firstFrameLevel, now: s.detailLevel, shadows: effectiveShadows(s) }
-    })
-    check(`?quality=${param} opens at ${level} on the first frame, sun shadows ${expectShadows ? 'on' : 'off'}`,
-      built.built && r.first === level && r.now === level && r.shadows === expectShadows, JSON.stringify({ ...r, built }))
-    check(`?quality=${param}: no console errors`, errs.length === 0, errs.join(' | ').slice(0, 300))
-    await p.close()
-  }
 }
 
 // --- Point 325: a wheel over the debug panel never moves the zoom -------------
@@ -2143,15 +2138,61 @@ if (section('village-bed')) {
   check('village bed: no new console errors', errors.length === errsBeforeBed, errors.slice(errsBeforeBed).join(' | ').slice(0, 300))
 }
 
-// A selected section that never executed is a FAILURE, not a quiet pass: it is
-// the one way a --section run could report green having verified nothing.
-const unrun = sections.unrun()
-if (unrun) check('the selected section actually ran', false, unrun)
-
-console.log('console errors:', errors.length)
-for (const e of errors) console.log('ERR:', e.slice(0, 300))
-// Said again where the verdict is read: a green one-section run is not a green
-// suite, and nothing downstream may quote it as one.
-if (sections.banner()) console.log(sections.banner())
 await browser.close()
-process.exit(failures > 0 || errors.length > 0 ? 1 : 0)
+await checkQualityUrl()
+finishSettings(errors)
+
+// --- Start level from the URL (design.md §21.1, point 347) ------------------
+// `?quality=` seeds the store before the first frame. A fresh page per level
+// records the level at the first animation frame that sees the store, so a
+// level applied after mount (a medium frame, then a rebuild) reads wrong here.
+// The parser and the seed are pure-tested in src/config/startQuality.test.ts
+// and src/state/uiStartQuality.test.ts; this proves the live wiring.
+// Keep just one renderer alive at a time. In the previous setup the shared
+// settings page was still rendering while each cold URL page initialized and
+// compiled its scene. On the WebGPU verification host this left little headroom
+// under the 120 s scene-build deadline, even when both cases eventually drew.
+async function checkQualityUrl() {
+  if (section('quality-url')) {
+    for (const [param, level, expectShadows] of [['low', 'low', false], ['HIGH', 'high', true]]) {
+      const startupBrowser = await launchVerifyBrowser()
+      try {
+        const p = await startupBrowser.newPage({ viewport: SETTINGS_VIEWPORT })
+        const errs = []
+        p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()) })
+        p.on('pageerror', (e) => errs.push(String(e)))
+        await p.addInitScript(() => {
+          const raf = window.requestAnimationFrame.bind(window)
+          window.requestAnimationFrame = (cb) => raf((t) => {
+            if (window.__firstFrameLevel === undefined && window.__ui) window.__firstFrameLevel = window.__ui.getState().detailLevel
+            cb(t)
+          })
+        })
+        await p.goto(`${BASE}?quality=${param}`)
+        const built = await waitForSceneBuilt(p)
+        if (built.built) await assertBackend(p)
+        // Read the shipped selector from the same dev-server module graph as the app.
+        const r = await p.evaluate(async () => {
+          const { useUi, effectiveShadows } = await import('/src/state/ui.ts')
+          const s = useUi.getState()
+          return { first: window.__firstFrameLevel, now: s.detailLevel, shadows: effectiveShadows(s) }
+        })
+        check(`?quality=${param} opens at ${level} on the first frame, sun shadows ${expectShadows ? 'on' : 'off'}`,
+          built.built && r.first === level && r.now === level && r.shadows === expectShadows, JSON.stringify({ ...r, built }))
+        check(`?quality=${param}: no console errors`, errs.length === 0, errs.join(' | ').slice(0, 300))
+      } finally {
+        await startupBrowser.close()
+      }
+    }
+  }
+}
+
+function finishSettings(errors) {
+  // A selected section that never executed is a failure.
+  const unrun = sections.unrun()
+  if (unrun) check('the selected section actually ran', false, unrun)
+  console.log('console errors:', errors.length)
+  for (const e of errors) console.log('ERR:', e.slice(0, 300))
+  if (sections.banner()) console.log(sections.banner())
+  process.exit(failures > 0 || errors.length > 0 ? 1 : 0)
+}
