@@ -47,3 +47,38 @@ The historical WebGPU compatibility results at `b2f6f5f5` were
 measured 4,026 ms on WebGL 2 and repeat readings near 4,000 ms on that lane.
 The charge ledger preserves those results. WebGPU core has no measurement
 in this comparison.
+
+## Attribution and repair
+
+On the development build, a fresh WebGL 2 context requested by
+`RenderContextBridge → startProbeName → probeWebglRendererName` accounted
+for about 4,328 ms of the WebGPU run's 6,140 ms timer gap. That context
+was created after WebGPU started submitting work. The probe now runs only
+when the adapter and pixel ratio match a quality rule that reads the WebGL
+name. In the first profile after that change, the raw timer gap fell to
+2,077 ms, while a 9,704 ms gap between animation callbacks remained.
+
+The main thread was available during that remaining gap. As a controlled
+intervention on the same compatibility backend, the profiler submitted
+one native asynchronous render-pipeline request at a time, yielding between
+requests, with the same scene and unchanged assets, graphics settings and
+threshold. The longest callback gap fell to 1,271 ms and the worst timer
+gap to 1,826 ms. The run completed 107 native requests without console
+errors and the last request finished 44.8 s after navigation. This identifies
+the burst of asynchronous pipeline requests on the compatibility driver
+as the source of the larger between-callback stall. The separate long
+callback in the deployed baseline was dominated by external image upload,
+and the development WebGL 2 profile sampled 2,178 ms in the renderer's
+WebGL state query during its longest callback.
+
+The repair yields between native compatibility WebGPU pipeline requests.
+It keeps the existing settlement pipeline cache and leaves the 4000 ms
+threshold in place. The trade-off is that the full set of pipelines can
+finish later while the picture updates between requests. The serial
+request path is scoped to the compatibility adapter and the three.js
+revision whose descriptor lifecycle it handles.
+
+| Quiet-machine validation at `e36ddbea4` | Standstill | Outside callbacks | Inside callbacks | Callback gap |
+| --- | ---: | ---: | ---: | ---: |
+| WebGPU compatibility | 1,920 ms | 1,292 ms | 792 ms | 1,337 ms |
+| WebGL 2 | 3,486 ms | 1,135 ms | 2,622 ms | 3,486 ms |
