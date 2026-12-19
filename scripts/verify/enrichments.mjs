@@ -568,7 +568,12 @@ if (section('cultural-landmarks')) {
   await shot('94-cultural-landmark-aksum', { world: { lat: 14.13, lon: 38.72 }, label: 'the Aksum stelae' })
   // Kilwa (point 1671): the Great Mosque's broken coral-stone arcade, no lintel.
   await page.evaluate(() => window.__game.getState().debugJumpTo(-8.96, 39.51))
-  await page.waitForTimeout(1800)
+  // Poll for the streamed chunk, as the per-site loop above does.
+  for (const end = Date.now() + 45000; Date.now() < end; ) {
+    const b = await capturePixels(page, 'Kilwa chunk streamed in', { clip: await clipAroundTraveller(-80, 10, 320, 320) })
+    if (b.length > 3000) break
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  }
   // The site label sits on the ruin from this camera; hide labels for the frame.
   const hideLabels = await page.addStyleTag({ content: '.map-label{visibility:hidden !important}' })
   await shot('97-cultural-landmark-kilwa', { world: { lat: -8.96, lon: 39.51 }, label: 'the Kilwa ruins and their broken arcade' })
