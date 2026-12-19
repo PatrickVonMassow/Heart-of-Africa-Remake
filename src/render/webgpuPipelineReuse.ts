@@ -26,13 +26,45 @@ interface PipelineDevice {
 const MAX_PIPELINES = 128
 const armed = new WeakSet<PipelineDevice>()
 
+/** r185 resets its reusable descriptor as soon as the device call returns.
+ * Snapshot the dictionary and retain the actual WebGPU handles. */
+function snapshotDescriptor(descriptor: RenderDescriptor): RenderDescriptor {
+  const { layout, vertex: { module, ...vertex }, fragment, ...state } = descriptor
+  const copy = structuredClone({ ...state, vertex })
+  const snapshot = { ...copy, layout, vertex: { ...copy.vertex, module } }
+  if (!fragment) return { ...snapshot, fragment }
+  const { module: fragmentModule, ...fragmentState } = fragment
+  return { ...snapshot, fragment: { ...structuredClone(fragmentState), module: fragmentModule } }
+}
+
+/** Keep the compatibility driver's asynchronous pipeline requests from
+ * arriving as one burst. Yield to the browser between native requests. */
+function paceCompilation(device: PipelineDevice, compile: PipelineDevice['createRenderPipelineAsync']) {
+  let tail = Promise.resolve()
+  return (descriptor: RenderDescriptor): Promise<NativeHandle> => {
+    const snapshot = snapshotDescriptor(descriptor)
+    const pending = tail
+      .then(() => new Promise<void>((resume) => setTimeout(resume, 0)))
+      .then(() => compile.call(device, snapshot))
+    tail = pending.then(() => {}, () => {})
+    return pending
+  }
+}
+
 export function enableWebgpuPipelineReuse(backend: unknown, inSettlement: () => boolean): void {
-  const rendererBackend = backend as { isWebGPUBackend?: boolean; device?: PipelineDevice } | undefined
+  const rendererBackend = backend as {
+    isWebGPUBackend?: boolean
+    compatibilityMode?: boolean
+    device?: PipelineDevice
+  } | undefined
   if (REVISION !== '185' || !rendererBackend?.isWebGPUBackend) return
   const device = rendererBackend.device
   if (!device || armed.has(device)) return
   const { createShaderModule, createBindGroupLayout, createPipelineLayout, createRenderPipelineAsync } = device
   if (!createShaderModule || !createBindGroupLayout || !createPipelineLayout || !createRenderPipelineAsync) return
+  const compile = rendererBackend.compatibilityMode
+    ? paceCompilation(device, createRenderPipelineAsync)
+    : createRenderPipelineAsync.bind(device)
 
   // r185 passes plain descriptor data apart from these native handles.
   // Remember shader source and explicit layout definitions by handle. WebGPU
@@ -59,12 +91,12 @@ export function enableWebgpuPipelineReuse(backend: unknown, inSettlement: () => 
     return layout
   }
   device.createRenderPipelineAsync = function (descriptor) {
-    if (!inSettlement()) return createRenderPipelineAsync.call(this, descriptor)
+    if (!inSettlement()) return compile(descriptor)
     const layout = descriptor.layout === 'auto' ? undefined : layouts.get(descriptor.layout)
     const vertex = shaders.get(descriptor.vertex.module)
     const fragment = descriptor.fragment ? shaders.get(descriptor.fragment.module) : null
     if (layout === undefined || vertex === undefined || fragment === undefined) {
-      return createRenderPipelineAsync.call(this, descriptor)
+      return compile(descriptor)
     }
     const key = JSON.stringify({
       ...descriptor,
@@ -79,7 +111,7 @@ export function enableWebgpuPipelineReuse(backend: unknown, inSettlement: () => 
       cache.set(key, existing)
       return existing
     }
-    const pending = createRenderPipelineAsync.call(this, descriptor)
+    const pending = compile(descriptor)
     cache.set(key, pending)
     if (cache.size > MAX_PIPELINES) {
       const oldest = cache.keys().next()
