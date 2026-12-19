@@ -4009,3 +4009,10 @@ put it is the mistake this line exists to stop.
   Test: the `enrichments` section that photographs the Kilwa ruins, VERIFY_GL=webgpu and VERIFY_GL=webgl.
   Source: findings carrier, agent finding of 19.12.2026 09:55 UTC.
   Bundle: Siedlungsgeometrie.
+- [ ] 1681. WebGPU render targets grow back at the LOW travel scene
+  MEASURED 19.12.2026 on WebGPU, `enrichments --section=low-preset-levers` on main 5b6580d87 (log local/verify-logs/2026-12-19T10-18-29Z/enrichments-webgpu.log): the dev assertion `render-resource-leak` fired twice with "renderTargets grew back at travel|low: 3 -> 6 (+3, allowed +2); textures 18->35". The same section on WebGL 2 ran clean. No open point owns it.
+  Final state: switching to and running the LOW travel scene on WebGPU keeps render targets and textures within the leak assertion's allowance, or the growth is shown to be a bounded LOW-only allocation and the allowance is corrected with that reason.
+  Player impact: GPU memory grows on the LOW level, the level chosen by players with weak hardware.
+  Test: `enrichments --section=low-preset-levers` on WebGPU without the console error; WebGL 2 stays clean.
+  Source: section run during point 1500, 19.12.2026.
+  Bundle: Steuerung & Performance.
