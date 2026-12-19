@@ -43,10 +43,13 @@ accounts for the long callback on this playable WebGPU run. The gap between
 callbacks requires separate attribution.
 
 The historical WebGPU compatibility results at `b2f6f5f5` were
-7,632 / 8,167 / 7,833 / 7,801 ms. The closing run at `a4e1a811a`
-measured 4,026 ms on WebGL 2 and repeat readings near 4,000 ms on that lane.
-The charge ledger preserves those results. WebGPU core has no measurement
-in this comparison.
+7,632 / 8,167 / 7,833 / 7,801 ms across two runs at load average 3.1–4.7.
+They measured about 3,300 ms outside callbacks and 2,300 ms inside one
+frame. The closing run at `a4e1a811a` measured 4,026 ms on WebGL 2, with
+further readings of 3,962 / 4,020 / 3,998 / 3,981 ms at load average
+2.3–2.6. Its split was about 1,300 ms outside callbacks and 2,700 ms inside
+one frame. These were the measurements behind the startup failure charges.
+WebGPU core has no measurement in this comparison.
 
 ## Attribution and repair
 

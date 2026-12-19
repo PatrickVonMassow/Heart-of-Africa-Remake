@@ -610,46 +610,6 @@ export const RED_CHARGES = [
       + 'code under test reaches this reading. The charge dies with point 939.',
   },
   {
-    point: 733,
-    suite: 'startup',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    kind: 'check',
-    match: /loading picture never freezes longer than the balance budget/i,
-    why:
-      'FILED AS 733 ON 19.08.2026, THE DAY THE LANE CAME BACK. The startup freeze assertion had ' +
-      'never been evaluated on this host: no browser suite could run here at all until point 732 ' +
-      'restored the GPU backend, so this red is newly VISIBLE, not newly broken, and it says ' +
-      'nothing about a change under scripts/verify/. MEASURED four times across two runs at ' +
-      'b2f6f5f5 (worst standstill 7632 / 8167 / 7833 / 7801 ms against the 4000 ms budget, ' +
-      'blocked thread ~3.3 s, ~2.3 s inside one animation frame): the readings sit within 7 % of ' +
-      'each other at load average 3.1-4.7, where a load artefact scatters, so it is reproducible ' +
-      'and not the machine. 733 owned naming whether the freeze belongs to the app or to the ' +
-      'compatibility adapter the restored lane rides (the WebGL 2 entry below reads it as the app, ' +
-      '26.09.2026), and the charge dies with that point. ' +
-      'SCOPED TO THAT LANE 28.08.2026 (cross-vendor review): the entry carried neither backend ' +
-      'nor level while its own evidence names one restored compatibility adapter, so it would ' +
-      'have excused the same freeze on WebGL 2 and on the core adapter, where nobody has ever ' +
-      'measured it. Both recorded reds — the two webgpu/startup runs of 19.08.2026 12:09 — carry ' +
-      'featureLevel=compatibility, so the narrowing takes no evidence away; and should the freeze ' +
-      'turn out to be the product rather than the lane, it stays a real red on the unmeasured ' +
-      'lanes until someone runs them.',
-  },
-  {
-    point: 733,
-    suite: 'startup',
-    backend: 'webgl',
-    kind: 'check',
-    match: /loading picture never freezes longer than the balance budget/i,
-    why:
-      'WIDENED TO WEBGL 2 26.09.2026 BY THE CLOSING RUN (point 633 names this measurement). The ' +
-      'LARGE on a4e1a811a read 4026 ms on webgl/startup; five further runs on the same HEAD at ' +
-      'load 2.3-2.6 read 3962 / 4020 / 3998 / 3981 ms plus three passes - the freeze sits on the ' +
-      '4000 ms budget with a similar shape (~1.3 s blocked thread, ~2.7 s inside one animation ' +
-      'frame, against WebGPU\'s ~3.3 s / ~2.3 s), so it is the app, not the compatibility adapter. The core-adapter lane stays ' +
-      'unmeasured and uncharged. The charge dies with point 733.',
-  },
-  {
     point: 694,
     suite: 'polish-children',
     backend: 'webgl',
