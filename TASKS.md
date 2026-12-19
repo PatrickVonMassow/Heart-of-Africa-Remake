@@ -410,6 +410,10 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
     `__placeHoldCatch` sections, speech, the camera), not the cadence alone. NEXT: record a red
     live trace (dump `trace.log` on FAIL) and replay its own dt sequence in the harness. That
     tells whether it is game state or the measure.
+  - CI charge: branch CI run 50528020939 (e8d1c80) is red in unit only on
+    `render-verify-core.test.mjs` "charges only points still open after the prospective landing
+    tick". This point's own charges in `render-verify-charges.mjs` die at its tick, and moving
+    them out is this point's final state, so the branch stays red until (a) or (b) lands.
 
 - [ ] 1435. WebGL 2 water stand reds: the recorded water errand runs past its window, and the empty jar moves too fast in his first steps
   Final state: polish-villagers --section=water-stand-table is green on WebGL 2 as it is on WebGPU, or each red is traced to a named cause and fixed: (a) "one whole water errand was recorded" timed out (villager 1, 4052 frames in 240 s), which pulls "he sets the full jar down standing at the table" and "his report points at the water he set down" red with it; (b) "the empty jar is taken up from the plank" with the fastest move in his first steps 6.66 m/s (frame 230, 0.296 m in 45 ms, body turned 0.121 rad) against the 6 m/s carry-walk bound. Decide per red whether it is product (the jar pops as he turns off the table, or the carrier stalls on the way) or fixture (wall-clock window, frame pacing); a fixture cause is fixed in scripts/verify, a product cause in the water errand or the carried-prop hand-off. Its charges in scripts/render-verify-charges.mjs die with this point.
