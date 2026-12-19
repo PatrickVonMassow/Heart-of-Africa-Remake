@@ -566,6 +566,10 @@ if (section('cultural-landmarks')) {
   )
   check('the Aksum stelae reveal their name once sighted', aksumRevealed, '')
   await shot('94-cultural-landmark-aksum', { world: { lat: 14.13, lon: 38.72 }, label: 'the Aksum stelae' })
+  // Kilwa (point 1671): the Great Mosque's broken coral-stone arcade, no lintel.
+  await page.evaluate(() => window.__game.getState().debugJumpTo(-8.96, 39.51))
+  await page.waitForTimeout(1800)
+  await shot('97-cultural-landmark-kilwa', { world: { lat: -8.96, lon: 39.51 }, label: 'the Kilwa ruins and their broken arcade' })
   await page.evaluate(() => window.__game.getState().debugJumpTo(-3.16, 35.58)) // Ngorongoro
   await page.evaluate(() =>
     window.__game.setState({ landmarksSeen: [...window.__game.getState().landmarksSeen, 'ngorongoro'] }),
