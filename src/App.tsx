@@ -43,7 +43,8 @@ function RenderContextBridge({ restartDrawing }: { restartDrawing: () => void })
     const ui = useUi.getState()
     if (ui.detailLevelSource === 'default') {
       const info = describeBackend(gl)
-      ui.pickStartDetailLevel(info.adapter, window.devicePixelRatio || 1, startProbeName(info))
+      const dpr = window.devicePixelRatio || 1
+      ui.pickStartDetailLevel(info.adapter, dpr, startProbeName(info, dpr))
     }
     return () => setRenderContext(null)
   }, [gl, scene, camera, clock, restartDrawing])
