@@ -430,6 +430,17 @@ export const RED_CHARGES = [
   },
   {
     point: 1043,
+    suite: 'communication',
+    backend: 'webgl',
+    kind: 'check',
+    match: /^(?:continuous route|communication) at 4-guesses: locator\.waitFor: Timeout \d+ms exceeded/i,
+    why:
+      'MEASURED 02.10.2026 (feat/1262, log 2026-10-02T05-12-50-731) and again 19.12.2026 on feat/1472 578476b75 '
+      + '(log 2026-12-19T04-00-36-366), WebGL 2 only: the river invitation never targets a speech label and step 4 '
+      + 'times out. The reproduction lives in point 1043 (merged from 1263). The charge dies with point 1043.',
+  },
+  {
+    point: 1043,
     suite: 'polish-speech',
     kind: 'check',
     match: /the settlement offers a figure in clear view to speak over/i,
