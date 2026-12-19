@@ -130,16 +130,6 @@ export const RED_CHARGES = [
       + '35d84fe, 18.10.2026; again 27.10.2026 08:05 in the polish-children+villagers pair run).',
   },
   {
-    point: 1678,
-    suite: 'communication',
-    kind: 'check',
-    match: /^communication at 7-return-and-give: page\.waitForFunction: Timeout 15000ms exceeded/i,
-    why:
-      'MEASURED 18./19.12.2026 on feat/1472 (webgpu 1d71402a7, webgl 33d879360): after the 07-chief-walks-out shot '
-      + 'window.__chief.phase never reached at-drummer within 15 s; webgpu 33d879360 section passed step 7. '
-      + 'Filed as point 1678. The charge dies with point 1678.',
-  },
-  {
     point: 1435,
     suite: 'polish-villager-figures',
     kind: 'check',
