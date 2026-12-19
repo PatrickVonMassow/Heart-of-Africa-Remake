@@ -264,12 +264,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1472": {
-      "at": "2026-10-30T12:52:24.227Z",
-      "why": "closing-LARGE red charged after the v0.3.1 cut; post-release work, no point ahead of it depends on it",
-      "origin": "machine",
-      "place": "last"
-    },
     "1479": {
       "at": "2026-11-02T06:07:33.734Z",
       "why": "low-criticality residual of 1478; behind the open medium/high Dorfleben points",
@@ -501,7 +495,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-19T02:17:28.708Z",
+    "at": "2026-12-19T05:03:23.086Z",
     "points": [
       184,
       200,
@@ -563,7 +557,6 @@
       1467,
       1468,
       1470,
-      1472,
       1479,
       1497,
       1500,
