@@ -17,7 +17,7 @@ import { dispatchSyntheticKey, GAMEPAD_BUTTON_KEYS } from '../systems/input'
 import { ctrlHeld, subscribeCtrlHold } from './ctrlHold'
 import { MONTH_KEYS } from '../systems/season'
 import { useUi } from '../state/ui'
-import { armGpuHealth, resetGpuHealth } from '../render/gpuHealth'
+import { armGpuHealth, isDeviceLost, resetGpuHealth } from '../render/gpuHealth'
 import { resetDevAsserts } from '../systems/devAssert'
 import { freshGame, withWorld, jumpTo, terrainAt, g, COORD } from '../test/store'
 import { balance } from '../config/balance'
@@ -719,6 +719,27 @@ describe('FpsCounter (design.md §21, point 173)', () => {
     expect(el).toBeInTheDocument()
     // Before the first rAF sample resolves, the counter reads its initial 0.
     expect(el?.textContent).toBe(en.hud.fps(0))
+  })
+
+  it('shows that drawing stopped instead of a rate once the device is lost (point 1564)', () => {
+    resetGpuHealth()
+    resetDevAsserts()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    useUi.setState({ fpsVisible: true })
+    const renderer: { onDeviceLost?: (i: unknown) => void } = { onDeviceLost: () => {} }
+    armGpuHealth(renderer)
+    const { rerender } = render(<Hud />)
+    expect(document.querySelector('.fps-counter')?.textContent).toBe(en.hud.fps(0))
+    act(() => renderer.onDeviceLost!({ api: 'WebGPU', message: 'GPU process crashed', reason: 'unknown' }))
+    expect(isDeviceLost()).toBe(true)
+    const el = document.querySelector('.fps-counter')
+    expect(el?.textContent).toBe(en.hud.fpsStopped)
+    expect(el?.textContent).not.toMatch(/FPS/)
+    act(() => useLocale.getState().setLang('de'))
+    rerender(<Hud />)
+    expect(document.querySelector('.fps-counter')?.textContent).toBe(de.hud.fpsStopped)
+    act(() => useLocale.getState().setLang('en'))
+    resetGpuHealth()
   })
 })
 
