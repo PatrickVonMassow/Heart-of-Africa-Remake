@@ -4019,3 +4019,10 @@ put it is the mistake this line exists to stop.
   Test: a picture check of the estuary on both backends; a pure test for the mouth taper if one is added.
   Source: agent finding via the findings carrier, 18.12.2026 17:58 UTC.
   Bundle: Wetter & Wasser.
+- [ ] 1679. Enrichments frame 1378-traveller-canoe reports its subject off the bottom edge while the canoe sits centred
+  MEASURED 19.12.2026 on WebGPU, full `enrichments` on feat/1671 6051c2028: the frame check failed with "its subject is not in the rendered picture: off the bottom edge of the frame", yet the stored picture shows the canoe and the kneeling traveller in the middle of the frame (and the journal from point 1635 open on the right). The declared world anchor (`getState().pos` read after boarding) and the drawn canoe disagree at the shutter. No open point owned the red.
+  Final state: the cause is measured — the anchor read versus the canoe's position at the shutter — and the frame contains its declared subject at the shutter on both backends.
+  Player impact: none directly; an unowned red blocks the bundle run and a misaimed shot can hide a picture defect.
+  Test: the enrichments section that shoots 1378-traveller-canoe on both backends.
+  Source: picture check of the red during point 1671, 19.12.2026.
+  Bundle: Siedlungsgeometrie.
