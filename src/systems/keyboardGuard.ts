@@ -65,6 +65,13 @@ export const GAME_KEY_CODES: readonly string[] = [
 ]
 
 /**
+ * Keys whose modifier chord stays the browser's although the game binds the
+ * plain key: Ctrl+Tab switches the browser tab and no keydown handler can take
+ * it, so the journal toggle stands down under a modifier instead (point 618).
+ */
+const BROWSER_TAB_CHORD_CODES: ReadonlySet<string> = new Set(['Tab'])
+
+/**
  * The codes whose modifier chord is taken from the browser. Prevention is for
  * keys the game acts on under Ctrl/Alt. Inventory digits require no modifiers,
  * debug months require Shift alone, and year keys ignore Ctrl/Alt/Meta. Thus
@@ -72,7 +79,7 @@ export const GAME_KEY_CODES: readonly string[] = [
  * which takes whole keys rather than chords.
  */
 export const PREVENTED_CHORD_CODES: readonly string[] = GAME_KEY_CODES.filter(
-  (c) => !CALENDAR_KEY_SET.has(c),
+  (c) => !CALENDAR_KEY_SET.has(c) && !BROWSER_TAB_CHORD_CODES.has(c),
 )
 
 const PREVENTED_CHORD_SET = new Set(PREVENTED_CHORD_CODES)
@@ -103,8 +110,9 @@ export function shouldLockKeyboard(state: { fullscreen: boolean; pointerLocked: 
  * Never inside a form control: the debug fields and the bug-report description
  * keep Ctrl+A/C/V.
  *
- * Meta is left alone — Cmd+W is as reserved as Ctrl+W and the key belongs to
- * the operating system, so nothing a page does reaches it.
+ * Meta is left alone: the Cmd chords belong to the browser and the operating
+ * system (Cmd+W/T/N are reserved; Cmd+G, Cmd+C, Cmd+M run their own command),
+ * so the game's handlers stand down under Meta instead (`onKeyPress`, point 618).
  */
 export function preventsBrowserChord(
   e: { code: string; ctrlKey: boolean; altKey: boolean },

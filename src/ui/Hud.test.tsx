@@ -1145,3 +1145,67 @@ describe('settlement cursor mode hint', () => {
     expect(container.querySelector('.cursor-mode-hint')).toBeNull()
   })
 })
+
+// Point 618: a chord the game leaves to the browser must not also run the
+// game's handler, or one press does two things and the game's half is silent.
+describe('modified keys leave the browser chord alone (point 618)', () => {
+  const press = (code: string, mods: Partial<KeyboardEventInit> = {}) =>
+    window.dispatchEvent(new KeyboardEvent('keydown', { code, cancelable: true, ...mods }))
+
+  it('Ctrl+Tab leaves the journal closed and the chord unprevented; plain Tab toggles', () => {
+    useGame.getState().setJournalOpen(false)
+    render(<Hud />)
+    for (const mods of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+      expect(press('Tab', mods)).toBe(true) // the browser keeps its chord
+      expect(useGame.getState().journalOpen).toBe(false)
+    }
+    expect(press('Tab')).toBe(false) // plain Tab's focus cycling is suppressed
+    expect(useGame.getState().journalOpen).toBe(true)
+    press('Tab')
+    expect(useGame.getState().journalOpen).toBe(false)
+  })
+
+  it('Cmd+M and Cmd+C leave map and camp untouched; the plain keys act', () => {
+    render(<Hud />)
+    useUi.setState({ mapOpen: false, dialog: null })
+    press('KeyM', { metaKey: true })
+    expect(useUi.getState().mapOpen).toBe(false)
+    press('KeyM')
+    expect(useUi.getState().mapOpen).toBe(true)
+    useUi.setState({ mapOpen: false })
+    const pitch = vi.fn()
+    const open = vi.fn()
+    useGame.setState({ pitchOrOpenCamp: pitch, openVillageCamp: open })
+    press('KeyC', { metaKey: true })
+    expect(pitch).not.toHaveBeenCalled()
+    expect(open).not.toHaveBeenCalled()
+    // Cmd+H and Cmd+P (hide app, print) leave the query toasts unspoken too.
+    useGame.getState().setToast(null)
+    press('KeyH', { metaKey: true })
+    press('KeyP', { metaKey: true })
+    expect(useGame.getState().toast).toBeNull()
+    press('KeyH')
+    expect(useGame.getState().toast).not.toBeNull()
+  })
+
+  // The year keys' opt-in hands Ctrl+NumpadAdd (zoom) and its kin back to the
+  // browser; each key is pinned in both directions, so removing it reds here.
+  it.each([
+    ['BracketRight', 1],
+    ['NumpadAdd', 1],
+    ['Slash', -1],
+    ['NumpadSubtract', -1],
+  ] as const)('%s steps the year plain and stands down under a modifier', (code, delta) => {
+    render(<Hud />)
+    const yearOf = () =>
+      new Date(Date.UTC(START_YEAR, 0, 1) + useGame.getState().day * 86400000).getUTCFullYear()
+    useGame.setState({ day: 400 }) // inside 1891, so both directions can move
+    const before = useGame.getState().day
+    for (const mods of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+      expect(press(code, mods)).toBe(true) // unprevented: the browser keeps it
+      expect(useGame.getState().day).toBe(before)
+    }
+    press(code)
+    expect(yearOf()).toBe(START_YEAR + 1 + delta)
+  })
+})
