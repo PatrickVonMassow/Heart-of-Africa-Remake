@@ -3951,3 +3951,10 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
   Test: a Vitest case for the summary/exit mapping of a halted run.
   Source: findings carrier, owner finding of 19.12.2026 during point 1522.
   Bundle: Testinfrastruktur.
+- [ ] 1683. enrichments toast-above-panels is red on main: the staged toast no longer overlaps the journal
+  MEASURED 19.12.2026 21:47 WebGPU, main 0e6e2d4c8, `npm test -- enrichments --section=toast-above-panels` (log local/verify-logs/2026-12-19T20-46-07-871-enrichments.log): 'the toast really overlaps the journal panel' and 'inside that overlap the toast is what the hit test finds' fail. Toast rect x 124-884, journal x 1008-1428 (overDialog true, backdrop true); the z-index check passes. Same red on feat/699 53d6cc940, so not caused by 699.
+  Final state: either the toast layout moved and the staging places it over the journal again, or the layout change is identified as a regression and fixed; the section is green on WebGPU.
+  Player impact: none known yet; open whether the toast position itself changed.
+  Test: the existing enrichments toast-above-panels section.
+  Source: findings carrier, agent finding of 19.12.2026 20:47 UTC.
+  Bundle: Testinfrastruktur.
