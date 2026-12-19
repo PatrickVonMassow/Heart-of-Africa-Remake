@@ -149,6 +149,7 @@ export const NON_RENDER_VERIFY = new Set([
   'sceneReady-core.mjs', // the scene-readiness verdict; frameSubject.mjs polls the page for it
   'sectionScope.mjs', // a TEXT audit of the suites' section blocks; it opens no page
   'sections.mjs', // WHICH block of a suite a --section run selects; the suite does the driving
+  'settingsAnimalCall.mjs', // reads the live report after settings.mjs waits for a wildlife frame
   'settingsGroundDetail.mjs', // reads the ground crop from the frame supplied by settings.mjs
   'settingsSceneLuma.mjs', // the interface-free scene crop; settings.mjs supplies the frame
   'settingsPipelineState.mjs', // read-only program evidence at the TRAA shutter

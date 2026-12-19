@@ -1868,15 +1868,6 @@ export const RED_CHARGES = [
       + 'point 1503. The charge dies with point 1503.',
   },
 
-  {
-    point: 1522,
-    suite: 'settings',
-    kind: 'check',
-    match: /^a nearby animal raises its proximity call\b/i,
-    why:
-      'MEASURED 15.11.2026 on WebGPU, main dcf4949c7 and d4be6047b: every proximity level reads 0; filed as point 1522 '
-      + 'before this run. The charge dies with point 1522.',
-  },
   ...[
     /^every ending resolves on a bank within the crossing deadline\b/i,
     /^the forced drive-off leaves parent and calf alive, both on a bank\b/i,
