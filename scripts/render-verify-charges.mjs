@@ -1958,4 +1958,13 @@ export const RED_CHARGES = [
       'RECORDED 17.12.2026 on WebGPU, feat/518 219107159: both frames report their subject outside the depth range and '
       + 'off the frame edge. The misaimed staging is point 1676\'s. The charge dies with it.',
   })),
+  {
+    point: 1635,
+    suite: 'enrichments',
+    kind: 'check',
+    match: /^frame 131 shows the burning fire/i,
+    why:
+      'MEASURED 07.12.2026 on main d65bb9e and again 19.12.2026 on feat/1671 0c9d549: in a whole-suite run the '
+      + 'journal left open by an earlier section covers the fire front. The leak is point 1635\'s. The charge dies with it.',
+  },
 ]
