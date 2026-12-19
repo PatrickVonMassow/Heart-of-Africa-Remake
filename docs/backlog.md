@@ -1889,3 +1889,14 @@ Remaining offenders (findings carrier, focus reconcile) are backlog candidates.
 - **Movement events mix the origin cell's terrain with the destination's coordinates** (18.12.2026, review pass 4 of the crocodile-habitat point): `move` in `src/state/store.ts` calls `tickHealth`/`tickEvents` with `here.type` (cell left) but `next.lat/lon` (cell entered), so the estuary predicate, wetland and waterfall checks read two different cells for one step. A step is far below the 0.25° estuary reach, so no player impact measured; re-open if a shoreline event misfires.
 
 - **detached-escape-drill `files.escaped` flips false under the serial fast gate** (19.12.2026, landing of the startup-freeze point on main bb348643e): `scripts/detached-escape-drill.test.mjs:845` expected `by.files.escaped` true and got false once in the serial unit gate; the file alone passed 59/59 two minutes later. Load-sensitive infrastructure timing, no player impact; re-open if it recurs.
+
+- **A landed point can leave no card for `board.mjs done`** (19.12.2026, after landing 1522): `attest` refused `erledigt-missing`, while `board.mjs now/promote/done 1522` all failed for lack of a queue or now-card; the Erledigt card was written by hand into `.batch-dashboard.html`. Infrastructure freeze: re-open if it recurs.
+
+- **Resume hook and commission-guard rank the queue differently** (19.12.2026 18:30): the SessionStart hook named 285 as the first open point, while `commission-guard` refused it as rank 91 of 94 (front: 699, 698, 694). The guard was followed; no player impact. Re-open if a resume is sent to a refused point again.
+
+## CI handoff and the gate verdict read differently (19.12.2026)
+The launcher handed over "run 50528020939 concluded RED" for feat/694. `gh run view` shows the
+run as success, because a `feat/**` run concludes green by design (point 513). Only the gate
+job's verdict lines carry `unit=failure`. A successor checking with `gh run view` reads
+"green" and thinks the handoff is wrong. The handoff could name the failing step from the
+gate verdict. No player impact; collected here.
