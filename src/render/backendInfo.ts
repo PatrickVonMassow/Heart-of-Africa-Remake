@@ -4,6 +4,8 @@
 // benchmark runner, which is lazily imported on purpose and must stay out of
 // the eager startup chunks.
 
+import { startQualityNeedsProbe } from '../config/startQuality'
+
 export interface BackendInfo {
   /** 'webgpu' or 'webgl2' — what the renderer ended up on, not what was asked. */
   backend: string
@@ -60,6 +62,6 @@ export function probeWebglRendererName(): string {
  *  adapter name is architecture-only. On a hybrid machine it may name a
  *  different GPU than WebGPU's, so the pick uses it to EXEMPT a discrete card,
  *  never to declare one weak (WEAK_ADAPTER_RULES `unless`). */
-export function startProbeName(info: BackendInfo, probe: () => string = probeWebglRendererName): string {
-  return info.backend === 'webgpu' ? probe() : ''
+export function startProbeName(info: BackendInfo, dpr: number, probe: () => string = probeWebglRendererName): string {
+  return info.backend === 'webgpu' && startQualityNeedsProbe(info.adapter, dpr) ? probe() : ''
 }

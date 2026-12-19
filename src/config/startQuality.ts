@@ -30,6 +30,12 @@ export function isWeakAdapter(adapter: string, dpr: number, rules = WEAK_ADAPTER
   })
 }
 
+/** Only adapters whose startup quality rule can use the second renderer name
+ * need to create a WebGL context beside WebGPU. */
+export function startQualityNeedsProbe(adapter: string, dpr: number): boolean {
+  return WEAK_ADAPTER_RULES.some((rule) => rule.readsProbe && isWeakAdapter(adapter, dpr, [rule]))
+}
+
 /** The level a first start without a URL-given or player-chosen level opens
  *  at: LOW on a weak adapter, MEDIUM (the ordinary default) otherwise. */
 export function startDetailLevelForAdapter(adapter: string, dpr: number, probed = ''): DetailLevel {
