@@ -1979,8 +1979,8 @@ function dodgedAim(
       // turned into a timeout rather than a visible swerve followed by safety.
       // COMMITTED ON FIRST ENGAGEMENT, not re-read per frame — see `dodgeSide`.
       if (c.dodgeSide === 0) {
-        const cross = (k.x - c.x) * dz - (k.z - c.z) * dx
-        c.dodgeSide = cross > 0 ? -1 : 1
+        const catcherAcross = (k.x - c.x) * px + (k.z - c.z) * pz
+        c.dodgeSide = catcherAcross > 0 ? -1 : 1
       }
       const arrivalTaper = Math.max(
         0,
