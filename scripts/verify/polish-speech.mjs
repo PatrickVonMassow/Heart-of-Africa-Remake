@@ -835,7 +835,14 @@ if (section('speech-owner')) {
     if (atShutter?.ok) shot = atShutter
     await page.evaluate(() => window.__speech?.clear())
   }
-  const brief = (a) => `${a.pair.a}/${a.pair.b}@${a.pair.back}m ${a.at}: sight ${a.view?.sight?.map((r) => (r == null ? 'sky' : r.toFixed(2))).join('/')} tails ${a.view?.tails} recede ${a.view?.recede}`
+  const coords = (point) => point ? `${point.x.toFixed(1)},${point.y.toFixed(1)}` : 'missing'
+  const brief = ({ pair, at, view }) => {
+    const sight = view?.sight?.map((r) => (r == null ? 'sky' : r.toFixed(2))).join('/')
+    const notes = [view?.older, view?.newer].map((note, i) =>
+      `tip ${coords(note?.tip)} anchor ${coords(note?.anchor)} crown ${coords(view?.crowns?.[i])}`,
+    )
+    return `${pair.a}/${pair.b}@${pair.back}m ${at}: sight ${sight} tails ${view?.tails} recede ${view?.recede} [${notes.join(' / ')}]`
+  }
   check(
     'two close speakers are shot unobstructed, each tail on its own speaker’s anchor, the older note receded and neither targeted (point 1238)',
     !!shot,
