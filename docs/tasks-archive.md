@@ -51862,3 +51862,11 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   directions, so removing an opt-in reds the suite.
   Criticality: medium — it takes no session down the way Ctrl+W did, but every instance is
   a silent state change the player did not ask for and cannot see the cause of.
+
+- [x] 1522. Settings suite: animal proximity call stays silent and ?quality=HIGH never builds the scene
+  Measured 15.11.2026 on a quiet machine, WebGPU, identically on main dcf4949c7 and feat/357 6a1071735: `npm test -- settings --section=animal-calls` fails "a nearby animal raises its proximity call" with every level 0 ({"started":true,"baseline":0,"near":0,"prox":0,...}); `--section=quality-url` fails "?quality=HIGH opens at high on the first frame" because the scene reports triangles 0 / built false after 120 s, although level and shadows read high.
+  Player impact: a nearby animal may make no sound; a session opened with ?quality=HIGH may never show its world.
+  Final state: both sections pass on WebGPU on main; if either is a test-harness fault rather than a product defect, the check is repaired and the cause recorded.
+  Test: the two named settings sections green on WebGPU, plus a Vitest case for the cause if it lies in browserless code.
+  Source: classification of the settings reds of the 357 session, 15.11.2026.
+  Bundle: unbundled.
