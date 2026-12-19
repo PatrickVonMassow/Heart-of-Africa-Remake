@@ -12261,6 +12261,58 @@ if (section('ctrl-actor-labels')) {
   // The shot is BRACKETED between two windows judged as one series — a sample
   // that closed before the capture would certify a picture it never measured
   // (the Sol-review gap, 17.08.).
+  // The streamed herd can wander clear of the world text before the shutter.
+  // Place a real giraffe on land with its natural label anchor in the crater's
+  // label, and keep it there through both windows. The placement under test
+  // must separate the boxes without relying on the animal walking away.
+  const collision = await page.evaluate(async () => {
+    const { NATURAL_SITES } = await import('/src/world/data/landmarks.ts')
+    const { latLonToWorld, worldToLatLon } = await import('/src/world/geo.ts')
+    const { sampleTerrain } = await import('/src/world/terrain.ts')
+    const { labelRise } = await import('/src/scenes/travel/wildlifeActorSource.ts')
+    const crater = NATURAL_SITES.find(({ id }) => id === 'ngorongoro')
+    const origin = latLonToWorld(crater.lat, crater.lon)
+    const seed = window.__game.getState().seed
+    const landmark = window.__camera.ndc(origin.x, origin.z, Math.max(0.5, sampleTerrain(crater.lat, crater.lon, seed).height) + 1)
+    const targetX = (landmark.x + 1) * innerWidth / 2 + 120
+    const targetY = (1 - landmark.y) * innerHeight / 2 - 20
+    const scale = 1
+    let best = null
+    for (let dx = -2; dx <= 2; dx += 0.1) {
+      for (let dz = -2; dz <= 2; dz += 0.1) {
+        const x = origin.x + dx
+        const z = origin.z + dz
+        const { lat, lon } = worldToLatLon(x, z)
+        const terrain = sampleTerrain(lat, lon, seed)
+        if (terrain.type === 'water' || terrain.type === 'ocean') continue
+        const y = Math.max(0.02, terrain.height)
+        const anchor = window.__camera.ndc(x, z, y + labelRise('giraffe', scale))
+        if (anchor.z >= 1) continue
+        const error = Math.hypot((anchor.x + 1) * innerWidth / 2 - targetX, (1 - anchor.y) * innerHeight / 2 - targetY)
+        if (!best || error < best.error) best = { x, y, z, error }
+      }
+    }
+    if (!best || best.error > 8) return best
+    const { x, y, z } = best
+    const herd = window.__wildlife.herdsRef.current.giraffe
+    const giraffe = { x, y, z, rot: 1, scale, phase: 0.3 }
+    herd.unshift(giraffe)
+    let handle
+    const hold = () => {
+      Object.assign(giraffe, { x, y, z })
+      handle = requestAnimationFrame(hold)
+    }
+    hold()
+    window.__stopLabelCollisionStaging = () => {
+      cancelAnimationFrame(handle)
+      const index = herd.indexOf(giraffe)
+      if (index >= 0) herd.splice(index, 1)
+      delete window.__stopLabelCollisionStaging
+    }
+    return best
+  })
+  check('a giraffe is staged at the crater label (point 699)', collision?.error <= 8, JSON.stringify(collision))
+  await frames(12)
   const overlapsPre = await sampleLabelFusion(page, 45)
 
   await shot('147-ctrl-actor-labels', {
@@ -12269,6 +12321,7 @@ if (section('ctrl-actor-labels')) {
   })
 
   const overlapsPost = await sampleLabelFusion(page, 45)
+  await page.evaluate(() => window.__stopLabelCollisionStaging?.())
   // minLabels 1: a lone animal is a legitimate savanna (its presence bar is the
   // 'holding Ctrl names the animals' check above); the village twin demands 2.
   const overlapVerdict = judgeLabelFusion(mergeFusionReadings(overlapsPre, overlapsPost), { minLabels: 1, minWorldLabels: 1 })
