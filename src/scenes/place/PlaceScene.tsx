@@ -729,6 +729,7 @@ function Chief({
       // from the front, and one description of it cannot drift from the other.
       win.__chief = {
         phase: step.walk.phase,
+        stayStartedAt: step.walk.phase === 'at-drummer' ? step.walk.at : null,
         progress: step.walk.progress,
         r: CHIEF_BODY_RADIUS,
         x: px,

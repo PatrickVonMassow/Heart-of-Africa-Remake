@@ -31,12 +31,15 @@ const browser = await launchVerifyBrowser().catch((error) => {
 // The video preserves short contacts, words and consequences between shutters.
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, recordVideo: { dir: `${out}${prefix}video/`, size: { width: 1440, height: 900 } } })
 let riverLeg = null
-const d = communicationDriver(page, { onTravelProgress: async (position) => {
-  if (!riverLeg || !routeFrameProgress(riverLeg, position)) return
-  const at = await d.read(async (p) => (await import('/src/world/geo.ts')).worldToLatLon(p.x, p.z), position)
-  await frame(`${riverLeg.prefix}-river-${riverLeg.frames - 1}`, { world: at, label: 'the river leg at a new travelled station', settle: false })
-  await event('river-frame-station', { prefix: riverLeg.prefix, position, travelled: riverLeg.distance })
-} })
+const d = communicationDriver(page, {
+  onTravelProgress: async (position) => {
+    if (!riverLeg || !routeFrameProgress(riverLeg, position)) return
+    const at = await d.read(async (p) => (await import('/src/world/geo.ts')).worldToLatLon(p.x, p.z), position)
+    await frame(`${riverLeg.prefix}-river-${riverLeg.frames - 1}`, { world: at, label: 'the river leg at a new travelled station', settle: false })
+    await event('river-frame-station', { prefix: riverLeg.prefix, position, travelled: riverLeg.distance })
+  },
+  onWaitTimeout: (context) => event('wait-timeout', context),
+})
 // `beforeCapture` checks a live action at the shutter itself, not after the write.
 const shutter = (name, decl, beforeCapture) => captureFrame(page, out, name, decl, { beforeCapture })
 const pendingAudio = new Map()
@@ -256,6 +259,7 @@ async function prompt(kind) {
   })
 }
 async function chief(prefix = '05') {
+  d.resetChiefArrival()
   await d.close()
   const hut = await d.read(() => window.__placeLayout.interactives.find((i) => i.type === 'chief'))
   if (await d.read(() => window.__chief?.phase !== 'at-drummer')) {
@@ -281,7 +285,7 @@ async function chief(prefix = '05') {
     { sceneReady: false })
   }
   const drummer = await d.read(() => ({ x: window.__placeSpots.drummer[0], z: window.__placeSpots.drummer[1] }))
-  await d.wait(() => window.__chief?.phase === 'at-drummer')
+  await d.waitForChiefArrival()
   // The market door stands 2.84 m from the drum, so on its side the nearer door
   // can win the key, and the chief beside the drummer can block a spot: step up
   // closer until the key asks for his message, as a player would.
@@ -323,8 +327,10 @@ async function message(which, trigger, point) {
   // the shutter's readiness wait cannot consume the performance.
   const ready = await waitForSceneReady(page, { mode: 'drawn' })
   assert(!ready.timedOut, `Scene not drawn before the ${which} performance: ${ready.reason}`)
+  if (which === 'answer') await event('before-give', await d.chiefContext())
   await trigger()
-  await d.wait((which) => window.__ui.getState().drumPerformance?.plan.message === which, which, 15000)
+  await d.waitWithChiefContext(`${which} drum performance starts`,
+    (which) => window.__ui.getState().drumPerformance?.plan.message === which, which, 15000)
   const performance = await d.read(() => window.__ui.getState().drumPerformance)
   const { plan, startedAt } = performance
   check(`${which} plan has ${count} strikes`, plan.strikes.length === count)
