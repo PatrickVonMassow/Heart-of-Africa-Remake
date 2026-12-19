@@ -1967,4 +1967,13 @@ export const RED_CHARGES = [
       'MEASURED 07.12.2026 on main d65bb9e and again 19.12.2026 on feat/1671 0c9d549: in a whole-suite run the '
       + 'journal left open by an earlier section covers the fire front. The leak is point 1635\'s. The charge dies with it.',
   },
+  {
+    point: 1679,
+    suite: 'enrichments',
+    kind: 'check',
+    match: /^frame 1378-traveller-canoe$/i,
+    why:
+      'MEASURED 19.12.2026 on WebGPU, feat/1671 6051c2028: the shutter reports the subject off the bottom edge while the '
+      + 'stored picture shows the canoe centred. The misaimed anchor is point 1679\'s. The charge dies with it.',
+  },
 ]
