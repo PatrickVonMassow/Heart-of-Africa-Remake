@@ -16,6 +16,8 @@ import {
   buildStoneCity,
   buildRockChurches,
   buildCoastalRuins,
+  KILWA_SPRING,
+  KILWA_ARCH_RADIUS,
   buildStelae,
   AKSUM_EZANA_HEIGHT,
   AKSUM_MINOR_HEIGHTS,
@@ -74,6 +76,25 @@ describe('landmark builders', () => {
       expect(Math.max(b.max.x - b.min.x, b.max.z - b.min.z), name).toBeLessThan(6)
       geo.dispose()
     }
+  })
+
+  it('Kilwa: the arcade rises in a round arch above its springing, no flat lintel', () => {
+    const geo = buildCoastalRuins()
+    const pos = geo.attributes.position
+    // Vertices above the pier tops belong to the arches only.
+    let top = 0
+    let curved = 0
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i)
+      if (y <= KILWA_SPRING + 0.05) continue
+      top = Math.max(top, y)
+      if (Math.abs(pos.getZ(i) + 1.0) < 0.2) curved++
+    }
+    // The surviving west arch passes its crown, so the silhouette reaches the
+    // full arch height, not a lintel's thickness above the piers.
+    expect(top).toBeGreaterThan(KILWA_SPRING + KILWA_ARCH_RADIUS)
+    expect(curved).toBeGreaterThan(20)
+    geo.dispose()
   })
 
   it('Giza: three flat-sided great pyramids with the Sphinx, Khufu tallest', () => {
