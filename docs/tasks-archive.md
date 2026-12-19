@@ -51747,3 +51747,10 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   Tests: Vitest for a movement/route fix; the existing Playwright step.
   Bundle: Testinfrastruktur.
   Criticality: medium - possibly a player stuck on water; until measured, a false red costs a full LARGE.
+
+- [x] 1671. The Kilwa Great Mosque landmark shows a straight lintel instead of its coral-stone vaulting
+  `src/render/landmarks.ts` draws the Kilwa ruin as a lone straight span; the Great Mosque of Kilwa Kisiwani is a coral-masonry building with domes and vaults (UNESCO World Heritage List 144), ruined by 1890.
+  Final state: the landmark shows a broken coral-masonry arch/vault silhouette instead of the lintel, kept conservative where the 1890 roof state is not evidenced.
+  Verifiable: picture check of the landmark on both backends; existing landmark geometry tests stay green.
+  Source: point 205 audit, 16.12.2026.
+  Bundle: Siedlungsgeometrie.

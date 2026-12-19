@@ -88,13 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1671. The Kilwa Great Mosque landmark shows a straight lintel instead of its coral-stone vaulting
-  `src/render/landmarks.ts` draws the Kilwa ruin as a lone straight span; the Great Mosque of Kilwa Kisiwani is a coral-masonry building with domes and vaults (UNESCO World Heritage List 144), ruined by 1890.
-  Final state: the landmark shows a broken coral-masonry arch/vault silhouette instead of the lintel, kept conservative where the 1890 roof state is not evidenced.
-  Verifiable: picture check of the landmark on both backends; existing landmark geometry tests stay green.
-  Source: point 205 audit, 16.12.2026.
-  Bundle: Siedlungsgeometrie.
-
 - [ ] 1497. LOW geometry lever for the travel terrain (split from point 310, 10.11.2026)
   Source: point 310's cloud author (handover 799bbdd, 10.11.2026) named every travel system for F8
   and recomputed the constant unnamed 425,118-triangle group at LOW (docs/bench/310-projection.md):
