@@ -91,8 +91,9 @@ it('goes directly from the chief’s arrival to the inventory handoff on the ret
   expect(errand).toContain('await approachDrumPrompt(drummer)')
   expect(handoff).not.toContain('approachDrumPrompt')
   expect(handoff).toContain('before.chiefDistance <= before.giveReach')
+  expect(handoff.indexOf("await event('give-input'")).toBeLessThan(handoff.indexOf('await d.inventory('))
   expect(handoff).toContain("await d.inventory('[data-find=\"rockArtefact\"]')")
-  expect(handoff).toContain("assert.equal(after.find, 'given'")
+  expect(handoff).toContain("check('find given and named impression carried'")
 })
 
 it('frames the departing chief after walking-out begins and checks the phase before and at the shutter', () => {

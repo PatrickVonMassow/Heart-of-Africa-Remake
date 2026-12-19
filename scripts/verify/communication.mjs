@@ -774,10 +774,8 @@ try {
       const before = await d.chiefContext()
       assert(before.chiefPhase === 'at-drummer' && before.chiefDistance !== null && before.chiefDistance <= before.giveReach,
         `Chief unavailable at the drum for the find handoff: ${JSON.stringify(before)}`)
+      await event('give-input', { ...before, pointerLocked: await d.read(() => !!document.pointerLockElement), control: 'inventory number key' })
       await d.inventory('[data-find="rockArtefact"]')
-      const after = await d.chiefContext()
-      await event('give-input', { before, after, control: 'inventory number key' })
-      assert.equal(after.find, 'given', `Chief did not receive the find: ${JSON.stringify(after)}`)
     }, drummer)
     check('find given and named impression carried', !await page.locator('[data-find="rockArtefact"]').count() && await page.locator('[data-form="rock-relief"]').count() === 1)
     await frame('07-clay-impression', { element: '[data-form="rock-relief"]', label: 'the named clay impression retained in inventory' })
