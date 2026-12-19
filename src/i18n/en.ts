@@ -236,6 +236,7 @@ export const en: Strings = {
     rendererUnavailable: 'Graphics notice: this device or browser offers neither WebGPU nor WebGL 2 — the game world cannot be drawn.',
     deviceLost: 'Graphics notice: the graphics device was lost and the picture has stopped. Reload the page to continue from your last port checkpoint; if it keeps happening, choose a lower graphics level.',
     fps: (fps) => `${fps} FPS`,
+    fpsStopped: 'Drawing stopped',
     healthBar: 'Health',
     movementPenalty: {
       jungle: 'Slowed by dense jungle — a machete in the pack would clear the way faster.',

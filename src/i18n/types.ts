@@ -158,6 +158,8 @@ export interface Strings {
     deviceLost: string
     /** Frame counter label, e.g. "62 FPS". */
     fps(fps: number): string
+    /** FPS counter while the GPU device is lost: nothing is drawn any more. */
+    fpsStopped: string
     /** Label/tooltip for the bottom-left health bar (design.md §17.1). */
     healthBar: string
     /** Reason shown while a terrain slowdown is active (design.md §11). */

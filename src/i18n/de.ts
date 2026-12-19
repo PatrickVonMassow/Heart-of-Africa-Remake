@@ -235,6 +235,7 @@ export const de: Strings = {
     rendererUnavailable: 'Grafik-Hinweis: Dieses Gerät oder dieser Browser bietet weder WebGPU noch WebGL 2 – die Spielwelt kann nicht gezeichnet werden.',
     deviceLost: 'Grafik-Hinweis: Das Grafikgerät ist ausgefallen, das Bild steht still. Die Seite neu laden, um vom letzten Hafen-Spielstand weiterzuspielen; tritt es wiederholt auf, eine niedrigere Grafikstufe wählen.',
     fps: (fps) => `${fps} FPS`,
+    fpsStopped: 'Bild angehalten',
     healthBar: 'Gesundheit',
     movementPenalty: {
       jungle: 'Der dichte Dschungel bremst – mit einer Machete im Gepäck geht es schneller voran.',

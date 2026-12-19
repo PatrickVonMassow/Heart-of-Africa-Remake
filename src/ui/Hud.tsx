@@ -329,9 +329,12 @@ function Toast() {
 function FpsCounter() {
   const t = useStrings()
   const visible = useUi((s) => s.fpsVisible)
+  // Set by gpuHealth.recordDeviceLost: three's render() returns early from then
+  // on, so the rAF rate would label a dead picture as smooth.
+  const lost = useUi((s) => s.deviceLost)
   const [fps, setFps] = useState(0)
   useEffect(() => {
-    if (!visible) return
+    if (!visible || lost) return
     let frames = 0
     let last = performance.now()
     let raf = requestAnimationFrame(function loop(now) {
@@ -344,8 +347,9 @@ function FpsCounter() {
       raf = requestAnimationFrame(loop)
     })
     return () => cancelAnimationFrame(raf)
-  }, [visible])
+  }, [visible, lost])
   if (!visible) return null
+  if (lost) return <div className="fps-counter fps-counter-stopped">{t.hud.fpsStopped}</div>
   return <div className="fps-counter">{t.hud.fps(fps)}</div>
 }
 
