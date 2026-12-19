@@ -16,7 +16,7 @@
 
 import { usePlaceFrame } from '../../systems/placeFrame'
 import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
-import { useThree } from '@react-three/fiber'
+import { addAfterEffect, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import * as THREE from 'three/webgpu'
 import { useGame } from '../../state/store'
@@ -30,6 +30,7 @@ import {
 } from '../../communication/speechLabel'
 import { labelPresentation } from '../../communication/speechTarget'
 import { speechBubbleScale } from '../../communication/speechBubbleScale'
+import { fitSpeechCard } from '../../communication/speechViewport'
 import { balance } from '../../config/balance'
 import { SpeechLabelCard } from '../../ui/SpeechLabelCard'
 import { ANCHOR_HEAD_RADIUS } from '../actorLabelSource'
@@ -141,6 +142,41 @@ function SpeechLabelView({
   const vocabulary = useGame((s) => s.vocabulary)
   const conceptLabels = useUi((s) => s.speechConceptLabels)
 
+
+  // The card can slide against the viewport edge while the SVG tip stays
+  // on the speaker. Read the actual projected scale, including the recede
+  // transition, after drei and the HUD have positioned their wrappers.
+  useEffect(() => {
+    let previousX = 0
+    let previousY = 0
+    return addAfterEffect(() => {
+      const body = sizer.current?.querySelector<HTMLElement>('.speech-label')
+      const tail = sizer.current?.querySelector<SVGSVGElement>('.speech-tail')
+      const path = tail?.querySelector('path')
+      if (!body || !tail || !path) return
+      const rect = body.getBoundingClientRect()
+      const tailRect = tail.getBoundingClientRect()
+      const { width, height } = tail.viewBox.baseVal
+      const scale = tailRect.width / width
+      if (!(scale > 0)) return
+      const fit = fitSpeechCard({
+        left: rect.left - previousX * scale,
+        right: rect.right - previousX * scale,
+        top: rect.top - previousY * scale,
+        bottom: rect.bottom - previousY * scale,
+      }, tailRect, { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }, width, height)
+      const x = Math.round(fit.x * 100) / 100
+      const y = Math.round(fit.y * 100) / 100
+      if (x !== previousX || y !== previousY) {
+        body.style.translate = `${x}px ${y}px`
+        previousX = x
+        previousY = y
+      }
+      const base = Math.round(fit.baseX * 100) / 100
+      const outline = `M${base} ${fit.baseY} L${width / 2} ${height} L${base + width} ${fit.baseY}`
+      if (path.getAttribute('d') !== outline) path.setAttribute('d', outline)
+    })
+  }, [])
 
   return (
     <group ref={group}>
