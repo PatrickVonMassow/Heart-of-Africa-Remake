@@ -55,7 +55,7 @@ describe('the children`s bank round can reach its own stage (work-order 687)', (
     })
   }
 
-  it('walks round a traveller planted in the running lane, never through him', () => {
+  it('walks round a traveller planted in the running lane, never through him', async () => {
     const [placeId, seed] = RIVER_VILLAGES[0]
     const v = village(placeId, seed)
     const stage = v.stage!
@@ -69,9 +69,11 @@ describe('the children`s bank round can reach its own stage (work-order 687)', (
     const owed = bodies + BANK_CFG.strangerBerth
     let minGap = Infinity
     const dt = 1 / 60
+    let steps = 0
     for (let t = 0; t < 200; t += dt) {
       frame(v, dt)
       for (const c of v.children) minGap = Math.min(minGap, Math.hypot(c.x - him.x, c.z - him.z))
+      if (++steps % 1200 === 0) await new Promise((resolve) => setTimeout(resolve, 0))
     }
     // A run happened with him standing in it, rather than the round halting.
     expect(v.bank!.runs).toBeGreaterThan(0)
@@ -79,7 +81,8 @@ describe('the children`s bank round can reach its own stage (work-order 687)', (
     // the children owe the stranger was kept as well.
     expect(minGap).toBeGreaterThanOrEqual(bodies)
     expect(minGap).toBeGreaterThanOrEqual(owed)
-  })
+    // The full separation trace took 22.4 s alongside the regression workers.
+  }, 60_000)
 
   it('carries a child past the mid-stretch spectator soon after a visit opens', () => {
     // At shipped settings the first pass took 8.80, 8.80, 8.75, 8.90, 8.88,
