@@ -424,8 +424,12 @@ export function buildRockChurches(): THREE.BufferGeometry {
   return merge(parts)
 }
 
-/** Kilwa: broken arches and standing columns of differing heights on a low
- *  platform, pale coral-stone. */
+/** Springing height and radius of the Kilwa arcade's round arches. */
+export const KILWA_SPRING = 1.4
+export const KILWA_ARCH_RADIUS = 0.5
+
+/** Kilwa: the Great Mosque's broken coral-stone arcade and standing columns
+ *  of differing heights on a low platform, pale coral-stone. */
 export function buildCoastalRuins(): THREE.BufferGeometry {
   const rand = mulberry32(4500)
   const parts: THREE.BufferGeometry[] = []
@@ -445,16 +449,31 @@ export function buildCoastalRuins(): THREE.BufferGeometry {
     c.translate(x, 0.3 + h / 2, z)
     parts.push(tint(c, '#d3c9a8', 0.07, 4510 + i))
   })
-  // A broken arch: two pillars bridged by a sagging, broken lintel.
-  for (const sx of [-0.5, 0.5]) {
-    const p = new THREE.BoxGeometry(0.22, 1.1, 0.22)
-    p.translate(sx, 0.3 + 0.55, -1.0)
-    parts.push(tint(p, '#cabf9e', 0.06, 4520 + (sx > 0 ? 1 : 0)))
-  }
-  const lintel = new THREE.BoxGeometry(1.0, 0.24, 0.24)
-  lintel.rotateZ(0.12) // sagging, broken
-  lintel.translate(-0.1, 0.3 + 1.15, -1.0)
-  parts.push(tint(lintel, '#cabf9e', 0.06, 4522))
+  // The Great Mosque's coral-masonry arcade (UNESCO WHL 144): three piers
+  // carrying two bays of round arches, ruined by 1890. The west bay keeps
+  // most of its arch, broken off short of the far pier; the east bay is down
+  // to its two springers. Conservative: no roof or dome is restored, since the
+  // 1890 roof state is not evidenced.
+  const pierX = [-0.5, 0.5, 1.5]
+  pierX.forEach((x, i) => {
+    const p = new THREE.BoxGeometry(0.22, KILWA_SPRING - 0.3, 0.22)
+    p.translate(x, 0.3 + (KILWA_SPRING - 0.3) / 2, -1.0)
+    parts.push(tint(p, '#cabf9e', 0.06, 4520 + i))
+  })
+  // Arc segments [bay centre x, from, to], angles in radians on a half-circle over each bay
+  // (0 = east springer, PI = west springer).
+  const segments: Array<[number, number, number]> = [
+    [0, 0, 0.72 * Math.PI], // west bay: rises from the middle pier, breaks past the crown
+    [0, 0.9 * Math.PI, Math.PI], // west bay: stub on the west pier
+    [1.0, 0, 0.2 * Math.PI], // east bay: springer on the east pier
+    [1.0, 0.82 * Math.PI, Math.PI], // east bay: springer on the middle pier
+  ]
+  segments.forEach(([cx, from, to], i) => {
+    const arc = new THREE.TorusGeometry(KILWA_ARCH_RADIUS, 0.1, 4, 10, to - from)
+    arc.rotateZ(from)
+    arc.translate(cx, KILWA_SPRING, -1.0)
+    parts.push(tint(arc, '#cdc2a1', 0.06, 4530 + i))
+  })
   return merge(parts)
 }
 
