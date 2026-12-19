@@ -3928,3 +3928,10 @@ put it is the mistake this line exists to stop.
   Test: `enrichments --section=low-preset-levers` on WebGPU without the console error; WebGL 2 stays clean.
   Source: section run during point 1500, 19.12.2026.
   Bundle: Steuerung & Performance.
+- [ ] 1682. A HALTED verify run exits 0 through `npm test` and prints "failing: none"
+  MEASURED 19.12.2026 on feat/1522 a91c6ac7f: `VERIFY_GL=webgl npm test -- settings --section=animal-calls` halted on the quiet-machine check (the log ends "HALTED — not run (exit 4)", logs local/verify-logs/2026-12-19T16-38-58-658-settings.log and 16-39-19-527), yet the command returned exit 0 and its summary printed "failing: none" with frames 0/3. A `&&` chain or a reader of the summary takes it for green.
+  Final state: a halted run exits non-zero through `npm test` and its summary names it HALTED, not "failing: none".
+  Player impact: none directly; a possible false approval of an untested change.
+  Test: a Vitest case for the summary/exit mapping of a halted run.
+  Source: findings carrier, owner finding of 19.12.2026 during point 1522.
+  Bundle: Testinfrastruktur.
