@@ -479,10 +479,23 @@
       "why": "harness-only frame aim with no player impact; its red is already charged, so it waits behind game points",
       "origin": "machine",
       "place": "last"
+    },
+    "1680": {
+      "at": "2026-12-19T10:15:35.436Z",
+      "why": "a re-check of a landed point; it waits behind 1500 and joins the Siedlungsgeometrie bundle run",
+      "origin": "machine",
+      "place": "last"
     }
   },
+  "boundary": {
+    "at": "2026-08-21T00:55:14.962Z",
+    "points": [
+      733
+    ],
+    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
+  },
   "settled": {
-    "at": "2026-12-19T09:22:40.909Z",
+    "at": "2026-12-19T10:15:35.441Z",
     "points": [
       184,
       200,
@@ -579,14 +592,8 @@
       1675,
       1676,
       1677,
-      1679
+      1679,
+      1680
     ]
-  },
-  "boundary": {
-    "at": "2026-08-21T00:55:14.962Z",
-    "points": [
-      733
-    ],
-    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   }
 }
