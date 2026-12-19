@@ -136,6 +136,7 @@ export function mergeFusionReadings(a, b) {
     worstPair: deeper.worstPair,
     labelsMin: Math.min(a.labelsMin, b.labelsMin),
     labelsMax: Math.max(a.labelsMax, b.labelsMax),
+    worldLabelsMin: Math.min(a.worldLabelsMin, b.worldLabelsMin),
   }
 }
 
@@ -163,7 +164,7 @@ export function mergeFusionReadings(a, b) {
  */
 export function judgeLabelFusion(
   reading,
-  { tolerance = FUSE_TOLERANCE, hard = FUSE_HARD, maxShare = FUSE_MAX_SHARE, minLabels = 2 } = {},
+  { tolerance = FUSE_TOLERANCE, hard = FUSE_HARD, maxShare = FUSE_MAX_SHARE, minLabels = 2, minWorldLabels = 0 } = {},
 ) {
   if (!reading || reading.samples <= 0) {
     const cause = reading?.missing
@@ -190,6 +191,9 @@ export function judgeLabelFusion(
         `(peak ${labelsMax}) — under the ${floor}-label floor, nothing proven`,
     }
   }
+  if (minWorldLabels > 0 && !(reading.worldLabelsMin >= minWorldLabels)) {
+    return { ok: false, detail: `the world labels did not hold: ${reading.worldLabelsMin} in the thinnest frame (need ${minWorldLabels})` }
+  }
   const allowed = Math.floor(samples * maxShare)
   const standing = fusedFrames > allowed
   // THE DEPTH READS THE SAME CUSHION AS THE COUNT (point 1067): the unreadable
@@ -206,4 +210,68 @@ export function judgeLabelFusion(
     `, ${labelsMin}–${labelsMax} labels across the sample` +
     (deep ? ` — the unreadable overlap STANDS` : '')
   return { ok, detail }
+}
+
+export function sampleLabelFusion(page, samples) {
+  return page.evaluate(readLabelFusion, { samples, tolerance: FUSE_TOLERANCE, hard: FUSE_HARD })
+}
+
+// Runs in the page. Measure the border boxes as drawn, including the distance
+// scaling of the standing map labels. Keep the actor floor independent so map
+// labels cannot turn a missing Ctrl layer into a green sample.
+export function readLabelFusion({ samples, tolerance, hard }) {
+  return new Promise((resolve) => {
+    let sampled = 0
+    let fusedFrames = 0
+    let deepFrames = 0
+    let worstDepth = 0
+    let worstPair = null
+    let labelsMin = Infinity
+    let labelsMax = 0
+    let worldLabelsMin = Infinity
+    const read = () => {
+      const boxes = []
+      let actors = 0
+      for (const el of document.querySelectorAll('.projected-label .map-label')) {
+        const { left, right, top, bottom } = el.getBoundingClientRect()
+        const box = {
+          left: Math.max(0, left),
+          right: Math.min(innerWidth, right),
+          top: Math.max(0, top),
+          bottom: Math.min(innerHeight, bottom),
+          text: (el.textContent ?? '').trim(),
+        }
+        if (box.left >= box.right || box.top >= box.bottom || getComputedStyle(el).visibility === 'hidden') continue
+        boxes.push(box)
+        if (el.classList.contains('actor-label')) actors++
+      }
+      labelsMin = Math.min(labelsMin, actors)
+      labelsMax = Math.max(labelsMax, actors)
+      worldLabelsMin = Math.min(worldLabelsMin, boxes.length - actors)
+      let frameDepth = 0
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i]
+          const b = boxes[j]
+          const across = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+          const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+          const depth = Math.min(across, down)
+          if (depth <= tolerance) continue
+          frameDepth = Math.max(frameDepth, depth)
+          if (depth > worstDepth) {
+            worstDepth = depth
+            worstPair = `"${a.text}"×"${b.text}" ${across.toFixed(0)}×${down.toFixed(0)} px`
+          }
+        }
+      }
+      if (frameDepth > tolerance) fusedFrames++
+      if (frameDepth >= hard) deepFrames++
+      if (++sampled >= samples) {
+        resolve({ samples: sampled, fusedFrames, deepFrames, worstDepth, worstPair, labelsMin, labelsMax, worldLabelsMin })
+        return
+      }
+      requestAnimationFrame(read)
+    }
+    requestAnimationFrame(read)
+  })
 }

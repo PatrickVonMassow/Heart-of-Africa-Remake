@@ -7,7 +7,7 @@
 import { waitForStable, waitForSceneBuilt } from './_browser.mjs'
 import { captureFrame } from './frameSubject.mjs'
 import { frameSpeakingDrums } from './drumFrame.mjs'
-import { FUSE_CROWD_SHARE, FUSE_HARD, FUSE_TOLERANCE, judgeLabelFusion, mergeFusionReadings } from './labelFusion.mjs'
+import { FUSE_CROWD_SHARE, judgeLabelFusion, mergeFusionReadings, sampleLabelFusion } from './labelFusion.mjs'
 import { OUT, section, check, page, frame, nextFrames, stepUntil, goToPlace, finishPolishSuite, awaitPlaceDrawn } from './_polish.mjs'
 // --- The hypothesis over the speaker's head (design.md §13.4, point 485) ------
 // The lifetime and the note binding are pinned in the Vitest layer. What only a
@@ -1859,65 +1859,14 @@ if (section('ctrl-actor-labels')) {
   // The shutter is BRACKETED: one window before the frame, one after, judged as
   // one series — a sample that closed before the capture would certify a
   // picture it never measured (the Sol-review gap, 17.08.).
-  const sampleFusion = (windowFrames) => page.evaluate(
-    ({ TOLERANCE, HARD, SAMPLES }) =>
-      new Promise((res) => {
-        let sampled = 0
-        let fusedFrames = 0
-        // The frames whose deepest pair reached the unreadable bar. The depth is
-        // judged on how many frames HOLD it, not on the single worst one it ever
-        // reached (point 1067), so the count has to be carried out of the page.
-        let deepFrames = 0
-        let worstDepth = 0
-        let worstPair = null
-        let labelsMin = Infinity
-        let labelsMax = 0
-        const read = () => {
-          const boxes = [...document.querySelectorAll('.actor-label')]
-            .map((el) => {
-              const r = el.getBoundingClientRect()
-              return { text: (el.textContent ?? '').trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom }
-            })
-            .filter((b) => b.right > b.left && b.bottom > b.top)
-          labelsMin = Math.min(labelsMin, boxes.length)
-          labelsMax = Math.max(labelsMax, boxes.length)
-          let fusedHere = false
-          let deepHere = false
-          for (let i = 0; i < boxes.length; i++) {
-            for (let j = i + 1; j < boxes.length; j++) {
-              const a = boxes[i]
-              const b = boxes[j]
-              const across = Math.min(a.right, b.right) - Math.max(a.left, b.left)
-              const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
-              if (across > TOLERANCE && down > TOLERANCE) {
-                fusedHere = true
-                const depth = Math.min(across, down)
-                if (depth >= HARD) deepHere = true
-                if (depth > worstDepth) {
-                  worstDepth = depth
-                  worstPair = `"${a.text}"×"${b.text}" ${across.toFixed(0)}×${down.toFixed(0)} px`
-                }
-              }
-            }
-          }
-          if (fusedHere) fusedFrames++
-          if (deepHere) deepFrames++
-          if (++sampled >= SAMPLES)
-            return res({ samples: sampled, fusedFrames, deepFrames, worstDepth, worstPair, labelsMin, labelsMax })
-          requestAnimationFrame(read)
-        }
-        requestAnimationFrame(read)
-      }),
-    { TOLERANCE: FUSE_TOLERANCE, HARD: FUSE_HARD, SAMPLES: windowFrames },
-  )
-  const fusionPre = await sampleFusion(45)
+  const fusionPre = await sampleLabelFusion(page, 45)
 
   await frame('148-ctrl-actor-labels-village', {
     place: 'maasai-village',
     label: 'the Maasai village with the Ctrl labels over its inhabitants',
   })
 
-  const fusionPost = await sampleFusion(45)
+  const fusionPost = await sampleLabelFusion(page, 45)
   // The DENSE-CROWD cushion, not the sparse one (point 1067): this scene holds
   // roughly 17–24 labels, so a loaded lane's drift crosses the tolerance in several
   // frames of the ninety where the savanna twin sees none. The measurement
