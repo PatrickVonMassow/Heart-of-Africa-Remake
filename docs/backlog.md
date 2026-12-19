@@ -1893,3 +1893,10 @@ Remaining offenders (findings carrier, focus reconcile) are backlog candidates.
 - **A landed point can leave no card for `board.mjs done`** (19.12.2026, after landing 1522): `attest` refused `erledigt-missing`, while `board.mjs now/promote/done 1522` all failed for lack of a queue or now-card; the Erledigt card was written by hand into `.batch-dashboard.html`. Infrastructure freeze: re-open if it recurs.
 
 - **Resume hook and commission-guard rank the queue differently** (19.12.2026 18:30): the SessionStart hook named 285 as the first open point, while `commission-guard` refused it as rank 91 of 94 (front: 699, 698, 694). The guard was followed; no player impact. Re-open if a resume is sent to a refused point again.
+
+## CI handoff and the gate verdict read differently (19.12.2026)
+The launcher handed over "run 50528020939 concluded RED" for feat/694. `gh run view` shows the
+run as success, because a `feat/**` run concludes green by design (point 513). Only the gate
+job's verdict lines carry `unit=failure`. A successor checking with `gh run view` reads
+"green" and thinks the handoff is wrong. The handoff could name the failing step from the
+gate verdict. No player impact; collected here.
