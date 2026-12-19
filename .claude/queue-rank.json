@@ -456,12 +456,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1671": {
-      "at": "2026-12-16T23:05:33.961Z",
-      "why": "Audit-Befund aus 205 ohne Blockadewirkung; hinter die bestehende Reihenfolge, Nutzer kann vorziehen",
-      "origin": "machine",
-      "place": "last"
-    },
     "1674": {
       "at": "2026-12-18T11:32:30.976Z",
       "why": "no current suite emits zero-check output, so it is a latent hole and waits behind the user-ordered front of the queue",
@@ -501,7 +495,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-19T08:39:30.985Z",
+    "at": "2026-12-19T09:22:40.909Z",
     "points": [
       184,
       200,
@@ -595,7 +589,6 @@
       1660,
       1662,
       1665,
-      1671,
       1674,
       1675,
       1676,
