@@ -491,12 +491,6 @@
       "why": "visual river-mouth polish; no communication or blocker weight, so last is right",
       "origin": "machine",
       "place": "last"
-    },
-    "1678": {
-      "at": "2026-12-18T23:30:14.659Z",
-      "why": "Kommunikation-Befund aus dem 1472-Lauf; folgt 1472 nach, unbekannte Spielerwirkung, kein Vorziehen vor ältere Punkte",
-      "origin": "machine",
-      "place": "last"
     }
   },
   "boundary": {
@@ -507,7 +501,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-18T23:30:14.663Z",
+    "at": "2026-12-19T02:17:28.708Z",
     "points": [
       184,
       200,
@@ -606,8 +600,7 @@
       1674,
       1675,
       1676,
-      1677,
-      1678
+      1677
     ]
   }
 }
