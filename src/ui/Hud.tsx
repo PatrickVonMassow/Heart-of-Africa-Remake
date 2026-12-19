@@ -600,19 +600,14 @@ export function Hud() {
   useEffect(() => onTouchEngage(() => useUi.getState().activateTouch()), [])
 
   useEffect(() => {
-    // Tab toggles the journal (design.md §17). It is handled directly rather
-    // than via onKeyPress so its default focus-cycling can be suppressed —
-    // except inside text inputs, textareas and selects, where Tab still moves
-    // focus on.
-    const onTab = (e: KeyboardEvent) => {
-      if (e.code !== 'Tab') return
-      const tag = (e.target as HTMLElement)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      e.preventDefault()
+    // Tab toggles the journal (design.md §17); its default focus-cycling is
+    // suppressed, except inside form controls (onKeyPress skips those). Under
+    // Ctrl/Alt/Meta it stands down: Ctrl+Tab is the browser's tab switch, and
+    // one press must not do both (point 618).
+    const offTab = onKeyPress('Tab', () => {
       const g = useGame.getState()
       g.setJournalOpen(!g.journalOpen)
-    }
-    window.addEventListener('keydown', onTab)
+    }, { ignoreModified: true, preventDefault: true })
     const offM = onKeyPress('KeyM', () => {
       if (!useUi.getState().dialog) useUi.getState().toggleMap()
     })
@@ -750,7 +745,7 @@ export function Hud() {
     }
     window.addEventListener('keydown', preventFn)
     return () => {
-      window.removeEventListener('keydown', onTab)
+      offTab()
       offM()
       offF1()
       offF2()
