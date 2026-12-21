@@ -78,6 +78,62 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
+- [ ] 1648. Cross-vendor follow-up review of the egress refresher (658)
+  Cross-vendor follow-up review of the egress refresher commits (point 658, range 2c6967621..415008b79, merged in 3f2647bac).
+
+  All reviews of that range on 09.12.2026 between 04:43 and 04:46 UTC were done by Opus 4.8, a same-vendor fallback, because the OpenAI quota had run out overnight. The OpenAI lane is reachable again (measured 09.12.2026 11:21: api.openai.com HTTP 421, chatgpt.com HTTP 200).
+
+  Done when:
+  - The cross-vendor lane has reviewed the range through scripts/cross-review.mjs, and the result is recorded in .claude/mechanism-reviews.jsonl.
+  - Every finding from it is filed as its own point or in docs/backlog.md, following the CLAUDE.md §2 finding intake.
+  - The egress refresher is running again (node scripts/batch-launcher.mjs --arm). At session start it had not renewed for 321 minutes, while the launcher was re-armed.
+  Source: user request of 09.12.2026 10:23 UTC via the findings carrier (session unknown).
+  Bundle: Modell & Wächter.
+  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U55): Remove the same-vendor review fallback and complete the pending cross-vendor re-review under the resulting routing rules.
+  Merged from point 1649 (verbatim):
+    - [ ] 1649. Drop the Opus 4.8 review fallback: review waits for Sol
+      User decision 09.12.2026: "Opus 4.8 raus, Review wartet auf Sol".
+
+      Target state:
+      - The main-fallback role (Opus 4.8) is removed from every review chain in scripts/cross-review-core.mjs (REVIEW_CHAINS) and from the lane registry scripts/model-lanes.mjs (fallback record, EXECUTION_ROLES, cliKeys opus48). Legacy readers that only parse old ledger rows may keep recognising the name.
+      - Review of work authored by Anthropic models (main or scarce): when the cross lane (Sol) is unreachable or out of quota, there is no hand-over to another Anthropic model. The review WAITS. The point stays unmerged with a recorded "waiting for cross lane" state, and the batch goes on with other work. It is retried once Sol is reachable again.
+      - Work Sol co-authored keeps its role-swap review by an Anthropic model (crossAuthored chain without main-fallback).
+      - Any doc, help text or test naming Opus 4.8 as a review fallback is updated or deleted.
+      - This is a deletion/simplification under the CLAUDE.md §2 infrastructure freeze: no new guard or ledger field. Reuse the existing unavailable/retry state.
+      Source: user request of 09.12.2026 10:26 UTC via the findings carrier (session unknown).
+      Bundle: Modell & Wächter.
+
+- [ ] 1651. Fill in the measures text of the point-658 done card
+  The Erledigt card of point 658 ("Die Netzfreigabe muss den Neustart überleben") on the board shows only "-" under "Umgesetzte Maßnahmen". Replace it with 2-3 German sentences on what was done (merge 3f2647bac0, feat/658-egress-survives-restart):
+  - TTL-aware egress refresher (scripts/egress-refresh.mjs + core) re-resolves the dynamic names at about half the shortest TTL into its own set egress-dynamic, entries time out after 15 min.
+  - Armed by the container start path (batch-launcher --arm); every launcher tick revives a dead refresher.
+  - Reads the domain list from the repository's .devcontainer/init-firewall.sh instead of the image copy.
+  - Every failure is logged loudly (EGRESS FAILURE in .claude/egress-refresh.log); a DNS failure keeps the last entries for a bounded grace period.
+  - The session start check reports an unreachable OpenAI lane.
+  Done by the batch owner (board edit); no code change.
+  Source: user request of 09.12.2026 15:57 UTC via the findings carrier (session unknown).
+  Bundle: Chat & Tafel.
+  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U56): Repair the 658 card, reject empty measures at close and check the generator's stale closing-status text on completed cards.
+  Merged from point 1652 (verbatim):
+    - [ ] 1652. Refuse placeholder measures texts when a card is closed
+      `requireMeasuresText` in scripts/board-core.mjs (the `board.mjs done` refusal from point 1535) judges only presence, so a placeholder such as "-" passes (happened on the 658 card, 09.12.2026: 1 of 1114 done cards).
+      FINAL STATE: `done` refuses a measures text that contains no real words, e.g. one made only of dashes, dots, punctuation or whitespace, or shorter than a few words. Refusal message as today, naming DONE_USAGE. A placeholder can no longer close a card with an empty "Umgesetzte Maßnahmen".
+      This deliberately loosens the user order of 17.11.2026 ("only PRESENCE is judged — no content heuristic") at exactly this one point, by user decision 09.12.2026; update the comment at board-core.mjs ~2499 accordingly. No new mechanism: tighten the existing check only.
+      VERIFIABLE: unit test in scripts/board-core.test.mjs. "-", "--", "…", " . " and a one-word text are refused; a normal 1-sentence measures text passes.
+      Source: user request of 09.12.2026 15:57 UTC via the findings carrier (session unknown).
+      Bundle: Chat & Tafel.
+  Merged from backlog entry (verbatim):
+    ## Erledigt-Karten des Boards behaupten pauschal ausstehende Abschlussarbeiten (14.09.2026)
+    Über die Erledigt-Sektion läuft die Schablone „dieser Punkt ist zusammengeführt und
+    abgehakt; die Abschlussarbeiten stehen noch aus" — gezählt mindestens acht Karten.
+    Für 1087 und 1113 nachgemessen: kein lokaler Zweig, kein Remote-Zweig, kein
+    Worktree. Die Arbeiten sind vollständig erledigt, die Karte sagt das Gegenteil.
+    Es ist Generator-Verhalten, keine einzelne vergessene Karte: von Hand editiert stünde
+    der Satz beim nächsten Publish wieder da. Board-Struktur wird nicht eigenmächtig
+    geändert (Dashboard-Regel), deshalb hier gesammelt statt umgesetzt. Nebenbefund:
+    dieselbe Sektion enthält transliterierte Umlaute (etwa „Haeuser"), die der
+    Umlaut-Audit dort nicht prüft — er greift nur auf Aktuell- und Warteschlangenkarten.
+
 - [ ] 1660. Cairo playable on the low preset on the Intel Gen 8 PC: Low retune and F8 acceptance AWAITING-CONFIRMATION(2026-12-14; user-input: Shift+F8-Diagnoselauf auf dem Intel-Gen-8-PC mit Chrome und WebGPU auf dem aktuellen main-Build mit Punkt 1659, hand back: die gespeicherte Diagnose-Berichtsdatei, where: in den Chat oder nach local/, safe prepared state: Punkt 1659 ist seit 14.12. 19:09 auf main, 1660 ändert Low erst nach dem Bericht)
   Split from point 1659 (10.12.2026): part C of the user's three-run sequence; it starts only after point 1659 has landed and the user has delivered the Shift+F8 report from that build.
   Blocked on: the user's Shift+F8 run on the Intel Gen 8 PC (WebGPU) with point 1659's build.
@@ -3134,37 +3190,6 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
   Source: agent finding of 14.12.2026 15:25 UTC via the findings carrier, reproduced 14.12.2026 15:28 UTC.
   Bundle: Testinfrastruktur.
 
-- [ ] 1651. Fill in the measures text of the point-658 done card
-  The Erledigt card of point 658 ("Die Netzfreigabe muss den Neustart überleben") on the board shows only "-" under "Umgesetzte Maßnahmen". Replace it with 2-3 German sentences on what was done (merge 3f2647bac0, feat/658-egress-survives-restart):
-  - TTL-aware egress refresher (scripts/egress-refresh.mjs + core) re-resolves the dynamic names at about half the shortest TTL into its own set egress-dynamic, entries time out after 15 min.
-  - Armed by the container start path (batch-launcher --arm); every launcher tick revives a dead refresher.
-  - Reads the domain list from the repository's .devcontainer/init-firewall.sh instead of the image copy.
-  - Every failure is logged loudly (EGRESS FAILURE in .claude/egress-refresh.log); a DNS failure keeps the last entries for a bounded grace period.
-  - The session start check reports an unreachable OpenAI lane.
-  Done by the batch owner (board edit); no code change.
-  Source: user request of 09.12.2026 15:57 UTC via the findings carrier (session unknown).
-  Bundle: Chat & Tafel.
-  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U56): Repair the 658 card, reject empty measures at close and check the generator's stale closing-status text on completed cards.
-  Merged from point 1652 (verbatim):
-    - [ ] 1652. Refuse placeholder measures texts when a card is closed
-      `requireMeasuresText` in scripts/board-core.mjs (the `board.mjs done` refusal from point 1535) judges only presence, so a placeholder such as "-" passes (happened on the 658 card, 09.12.2026: 1 of 1114 done cards).
-      FINAL STATE: `done` refuses a measures text that contains no real words, e.g. one made only of dashes, dots, punctuation or whitespace, or shorter than a few words. Refusal message as today, naming DONE_USAGE. A placeholder can no longer close a card with an empty "Umgesetzte Maßnahmen".
-      This deliberately loosens the user order of 17.11.2026 ("only PRESENCE is judged — no content heuristic") at exactly this one point, by user decision 09.12.2026; update the comment at board-core.mjs ~2499 accordingly. No new mechanism: tighten the existing check only.
-      VERIFIABLE: unit test in scripts/board-core.test.mjs. "-", "--", "…", " . " and a one-word text are refused; a normal 1-sentence measures text passes.
-      Source: user request of 09.12.2026 15:57 UTC via the findings carrier (session unknown).
-      Bundle: Chat & Tafel.
-  Merged from backlog entry (verbatim):
-    ## Erledigt-Karten des Boards behaupten pauschal ausstehende Abschlussarbeiten (14.09.2026)
-    Über die Erledigt-Sektion läuft die Schablone „dieser Punkt ist zusammengeführt und
-    abgehakt; die Abschlussarbeiten stehen noch aus" — gezählt mindestens acht Karten.
-    Für 1087 und 1113 nachgemessen: kein lokaler Zweig, kein Remote-Zweig, kein
-    Worktree. Die Arbeiten sind vollständig erledigt, die Karte sagt das Gegenteil.
-    Es ist Generator-Verhalten, keine einzelne vergessene Karte: von Hand editiert stünde
-    der Satz beim nächsten Publish wieder da. Board-Struktur wird nicht eigenmächtig
-    geändert (Dashboard-Regel), deshalb hier gesammelt statt umgesetzt. Nebenbefund:
-    dieselbe Sektion enthält transliterierte Umlaute (etwa „Haeuser"), die der
-    Umlaut-Audit dort nicht prüft — er greift nur auf Aktuell- und Warteschlangenkarten.
-
 - [ ] 1519. The board's slot line names why independently ready points are not started
   User message on the board chat, 14.11.2026 07:32 UTC: "1518 ist erledigt und trotzdem steht auf dem Dashboard \"2/3 Slots frei: Grund nicht messbar (unabhängig bereit: 348, 353, 354, 356, 357)\"."
   Measured 14.11.2026 08:33: after 1518 landed the board still says "2/3 Slots frei: Grund nicht messbar (unabhängig bereit: 348, 353, 354, 356, 357)". freeSlotReason in scripts/board-slots-core.mjs (~line 115) returns unmeasurable whenever free slots meet independent candidates, so 1518 never covered the most common state: room and ready points, but nothing started.
@@ -3180,31 +3205,6 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
   Test: Vitest case in `scripts/batch-autostart-core.test.mjs` for a spawn that died with an auth error line, plus the no-error-line case.
   Source: user request of 23.11.2026 13:18 UTC via the findings carrier, approved: "Ja, reih den Vorschlag mit der Pausenmeldung ein." Real blockade with operator impact (CLAUDE.md §2 finding intake).
   Bundle: Session- & Repo-Hygiene.
-
-- [ ] 1648. Cross-vendor follow-up review of the egress refresher (658)
-  Cross-vendor follow-up review of the egress refresher commits (point 658, range 2c6967621..415008b79, merged in 3f2647bac).
-
-  All reviews of that range on 09.12.2026 between 04:43 and 04:46 UTC were done by Opus 4.8, a same-vendor fallback, because the OpenAI quota had run out overnight. The OpenAI lane is reachable again (measured 09.12.2026 11:21: api.openai.com HTTP 421, chatgpt.com HTTP 200).
-
-  Done when:
-  - The cross-vendor lane has reviewed the range through scripts/cross-review.mjs, and the result is recorded in .claude/mechanism-reviews.jsonl.
-  - Every finding from it is filed as its own point or in docs/backlog.md, following the CLAUDE.md §2 finding intake.
-  - The egress refresher is running again (node scripts/batch-launcher.mjs --arm). At session start it had not renewed for 321 minutes, while the launcher was re-armed.
-  Source: user request of 09.12.2026 10:23 UTC via the findings carrier (session unknown).
-  Bundle: Modell & Wächter.
-  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U55): Remove the same-vendor review fallback and complete the pending cross-vendor re-review under the resulting routing rules.
-  Merged from point 1649 (verbatim):
-    - [ ] 1649. Drop the Opus 4.8 review fallback: review waits for Sol
-      User decision 09.12.2026: "Opus 4.8 raus, Review wartet auf Sol".
-
-      Target state:
-      - The main-fallback role (Opus 4.8) is removed from every review chain in scripts/cross-review-core.mjs (REVIEW_CHAINS) and from the lane registry scripts/model-lanes.mjs (fallback record, EXECUTION_ROLES, cliKeys opus48). Legacy readers that only parse old ledger rows may keep recognising the name.
-      - Review of work authored by Anthropic models (main or scarce): when the cross lane (Sol) is unreachable or out of quota, there is no hand-over to another Anthropic model. The review WAITS. The point stays unmerged with a recorded "waiting for cross lane" state, and the batch goes on with other work. It is retried once Sol is reachable again.
-      - Work Sol co-authored keeps its role-swap review by an Anthropic model (crossAuthored chain without main-fallback).
-      - Any doc, help text or test naming Opus 4.8 as a review fallback is updated or deleted.
-      - This is a deletion/simplification under the CLAUDE.md §2 infrastructure freeze: no new guard or ledger field. Reuse the existing unavailable/retry state.
-      Source: user request of 09.12.2026 10:26 UTC via the findings carrier (session unknown).
-      Bundle: Modell & Wächter.
 
 - [ ] 531. The spec documents still describe the old bird's-eye collision (found
   06.08.2026 while closing point 299, escalated by the building agent rather than
