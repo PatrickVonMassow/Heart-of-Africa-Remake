@@ -469,6 +469,12 @@
       "why": "Test-staging red without known player impact; last in the queue is right",
       "origin": "machine",
       "place": "last"
+    },
+    "1684": {
+      "at": "2026-12-21T19:14:10.756Z",
+      "why": "Wartet auf eine Nutzerentscheidung zum Wartezustand; vorher nicht baubar",
+      "origin": "machine",
+      "place": "last"
     }
   },
   "boundary": {
@@ -477,7 +483,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-21T16:50:18.097Z",
+    "at": "2026-12-21T19:14:10.760Z",
     "points": [
       184,
       200,
@@ -571,7 +577,8 @@
       1680,
       1681,
       1682,
-      1683
+      1683,
+      1684
     ]
   }
 }
