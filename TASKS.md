@@ -78,37 +78,6 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1651. Fill in the measures text of the point-658 done card
-  The Erledigt card of point 658 ("Die Netzfreigabe muss den Neustart überleben") on the board shows only "-" under "Umgesetzte Maßnahmen". Replace it with 2-3 German sentences on what was done (merge 3f2647bac0, feat/658-egress-survives-restart):
-  - TTL-aware egress refresher (scripts/egress-refresh.mjs + core) re-resolves the dynamic names at about half the shortest TTL into its own set egress-dynamic, entries time out after 15 min.
-  - Armed by the container start path (batch-launcher --arm); every launcher tick revives a dead refresher.
-  - Reads the domain list from the repository's .devcontainer/init-firewall.sh instead of the image copy.
-  - Every failure is logged loudly (EGRESS FAILURE in .claude/egress-refresh.log); a DNS failure keeps the last entries for a bounded grace period.
-  - The session start check reports an unreachable OpenAI lane.
-  Done by the batch owner (board edit); no code change.
-  Source: user request of 09.12.2026 15:57 UTC via the findings carrier (session unknown).
-  Bundle: Chat & Tafel.
-  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U56): Repair the 658 card, reject empty measures at close and check the generator's stale closing-status text on completed cards.
-  Merged from point 1652 (verbatim):
-    - [ ] 1652. Refuse placeholder measures texts when a card is closed
-      `requireMeasuresText` in scripts/board-core.mjs (the `board.mjs done` refusal from point 1535) judges only presence, so a placeholder such as "-" passes (happened on the 658 card, 09.12.2026: 1 of 1114 done cards).
-      FINAL STATE: `done` refuses a measures text that contains no real words, e.g. one made only of dashes, dots, punctuation or whitespace, or shorter than a few words. Refusal message as today, naming DONE_USAGE. A placeholder can no longer close a card with an empty "Umgesetzte Maßnahmen".
-      This deliberately loosens the user order of 17.11.2026 ("only PRESENCE is judged — no content heuristic") at exactly this one point, by user decision 09.12.2026; update the comment at board-core.mjs ~2499 accordingly. No new mechanism: tighten the existing check only.
-      VERIFIABLE: unit test in scripts/board-core.test.mjs. "-", "--", "…", " . " and a one-word text are refused; a normal 1-sentence measures text passes.
-      Source: user request of 09.12.2026 15:57 UTC via the findings carrier (session unknown).
-      Bundle: Chat & Tafel.
-  Merged from backlog entry (verbatim):
-    ## Erledigt-Karten des Boards behaupten pauschal ausstehende Abschlussarbeiten (14.09.2026)
-    Über die Erledigt-Sektion läuft die Schablone „dieser Punkt ist zusammengeführt und
-    abgehakt; die Abschlussarbeiten stehen noch aus" — gezählt mindestens acht Karten.
-    Für 1087 und 1113 nachgemessen: kein lokaler Zweig, kein Remote-Zweig, kein
-    Worktree. Die Arbeiten sind vollständig erledigt, die Karte sagt das Gegenteil.
-    Es ist Generator-Verhalten, keine einzelne vergessene Karte: von Hand editiert stünde
-    der Satz beim nächsten Publish wieder da. Board-Struktur wird nicht eigenmächtig
-    geändert (Dashboard-Regel), deshalb hier gesammelt statt umgesetzt. Nebenbefund:
-    dieselbe Sektion enthält transliterierte Umlaute (etwa „Haeuser"), die der
-    Umlaut-Audit dort nicht prüft — er greift nur auf Aktuell- und Warteschlangenkarten.
-
 - [ ] 1660. Cairo playable on the low preset on the Intel Gen 8 PC: Low retune and F8 acceptance AWAITING-CONFIRMATION(2026-12-14; user-input: Shift+F8-Diagnoselauf auf dem Intel-Gen-8-PC mit Chrome und WebGPU auf dem aktuellen main-Build mit Punkt 1659, hand back: die gespeicherte Diagnose-Berichtsdatei, where: in den Chat oder nach local/, safe prepared state: Punkt 1659 ist seit 14.12. 19:09 auf main, 1660 ändert Low erst nach dem Bericht)
   Split from point 1659 (10.12.2026): part C of the user's three-run sequence; it starts only after point 1659 has landed and the user has delivered the Shift+F8 report from that build.
   Blocked on: the user's Shift+F8 run on the Intel Gen 8 PC (WebGPU) with point 1659's build.
