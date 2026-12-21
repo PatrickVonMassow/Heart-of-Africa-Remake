@@ -1901,6 +1901,7 @@ export const RED_CHARGES = [
     point: 1683,
     suite: 'enrichments',
     backend: 'webgpu',
+    featureLevel: 'compatibility',
     kind: 'check',
     match: /the toast really overlaps the journal panel|inside that overlap the toast is what the hit test finds/i,
     why:
