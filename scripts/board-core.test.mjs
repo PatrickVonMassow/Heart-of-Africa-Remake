@@ -3051,7 +3051,7 @@ describe('done cards show the measures, not the status (point 1535)', () => {
     expect(doneCard(out, 1535)).toContain('✓ geprüft: WebGPU')
   })
 
-  it.each([undefined, '', '   ', '-', '--', '…', ' . ', '✓ / 123', 'Erledigt.', 'Fehler behoben.'])(
+  it.each([undefined, '', '   ', '-', '--', '…', ' . ', '✓ / 123', 'Erledigt.', 'DNS-TTL-Refresher', 'Fehler behoben.'])(
     'refuses a missing or placeholder measures text (%j) with the exact syntax',
     (text) => expect(() => requireMeasuresText(text, 1535)).toThrow(DONE_USAGE),
   )

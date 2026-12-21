@@ -2502,8 +2502,8 @@ export const DONE_USAGE =
  * placeholders (user decision 09.12.2026, superseding the presence-only check).
  */
 export function requireMeasuresText(text, point) {
-  const words = String(text ?? '').match(/\p{L}[\p{L}\p{M}]*/gu)
-  if ((words?.length ?? 0) >= 3) return
+  const words = String(text ?? '').split(/\s+/).filter((word) => /\p{L}/u.test(word))
+  if (words.length >= 3) return
   throw new Error(`board: done ${point ?? '<point>'} needs the measures text (what was changed). Accepted syntax: ${DONE_USAGE}`)
 }
 
