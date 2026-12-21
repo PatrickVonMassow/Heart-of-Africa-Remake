@@ -51995,3 +51995,17 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
     Messung kostet einen ruhigen Rechner für einen Sweep, den niemand braucht,
     solange der Rundgang gelingt. Der billige Weg wäre, die Quote beim nächsten
     ohnehin fälligen Baseline-Lauf mitzuzählen.
+
+- [x] 1648. Cross-vendor follow-up review of the egress refresher (658)
+  Cross-vendor follow-up review of the egress refresher commits (point 658, range 2c6967621..415008b79, merged in 3f2647bac).
+
+  All reviews of that range on 09.12.2026 between 04:43 and 04:46 UTC were done by Opus 4.8, a same-vendor fallback, because the OpenAI quota had run out overnight. The OpenAI lane is reachable again (measured 09.12.2026 11:21: api.openai.com HTTP 421, chatgpt.com HTTP 200).
+
+  Done when:
+  - The cross-vendor lane has reviewed the range through scripts/cross-review.mjs, and the result is recorded in .claude/mechanism-reviews.jsonl.
+  - Every finding from it is filed as its own point or in docs/backlog.md, following the CLAUDE.md §2 finding intake.
+  - The egress refresher is running again (node scripts/batch-launcher.mjs --arm). At session start it had not renewed for 321 minutes, while the launcher was re-armed.
+  Source: user request of 09.12.2026 10:23 UTC via the findings carrier (session unknown).
+  Bundle: Modell & Wächter.
+  Status 21.12.2026: the cross-vendor review is recorded (4 passes, commit 15105c92e) and its findings are in docs/backlog.md; the egress refresher runs (pid 10545, status fresh). The 1649 deletion was split off on 21.12.2026 into point 1684, because the cross lane escalated its spec as insufficient.
+  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U55): Remove the same-vendor review fallback and complete the pending cross-vendor re-review under the resulting routing rules.
