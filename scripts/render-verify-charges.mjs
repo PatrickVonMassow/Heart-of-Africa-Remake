@@ -1897,4 +1897,14 @@ export const RED_CHARGES = [
       + 'continuous-route section times out on the return after a place visit. Point 285 (merged 1654) owns that '
       + 'section passing on both backends after the return-path leak. The charge dies with it.',
   },
+  {
+    point: 1683,
+    suite: 'enrichments',
+    backend: 'webgpu',
+    kind: 'check',
+    match: /the toast really overlaps the journal panel|inside that overlap the toast is what the hit test finds/i,
+    why:
+      'MEASURED 19.12.2026 on WebGPU, main 0e6e2d4c8 and feat/699 53d6cc940 alike: --section=toast-above-panels finds '
+      + 'the staged toast no longer over the journal. The staging or layout change is point 1683\'s. The charge dies with it.',
+  },
 ]
