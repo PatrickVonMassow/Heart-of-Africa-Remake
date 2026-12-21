@@ -15,11 +15,6 @@
       "why": "Kalibrierung, kein Defekt: Sie gehoert hinter die uebrigen Sprachpunkte, weil 688-691 die Mechanik noch aendern und die Dichte erst danach sinnvoll eingestellt wird.",
       "place": "last"
     },
-    "699": {
-      "at": "2026-08-17T09:44:54.861Z",
-      "why": "Kosmetisch und eng verwandt mit 628: Sie wartet hinter den gemeldeten Fehlern und den fast fertigen Punkten, wie es die Warteschlangenregel fuer Fundstuecke vorsieht.",
-      "place": "last"
-    },
     "725": {
       "at": "2026-08-19T02:12:32.321Z",
       "why": "An unverified review claim about one frame of one animal: it waits behind the queued fixes and the finding blocks, and its first step is a measurement that may close it outright.",
@@ -488,7 +483,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-21T13:01:32.064Z",
+    "at": "2026-12-21T13:48:17.552Z",
     "points": [
       184,
       200,
@@ -507,7 +502,6 @@
       647,
       694,
       698,
-      699,
       725,
       824,
       851,
