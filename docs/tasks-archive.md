@@ -51870,3 +51870,70 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   Test: the two named settings sections green on WebGPU, plus a Vitest case for the cause if it lies in browserless code.
   Source: classification of the settings reds of the 357 session, 15.11.2026.
   Bundle: unbundled.
+
+- [x] 699. An actor label is drawn through the landmark label behind it (seen 17.08.2026 in the
+  hold-Ctrl evidence frame `verification/147-ctrl-actor-labels.png`, on WebGL 2 and WebGPU
+  alike, while judging the picture of the Ctrl layer's declutter). The declutter that point 628
+  delivered keeps ACTOR labels apart from one another, and the picture proves it does. It does
+  not know the OTHER label layer: the italic world labels of the discovery-gated map naming
+  (`§17.2`). In the frame, the box `Adult giraffe` sits on top of `Unknown landmark` and cuts
+  its last letters away — the same thing the player reported about two villagers, one layer
+  further out. A zoomed crop is at `local/699-actor-over-landmark-label.png`.
+  FINAL STATE:
+  - The declutter reasons over EVERY drawn label box, not only the actor ones: a world label and
+    an actor label that would overlap are separated by the same rule that separates two actor
+    labels, and neither is drawn through the other.
+  - Where they cannot both be placed, the ACTOR label yields — a world label names a place the
+    player is navigating by, and it is the rarer of the two; a villager's name may wait a metre.
+    If the measurement contradicts that ranking, say so and rank the other way, but rank it.
+  - The measurement covers it: the sampled fusion check point 628 built (`scripts/verify/
+    labelFusion.mjs`) takes the world labels into its rect set, so this defect fails a check
+    rather than needing an eye. It must be shown to FAIL on today's code before it passes.
+  VERIFIABLE: the fusion check extended and shown red on the current frame, green after; plus
+  the picture — frame 147 with no box cutting into another, judged on both backends.
+  Criticality: low — both labels stay half-readable and nothing is misnamed; it is the same
+  visual untidiness one layer out, found while proving the layer below it correct.
+  Bundle: Chat & Tafel.
+  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U20): Test Ctrl decluttering and speech-note layout in crowded views, with separate assertions for overlap, tail ownership and viewport clipping.
+  Merged from point 1270 (verbatim):
+    - [ ] 1270. The two-close-speakers shot finds no pair whose tails sit on their own anchors on WebGL 2
+      Source: measured 02.10.2026 ~18:40 in the WebGL 2 covering run of point 1129 on 001ef76f1
+      (`polish-speech`, section `speech-owner`, log
+      `local/verify-logs/2026-10-02T16-39-56-622-polish-panorama-polish-speech-polish-settlement-polish-children-polish-villagers.log`);
+      the check came with point 1238 and was last red during its own development on 29.09.2026;
+      the section alone was green on the same head 27 min later, which does not close it.
+      THE RED. "two close speakers are shot unobstructed, each tail on its own speaker's anchor, the
+      older note receded and neither targeted (point 1238)": 16 pairs 1.2-4 m apart were tried; sight
+      was clear (0.97-0.99) but every attempt read `tails false`, and one was rejected at the shutter.
+      Final state:
+      - The cause is measured over repeated `--section=speech-owner` runs on WebGL 2 on a quiet
+        machine (which pairs, what each tail anchor read); a staging that gives up while an honest
+        pair exists is fixed in the staging, and a real tail-anchor defect is fixed in the speech
+        labels, with no check weakened.
+      - `polish-speech --section=speech-owner` green on WebGPU and WebGL 2; its frame picture-checked.
+      Tests: the existing Playwright section; no new mechanism.
+      Bundle: Testinfrastruktur.
+      Criticality: low — no player impact measured; it blocks the green of `polish-speech` on WebGL 2.
+  Merged from point 1466 (verbatim):
+    - [ ] 1466. Ctrl actor labels fuse over most frames in a whole polish-speech run on WebGL 2
+      Source: measured 29.10.2026 07:29 by point 1465 on feat/1465-polish-speech-webgpu-reds 56d0a9ae6,
+      whole `polish-speech` on WebGL 2 (log `local/verify-logs/2026-10-29T06-29-04-941-polish-speech.log`).
+      THE RED. "no two Ctrl labels fuse in the village crowd (point 628)": 50/90 frames held a pair fused
+      beyond 6 px (allowed 13), 22 at the 18 px unreadable bar, deepest 19 px ["Child"×"Child" 30×19 px],
+      16-19 labels in the sample. A SUSTAINED fusion, not the single-frame shape point 1010's charge owns.
+      `--section=ctrl-actor-labels` alone was green on WebGL 2 on the same head minutes later (9/0), which
+      does not close it; the WebGPU whole run of the same head had no such red.
+      Final state:
+      - The cause is measured: what the preceding sections leave behind (children's run state, crowd
+        density, camera) that makes two child labels sit in each other over half the sample; a real
+        label-placement defect is fixed in the labels, a staging leftover in the suite, no check weakened.
+      - Whole `polish-speech` on WebGL 2 shows the check green; the charge in
+        scripts/render-verify-charges.mjs is struck.
+      Tests: the existing Playwright check; no new mechanism.
+      Bundle: Testinfrastruktur.
+      Criticality: low - WebGL 2 only, whole-suite only; a player may see two child Ctrl labels overlap.
+  Merged from backlog entry (verbatim):
+    ## Speech bubble crosses the viewport edge (30.09.2026)
+    In the 1245 upstream-word frame (boat stand) the net man's head sits at the left picture edge and
+    his bubble runs out of the viewport: readable on WebGPU, a few pixels clipped on WebGL 2
+    ("a-BA-BA", "…ess meaning"). The bubble is not clamped to the viewport; the frame passes its checks.
