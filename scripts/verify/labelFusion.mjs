@@ -3,21 +3,11 @@
 // many consecutive frames; this pure half judges the series, so the bar itself
 // is testable in the fast layer.
 //
-// Why a series and not one instant: the declutter decides at the layer's own
-// 10 Hz refresh while the subjects walk on every frame, so the single moment
-// right after a refresh — which is exactly when a converged DOM poll returns —
-// is the moment LEAST able to see a stale decision. The defect this bar exists
-// for (the point-600 evidence frame reading "Villager llager") is a STANDING
-// fusion: pairs tens of pixels deep, in most frames of any window. What it
-// must not red on is the mechanism's own cadence: between two refreshes a
-// walking pair can drift a few pixels into each other on a fast machine, for
-// a frame or two, and the next refresh separates them again.
-//
-// The bar therefore refuses the first and tolerates the second: frames holding
-// a pair fused beyond FUSE_TOLERANCE, and frames whose deepest pair reaches
-// FUSE_HARD in both axes (one full line height — the unreadable class), may
-// each stand in at most the shared share (FUSE_MAX_SHARE by default) of the
-// sampled frames (point 1067).
+// Keep the bracketed series around the shutter. A stationary collision can
+// stand for the whole window, while a portal may commit between two rendered
+// frames. The original measurements below set the thresholds for both the
+// sparse savanna and the dense village. Moving placement after projection
+// does not change those thresholds.
 
 /** Overlap in BOTH axes beyond this many CSS pixels counts as a fused pair. */
 export const FUSE_TOLERANCE = 6
@@ -34,8 +24,8 @@ export const FUSE_TOLERANCE = 6
 export const FUSE_HARD = 18
 /** Grazes may stand in at most this share of frames — the cushion the count and
  *  the depth now share.
- *  Why a cushion at all: the declutter decides at the layer's 10 Hz refresh
- *  while the subjects walk every frame, so two boxes decided a legal LABEL_GAP
+ *  The measurements used placement at the layer's 10 Hz refresh. Subjects moved
+ *  every frame, so two boxes decided a legal LABEL_GAP
  *  apart can drift past the tolerance for a frame or two before the next
  *  refresh separates them — the mechanism's cadence, not a standing layout. A
  *  REAL defect is not in this band: the measured old-code failure held fused
@@ -102,16 +92,8 @@ export const FUSE_CROWD_SHARE = 0.15
  * script-side reading exists for the compositor's exact screenshot instant:
  * rAF sampling observes the frames around the capture, never the captured
  * composite itself — which is the very reason the shutter is bracketed rather
- * than "measured". What makes the hole improbable rather than impossible, and
- * the honest form of that claim (same round): the SUBJECTS move every frame, so
- * geometry does change on the capture's timescale — but the placement does not.
- * The declutter's decisions persist until its next 10 Hz refresh, so per-frame
- * drift moves a box by the distance a villager walks in one frame (~16 ms on a
- * quiet lane, 130–170 ms on a loaded one, where it can pass the line-height
- * bar) — the transient class (2) already names, not the STANDING overlap this
- * bar exists for. A defect of THAT class stands for whole refresh intervals and lands in
- * at least one window; only a capture-synchronous unmount could take the floor
- * out, and nothing schedules one.
+ * than "measured". A standing defect lands in at least one window. The
+ * picture review covers the captured composite itself.
  */
 export function mergeFusionReadings(a, b) {
   // BOTH halves are required (Sol re-review, 17.08.): a merge that fell back to
@@ -136,6 +118,7 @@ export function mergeFusionReadings(a, b) {
     worstPair: deeper.worstPair,
     labelsMin: Math.min(a.labelsMin, b.labelsMin),
     labelsMax: Math.max(a.labelsMax, b.labelsMax),
+    worldLabelsMin: Math.min(a.worldLabelsMin, b.worldLabelsMin),
   }
 }
 
@@ -147,8 +130,9 @@ export function mergeFusionReadings(a, b) {
  *   deepFrames   — of those, the frames whose deepest pair reached FUSE_HARD,
  *   worstDepth   — deepest min(across, down) overlap any pair ever showed,
  *   worstPair    — that pair, described ("A"ד B" WxH px),
- *   labelsMin    — fewest labels any sampled frame held,
- *   labelsMax    — most labels any sampled frame held.
+ *   labelsMin    — fewest actor labels any sampled frame held,
+ *   labelsMax    — most actor labels any sampled frame held,
+ *   worldLabelsMin — fewest standing map labels any sampled frame held.
  * A reading that measured no crowd is a FAILURE: this bar exists for the dense
  * scene, and an empty sample would certify nothing (the point-628 lesson —
  * the defective frame stood in the repo while every check was green). The
@@ -163,7 +147,7 @@ export function mergeFusionReadings(a, b) {
  */
 export function judgeLabelFusion(
   reading,
-  { tolerance = FUSE_TOLERANCE, hard = FUSE_HARD, maxShare = FUSE_MAX_SHARE, minLabels = 2 } = {},
+  { tolerance = FUSE_TOLERANCE, hard = FUSE_HARD, maxShare = FUSE_MAX_SHARE, minLabels = 2, minWorldLabels = 0 } = {},
 ) {
   if (!reading || reading.samples <= 0) {
     const cause = reading?.missing
@@ -190,6 +174,9 @@ export function judgeLabelFusion(
         `(peak ${labelsMax}) — under the ${floor}-label floor, nothing proven`,
     }
   }
+  if (minWorldLabels > 0 && !(reading.worldLabelsMin >= minWorldLabels)) {
+    return { ok: false, detail: `the world labels did not hold: ${reading.worldLabelsMin} in the thinnest frame (need ${minWorldLabels})` }
+  }
   const allowed = Math.floor(samples * maxShare)
   const standing = fusedFrames > allowed
   // THE DEPTH READS THE SAME CUSHION AS THE COUNT (point 1067): the unreadable
@@ -206,4 +193,68 @@ export function judgeLabelFusion(
     `, ${labelsMin}–${labelsMax} labels across the sample` +
     (deep ? ` — the unreadable overlap STANDS` : '')
   return { ok, detail }
+}
+
+export function sampleLabelFusion(page, samples) {
+  return page.evaluate(readLabelFusion, { samples, tolerance: FUSE_TOLERANCE, hard: FUSE_HARD })
+}
+
+// Runs in the page. Measure the border boxes as drawn, including the distance
+// scaling of the standing map labels. Keep the actor floor independent so map
+// labels cannot turn a missing Ctrl layer into a green sample.
+export function readLabelFusion({ samples, tolerance, hard }) {
+  return new Promise((resolve) => {
+    let sampled = 0
+    let fusedFrames = 0
+    let deepFrames = 0
+    let worstDepth = 0
+    let worstPair = null
+    let labelsMin = Infinity
+    let labelsMax = 0
+    let worldLabelsMin = Infinity
+    const read = () => {
+      const boxes = []
+      let actors = 0
+      for (const el of document.querySelectorAll('.projected-label .map-label')) {
+        const { left, right, top, bottom } = el.getBoundingClientRect()
+        const box = {
+          left: Math.max(0, left),
+          right: Math.min(innerWidth, right),
+          top: Math.max(0, top),
+          bottom: Math.min(innerHeight, bottom),
+          text: (el.textContent ?? '').trim(),
+        }
+        if (box.left >= box.right || box.top >= box.bottom || getComputedStyle(el).visibility === 'hidden') continue
+        boxes.push(box)
+        if (el.classList.contains('actor-label')) actors++
+      }
+      labelsMin = Math.min(labelsMin, actors)
+      labelsMax = Math.max(labelsMax, actors)
+      worldLabelsMin = Math.min(worldLabelsMin, boxes.length - actors)
+      let frameDepth = 0
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i]
+          const b = boxes[j]
+          const across = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+          const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+          const depth = Math.min(across, down)
+          if (depth <= tolerance) continue
+          frameDepth = Math.max(frameDepth, depth)
+          if (depth > worstDepth) {
+            worstDepth = depth
+            worstPair = `"${a.text}"×"${b.text}" ${across.toFixed(0)}×${down.toFixed(0)} px`
+          }
+        }
+      }
+      if (frameDepth > tolerance) fusedFrames++
+      if (frameDepth >= hard) deepFrames++
+      if (++sampled >= samples) {
+        resolve({ samples: sampled, fusedFrames, deepFrames, worstDepth, worstPair, labelsMin, labelsMax, worldLabelsMin })
+        return
+      }
+      requestAnimationFrame(read)
+    }
+    requestAnimationFrame(read)
+  })
 }

@@ -1548,7 +1548,11 @@ textarea {
 
 /* Move the projection wrapper in screen pixels, independent of drei's scale. */
 .projected-label {
-  translate: 0 var(--hud-label-shift, 0px);
+  translate: 0 calc(var(--hud-label-shift, 0px) - var(--projected-label-lift, 0px));
+}
+
+.projected-label[data-label-occluded] {
+  visibility: hidden;
 }
 
 .map-label {
@@ -1570,10 +1574,7 @@ textarea {
   font-size: 12px;
   padding: 1px 6px;
   pointer-events: none;
-  /* One size at every distance (no drei distanceFactor): a reading aid must
-     stay small and legible, not swell into the frame as the camera nears. The
-     rise above the subject is set inline by ActorLabels.tsx, because the
-     declutter lifts a label that would otherwise fuse with its neighbour. */
+  transform: translateY(-4px);
 }
 
 /* Natural landmarks (lakes, mountains, waterfalls): subtler atlas-style label. */

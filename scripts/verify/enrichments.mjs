@@ -16,7 +16,7 @@
 // gate. Dev server only (dev hooks).
 import { launchVerifyBrowser, assertBackend, VERIFY_GL } from './_browser.mjs'
 import { animalShare, readsAsAnimal, waterFloor } from './animalShare.mjs'
-import { FUSE_HARD, FUSE_TOLERANCE, judgeLabelFusion, mergeFusionReadings } from './labelFusion.mjs'
+import { judgeLabelFusion, mergeFusionReadings, sampleLabelFusion } from './labelFusion.mjs'
 import { frameShutter, captureFrame, capturePixels, waitForSceneReady, jumpBeside } from './frameSubject.mjs'
 import { snowFraction } from './snowMetric.mjs'
 import { boxOf, readFireCapture } from './grassFireReading.mjs'
@@ -12067,7 +12067,7 @@ if (section('ctrl-actor-labels')) {
         const read = () => {
           const labels = window.__actorLabels ? window.__actorLabels() : null
           if (labels === null) return null
-          const rendered = [...document.querySelectorAll('.actor-label')].map((el) => el.textContent ?? '')
+          const rendered = [...document.querySelectorAll('.actor-label')].filter((el) => getComputedStyle(el).visibility !== 'hidden').map((el) => el.textContent ?? '')
           return {
             labels,
             rendered,
@@ -12249,80 +12249,72 @@ if (section('ctrl-actor-labels')) {
     `reached=${ownBoat.reached} ownedByPlayer=${ownBoat.flagged} labels=${ownBoat.named} boxes=${ownBoat.boxes}`,
   )
 
-  // NO TWO LABELS FUSE INTO ONE BOX (point 628). Every earlier check asks the
-  // DOM whether a text is PRESENT, which is exactly what let "Villager llager"
-  // through: two correct labels printed into each other. This one asks where
-  // the boxes really stand — the rectangles the browser laid out — SAMPLED
-  // over many frames rather than one instant: the declutter decides at the
-  // layer's 10 Hz refresh while the subjects walk every frame, and the single
-  // moment a converged poll returns is the one least able to catch a stale
-  // decision. The dense-crowd twin of this check lives in polish.mjs at the
-  // village frame; the verdict and its bar are scripts/verify/labelFusion.mjs.
-  // The shot is BRACKETED between two windows judged as one series — a sample
-  // that closed before the capture would certify a picture it never measured
-  // (the Sol-review gap, 17.08.).
-  const sampleFusion = (windowFrames) => page.evaluate(
-    ({ TOLERANCE, HARD, SAMPLES }) =>
-      new Promise((res) => {
-        let sampled = 0
-        let fusedFrames = 0
-        // The frames whose deepest pair reached the unreadable bar. The depth is
-        // judged on how many frames HOLD it, not on the single worst one it ever
-        // reached (point 1067), so the count has to be carried out of the page.
-        let deepFrames = 0
-        let worstDepth = 0
-        let worstPair = null
-        let labelsMin = Infinity
-        let labelsMax = 0
-        const read = () => {
-          const boxes = [...document.querySelectorAll('.actor-label')]
-            .map((el) => {
-              const r = el.getBoundingClientRect()
-              return { text: (el.textContent ?? '').trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom }
-            })
-            .filter((b) => b.right > b.left && b.bottom > b.top)
-          labelsMin = Math.min(labelsMin, boxes.length)
-          labelsMax = Math.max(labelsMax, boxes.length)
-          let fusedHere = false
-          let deepHere = false
-          for (let i = 0; i < boxes.length; i++) {
-            for (let j = i + 1; j < boxes.length; j++) {
-              const a = boxes[i]
-              const b = boxes[j]
-              const across = Math.min(a.right, b.right) - Math.max(a.left, b.left)
-              const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
-              if (across > TOLERANCE && down > TOLERANCE) {
-                fusedHere = true
-                const depth = Math.min(across, down)
-                if (depth >= HARD) deepHere = true
-                if (depth > worstDepth) {
-                  worstDepth = depth
-                  worstPair = `"${a.text}"×"${b.text}" ${across.toFixed(0)}×${down.toFixed(0)} px`
-                }
-              }
-            }
-          }
-          if (fusedHere) fusedFrames++
-          if (deepHere) deepFrames++
-          if (++sampled >= SAMPLES)
-            return res({ samples: sampled, fusedFrames, deepFrames, worstDepth, worstPair, labelsMin, labelsMax })
-          requestAnimationFrame(read)
-        }
-        requestAnimationFrame(read)
-      }),
-    { TOLERANCE: FUSE_TOLERANCE, HARD: FUSE_HARD, SAMPLES: windowFrames },
-  )
-  const overlapsPre = await sampleFusion(45)
+  // Measure the border boxes in two windows around the shutter. The
+  // same sampler checks the village crowd in polish-speech.mjs.
+  // The streamed herd can wander clear of the world text before the shutter.
+  // Place a real giraffe on land with its natural label anchor in the crater's
+  // label, and keep it there through both windows. The placement under test
+  // must separate the boxes without relying on the animal walking away.
+  const collision = await page.evaluate(async () => {
+    const { NATURAL_SITES } = await import('/src/world/data/landmarks.ts')
+    const { latLonToWorld, worldToLatLon } = await import('/src/world/geo.ts')
+    const { sampleTerrain } = await import('/src/world/terrain.ts')
+    const { labelRise } = await import('/src/scenes/travel/wildlifeActorSource.ts')
+    const crater = NATURAL_SITES.find(({ id }) => id === 'ngorongoro')
+    const origin = latLonToWorld(crater.lat, crater.lon)
+    const seed = window.__game.getState().seed
+    const landmark = window.__camera.ndc(origin.x, origin.z, Math.max(0.5, sampleTerrain(crater.lat, crater.lon, seed).height) + 1)
+    const targetX = (landmark.x + 1) * innerWidth / 2 + 120
+    const targetY = (1 - landmark.y) * innerHeight / 2 - 20
+    const scale = 1
+    let best = null
+    for (let dx = -2; dx <= 2; dx += 0.1) {
+      for (let dz = -2; dz <= 2; dz += 0.1) {
+        const x = origin.x + dx
+        const z = origin.z + dz
+        const { lat, lon } = worldToLatLon(x, z)
+        const terrain = sampleTerrain(lat, lon, seed)
+        if (terrain.type === 'water' || terrain.type === 'ocean') continue
+        const y = Math.max(0.02, terrain.height)
+        const anchor = window.__camera.ndc(x, z, y + labelRise('giraffe', scale))
+        if (anchor.z >= 1) continue
+        const error = Math.hypot((anchor.x + 1) * innerWidth / 2 - targetX, (1 - anchor.y) * innerHeight / 2 - targetY)
+        if (!best || error < best.error) best = { x, y, z, error }
+      }
+    }
+    if (!best || best.error > 8) return best
+    const { x, y, z } = best
+    const herd = window.__wildlife.herdsRef.current.giraffe
+    const giraffe = { x, y, z, rot: 1, scale, phase: 0.3 }
+    herd.unshift(giraffe)
+    let handle
+    const hold = () => {
+      Object.assign(giraffe, { x, y, z })
+      handle = requestAnimationFrame(hold)
+    }
+    hold()
+    window.__stopLabelCollisionStaging = () => {
+      cancelAnimationFrame(handle)
+      const index = herd.indexOf(giraffe)
+      if (index >= 0) herd.splice(index, 1)
+      delete window.__stopLabelCollisionStaging
+    }
+    return best
+  })
+  check('a giraffe is staged at the crater label (point 699)', collision?.error <= 8, JSON.stringify(collision))
+  await frames(12)
+  const overlapsPre = await sampleLabelFusion(page, 45)
 
   await shot('147-ctrl-actor-labels', {
     world: { lat: -2.6, lon: 35.2 },
     label: 'the savanna with the Ctrl labels over its animals',
   })
 
-  const overlapsPost = await sampleFusion(45)
+  const overlapsPost = await sampleLabelFusion(page, 45)
+  await page.evaluate(() => window.__stopLabelCollisionStaging?.())
   // minLabels 1: a lone animal is a legitimate savanna (its presence bar is the
   // 'holding Ctrl names the animals' check above); the village twin demands 2.
-  const overlapVerdict = judgeLabelFusion(mergeFusionReadings(overlapsPre, overlapsPost), { minLabels: 1 })
+  const overlapVerdict = judgeLabelFusion(mergeFusionReadings(overlapsPre, overlapsPost), { minLabels: 1, minWorldLabels: 1 })
   check('no two Ctrl labels print into each other (point 628)', overlapVerdict.ok, overlapVerdict.detail)
 
   await page.keyboard.up('Control')
