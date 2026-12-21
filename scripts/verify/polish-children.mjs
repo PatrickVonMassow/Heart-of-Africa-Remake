@@ -1955,6 +1955,10 @@ if (section('children-bank-game')) {
       // WALKED AROUND, not merely near: a child counts as having passed him when
       // it goes from one side of him to the other along the lane's own axis, with
       // a metre of hysteresis so a figure jittering beside him is never counted.
+      // The budget is game time from the first MOVING run sample: the staged tap
+      // hold (9 s here, 1.5 s shipped) runs with `runRemaining` pinned at
+      // `runSeconds`, and charging it would make this stricter than the target.
+      const runStart = lane.find((s) => s.phase === 'run' && s.runRemaining < runSeconds)
       let crossers = 0
       let firstCrossing = Infinity
       let minGap = Infinity
@@ -1999,7 +2003,7 @@ if (section('children-bank-game')) {
             const now = along > 0 ? 1 : -1
             if (side !== 0 && now !== side) {
               swapped = true
-              firstCrossing = Math.min(firstCrossing, s.playedClock - head.playedClock)
+              firstCrossing = Math.min(firstCrossing, s.playedClock - runStart.playedClock)
             }
             side = now
           }
