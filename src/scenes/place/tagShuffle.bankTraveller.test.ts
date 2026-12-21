@@ -84,6 +84,24 @@ describe('the children`s bank round can reach its own stage (work-order 687)', (
     // The full separation trace took 22.4 s alongside the regression workers.
   }, 60_000)
 
+  it.each([0, 0.47, 0.8])('lets a child walk out from under a traveller %f m off it', (off) => {
+    const v = village(...RIVER_VILLAGES[0])
+    const bank = v.bank!
+    openVisitAtBank(bank, v.stage!, BANK_CFG, v.world)
+    const dt = 1 / 60
+    for (let t = 0; t < 12; t += dt) frame(v, dt)
+    const child = bank.children[3]
+    const him = { x: child.x + off, z: child.z, radius: PLAYER_RADIUS }
+    v.world.stranger = him
+    const owed = PLAYER_RADIUS + NPC_RADIUS + BANK_CFG.strangerBerth
+    let free = Infinity
+    for (let t = 0; t < 20 && free === Infinity; t += dt) {
+      frame(v, dt)
+      if (Math.hypot(child.x - him.x, child.z - him.z) >= owed) free = t
+    }
+    expect(free).toBeLessThan(20)
+  }, 30_000)
+
   it('carries a child past the mid-stretch spectator soon after a visit opens', () => {
     // At shipped settings the first pass took 8.80, 8.80, 8.75, 8.90, 8.88,
     // and 8.85 s respectively, timed from the visit opening. The last two

@@ -1446,6 +1446,7 @@ export function insideStrangerBerth(
  *  extra berth of its own — the traveller (spec item 7). The stranger is not a
  *  stop: a child walks round him and keeps playing. */
 function obstacles(
+  s: BankState,
   i: number,
   cfg: BankConfig,
   world: BankWorld,
@@ -1453,7 +1454,15 @@ function obstacles(
   const occ = world.occupied
   if (!occ && !world.stranger) return undefined
   return (x: number, z: number) =>
-    (!!occ && occ(i, -1, x, z)) || insideStrangerBerth(world, cfg, x, z)
+    (!!occ && occ(i, -1, x, z)) || (insideStrangerBerth(world, cfg, x, z) && !leavesStranger(s.children[i], world, x, z))
+}
+
+/** Whether a step takes a child further from the traveller. He can walk up to a
+ *  standing child; were every point inside his berth closed to it, the child
+ *  would freeze there and the round with it. */
+function leavesStranger(c: BankChild, world: BankWorld, x: number, z: number): boolean {
+  const him = world.stranger
+  return !!him && dist(him, { x, z }) > dist(him, c)
 }
 
 /** Commands one child a pace and walks it there. `wants` is whether it is
@@ -1491,7 +1500,7 @@ function drive(
     ? Math.max(floor, effortPace(c.effort, c.reserve, cfg, c.role === 'catcher' ? 'chaser' : 'runner'))
     : Math.max(0, cfg.walkPace)
   const desired = headingToward(c.x, c.z, to.x, to.z, c.heading)
-  const occupied = obstacles(i, cfg, world)
+  const occupied = obstacles(s, i, cfg, world)
   const blockedByBody = (x: number, z: number) => !!occupied?.(x, z) ||
     s.children.some((other, j) => j !== i && (
       (other.arrival?.holdFor != null && dist(other, { x, z }) < world.childRadius * 2) ||
@@ -2037,7 +2046,7 @@ function stepArrival(
   // Reservations include children still approaching, so two runners cannot
   // acquire overlapping holds in the same frame. Index order breaks a tie.
   const occupied = (x: number, z: number) =>
-    !!obstacles(i, cfg, world)?.(x, z) || s.children.some((other, j) => j !== i && (
+    !!obstacles(s, i, cfg, world)?.(x, z) || s.children.some((other, j) => j !== i && (
       dist(other, { x, z }) < world.childRadius * 2 ||
       (j < i && other.arrival && dist(other.arrival.stand, { x, z }) < world.childRadius * 2)
     ))
@@ -2119,7 +2128,7 @@ function stepRun(
       const bearing = Math.atan2(c.x - farRock.x, c.z - farRock.z)
       let stand = touchStand(stage, to, world.blocked, bearing)
       const taken = (spot: { x: number; z: number }) =>
-        !!obstacles(i, cfg, world)?.(spot.x, spot.z) || s.children.some((other, j) => j !== i && (
+        !!obstacles(s, i, cfg, world)?.(spot.x, spot.z) || s.children.some((other, j) => j !== i && (
           dist(other, spot) < world.childRadius * 2 ||
           (other.arrival && dist(other.arrival.stand, spot) < world.childRadius * 2)
         ))
