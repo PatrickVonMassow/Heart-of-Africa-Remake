@@ -3823,7 +3823,7 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
   Source: findings carrier, agent finding of 19.12.2026 20:47 UTC.
   Bundle: Testinfrastruktur.
 
-- [ ] 1684. Drop the Opus 4.8 review fallback: review waits for Sol
+- [ ] 1684. Drop the Opus 4.8 review fallback: review waits for Sol USER-ANSWERED(2026-12-21)
   Split from point 1648 on 21.12.2026. The point text below is 1649 verbatim.
   Scope decision 21.12.2026 (veto possible): remove main-fallback from the REVIEW chains only (REVIEW_CHAINS in scripts/cross-review-core.mjs, review hand-over, review docs/help/tests). The MAIN.fallback record in scripts/model-lanes.mjs and the serving chain built from it (scripts/lane-switch-core.mjs servingChain, Opus 5.5 → Opus 4.8) stay, because the user decision names review only; EXECUTION_ROLES/cliKeys keep main-fallback where the serving or legacy readers need it.
   Open question that blocks authoring (cross-lane escalation 21.12.2026, local/point-1648/reproduction.log): the existing outage record stores only a retry time, with no point or SHA, and reaching that time triggers no retry. Two reviews parked in ready-for-review stop dispatch of independent work. Before authoring, settle who records and retries a review waiting on Sol, and whether waiting points count toward the existing review backlog limit. Stay within the infrastructure freeze.
