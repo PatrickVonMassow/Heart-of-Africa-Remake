@@ -1900,3 +1900,5 @@ run as success, because a `feat/**` run concludes green by design (point 513). O
 job's verdict lines carry `unit=failure`. A successor checking with `gh run view` reads
 "green" and thinks the handoff is wrong. The handoff could name the failing step from the
 gate verdict. No player impact; collected here.
+
+- **baseline-classify dies on the server-tree guard** (21.12.2026, point 1435 diagnosis): `node scripts/verify/baseline-classify.mjs polish-villager-figures --ref 028fa7419^ --failed "<check>"` ended "NOT classified", because the suite refused the baseline's own server (`serves …/local/verify-baseline/07c988cf500b, not this checkout /workspace/hoa`, point 574 guard). Hand diagnosis only, no game blockade; infrastructure freeze. Log: `local/verify-baseline-logs/polish-villager-figures-baseline-07c988cf500b-run1.log`.
