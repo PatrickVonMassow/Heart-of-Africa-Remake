@@ -52009,3 +52009,12 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
   Bundle: Modell & Wächter.
   Status 21.12.2026: the cross-vendor review is recorded (4 passes, commit 15105c92e) and its findings are in docs/backlog.md; the egress refresher runs (pid 10545, status fresh). The 1649 deletion was split off on 21.12.2026 into point 1684, because the cross lane escalated its spec as insufficient.
   Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U55): Remove the same-vendor review fallback and complete the pending cross-vendor re-review under the resulting routing rules.
+
+- [x] 1685. Claude Code auf 2.1.354 aktualisieren und Hauptspur auf Opus 5.6 umstellen
+  1. Das laufende Batch-Fenster aktualisiert Claude Code an einer Punktgrenze, wenn keine Autoren laufen. Falls der Container eine Version fest vorgibt, wird sie mitgezogen, damit ein Neubau nicht zurückfällt.
+  2. Mit einem Testaufruf prüfen, dass Opus 5.6 ohne die Meldung „unbekanntes Modell“ antwortet. Schlägt das Update fehl, zurück auf 2.1.328.
+  3. In scripts/model-lanes.mjs Anzeigename, Trailer-Name und Modell-ID auf Opus 5.6 / `claude-opus-5-6[1m]` setzen, die 5.5-Schreibweisen als abgelöst führen. Opus 4.8 bleibt der Ersatz. Test und Trailer-Beispiel in .claude/agents/trivial-task.md anpassen.
+  4. Vorgezogen, als nächster Punkt nach dem laufenden.
+  Source: user request of 21.12.2026 20:26 UTC via the findings carrier (session unknown).
+  User approval: "Ja, genau so einreihen und Medium eintragen, aber auch in ~/.claude/settings.json"
+  Bundle: Modell & Wächter.

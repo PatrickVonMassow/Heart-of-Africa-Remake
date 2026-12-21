@@ -78,15 +78,6 @@ kind is MOVED to the front in the same turn that files it; leaving it where appe
 put it is the mistake this line exists to stop.
 
 
-- [ ] 1685. Claude Code auf 2.1.354 aktualisieren und Hauptspur auf Opus 5.6 umstellen
-  1. Das laufende Batch-Fenster aktualisiert Claude Code an einer Punktgrenze, wenn keine Autoren laufen. Falls der Container eine Version fest vorgibt, wird sie mitgezogen, damit ein Neubau nicht zurückfällt.
-  2. Mit einem Testaufruf prüfen, dass Opus 5.6 ohne die Meldung „unbekanntes Modell“ antwortet. Schlägt das Update fehl, zurück auf 2.1.328.
-  3. In scripts/model-lanes.mjs Anzeigename, Trailer-Name und Modell-ID auf Opus 5.6 / `claude-opus-5-6[1m]` setzen, die 5.5-Schreibweisen als abgelöst führen. Opus 4.8 bleibt der Ersatz. Test und Trailer-Beispiel in .claude/agents/trivial-task.md anpassen.
-  4. Vorgezogen, als nächster Punkt nach dem laufenden.
-  Source: user request of 21.12.2026 20:26 UTC via the findings carrier (session unknown).
-  User approval: "Ja, genau so einreihen und Medium eintragen, aber auch in ~/.claude/settings.json"
-  Bundle: Modell & Wächter.
-
 - [ ] 1651. Fill in the measures text of the point-658 done card
   The Erledigt card of point 658 ("Die Netzfreigabe muss den Neustart überleben") on the board shows only "-" under "Umgesetzte Maßnahmen". Replace it with 2-3 German sentences on what was done (merge 3f2647bac0, feat/658-egress-survives-restart):
   - TTL-aware egress refresher (scripts/egress-refresh.mjs + core) re-resolves the dynamic names at about half the shortest TTL into its own set egress-dynamic, entries time out after 15 min.
