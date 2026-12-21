@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
+import { DONE_USAGE } from './board-core.mjs'
 import { markAppending, requestEntry } from './findings-request-core.mjs'
 
 const SOURCE_SCRIPTS = resolve(process.cwd(), 'scripts')
@@ -80,10 +81,18 @@ const nowCardOf1509 = () => {
 const STARTS = [
   ['now', ['now', '1509', 'läuft']],
   ['promote', ['promote', '1509', '12:00 – ~13:00', 'Lokale Baukopien behalten', 'läuft']],
-  ['done --next', ['done', '1490', 'fertig', '--next', '1509', 'läuft']],
+  ['done --next', ['done', '1490', 'Veraltete Baukopien wurden entfernt.', '--next', '1509', 'läuft']],
 ]
 
 describe('board.mjs start path drains pending requests first (spawned)', () => {
+  it('refuses placeholder measures before closing or promoting either card', () => {
+    writeFileSync(carrierFile(), markAppending(CARRIER, 'Amend 1509', 1512).text)
+    const r = runBoard('done', '1490', '-', '--next', '1509', 'läuft')
+    expect(r.status).not.toBe(0)
+    expect(r.stderr).toContain(DONE_USAGE)
+    expect(readFileSync(boardFile(), 'utf8')).toBe(BOARD)
+  })
+
   it.each(STARTS)('%s refuses while a request naming the point is pending, board untouched', (_name, args) => {
     const r = runBoard(...args)
     expect(r.status).not.toBe(0)
