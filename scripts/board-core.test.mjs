@@ -3039,13 +3039,14 @@ describe('done cards show the measures, not the status (point 1535)', () => {
     expect(doneCard(out, 1535)).toContain('✓ geprüft: WebGPU')
   })
 
-  it('refuses a missing measures text once, printing the exact syntax — and nothing else', () => {
-    for (const missing of [undefined, '', '   ']) {
-      expect(() => requireMeasuresText(missing, 1535)).toThrow(DONE_USAGE)
-    }
+  it.each([undefined, '', '   ', '-', '--', '…', ' . ', '✓ / 123', 'Erledigt.', 'Fehler behoben.'])(
+    'refuses a missing or placeholder measures text (%j) with the exact syntax',
+    (text) => expect(() => requireMeasuresText(text, 1535)).toThrow(DONE_USAGE),
+  )
+
+  it('accepts a measures sentence, including words with umlauts', () => {
     expect(DONE_USAGE).toMatch(/^node scripts\/board\.mjs done <point> "<Umgesetzte Maßnahmen/)
-    // No content heuristic: any non-empty text passes, process words included.
-    for (const text of ['x', 'Zusammengeführt und gepusht.', 'feat/1535 abc1234']) {
+    for (const text of [MEASURES, 'Änderungen geprüft und übernommen.', 'Übergänge ergänzt. Läuft.']) {
       expect(() => requireMeasuresText(text, 1535)).not.toThrow()
     }
   })

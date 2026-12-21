@@ -2495,11 +2495,12 @@ export const DONE_USAGE =
   `(any "<text>" may be ${TEXT_STDIN_FLAG}, but stdin feeds only one of them)`
 
 /**
- * The single refusal `done` owns (point 1535): the measures text is required.
- * Only PRESENCE is judged — no content heuristic, by user order 17.11.2026.
+ * `done` now requires at least three words containing letters to reject
+ * placeholders (user decision 09.12.2026, superseding the presence-only check).
  */
 export function requireMeasuresText(text, point) {
-  if (String(text ?? '').trim()) return
+  const words = String(text ?? '').match(/\p{L}[\p{L}\p{M}]*/gu)
+  if ((words?.length ?? 0) >= 3) return
   throw new Error(`board: done ${point ?? '<point>'} needs the measures text (what was changed). Accepted syntax: ${DONE_USAGE}`)
 }
 
