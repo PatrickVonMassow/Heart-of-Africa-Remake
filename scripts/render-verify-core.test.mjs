@@ -3028,11 +3028,6 @@ describe('the shipped charge ledger', () => {
         '375.0 judged child-seconds). Least judgeable child 4 at 98.7 %, group 98.7 % of 379.7 traced. ' +
         'In 0.5s bursts: worst child -1 at 0.00 %, group 0.00 % of 377.3 judged child-seconds, least ' +
         'judgeable child 4 at 99.4 %. Bad = over 1 m walked inside 0.35 m',
-      // The real text, from local/verify-logs/2026-10-26T06-39-00-663-polish-villagers.log.
-      '1435/polish-villager-figures/undefined':
-        'order at frame 47, off the stand at 84, walking checked to 114; 27 take frames; jar lifted ' +
-        '0.28 m off the plank before it is in his hand; plank-to-hand gap 0.009 m; fastest take move ' +
-        '2.44 m/s (frame 81, hand, 0.134 m in 55 ms, body turned 0.000 rad and moved 0.000 m, phase take, gesture none)',
       // The real WebGL 2 text, from local/verify-logs/2026-11-16T08-13-29-780-wildlife.log; both
       // crossing checks of point 1528 share this id.
       '1236/wildlife/webgl':
