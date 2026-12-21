@@ -2991,6 +2991,18 @@ describe('board cards keep the German description and drop the title from the st
     expect(descriptionOf(doneCard(rearchived, POINT))).toBe(GERMAN)
   })
 
+  it('requires explicit measures before archiving a closing card with outstanding duties', () => {
+    const { closing } = walk(describedQueueCard(GERMAN), { queueData })
+    expect(closingCard(closing)).toContain(`die ${CLOSING_STAGE} stehen noch aus.`)
+    for (const text of [undefined, '   ']) {
+      expect(() => toDone(closing, POINT, { text, end: '11:30' })).toThrow(DONE_USAGE)
+    }
+    const measures = 'Die Beschreibung bleibt beim Verschieben erhalten.'
+    const archived = doneCard(toDone(closing, POINT, { text: measures, end: '11:30' }), POINT)
+    expect(statusText(archived)).toBe(`${MEASURES_SECTION_TITLE} ${measures}`)
+    expect(archived).not.toContain('Das Vier-Augen-Protokoll fehlt noch.')
+  })
+
   it('strips every closing-stage variant the publish gate recognises', () => {
     for (const variant of [`${SUBJECT} — ${CLOSING_STAGE}`, `${SUBJECT}: abschlussarbeiten`, `${SUBJECT} – ABSCHLUSSARBEITEN`]) {
       expect(closingCardTitle(variant)).toBe(`${SUBJECT}: ${CLOSING_STAGE}`)
