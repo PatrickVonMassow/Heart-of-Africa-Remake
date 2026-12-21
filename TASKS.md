@@ -89,21 +89,8 @@ put it is the mistake this line exists to stop.
   - The egress refresher is running again (node scripts/batch-launcher.mjs --arm). At session start it had not renewed for 321 minutes, while the launcher was re-armed.
   Source: user request of 09.12.2026 10:23 UTC via the findings carrier (session unknown).
   Bundle: Modell & Wächter.
-  Status 21.12.2026: the cross-vendor review is recorded (4 passes, commit 15105c92e) and its findings are in docs/backlog.md; the egress refresher runs (pid 10545, status fresh). Remaining: the 1649 deletion below.
-  Scope decision 21.12.2026 (veto possible): remove main-fallback from the REVIEW chains only (REVIEW_CHAINS in scripts/cross-review-core.mjs, review hand-over, review docs/help/tests). The MAIN.fallback record in scripts/model-lanes.mjs and the serving chain built from it (scripts/lane-switch-core.mjs servingChain, Opus 5.5 → Opus 4.8) stay, because the user decision names review only; EXECUTION_ROLES/cliKeys keep main-fallback where the serving or legacy readers need it.
+  Status 21.12.2026: the cross-vendor review is recorded (4 passes, commit 15105c92e) and its findings are in docs/backlog.md; the egress refresher runs (pid 10545, status fresh). The 1649 deletion was split off on 21.12.2026 into point 1684, because the cross lane escalated its spec as insufficient.
   Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U55): Remove the same-vendor review fallback and complete the pending cross-vendor re-review under the resulting routing rules.
-  Merged from point 1649 (verbatim):
-    - [ ] 1649. Drop the Opus 4.8 review fallback: review waits for Sol
-      User decision 09.12.2026: "Opus 4.8 raus, Review wartet auf Sol".
-
-      Target state:
-      - The main-fallback role (Opus 4.8) is removed from every review chain in scripts/cross-review-core.mjs (REVIEW_CHAINS) and from the lane registry scripts/model-lanes.mjs (fallback record, EXECUTION_ROLES, cliKeys opus48). Legacy readers that only parse old ledger rows may keep recognising the name.
-      - Review of work authored by Anthropic models (main or scarce): when the cross lane (Sol) is unreachable or out of quota, there is no hand-over to another Anthropic model. The review WAITS. The point stays unmerged with a recorded "waiting for cross lane" state, and the batch goes on with other work. It is retried once Sol is reachable again.
-      - Work Sol co-authored keeps its role-swap review by an Anthropic model (crossAuthored chain without main-fallback).
-      - Any doc, help text or test naming Opus 4.8 as a review fallback is updated or deleted.
-      - This is a deletion/simplification under the CLAUDE.md §2 infrastructure freeze: no new guard or ledger field. Reuse the existing unavailable/retry state.
-      Source: user request of 09.12.2026 10:26 UTC via the findings carrier (session unknown).
-      Bundle: Modell & Wächter.
 
 - [ ] 1651. Fill in the measures text of the point-658 done card
   The Erledigt card of point 658 ("Die Netzfreigabe muss den Neustart überleben") on the board shows only "-" under "Umgesetzte Maßnahmen". Replace it with 2-3 German sentences on what was done (merge 3f2647bac0, feat/658-egress-survives-restart):
@@ -3835,3 +3822,18 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
   Test: the existing enrichments toast-above-panels section.
   Source: findings carrier, agent finding of 19.12.2026 20:47 UTC.
   Bundle: Testinfrastruktur.
+
+- [ ] 1684. Drop the Opus 4.8 review fallback: review waits for Sol
+  Split from point 1648 on 21.12.2026. The point text below is 1649 verbatim.
+  Scope decision 21.12.2026 (veto possible): remove main-fallback from the REVIEW chains only (REVIEW_CHAINS in scripts/cross-review-core.mjs, review hand-over, review docs/help/tests). The MAIN.fallback record in scripts/model-lanes.mjs and the serving chain built from it (scripts/lane-switch-core.mjs servingChain, Opus 5.5 → Opus 4.8) stay, because the user decision names review only; EXECUTION_ROLES/cliKeys keep main-fallback where the serving or legacy readers need it.
+  Open question that blocks authoring (cross-lane escalation 21.12.2026, local/point-1648/reproduction.log): the existing outage record stores only a retry time, with no point or SHA, and reaching that time triggers no retry. Two reviews parked in ready-for-review stop dispatch of independent work. Before authoring, settle who records and retries a review waiting on Sol, and whether waiting points count toward the existing review backlog limit. Stay within the infrastructure freeze.
+  User decision 09.12.2026: "Opus 4.8 raus, Review wartet auf Sol".
+
+  Target state:
+  - The main-fallback role (Opus 4.8) is removed from every review chain in scripts/cross-review-core.mjs (REVIEW_CHAINS) and from the lane registry scripts/model-lanes.mjs (fallback record, EXECUTION_ROLES, cliKeys opus48). Legacy readers that only parse old ledger rows may keep recognising the name.
+  - Review of work authored by Anthropic models (main or scarce): when the cross lane (Sol) is unreachable or out of quota, there is no hand-over to another Anthropic model. The review WAITS. The point stays unmerged with a recorded "waiting for cross lane" state, and the batch goes on with other work. It is retried once Sol is reachable again.
+  - Work Sol co-authored keeps its role-swap review by an Anthropic model (crossAuthored chain without main-fallback).
+  - Any doc, help text or test naming Opus 4.8 as a review fallback is updated or deleted.
+  - This is a deletion/simplification under the CLAUDE.md §2 infrastructure freeze: no new guard or ledger field. Reuse the existing unavailable/retry state.
+  Source: user request of 09.12.2026 10:26 UTC via the findings carrier (session unknown).
+  Bundle: Modell & Wächter.
