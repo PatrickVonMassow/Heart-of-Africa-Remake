@@ -395,13 +395,18 @@ if (section('water-stand-table')) {
       let inh = null
       const tick = () => {
         const now = performance.now()
-        if (now - rec.started > 240000) return resolve({ ...rec, timeout: true })
+        // The errand's own window runs from the carrier's order: a village
+        // water errand already under way blocks the cast until it ends (measured
+        // 21.12.2026 WebGL 2: carrier found after 123.9 s, the errand itself
+        // ~115 s), so a single shared window timed out a whole, healthy errand.
+        if (rec.who == null ? now - rec.started > 240000 : now - rec.whoAt > 240000) return resolve({ ...rec, timeout: true })
         const e = window.__placeErrands()
         const vs = e.villagers
         if (rec.who == null) {
           const k = vs.findIndex((v) => v.work?.situation === 'water-out' && v.work.phase === 'wait')
           if (k >= 0) {
             rec.who = k
+            rec.whoAt = now
             // One older jar stays, so the report must find the NEW jar, not slot 0.
             window.__placeClearStand(1)
             scene.traverse((o) => { if (o.name === 'carried-jar-empty' && o.userData.villager === k) hand = o })
