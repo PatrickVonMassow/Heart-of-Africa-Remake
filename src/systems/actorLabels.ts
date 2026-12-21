@@ -162,6 +162,8 @@ export interface ScreenLabel {
   height: number
   /** Camera distance — the NEARER label keeps its place. */
   depth: number
+  /** Standing names keep their place ahead of Ctrl annotations. */
+  priority?: number
 }
 
 /** Clear space demanded between two boxes, in CSS pixels. */
@@ -182,15 +184,18 @@ const MAX_LIFT_STEPS = 3
  * printed "Villager llager" and "Villa Villager", each label correct and the
  * pair unreadable, while every DOM check went on passing.
  */
-export function declutterLabels(labels: readonly ScreenLabel[]): (number | null)[] {
+export function declutterLabels(labels: readonly ScreenLabel[], top = -Infinity): (number | null)[] {
   const lifts: (number | null)[] = labels.map(() => null)
   const placed: ScreenLabel[] = []
-  const order = labels.map((_, i) => i).sort((a, b) => labels[a].depth - labels[b].depth)
+  const order = labels.map((_, i) => i).sort((a, b) =>
+    (labels[b].priority ?? 0) - (labels[a].priority ?? 0) || labels[a].depth - labels[b].depth,
+  )
   for (const i of order) {
     const label = labels[i]
     const step = label.height + LABEL_GAP
     for (let s = 0; s <= MAX_LIFT_STEPS; s++) {
       const y = label.y - s * step
+      if (s > 0 && y - label.height / 2 < top) break
       const clash = placed.some(
         (p) =>
           Math.abs(p.x - label.x) < (p.width + label.width) / 2 + LABEL_GAP &&

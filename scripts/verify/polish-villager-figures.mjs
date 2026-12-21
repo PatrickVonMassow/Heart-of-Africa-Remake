@@ -395,13 +395,18 @@ if (section('water-stand-table')) {
       let inh = null
       const tick = () => {
         const now = performance.now()
-        if (now - rec.started > 240000) return resolve({ ...rec, timeout: true })
+        // The errand's own window runs from the carrier's order: a village
+        // water errand already under way blocks the cast until it ends (measured
+        // 21.12.2026 WebGL 2: carrier found after 123.9 s, the errand itself
+        // ~115 s), so a single shared window timed out a whole, healthy errand.
+        if (rec.who == null ? now - rec.started > 240000 : now - rec.whoAt > 240000) return resolve({ ...rec, timeout: true })
         const e = window.__placeErrands()
         const vs = e.villagers
         if (rec.who == null) {
           const k = vs.findIndex((v) => v.work?.situation === 'water-out' && v.work.phase === 'wait')
           if (k >= 0) {
             rec.who = k
+            rec.whoAt = now
             // One older jar stays, so the report must find the NEW jar, not slot 0.
             window.__placeClearStand(1)
             scene.traverse((o) => { if (o.name === 'carried-jar-empty' && o.userData.villager === k) hand = o })
@@ -436,8 +441,18 @@ if (section('water-stand-table')) {
       requestAnimationFrame(tick)
     }))
     const S = recorded.samples
+    // Where the errand spent its time: each situation/phase run with its seconds,
+    // so a timeout names the stalled step instead of only the frame count.
+    const timeline = []
+    for (const s of S) {
+      const key = `${s.situation ?? '-'}/${s.phase ?? '-'}`
+      const last = timeline[timeline.length - 1]
+      if (last?.key === key) last.until = s.t
+      else timeline.push({ key, from: s.t, until: s.t, at: { x: s.x, z: s.z } })
+    }
+    const spent = timeline.map((r) => `${r.key} ${((r.until - r.from) / 1000).toFixed(1)}s@(${r.at.x.toFixed(1)},${r.at.z.toFixed(1)})`).join(' > ')
     check('water stand table: one whole water errand was recorded', !!recorded.who || recorded.who === 0 ? !recorded.timeout && !recorded.lost : false,
-      `villager ${recorded.who}, ${S.length} frames${recorded.timeout ? ', timed out' : ''}${recorded.lost ? ', errand lost before the return' : ''}`)
+      `villager ${recorded.who}, ${S.length} frames${recorded.timeout ? ', timed out' : ''}${recorded.lost ? ', errand lost before the return' : ''}; carrier found after ${S.length ? ((S[0].t - recorded.started) / 1000).toFixed(1) : '-'}s; ${spent}`)
     const reach = await page.evaluate(() => window.__balance.waterStandReach + window.__balance.waterStandTableArrivalRadius)
     const gap = (s) => Math.hypot(s.x - stand.x, s.z - stand.z)
     // (a) The set-down: the frame the stand gains his jar.

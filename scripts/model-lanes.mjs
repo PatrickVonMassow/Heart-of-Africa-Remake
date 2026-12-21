@@ -44,12 +44,15 @@ const RAW_LANES = [
   {
     role: 'main',
     vendor: 'anthropic',
-    displayName: 'Opus 5.5',
-    trailerName: 'Claude Opus 5.5',
-    // Needs Claude Code >= 2.1.280; older CLIs answer 400 "does not support this model".
-    modelId: 'claude-opus-5-5[1m]',
+    displayName: 'Opus 5.6',
+    trailerName: 'Claude Opus 5.6',
+    // Needs Claude Code >= 2.1.354 (verified 21.12.2026); older CLIs may refuse the id.
+    modelId: 'claude-opus-5-6[1m]',
     familyWords: ['opus'],
-    retired: ['Opus 5', 'Claude Opus 5', 'claude-opus-5[1m]', 'claude-opus-5', 'claude-opus-5-20260801'],
+    retired: [
+      'Opus 5', 'Claude Opus 5', 'claude-opus-5[1m]', 'claude-opus-5', 'claude-opus-5-20260801',
+      'Opus 5.5', 'Claude Opus 5.5', 'claude-opus-5-5[1m]', 'claude-opus-5-5',
+    ],
     runtime: 'claude',
     reasoningEffort: 'medium',
     scarce: false,

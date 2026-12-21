@@ -1900,3 +1900,31 @@ run as success, because a `feat/**` run concludes green by design (point 513). O
 job's verdict lines carry `unit=failure`. A successor checking with `gh run view` reads
 "green" and thinks the handoff is wrong. The handoff could name the failing step from the
 gate verdict. No player impact; collected here.
+
+- **baseline-classify dies on the server-tree guard** (21.12.2026, point 1435 diagnosis): `node scripts/verify/baseline-classify.mjs polish-villager-figures --ref 028fa7419^ --failed "<check>"` ended "NOT classified", because the suite refused the baseline's own server (`serves …/local/verify-baseline/07c988cf500b, not this checkout /workspace/hoa`, point 574 guard). Hand diagnosis only, no game blockade; infrastructure freeze. Log: `local/verify-baseline-logs/polish-villager-figures-baseline-07c988cf500b-run1.log`.
+
+- **Session-start headline names a finder point as next** (21.12.2026): `openPointsHeadline` in `scripts/batch-resume-hook-core.mjs` takes the first open TASKS.md number, while `queueOrder` in `scripts/board-queue-core.mjs` (used by commission-guard and queue-order-guard) ranks finder points such as 285 last. The hook said "first … is 285"; the commission guard refused 285 because 1383, 1397, 1581 were at the front. The guard caught it, so no false approval; infrastructure freeze. Fix later: order the headline with `queueOrder`.
+
+## Egress refresher: cross-vendor follow-up review findings (21.12.2026)
+GPT-6.2 Sol reviewed the egress refresher range 2c6967621^..415008b79 in four passes. Results: pass 1 merge-with-fixes (receipt 32b4c98a0758635b), pass 2 merge, pass 3 merge-with-fixes (receipt 00da7b18d57d063a), pass 4 merge-with-fixes (receipt dfa0cafdd2b8506b). Log: `local/cross-review-1648.log`. None of the findings has player impact, a reproducible blockade or a security/data risk; the infrastructure freeze applies. They are collected here and re-opened if one of them shows up in practice.
+
+- **Ledger self-review of 690c87b** (pass 1): the record in `.claude/mechanism-reviews.jsonl` names Opus 5.5 as both author and reviewer, and its evidence describes a different commit. The cross-vendor passes of this review now cover that commit's files, so the false approval no longer stands.
+- **Concurrent arming can leave an unmanaged daemon** (pass 4, rated high): `armEgressRefresher` in `scripts/egress-refresh.mjs` reads the PID file, spawns, then writes the PID, with no lock. Two overlapping `--arm` calls can each start a daemon. Not observed so far.
+- **Serial DNS timeouts delay the TTL schedule** (pass 4, rated high): hosts resolve one at a time, up to 10 s each, and the status timestamp comes from the start of the cycle.
+- **PID identity check is too loose** (pass 3): `scripts/egress-refresh-core.mjs:147` treats any command line containing `egress-refresh` as the daemon, `--check` included. It does not compare the process start time.
+- **Refresh floor above short TTLs** (pass 3): the 30 s floor exceeds a 10 s TTL, and no test covers rotation below the floor.
+- **Session start trusts a cached probe for up to 15 min** (pass 3): `scripts/batch-resume-hook.mjs:243–249` skips the live lane probe when the status timestamp is recent.
+- **`--arm` stdout is no longer a single JSON value** (pass 3): `scripts/batch-launcher.mjs:651` prints the egress line before the JSON. No current caller parses that output, so nothing breaks today.
+- **`--check` hides a failed dynamic-set read** (pass 4): `scripts/egress-refresh.mjs:148` treats every read error as an absent set.
+- **Status file written in place** (pass 4): a concurrent reader can see partial JSON and report a false "missing status". Fix: write to a temp file and rename it.
+- **Duplicate daemon error lines and an fd leak if spawn throws** (pass 4): the daemon writes each failure to the log and to stderr, and stderr is redirected into the same log. The parent's log descriptor stays open if `spawn()` throws synchronously.
+- **Inconsistent clock injection in the tests** (pass 4): `scripts/egress-refresh-core.test.mjs:126,129` pass the clock positionally, while lines 137 and 143 pass it in the options object.
+
+## Board layout suite expects the decision log before the Backlog
+
+Found 21.12.2026 while tightening the measures refusal: `scripts/verify/board-layout.mjs` against
+the live board reports 211 passes and 8 failures at 320, 360, 390 and 414 px. The board's order
+after Erledigt is Backlog, then Entscheidungsprotokoll; the suite expects the decision log fifth
+and uses that five-section open-state vector. The same 8 checks fail with `board-core.mjs` from
+the baseline 0605bb0eb. Stale test assumption, no player impact. Fix: assert the initial state by
+section identity instead of position.
