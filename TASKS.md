@@ -89,6 +89,8 @@ put it is the mistake this line exists to stop.
   - The egress refresher is running again (node scripts/batch-launcher.mjs --arm). At session start it had not renewed for 321 minutes, while the launcher was re-armed.
   Source: user request of 09.12.2026 10:23 UTC via the findings carrier (session unknown).
   Bundle: Modell & Wächter.
+  Status 21.12.2026: the cross-vendor review is recorded (4 passes, commit 15105c92e) and its findings are in docs/backlog.md; the egress refresher runs (pid 10545, status fresh). Remaining: the 1649 deletion below.
+  Scope decision 21.12.2026 (veto possible): remove main-fallback from the REVIEW chains only (REVIEW_CHAINS in scripts/cross-review-core.mjs, review hand-over, review docs/help/tests). The MAIN.fallback record in scripts/model-lanes.mjs and the serving chain built from it (scripts/lane-switch-core.mjs servingChain, Opus 5.5 → Opus 4.8) stay, because the user decision names review only; EXECUTION_ROLES/cliKeys keep main-fallback where the serving or legacy readers need it.
   Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U55): Remove the same-vendor review fallback and complete the pending cross-vendor re-review under the resulting routing rules.
   Merged from point 1649 (verbatim):
     - [ ] 1649. Drop the Opus 4.8 review fallback: review waits for Sol
