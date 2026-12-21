@@ -1919,3 +1919,12 @@ GPT-6.2 Sol reviewed the egress refresher range 2c6967621^..415008b79 in four pa
 - **Status file written in place** (pass 4): a concurrent reader can see partial JSON and report a false "missing status". Fix: write to a temp file and rename it.
 - **Duplicate daemon error lines and an fd leak if spawn throws** (pass 4): the daemon writes each failure to the log and to stderr, and stderr is redirected into the same log. The parent's log descriptor stays open if `spawn()` throws synchronously.
 - **Inconsistent clock injection in the tests** (pass 4): `scripts/egress-refresh-core.test.mjs:126,129` pass the clock positionally, while lines 137 and 143 pass it in the options object.
+
+## Board layout suite expects the decision log before the Backlog
+
+Found 21.12.2026 while tightening the measures refusal: `scripts/verify/board-layout.mjs` against
+the live board reports 211 passes and 8 failures at 320, 360, 390 and 414 px. The board's order
+after Erledigt is Backlog, then Entscheidungsprotokoll; the suite expects the decision log fifth
+and uses that five-section open-state vector. The same 8 checks fail with `board-core.mjs` from
+the baseline 0605bb0eb. Stale test assumption, no player impact. Fix: assert the initial state by
+section identity instead of position.
