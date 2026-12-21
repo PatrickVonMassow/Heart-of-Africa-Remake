@@ -447,7 +447,7 @@ if (section('water-stand-table')) {
     }
     const spent = timeline.map((r) => `${r.key} ${((r.until - r.from) / 1000).toFixed(1)}s@(${r.at.x.toFixed(1)},${r.at.z.toFixed(1)})`).join(' > ')
     check('water stand table: one whole water errand was recorded', !!recorded.who || recorded.who === 0 ? !recorded.timeout && !recorded.lost : false,
-      `villager ${recorded.who}, ${S.length} frames${recorded.timeout ? ', timed out' : ''}${recorded.lost ? ', errand lost before the return' : ''}; ${spent}`)
+      `villager ${recorded.who}, ${S.length} frames${recorded.timeout ? ', timed out' : ''}${recorded.lost ? ', errand lost before the return' : ''}; carrier found after ${S.length ? ((S[0].t - recorded.started) / 1000).toFixed(1) : '-'}s; ${spent}`)
     const reach = await page.evaluate(() => window.__balance.waterStandReach + window.__balance.waterStandTableArrivalRadius)
     const gap = (s) => Math.hypot(s.x - stand.x, s.z - stand.z)
     // (a) The set-down: the frame the stand gains his jar.
