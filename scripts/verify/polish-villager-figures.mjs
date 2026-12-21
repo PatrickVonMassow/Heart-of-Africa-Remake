@@ -436,8 +436,18 @@ if (section('water-stand-table')) {
       requestAnimationFrame(tick)
     }))
     const S = recorded.samples
+    // Where the errand spent its time: each situation/phase run with its seconds,
+    // so a timeout names the stalled step instead of only the frame count.
+    const timeline = []
+    for (const s of S) {
+      const key = `${s.situation ?? '-'}/${s.phase ?? '-'}`
+      const last = timeline[timeline.length - 1]
+      if (last?.key === key) last.until = s.t
+      else timeline.push({ key, from: s.t, until: s.t, at: { x: s.x, z: s.z } })
+    }
+    const spent = timeline.map((r) => `${r.key} ${((r.until - r.from) / 1000).toFixed(1)}s@(${r.at.x.toFixed(1)},${r.at.z.toFixed(1)})`).join(' > ')
     check('water stand table: one whole water errand was recorded', !!recorded.who || recorded.who === 0 ? !recorded.timeout && !recorded.lost : false,
-      `villager ${recorded.who}, ${S.length} frames${recorded.timeout ? ', timed out' : ''}${recorded.lost ? ', errand lost before the return' : ''}`)
+      `villager ${recorded.who}, ${S.length} frames${recorded.timeout ? ', timed out' : ''}${recorded.lost ? ', errand lost before the return' : ''}; ${spent}`)
     const reach = await page.evaluate(() => window.__balance.waterStandReach + window.__balance.waterStandTableArrivalRadius)
     const gap = (s) => Math.hypot(s.x - stand.x, s.z - stand.z)
     // (a) The set-down: the frame the stand gains his jar.
