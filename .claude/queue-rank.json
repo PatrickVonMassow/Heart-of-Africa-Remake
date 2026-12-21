@@ -469,12 +469,6 @@
       "why": "Wartet auf eine Nutzerentscheidung zum Wartezustand; vorher nicht baubar",
       "origin": "machine",
       "place": "last"
-    },
-    "1685": {
-      "at": "2026-12-21T20:37:41.952Z",
-      "why": "Nutzerbefehl 21.12.2026: Opus 5.6 ab sofort; der Punkt selbst sagt 'Vorgezogen, als nächster Punkt nach dem laufenden'",
-      "origin": "user",
-      "place": "ahead"
     }
   },
   "boundary": {
@@ -483,7 +477,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-21T20:37:41.954Z",
+    "at": "2026-12-21T21:50:56.535Z",
     "points": [
       184,
       200,
@@ -577,8 +571,7 @@
       1681,
       1682,
       1683,
-      1684,
-      1685
+      1684
     ]
   }
 }
