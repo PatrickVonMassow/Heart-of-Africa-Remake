@@ -52294,3 +52294,18 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
     point-694 worktree: `VERIFY_GL=webgpu npm test -- polish-children --section=children-motion`; one run with the
     write temporarily forced (`if (!motionClean)`), since a green run writes no trace, read with
     `local/read-child-trace.mjs`, then undone; full unit run; landing. The reader is already copied to main's `local/`.
+
+- [x] 1383. Natural villager motion d: point and reach
+  Queue position: directly after point 1343.
+  Source: split from point 1343 on 19.10.2026 (owner decision under the standing split rule).
+  Amended 22.12.2026: this point now delivers concept step 14 only; steps 12, 17, 18 and 19 are points 1688-1691.
+  Spec: docs/natural-villager-motion-concept.md step 14.
+  Final state: a pointing villager looks first and raises the arm 0.15 s later, with a near-straight forearm, the point hand shape, a protracted clavicle and a quarter turn of the chest toward the target; line and arm hold when the target crosses the body; a reaching hand is solved after the final torso with a stable elbow, a step is requested where the target is out of range, and planted feet stay undisturbed.
+  Reach contract (owner decision 22.12.2026, answering the author's escalation of the same day; veto open): no new gameplay action and no new step request.
+  Lane routing (user order 22.12.2026, 12:26): this point already runs under lane-routing `default` — the main chain authors, diagnoses, runs the worktree suites (the pending browser comparison runs included), collects evidence and drafts the board text; the cross lane only reviews and enumerates.
+  "Reach" is the existing hand-contact solve of `skinnedFigure.tsx` (the virtual-hand contacts), which gets the stable elbow pole and is measured after the final torso.
+  The out-of-range step is already owned by the caller: the river-bank tap picks a reachable stance before it speaks and keeps its contact on the word; the tag keeps its own reach contract. Neither changes behaviour.
+  A contact still out of range keeps today's lean and nearest-hand fallback. The hand aligns to the contact the caller names, as today. The new behaviour is exercised by the point (talk, indicate) and by the bank tap's arm.
+  Verifiable: step 14's *Verified* list; before/after strip of the point; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
+  Bundle: Dorfleben.
+  Criticality: high - every pointing or reaching villager, both backends.
