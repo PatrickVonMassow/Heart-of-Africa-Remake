@@ -70,6 +70,21 @@ describe.each(['point', 'indicate'] as const)('skinned %s', (kind) => {
       expect(body?.pointHand).toEqual({ left: 0, right: 1 })
     }
   })
+
+  it('fits a short raise and release around the gaze lead', () => {
+    const state = startGesture(kind, { bearing: 0.6, duration: 0.35 })
+    expect(gesturePose({ ...state, t: 0.15 }).body?.point?.weight).toBe(0)
+    expect(gesturePose({ ...state, t: 0.25 }).body?.point?.weight).toBe(1)
+    expect(gesturePose({ ...state, t: 0.34 }).body?.point?.weight).toBeLessThan(0.1)
+    expect(gesturePose({ ...state, duration: 0.1, t: 0.08 }).body?.point?.weight).toBe(0)
+  })
+})
+
+it('sweeps the skinned indication toward the bearing the gaze already names', () => {
+  const { body } = gesturePose({ ...startGesture('indicate', { bearing: 1 }), t: 0.5 })
+  expect(body?.gaze?.yaw).toBe(1)
+  expect(body!.point!.sweep).toBeGreaterThan(0)
+  expect(body!.point!.sweep).toBeLessThan(1)
 })
 
 /** Run a gesture forward in fixed steps, collecting every state it passes. */

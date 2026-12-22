@@ -7,8 +7,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act } from 'react'
 import * as THREE from 'three/webgpu'
-import { createRoot, extend } from '@react-three/fiber'
+import { advance, createRoot, extend } from '@react-three/fiber'
 import { beforeAll, expect, it } from 'vitest'
+import { gesturePose, startGesture } from '../../render/gesture'
 import { parseVillager, type VillagerAsset } from '../../render/villagerAsset'
 import type { FigureLook } from './placeFigureContext'
 import { SkinnedFigure } from './skinnedFigure'
@@ -56,5 +57,35 @@ it('keeps the head load on the drawn crown across a rig rebuilt in place', async
     await act(async () => root.render(<Stage l={l} />))
     expect(crownLoad()).toEqual(['basket'])
   }
+  await act(async () => root.unmount())
+})
+
+it('keeps the jar lift in the left hand during a left point', async () => {
+  const scene = new THREE.Group()
+  const look: FigureLook = {
+    peopleId: 'zulu', drivers: { coldness: 0, harmattan: 0, karif: 0 }, year: 1890,
+    palette: PALETTE, radial: 16, villager: asset,
+  }
+  const pose = { current: gesturePose({ ...startGesture('point', { bearing: 0.5 }), t: 0.8 }) }
+  const headLift = { current: 0.5 }
+  const root = createRoot({} as HTMLCanvasElement)
+  const gl = { render() {}, setSize() {}, setPixelRatio() {}, domElement: {} }
+  await root.configure({ gl: gl as never, frameloop: 'never', size: { width: 1, height: 1, top: 0, left: 0 } })
+  await act(async () => root.render(
+    <primitive object={scene}>
+      <SkinnedFigure look={look} cloth={PALETTE[0]} identityKey="point-lift-probe" pose={pose} headLift={headLift}
+        headProp={<mesh name="jar"><boxGeometry /></mesh>} headSteady={{ bottom: 0.09, top: 0.07, height: 0.24 }} />
+    </primitive>,
+  ))
+  act(() => advance(1 / 60))
+  const figure = scene.getObjectByName('inhabitant')!
+  const mesh = figure.getObjectByName('figure-body') as THREE.SkinnedMesh
+  const leftPoint = mesh.morphTargetDictionary!['point.L']
+  expect(figure.userData.steady.arm).toBe('left')
+  expect(mesh.morphTargetInfluences![leftPoint]).toBe(0)
+  headLift.current = 1
+  act(() => advance(2 / 60))
+  expect(figure.userData.steady.arm).toBe('right')
+  expect(mesh.morphTargetInfluences![leftPoint]).toBe(1)
   await act(async () => root.unmount())
 })

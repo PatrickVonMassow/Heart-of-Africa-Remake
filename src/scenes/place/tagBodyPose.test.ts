@@ -468,4 +468,17 @@ describe('the caught child on the glTF body (natural-villager-motion step 16)', 
     // a pose blend at its ends is either pose exactly
     expect(mixPose(shown, caughtBodyPose(), 0)).toBe(shown)
   })
+
+  it('fades a raised indication into the bank slump and restores the same arm on release', () => {
+    const shown = gesturePose({ ...restGesture(), kind: 'indicate', t: 1.8, duration: 3, bearing: -0.5 })
+    for (const [slump, weight] of [[0, 1], [0.5, 0.5]] as const) {
+      for (const caught of [false, true]) {
+        if (slump === 0 && caught) continue
+        const { body } = bankFigurePose(caught, shown, 0, CFG, slump)
+        expect(body?.point).toMatchObject({ side: 'right', weight })
+        expect(body?.pointHand).toEqual({ left: 0, right: weight })
+      }
+    }
+    expect(bankFigurePose(true, shown, 0, CFG, 1).body?.point).toBeUndefined()
+  })
 })

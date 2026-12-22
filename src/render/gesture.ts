@@ -455,8 +455,8 @@ function blendArm(rest: ArmPose, target: ArmPose, e: number): ArmPose {
 
 function pointingBody(s: GestureState, side: ArmSide, lean: number, sweep: number): FigurePose {
   const { gazeLead, protraction } = VILLAGER_POSE.point
-  const blend = Math.min(GESTURE_BLEND, s.duration / 2)
-  const weight = Math.min(smoothstep((s.t - gazeLead) / blend), smoothstep((s.duration - s.t) / blend))
+  const blend = Math.min(GESTURE_BLEND, Math.max(0, s.duration - gazeLead) / 2)
+  const weight = blend > 0 ? Math.min(smoothstep((s.t - gazeLead) / blend), smoothstep((s.duration - s.t) / blend)) : 0
   const left = side === 'left' ? weight : 0
   const right = side === 'right' ? weight : 0
   return {

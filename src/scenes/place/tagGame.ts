@@ -1822,7 +1822,14 @@ export function bankFigurePose(
   if (shown.body) free.body = { ...shown.body, lean: runLean + shown.body.lean }
   const pose = slumped ? caughtSlumpPose(cfg) : free
   if (slump <= 0) return pose
-  const body = mixPose(free.body ?? free, caughtBodyPose(slumpCfg), smooth01(slump))
+  const caughtShare = smooth01(slump)
+  const body = mixPose(free.body ?? free, caughtBodyPose(slumpCfg), caughtShare)
+  const point = free.body?.point
+  if (point && caughtShare < 1) {
+    const weight = point.weight * (1 - caughtShare)
+    body.point = { ...point, weight }
+    body.pointHand = point.side === 'left' ? { left: weight, right: 0 } : { left: 0, right: weight }
+  }
   // the blend carries no extras: a child easing out of its slump still taps
   if (!slumped && free.arrive && body !== free) body.arrive = free.arrive
   return { ...pose, body }

@@ -433,7 +433,11 @@ export function SkinnedFigure({
       const extras = shownNow?.body ?? shownNow
       const point = extras?.point
       const pointSide = point ? (point.side === 'left' ? 0 : 1) : -1
-      const pointArm = point && point.weight > 0 ? pointSide : -1
+      const loadShown = rig.crown.children.some((c) => c.visible)
+      const liftNow = Math.min(1, Math.max(0, headLift?.current ?? 1))
+      const liftingLoad = !!headSteady && liftNow < 1 && loadShown
+      const liftTakesPoint = liftingLoad && pointSide === 0
+      const pointArm = point && point.weight > 0 && !liftTakesPoint ? pointSide : -1
       // the part of the pose's turn that is the gaze's, not the trunk's own
       const gazeTurn = extras?.gaze?.turn ?? 0
       // An arm is a CONTACT only where the pose put it somewhere: an arm the
@@ -472,7 +476,7 @@ export function SkinnedFigure({
       // from — the hand prop's, rig.hands[0], the left — whatever that arm's
       // pose would have it do: it is the steadying arm for the lift, never a
       // contact (else the right would steady while the load rose from the left).
-      if (headSteady && (headLift?.current ?? 1) < 1 && rig.crown.children.some((c) => c.visible)) contactArm[0] = false
+      if (liftingLoad) contactArm[0] = false
       const contact = contactArm[0] || contactArm[1]
       // the contacts that stand at their pose from the first frame (a touch)
       const arrives = [0, 1].map((i) => contactArm[i] && !!(i === 0 ? extras?.arrive?.left : extras?.arrive?.right))
@@ -621,8 +625,6 @@ export function SkinnedFigure({
       writeTrunk(0, hipYaw, chestYaw)
       b.hips.updateWorldMatrix(false, true)
       // THE STEADYING HAND on a head load: the first free arm, left before right.
-      const loadShown = rig.crown.children.some((c) => c.visible)
-      const liftNow = Math.min(1, Math.max(0, headLift?.current ?? 1))
       const steadyArm = headSteady && loadShown && m.kneel < 0.5 ? ([0, 1].find((i) => !contactArm[i] && i !== pointArm) ?? -1) : -1
       // THE ARMS THE CODE GESTURES WITH (and every arm's fallback): the pose's
       // direction carried onto the bones.
@@ -662,7 +664,7 @@ export function SkinnedFigure({
         applyClipLayers(gltf.asset, gltf.person, gb, clips, m, free)
         takeTrunkBase(gb, trunkBase)
         digShare = clips.dig
-        poseShoulders(gb, extras?.shoulders)
+        poseShoulders(gb, liftTakesPoint ? undefined : extras?.shoulders)
         writeTrunk(0, 0, 0)
       }
       ;(['L', 'R'] as const).forEach((s, i) => {
@@ -938,7 +940,7 @@ export function SkinnedFigure({
       if (gltf && clips) {
         placeShovel(gltf.asset, gltf.person, clips, shovel.current)
         gripShaft(gltf.asset, gltf.person, gb, clips, shovel.current)
-        const ph = extras?.pointHand
+        const ph = liftTakesPoint ? undefined : extras?.pointHand
         applyHandShapes(rig.meshes[0], handShapes(clips, ph ? [ph.left, ph.right] : [0, 0]))
       }
       // The head's squat correction depends on the chain just posed, and
