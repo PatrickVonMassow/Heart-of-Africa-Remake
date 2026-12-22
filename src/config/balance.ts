@@ -4689,44 +4689,6 @@ export const VILLAGER_GLTF = {
   standHoldReach: 0.05,
   standHoldTurn: 0.35,
   standHoldSettle: 0.15,
-  /** The step turn (natural-villager-motion step 12, render/stepTurn.ts):
-   *  turning on the spot, one foot after the other is lifted, turned and set
-   *  down at the heading the body will have by then, the other standing still.
-   *  Calibratable estimates. `seconds` a step takes, shortened (never below
-   *  `minSeconds`) so the body turns at most `headingMax` (rad) meanwhile;
-   *  `footMax` the most one step turns its foot (rad); `trigger` the miss
-   *  (rad, the foot's heading against the body's at the landing) a step sets
-   *  out at, above a lingering walker's sway of 0.35; `settle` the miss (rad)
-   *  a body still for `stillSeconds` steps out, and `settleReach` the same
-   *  for the foot's place (figure units, no less than `standHoldReach`); `lead` how far ahead of a body
-   *  turning at 1 rad/s or more the foot is set (rad); `twistMax` the turn
-   *  (rad) past which a planted foot turns about its ball; `rateSmoothing`
-   *  the turn rate's time constant (s). The lift is `liftShare` of the ground
-   *  the foot's ball covers, `liftMin` … `liftMax` (figure units), the toes
-   *  hanging by up to `toeDown` (rad); over `setDown` of the step at either
-   *  end the foot only rises or sets down. A yaw set at once by more than
-   *  `placedTurn` (rad) is a placement: the feet go with the body. Of a
-   *  foot's turn off its leg the thigh takes `thighShare`, the shin the rest. */
-  stepTurn: {
-    seconds: 0.25,
-    minSeconds: 0.18,
-    headingMax: Math.PI / 4,
-    footMax: Math.PI / 2,
-    trigger: 0.4,
-    settle: 0.12,
-    settleReach: 0.051,
-    stillSeconds: 0.3,
-    lead: 0.17,
-    twistMax: 1.05,
-    rateSmoothing: 0.05,
-    liftShare: 0.35,
-    liftMin: 0.012,
-    liftMax: 0.03,
-    toeDown: 0.25,
-    setDown: 0.1,
-    placedTurn: Math.PI / 4,
-    thighShare: 0.7,
-  },
   /** Seconds a change of activity (walk ↔ dig ↔ carry ↔ kneel) blends over. */
   transitionSeconds: 0.35,
   /** Where the hair is painted on the glTF head, as shares of chin → crown
@@ -4781,6 +4743,44 @@ export const VILLAGER_POSE = {
   // per unit of leg) over it and tilted `pelvisTilt` (rad) down to the other
   // side, whose knee softens by it; both feet stay where they stand.
   caughtSlump: { trunk: 0.12, shoulderForward: 0.25, shoulderDrop: 0.1, headBow: 0.35, weightShift: 0.05, pelvisTilt: 0.12, settleSeconds: 0.25 },
+  /** The step turn (natural-villager-motion step 12, render/stepTurn.ts):
+   *  turning on the spot, one foot after the other is lifted, turned and set
+   *  down at the heading the body will have by then, the other standing still.
+   *  Calibratable estimates. `seconds` a step takes, shortened (never below
+   *  `minSeconds`) so the body turns at most `headingMax` (rad) meanwhile;
+   *  `footMax` the most one step turns its foot (rad); `trigger` the miss
+   *  (rad, the foot's heading against the body's at the landing) a step sets
+   *  out at, above a lingering walker's sway of 0.35; `settle` the miss (rad)
+   *  a body still for `stillSeconds` steps out, and `settleReach` the same
+   *  for the foot's place (figure units, no less than `standHoldReach`); `lead` how far ahead of a body
+   *  turning at 1 rad/s or more the foot is set (rad); `twistMax` the turn
+   *  (rad) past which a planted foot turns about its ball; `rateSmoothing`
+   *  the turn rate's time constant (s). The lift is `liftShare` of the ground
+   *  the foot's ball covers, `liftMin` … `liftMax` (figure units), the toes
+   *  hanging by up to `toeDown` (rad); over `setDown` of the step at either
+   *  end the foot only rises or sets down. A yaw set at once by more than
+   *  `placedTurn` (rad) is a placement: the feet go with the body. Of a
+   *  foot's turn off its leg the thigh takes `thighShare`, the shin the rest. */
+  stepTurn: {
+    seconds: 0.25,
+    minSeconds: 0.18,
+    headingMax: Math.PI / 4,
+    footMax: Math.PI / 2,
+    trigger: 0.4,
+    settle: 0.12,
+    settleReach: 0.051,
+    stillSeconds: 0.3,
+    lead: 0.17,
+    twistMax: 1.05,
+    rateSmoothing: 0.05,
+    liftShare: 0.35,
+    liftMin: 0.012,
+    liftMax: 0.03,
+    toeDown: 0.25,
+    setDown: 0.1,
+    placedTurn: Math.PI / 4,
+    thighShare: 0.7,
+  },
   /** Walking a curve (natural-villager-motion step 12): the spine's roll into
    *  it, `perRate` rad per (rad/s turned · figure unit/s walked), at most `max`
    *  (rad), eased over `seconds`. The inner foot's stride is shortened by

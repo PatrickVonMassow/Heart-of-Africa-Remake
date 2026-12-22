@@ -7,7 +7,7 @@
 // Pure: the feet's plants in the world, advanced by the body's place and yaw;
 // scenes/place/gltfClipLayers.ts solves the legs onto them.
 
-/** The numbers of a step turn: VILLAGER_GLTF.stepTurn (src/config/balance.ts) names the units. */
+/** The numbers of a step turn: VILLAGER_POSE.stepTurn (src/config/balance.ts) names the units. */
 export interface StepTurnConfig {
   seconds: number
   minSeconds: number

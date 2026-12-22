@@ -372,10 +372,10 @@ export function applyClipLayers(
   const g1 = c.lastGround
   const went = !!g0 && !!g1 && Math.hypot(g0.x - g1.x, g0.z - g1.z) > 1e-9
   const turnBy = g0 && g1 ? wrapTurn(g0.yaw - g1.yaw) : 0
-  const placed = (went && c.walked === 0) || Math.abs(turnBy) > G.stepTurn.placedTurn
+  const placed = (went && c.walked === 0) || Math.abs(turnBy) > VILLAGER_POSE.stepTurn.placedTurn
   if (g0) {
     if (placed) Object.assign(c.turn, { yaw: g0.yaw, rate: 0 })
-    trackTurn(c.turn, g0.yaw, dt, G.stepTurn)
+    trackTurn(c.turn, g0.yaw, dt, VILLAGER_POSE.stepTurn)
     // walking a curve, the spine rolls into it
     const { perRate, max, seconds } = VILLAGER_POSE.curve
     const roll = Math.max(-max, Math.min(max, -perRate * c.turn.rate * m.speed * walking))
@@ -383,7 +383,7 @@ export function applyClipLayers(
   }
   // (a start cut short steps back at the settle's own pace: its feet are in mid-step)
   const turning = went || c.starting || c.handoff || c.anchor > 0 ? 0 : Math.min(1, Math.abs(c.turn.rateNow) / TURNING_RATE)
-  const stepTime = G.settleStepSeconds + (Math.min(G.settleStepSeconds, G.stepTurn.seconds) - G.settleStepSeconds) * turning
+  const stepTime = G.settleStepSeconds + (Math.min(G.settleStepSeconds, VILLAGER_POSE.stepTurn.seconds) - G.settleStepSeconds) * turning
   c.legs = Math.max(m.weight, c.legs - dt / (2 * Math.max(1e-6, stepTime)))
   // taken up again mid-stop, the legs rise back no faster than they fell (the
   // walk's fade-in handed the held stop to the gait in five frames), on
@@ -894,7 +894,7 @@ function settleFeet(asset: VillagerAsset, bones: Record<string, THREE.Bone>, c: 
   // feet off the ground)
   if (!falling) c.turnHold = false
   else if (w < R && c.settleW >= R && body)
-    c.turnHold = LEG_SIDES.some((_, i) => shares[i] >= 1 && Math.abs(wrapTurn(body.yaw - headingOff(c.settleTurn[i], _standQ[i]))) > G.stepTurn.settle)
+    c.turnHold = LEG_SIDES.some((_, i) => shares[i] >= 1 && Math.abs(wrapTurn(body.yaw - headingOff(c.settleTurn[i], _standQ[i]))) > VILLAGER_POSE.stepTurn.settle)
   const restep = falling && w < R ? (left(c.settleW) > 0 ? left(w) / left(c.settleW) : 0) : 1
   LEG_SIDES.forEach((_, i) => {
     const yaw = body?.yaw ?? 0
@@ -994,9 +994,9 @@ function settleFeet(asset: VillagerAsset, bones: Record<string, THREE.Bone>, c: 
     // (the thigh about the leg's own line, the shin about its own: the ankle
     // stays, and a leg near straight keeps the side its knee bends to)
     inBody(chain[0], H, _q)
-    turnAbout(chain[0], _p[0].copy(H).sub(A), wring * G.stepTurn.thighShare)
+    turnAbout(chain[0], _p[0].copy(H).sub(A), wring * VILLAGER_POSE.stepTurn.thighShare)
     inBody(chain[1], K, _q)
-    turnAbout(chain[1], _p[0].copy(K).sub(A), wring * (1 - G.stepTurn.thighShare))
+    turnAbout(chain[1], _p[0].copy(K).sub(A), wring * (1 - VILLAGER_POSE.stepTurn.thighShare))
     inBody(chain[0], H, _q)
     inBody(chain[1], K, _q)
     inBody(chain[2], A, _q)
@@ -1083,18 +1083,18 @@ function holdFeet(c: ClipLayers, body: GroundBody, ease: number, dt: number): nu
       foot.x = at.x + dx * k
       foot.z = at.z + dz * k
     })
-    stepFeet(t, body, _stand as [THREE.Vector3, THREE.Vector3], _ballOff, dt, G.stepTurn)
+    stepFeet(t, body, _stand as [THREE.Vector3, THREE.Vector3], _ballOff, dt, VILLAGER_POSE.stepTurn)
   }
   let miss = 0
   t.feet.forEach((foot, i) => {
     const w = t.swing?.foot === i ? t.swing : null
     const shape = w ? stepShape(w.u) : null
-    const toes = (shape?.toes ?? 0) * G.stepTurn.toeDown
+    const toes = (shape?.toes ?? 0) * VILLAGER_POSE.stepTurn.toeDown
     c.settleStand[i].x = foot.x
     c.settleStand[i].z = foot.z
     // the toes hang about the foot's own side axis, their tip kept at the lift's height
     c.settleTurn[i].copy(_standQ[i]).premultiply(_liveQ.setFromAxisAngle(_xAxis, toes)).premultiply(_yawQ.setFromAxisAngle(_yAxis, foot.yaw))
-    c.turnLift[i] = w && shape ? Math.min(G.stepTurn.liftMax, Math.max(G.stepTurn.liftMin, G.stepTurn.liftShare * w.cover)) * shape.lift + TOE_TIP * Math.hypot(_ballOff[i].x, _ballOff[i].z) * Math.sin(toes) : 0
+    c.turnLift[i] = w && shape ? Math.min(VILLAGER_POSE.stepTurn.liftMax, Math.max(VILLAGER_POSE.stepTurn.liftMin, VILLAGER_POSE.stepTurn.liftShare * w.cover)) * shape.lift + TOE_TIP * Math.hypot(_ballOff[i].x, _ballOff[i].z) * Math.sin(toes) : 0
     const { dx, dz } = off(body, i)
     miss = Math.max(miss, w ? 1 : 0, Math.hypot(dx, dz) / unit / G.standHoldReach, Math.abs(wrapTurn(body.yaw - foot.yaw)))
   })

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { VILLAGER_GLTF as G, VILLAGER_MOTION as M } from '../config/balance'
+import { VILLAGER_MOTION as M, VILLAGER_POSE } from '../config/balance'
 import { newStepTurn, plantFeet, stepFeet, stepShape, trackTurn, wrapTurn, type StepTurn } from './stepTurn'
 
-const CFG = G.stepTurn
+const CFG = VILLAGER_POSE.stepTurn
 const STAND = [{ x: 0.09, z: 0 }, { x: -0.09, z: 0 }] as const
 const BALL = [{ x: 0, z: 0.12 }, { x: 0, z: 0.12 }] as const
 const toe = (f: { x: number; z: number; yaw: number }) => ({ x: f.x + 0.12 * Math.sin(f.yaw), z: f.z + 0.12 * Math.cos(f.yaw) })
