@@ -1047,7 +1047,7 @@ export function SkinnedFigure({
         return { hips: { x: hips.x, z: hips.z }, thigh: { x: t.x, z: t.z } }
       }) as [HipJoint, HipJoint]
       const body = { x: _here.x, z: _here.z, yaw: Math.atan2(_facing.x, _facing.z), unit }
-      const walked = stepWalk(m, body, dt, dims, id.age, kneel || !!kneeling?.current, joints)
+      const walked = stepWalk(m, body, dt, dims, id.age, kneel || !!kneeling?.current, joints, rig.gltf ? 0 : undefined)
       if (rig.gltf && clips) stepClipLayers(rig.gltf.asset, rig.gltf.person, clips, walked, m.speed, body, work?.current ?? null, dt)
       // Dev: the walk the village-walk verification reads beside the bones,
       // and the glTF body's gait shares at that speed (walk/jog/sprint), so

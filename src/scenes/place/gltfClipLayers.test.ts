@@ -509,7 +509,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       x += Math.sin(yaw) * step + (r.drift?.(t, w) ?? 0) * dt
       z += Math.cos(yaw) * step
       // the ground the feet step and the speed the walk weight reads, as stepWalk measures them
-      const walked = groundStepped(x - from.x, z - from.z, from.yaw, yaw)
+      const walked = groundStepped(x - from.x, z - from.z, from.yaw, yaw, 1, 0)
       speed += (walked / dt - speed) * (1 - Math.exp(-dt / VILLAGER_MOTION.speedSmoothing))
       const moving = Math.abs(speed) > VILLAGER_MOTION.moveSpeed && !(r.stopAt !== undefined && t >= r.stopAt && !(r.start && resumed)) && !(r.stopAgainAt !== undefined && t >= r.stopAgainAt)
       w = r.jump ? (moving ? 1 : 0) : moving ? Math.min(1, w + VILLAGER_MOTION.walkFadeRate * dt) : Math.max(0, w - VILLAGER_MOTION.walkFadeRate * dt)
