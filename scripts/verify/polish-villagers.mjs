@@ -152,37 +152,44 @@ if (section('villager-gestures')) {
         // the spot with real steps, then stays home for the glance's cooldown.
         // A shutter inside that turn photographs a stride, not the gesture, so
         // the frame waits until both face each other again and the feet are down.
-        const turnedAway = () =>
-          page.evaluate(() => {
-            const yaws = window.__placeTalkerYaws()
-            return Math.max(...window.__placeTalkers.map((t, k) => Math.abs(Math.atan2(Math.sin(yaws[k] - t.yaw), Math.cos(yaws[k] - t.yaw)))))
-          })
-        const before = await turnedAway()
-        await page
-          .waitForFunction(
-            () => {
-              const yaws = window.__placeTalkerYaws()
-              const home = window.__placeTalkers.every((t, k) => Math.abs(Math.atan2(Math.sin(yaws[k] - t.yaw), Math.cos(yaws[k] - t.yaw))) < 1e-3)
-              window.__pairHomeFrames = home ? (window.__pairHomeFrames ?? 0) + 1 : 0
-              return window.__pairHomeFrames >= 12
-            },
-            null,
-            { timeout: 60000 },
+        // Settled is counted on the gesture's own clock (s), which the feet's fade
+        // also runs on, and the state is read once more after the shutter.
+        const pairNow = (settle) =>
+          page.evaluate(
+            ([w, seconds]) =>
+              new Promise((res) => {
+                const read = () => {
+                  const yaws = window.__placeTalkerYaws()
+                  const g = window.__placeGestures()[w]
+                  const turned = Math.max(...window.__placeTalkers.map((t, k) => Math.abs(Math.atan2(Math.sin(yaws[k] - t.yaw), Math.cos(yaws[k] - t.yaw)))))
+                  return { turned, kind: g.kind, t: g.t }
+                }
+                const first = read()
+                let since = null
+                const tick = () => {
+                  const now = read()
+                  if (now.turned >= 1e-3) since = null
+                  else since ??= now.t
+                  const settled = since !== null && now.t - since >= seconds
+                  if (settled || now.kind === null) res({ ...now, settled, before: first.turned })
+                  else requestAnimationFrame(tick)
+                }
+                tick()
+              }),
+            [who, settle],
           )
-          .catch(() => {})
-        await page.evaluate(() => delete window.__pairHomeFrames)
-        const turned = await turnedAway()
-        const held = await page.evaluate((w) => window.__placeGestures()[w].kind, who)
-        check(
-          `${kind}: the pair stands facing each other for its picture`,
-          turned < 1e-3 && held === kind,
-          `turned ${turned.toFixed(2)} rad (${before.toFixed(2)} rad before the wait), gesture ${held}`,
-        )
+        const ready = await pairNow(1)
         await nextFrames(4)
         await frame(`479-gesture-${kind}`, {
           local: { x: stood.cx - 0.5, y: 1.15, z: stood.cz },
           label: `the villager's ${kind} gesture`,
         })
+        const after = await pairNow(0)
+        check(
+          `${kind}: the pair stands facing each other through its picture`,
+          ready.settled && ready.kind === kind && after.settled && after.kind === kind && after.before < 1e-3,
+          `turned ${ready.before.toFixed(2)} rad before the wait, ${after.before.toFixed(2)} rad after the shutter, gesture ${after.kind} at ${after.t.toFixed(1)} s`,
+        )
       }
     }
 
