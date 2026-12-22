@@ -1484,8 +1484,7 @@ export const usage = () =>
   `       a changed file refuses the carry.\n` +
   `\nWHO REVIEWS (CLAUDE.md §6): the first eligible model in the required chain, never\n` +
   `       an author of the range. The main chain authored it → the cross lane (${CROSS.displayName})\n` +
-  `       at reasoning effort ${CROSS.reasoningEffort}, and when the cross lane is unavailable or ineligible the\n` +
-  `       first of ${handoverChainFor('cross-unavailable').join(' / ')} that wrote no part of it.\n` +
+  `       at reasoning effort ${CROSS.reasoningEffort}. If it is unavailable or switched off, the point waits.\n` +
   `       The CROSS LANE authored it → the first of ${handoverChainFor('cross-authored').join(' / ')} that\n` +
   `       wrote no part of it, which also runs the suites, judges the picture and lands the point.\n` +
   `       Run it — never a hand-typed codex line — with:\n` +

@@ -127,7 +127,7 @@ describe('authorship-cut mechanism review planning', () => {
   it('names a group with no eligible reviewer instead of assigning an author', () => {
     const plan = planAuthorshipGroups({
       commits: [
-        { sha: sha('a'), authorModels: [CROSS.displayName, MAIN.displayName, SCARCE.displayName, MAIN.fallback.displayName], files: ['x'] },
+        { sha: sha('a'), authorModels: [CROSS.displayName, MAIN.displayName, SCARCE.displayName], files: ['x'] },
       ],
     })
     expect(plan.groups[0].reviewer).toBe('')

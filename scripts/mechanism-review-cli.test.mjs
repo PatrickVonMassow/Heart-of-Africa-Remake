@@ -124,9 +124,10 @@ describe('the flag surface', () => {
     expect(usage()).toContain('commit touching only other')
   })
 
-  it('documents ineligibility as the same executable handover as unavailability', () => {
+  it('documents waiting and the cross-authored handover', () => {
     const text = usage()
-    expect(text).toContain('unavailable or ineligible')
+    expect(text).toContain('If it is unavailable or switched off, the point waits.')
+    expect(text).toContain('--handover <cross-authored>')
     expect(text).toContain('first eligible model in the required chain')
     expect(text).not.toContain('the OTHER vendor')
   })
@@ -1563,7 +1564,7 @@ describe('a routed Claude reviewer round-trips its model proof and exact file sc
       expect(built.record).toMatchObject({
         model: SCARCE.displayName,
         handover: Object.keys(LEGACY.handovers)[1],
-        handoverChain: [MAIN.displayName, SCARCE.displayName, MAIN.fallback.displayName],
+        handoverChain: [MAIN.displayName, SCARCE.displayName],
         reviewerAuthorship: {
           status: 'agreement',
           actualModel: SCARCE.displayName,
@@ -1583,48 +1584,37 @@ describe('a routed Claude reviewer round-trips its model proof and exact file sc
     }
   })
 
-  it(`accepts an ${MAIN.fallback.displayName} pass whose earlier file contributors make the head-only author incomplete`, () => {
-    const dir = mkdtempSync(join(tmpdir(), 'hoa-review-main-fallback-'))
-    try {
-      const resultPath = join(dir, 'result.json')
-      writeFileSync(resultPath, JSON.stringify({
-        session_id: 'review-session-main-fallback',
-        result: 'VERDICT: merge\nEVIDENCE: read the complete accumulated end-state pass',
-        usage: { input_tokens: 9, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
-        modelUsage: {
-          [MAIN.fallback.modelId]: { inputTokens: 9, outputTokens: 5, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 },
-        },
-      }))
-      const fableState = readSwitchState(JSON.stringify(writeSwitchState('on', {
-        why: 'the routed reviewer is available', by: 'test', now: 1,
-      })))
-      const built = buildRecord({
-        sha: '8'.repeat(40),
-        model: MAIN.fallback.displayName,
-        modelAt: '2026-08-28T05:00:00.000Z',
-        modelResult: resultPath,
-        handover: Object.keys(LEGACY.handovers)[1],
-        verdict: 'merge',
-        evidence: 'read the complete accumulated end-state pass',
-        mode: 'review',
-        pass: '8/14',
-        passFiles: 'docs/analysis_de/vibe-coding-anleitung.md',
-        now: Date.parse('2026-08-28T05:00:01.000Z'),
-        fableState,
-        resolve: () => ({
-          sha: '8'.repeat(40), subject: 'latest guide edit',
-          authoredBy: trailerFor('main'), authors: [MAIN.trailerName],
-          at: Date.parse('2026-08-28T04:00:00.000Z'),
-        }),
-      })
-      expect(built.ok, built.errors?.join('\n')).toBe(true)
-      expect(built.record.reviewerAuthorship).toMatchObject({
-        status: 'agreement', actualModel: MAIN.fallback.displayName, servedModel: MAIN.fallback.modelId,
-      })
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+  it.each(['cross-unavailable', ...Object.keys(LEGACY.handovers).filter(
+    (alias) => LEGACY.handovers[alias] === 'cross-unavailable',
+  )])('refuses a new %s record even for a scoped cross-vendor review', (handover) => {
+    const built = buildRecord({
+      sha: '8'.repeat(40),
+      model: CROSS.displayName,
+      handover,
+      verdict: 'merge',
+      evidence: 'read the accumulated end-state pass',
+      mode: 'review',
+      pass: '1/1',
+      passFiles: 'scripts/reviewed.mjs',
+      resolve: () => ({ sha: '8'.repeat(40), authoredBy: trailerFor('main'), authors: [MAIN.trailerName] }),
+    })
+    expect(built.ok).toBe(false)
+    expect(built.errors.join(' ')).toContain('The point waits for the cross lane.')
   })
+
+  it('refuses the serving fallback as a new reviewer', () => {
+    const built = buildRecord({
+      sha: '8'.repeat(40),
+      model: MAIN.fallback.modelId,
+      verdict: 'merge',
+      evidence: 'read the complete end state',
+      mode: 'review',
+      resolve: () => ({ sha: '8'.repeat(40), authoredBy: trailerFor('cross'), authors: [CROSS.trailerName] }),
+    })
+    expect(built.ok).toBe(false)
+    expect(built.errors.join(' ')).toContain('the main-fallback role is unavailable for new reviews')
+  })
+
 })
 
 describe('the mode at the command line', () => {
