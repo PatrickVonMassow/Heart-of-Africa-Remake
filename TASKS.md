@@ -92,6 +92,7 @@ put it is the mistake this line exists to stop.
   Queue position: directly before point 1688.
   Source: agent finding of 22.12.2026, full `polish-villagers` run after point 1383 landed.
   Finding: on WebGPU at 7bc03defd the check "from behind the upstream rock the children's game is in frame, the children not hidden" read 2/5 children. The frame shows two at the far rock and three hidden behind the near one; a shutter between rounds is likely, not proven, and 1383 is not excluded. WebGL 2 was refused by the ladder and did not run. Evidence: `local/1383-cover-webgpu/`.
+  Also (finding 22.12.2026): in the WebGPU section run on feat/1692 six of seven bank pictures came out darker than main's, water teal and shaded rock without blue fill, as if the sky's fill light were missing; seen once, cause unknown, the branch changes only the suite script. Pictures: `local/1692-dark-pictures/`. The covering runs' pictures decide it: gone, or split off as its own point.
   Final state: the red's cause is named and fixed or charged; `polish-villagers` has a covering run on both backends whose gesture pictures are judged by looking; charges reported as STRIKE there are removed.
   Verifiable: `npm test -- polish-villagers --section=villager-canoe` green, then the whole suite on WebGPU and WebGL 2 without an uncharged red.
   Bundle: Dorfleben.
