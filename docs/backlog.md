@@ -1936,3 +1936,11 @@ Seen 22.12.2026 in the full WebGL 2 polish-children run on main 867ce58a3, copie
 cloth ends in ragged strips on the thigh; in `1106-arriving-runner-hand-on-the-far-stone.png`
 (Bambara) the purple and the yellow cloth carry white patches at the waist. Cause not examined;
 WebGPU not compared. Cosmetic.
+
+## A tapping child's elbow steps 21 cm in one frame late in the caught blend
+
+Measured 22.12.2026 with `handTrace('touch', { bearing: 0.9, caughtAt: REST_FRAMES + 30 })` in
+`skinnedFigureTouchArrival.test.tsx` (branch of the point-and-reach work): about 23 frames after the
+catch, with the slump blended over 30 frames, the drawn elbow moves 0.213 in one frame; with main's
+`skinnedFigure.tsx` it is 0.198, so it is older than that work. The harness blends over 0.5 s, the
+game over 0.25 s. Cause not examined, not yet seen in play.
