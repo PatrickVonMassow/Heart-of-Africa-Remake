@@ -31,7 +31,7 @@ import { restBounds } from '../../render/villagerBody'
 import { createGltfSkeleton, type GltfPerson } from '../../render/villagerFigureBody'
 import { gaitWeights } from '../../render/villagerRig'
 import { figureMaterial } from '../../render/figureDress'
-import { contactCrouch, contactLean, contactWantsLean, gazeAngles, gestureArmEuler, hangToward, holdsPosedReach, LEAN_BONES, FOREARM_ROLL_SHARE, leastLean, liftReachable, newGaze, nextRelease, palmNormal, palmRollAngle, palmRollCenter, searchDeepBend, solveTwoBone, stepGaze, unsquashHead } from '../../render/figureRig'
+import { contactCrouch, contactLean, contactWantsLean, gazeAngles, gazeDirection, gestureArmEuler, hangToward, holdsPosedReach, LEAN_BONES, FOREARM_ROLL_SHARE, leastLean, liftReachable, newGaze, nextRelease, palmNormal, palmRollAngle, palmRollCenter, pointReach, searchDeepBend, solveTwoBone, stepGaze, unsquashHead } from '../../render/figureRig'
 import {
   approach,
   armAtRest,
@@ -431,6 +431,9 @@ export function SkinnedFigure({
       // the pose's optional parts, the glTF body's own where it has one
       const shownNow = pose?.current ?? ownShown.current
       const extras = shownNow?.body ?? shownNow
+      const point = extras?.point
+      const pointSide = point ? (point.side === 'left' ? 0 : 1) : -1
+      const pointArm = point && point.weight > 0 ? pointSide : -1
       // the part of the pose's turn that is the gaze's, not the trunk's own
       const gazeTurn = extras?.gaze?.turn ?? 0
       // An arm is a CONTACT only where the pose put it somewhere: an arm the
@@ -448,6 +451,11 @@ export function SkinnedFigure({
         if (k !== undefined) releasedAt.current[i] = v ? { pitch: v.rotation.x, yaw: v.rotation.y, roll: v.rotation.z } : null
         // an arriving touch takes the arm over from a reach easing back
         const arrive = !!(i === 0 ? extras?.arrive?.left : extras?.arrive?.right)
+        if (i === pointSide) {
+          releasing.current[i] = null
+          lastReach.current[i] = null
+          continue
+        }
         releasing.current[i] = nextRelease({ releasing: releasing.current[i], reach: k, lastReach: lastReach.current[i], arrive, clipsOn: !!(gltf && clips) })
         lastReach.current[i] = k ?? null
       }
@@ -465,11 +473,6 @@ export function SkinnedFigure({
       // pose would have it do: it is the steadying arm for the lift, never a
       // contact (else the right would steady while the load rose from the left).
       if (headSteady && (headLift?.current ?? 1) < 1 && rig.crown.children.some((c) => c.visible)) contactArm[0] = false
-      // A GESTURE arm (the pointing hand of a point or an indication) is aimed,
-      // not placed: it never counts for the crouch, or the primitive's straight
-      // arm, longer than the drawn reach, squats the body as it lowers (point 1395).
-      const pointHand = extras?.pointHand ?? shownNow?.pointHand
-      const crouchArm = contactArm.map((c, i) => c && ((i === 0 ? pointHand?.left : pointHand?.right) ?? 0) <= 0)
       const contact = contactArm[0] || contactArm[1]
       // the contacts that stand at their pose from the first frame (a touch)
       const arrives = [0, 1].map((i) => contactArm[i] && !!(i === 0 ? extras?.arrive?.left : extras?.arrive?.right))
@@ -528,16 +531,9 @@ export function SkinnedFigure({
       // not the drawn child's); past 1 it is the world point the pose names,
       // k of the primitive arm out from its shoulder (the quarry's surface),
       // blended over k 1 … 1.15 so the reach never jumps.
-      // A GESTURE arm without a pose reach (a point, an indication) is aimed:
-      // the drawn arm along the pose's direction at k = 1, faded in by the
-      // pointing weight — the virtual hand lies on the primitive's longer arm,
-      // out of the drawn reach, and its fallback aimed 43° low (point 1579).
-      const aimedWeight = (i: number) => (reachFor(i) === undefined ? ((i === 0 ? pointHand?.left : pointHand?.right) ?? 0) : 0)
       const handTarget = (s: 'L' | 'R', i: number, vh: THREE.Object3D, out: THREE.Vector3): THREE.Vector3 => {
         const k = reachFor(i)
         const pivot = arms.current[i]
-        const aimed = aimedWeight(i)
-        if (aimed > 0 && pivot) return aimedTarget(s, pivot, vh, 1, out).lerp(loc(vh, _rf), 1 - Math.min(1, aimed))
         if (k === undefined || !pivot) return loc(vh, out)
         return aimedTarget(s, pivot, vh, k, out)
       }
@@ -572,8 +568,7 @@ export function SkinnedFigure({
         let wants = false
         ;(['L', 'R'] as const).forEach((s, i) => {
           const vh = virtualHands.current[i]
-          // an aimed gesture arm is no contact to lean toward
-          if (!vh || !contactArm[i] || aimedWeight(i) > 0) return
+          if (!vh || !contactArm[i]) return
           const reach = reachOf(s)
           loc(b[`upperArm.${s}`], _s)
           handTarget(s, i, vh, _t)
@@ -604,7 +599,7 @@ export function SkinnedFigure({
             let short = -Infinity
             ;(['L', 'R'] as const).forEach((s, i) => {
               const vh = virtualHands.current[i]
-              if (!vh || !contactArm[i] || aimedWeight(i) > 0) return
+              if (!vh || !contactArm[i]) return
               short = Math.max(short, loc(b[`upperArm.${s}`], _s).distanceTo(handTarget(s, i, vh, _t)) - reachOf(s) * 0.995)
             })
             return short
@@ -628,7 +623,7 @@ export function SkinnedFigure({
       // THE STEADYING HAND on a head load: the first free arm, left before right.
       const loadShown = rig.crown.children.some((c) => c.visible)
       const liftNow = Math.min(1, Math.max(0, headLift?.current ?? 1))
-      const steadyArm = headSteady && loadShown && m.kneel < 0.5 ? (!contactArm[0] ? 0 : !contactArm[1] ? 1 : -1) : -1
+      const steadyArm = headSteady && loadShown && m.kneel < 0.5 ? ([0, 1].find((i) => !contactArm[i] && i !== pointArm) ?? -1) : -1
       // THE ARMS THE CODE GESTURES WITH (and every arm's fallback): the pose's
       // direction carried onto the bones.
       ;(['L', 'R'] as const).forEach((s, i) => {
@@ -669,16 +664,16 @@ export function SkinnedFigure({
         digShare = clips.dig
         poseShoulders(gb, extras?.shoulders)
         writeTrunk(0, 0, 0)
-        ;(['L', 'R'] as const).forEach((s, i) => {
-          armBase[i][0].copy(b[`upperArm.${s}`].quaternion)
-          armBase[i][1].copy(b[`forearm.${s}`].quaternion)
-          armBase[i][2].copy(b[`hand.${s}`].quaternion)
-        })
       }
+      ;(['L', 'R'] as const).forEach((s, i) => {
+        armBase[i][0].copy(b[`upperArm.${s}`].quaternion)
+        armBase[i][1].copy(b[`forearm.${s}`].quaternion)
+        armBase[i][2].copy(b[`hand.${s}`].quaternion)
+      })
       b.hips.updateWorldMatrix(false, true)
       // THE CONTACT'S CROUCH, chosen on the established body (the clips, the
       // dig's share and the posed clavicles already on).
-      if ((crouchArm[0] || crouchArm[1]) && !kneelNow && Math.abs(m.speed) <= VILLAGER_MOTION.moveSpeed) {
+      if (contact && !kneelNow && Math.abs(m.speed) <= VILLAGER_MOTION.moveSpeed) {
         // Every pose is solved from STANDING height: a contact's crouch is
         // found afresh each time, never inherited, so a held contact cannot
         // alternate between crouched and standing. Each crouch is tried WITH
@@ -687,7 +682,7 @@ export function SkinnedFigure({
           Math.max(
             ...(['L', 'R'] as const).map((s, i) => {
               const vh = virtualHands.current[i]
-              return vh && crouchArm[i] ? loc(b[`upperArm.${s}`], _s).distanceTo(handTarget(s, i, vh, _t)) - reachOf(s) * 0.995 : -1
+              return vh && contactArm[i] ? loc(b[`upperArm.${s}`], _s).distanceTo(handTarget(s, i, vh, _t)) - reachOf(s) * 0.995 : -1
             }),
           )
         const hipY = b.hips.position.y
@@ -853,13 +848,33 @@ export function SkinnedFigure({
           // lunge) holds the arm straight toward it rather than dropping to the
           // unsolved fallback, so the hand runs on through k = 1 (the lean
           // search above still sees the full target)
-          if (reachFor(i) !== undefined || aimedWeight(i) > 0) {
+          if (reachFor(i) !== undefined) {
             loc(up, _s)
             if (_t.distanceTo(_s) > r) _t.sub(_s).setLength(r).add(_s)
           }
           const elbow = i === 0 ? extras?.elbow?.left : extras?.elbow?.right
           if (elbow) _pole.set(elbow[0], elbow[1], elbow[2]).applyQuaternion(chestQ())
           else _pole.set(s === 'L' ? ELBOW_DEFAULT[0] : -ELBOW_DEFAULT[0], ELBOW_DEFAULT[1], ELBOW_DEFAULT[2]).applyQuaternion(chestQ())
+          done = solveTo(_t.clone(), _pole)
+        } else if (point && i === pointArm) {
+          const a = loc(fore, _e).distanceTo(loc(up, _s))
+          const reach = reachOf(s)
+          let { bearing, elevation } = point
+          if (point.target && outer.current) {
+            // The named spot is in metres relative to the figure's footing.
+            // Take its ray from the shoulder the final torso actually drew.
+            _t.fromArray(point.target).applyQuaternion(outer.current.getWorldQuaternion(_q))
+            _t.add(outer.current.getWorldPosition(_toward))
+            const aim = gazeAngles(body.worldToLocal(_t).sub(_s))
+            bearing = aim.yaw
+            elevation = aim.pitch
+          }
+          bearing *= point.sweep
+          elevation *= point.sweep
+          gazeDirection(bearing, elevation, _t).multiplyScalar(pointReach(a, reach - a, VILLAGER_POSE.point.elbowBend)).add(_s)
+          // A lateral pole stays off the point's axis even at steep elevations.
+          const side = i === 0 ? 1 : -1
+          _pole.set(side * Math.cos(bearing), -1, -side * Math.sin(bearing))
           done = solveTo(_t.clone(), _pole)
         }
         // while the clips still own part of the arm (taken or given back), the
@@ -869,12 +884,13 @@ export function SkinnedFigure({
         // through a different pose as the clip weight falls.
         const over = liftHandOver.current[i]
         const handOverShareNow = over ? handOverShare(over.startedAt) : 1
-        const share = gltf && clips && lift >= 1 ? Math.max(clips.dig, handOverShareNow < 1 ? 0 : clips.arms[i]) : 0
+        const armShare = i === pointArm && point ? 1 - point.weight : clips?.arms[i] ?? 0
+        const share = lift >= 1 ? Math.max(clips?.dig ?? 0, handOverShareNow < 1 ? 0 : armShare) : 0
         if (done) clipShown[i] = share
         if (done && share > 0) {
           up.quaternion.slerp(armBase[i][0], share)
           fore.quaternion.slerp(armBase[i][1], share)
-          b[`hand.${s}`].quaternion.slerp(armBase[i][2], share)
+          hand.quaternion.slerp(armBase[i][2], share)
         }
         let handOverWeight = 1
         if (over) {

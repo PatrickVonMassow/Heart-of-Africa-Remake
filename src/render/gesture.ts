@@ -16,6 +16,7 @@
 // means is decided by what happens next in the world, not here.
 
 import { FIGURE_LIMBS } from './figures'
+import { VILLAGER_POSE } from '../config/balance'
 
 /**
  * The five gestures that read at conversational distance.
@@ -130,6 +131,16 @@ export interface FigurePose {
   /** How far each hand takes the pointing shape (0 … 1; absent: none) — the
    *  glTF body's `point.L/R` hand morphs (natural-villager-motion step 3). */
   pointHand?: { left: number; right: number }
+  /** The skinned body's point, blended from its moving or idle arm. */
+  point?: {
+    side: ArmSide
+    weight: number
+    bearing: number
+    elevation: number
+    sweep: number
+    /** A named spot in the figure's frame, in metres above its footing. */
+    target?: readonly [number, number, number]
+  }
   /** Each clavicle's protraction and elevation (rad; absent: none) — the glTF
    *  body's posable shoulders, added after its clips (natural-villager-motion
    *  step 11). */
@@ -180,6 +191,7 @@ export const ELBOW_DEFAULT: readonly [number, number, number] = [0.5, -0.4, -1]
  *  `into`, for a caller that copies the arms, lean and turn field by field. */
 export function copyPoseExtras(into: FigurePose, from: FigurePose): void {
   into.pointHand = from.pointHand
+  into.point = from.point
   into.shoulders = from.shoulders
   into.gaze = from.gaze
   into.reach = from.reach
@@ -230,6 +242,9 @@ export interface GestureState {
   /** The arm that gestures, when the caller solved the aim from that arm's own
    *  shoulder (absent: the arm on the bearing's side, `gestureArm`). */
   side?: ArmSide
+  /** Latched at the start of a skinned point or indication. */
+  pointSide?: ArmSide
+  target?: GestureAim['target']
 }
 
 /** The rest state — no gesture running. */
@@ -255,6 +270,8 @@ export interface GestureAim {
   phase?: number
   /** The arm the aim was solved for (see `GestureState.side`). */
   side?: ArmSide
+  /** A point's target in the figure's frame, in metres above its footing. */
+  target?: readonly [number, number, number]
 }
 
 /**
@@ -281,7 +298,12 @@ export function startGesture(kind: GestureKind, aim: GestureAim = {}): GestureSt
     elevation: aim.elevation ?? 0,
     phase: aim.phase ?? 0,
     ...(aim.side ? { side: aim.side } : {}),
+    ...(isPoint(kind) ? { pointSide: aim.side ?? gestureArm(aim.bearing ?? 0), target: aim.target } : {}),
   }
+}
+
+function isPoint(kind: GestureState['kind']): kind is 'point' | 'indicate' {
+  return kind === 'point' || kind === 'indicate'
 }
 
 /**
@@ -431,6 +453,22 @@ function blendArm(rest: ArmPose, target: ArmPose, e: number): ArmPose {
   }
 }
 
+function pointingBody(s: GestureState, side: ArmSide, lean: number, sweep: number): FigurePose {
+  const { gazeLead, protraction } = VILLAGER_POSE.point
+  const blend = Math.min(GESTURE_BLEND, s.duration / 2)
+  const weight = Math.min(smoothstep((s.t - gazeLead) / blend), smoothstep((s.duration - s.t) / blend))
+  const left = side === 'left' ? weight : 0
+  const right = side === 'right' ? weight : 0
+  return {
+    ...REST_POSE,
+    lean: lean * weight,
+    gaze: { yaw: s.bearing, pitch: s.elevation, turn: 0 },
+    point: { side, weight, bearing: s.bearing, elevation: s.elevation, sweep, target: s.target },
+    pointHand: { left, right },
+    shoulders: { left: { protraction: protraction * left, elevation: 0 }, right: { protraction: protraction * right, elevation: 0 } },
+  }
+}
+
 /**
  * The pose a gesture shows at its current instant. Pure: the same state always
  * yields the same pose, and a rest state always yields exactly `REST_POSE`.
@@ -449,7 +487,9 @@ function blendArm(rest: ArmPose, target: ArmPose, e: number): ArmPose {
  */
 export function gesturePose(s: GestureState): FigurePose {
   const e = gestureEnvelope(s)
-  if (s.kind === null || e <= 0) return { left: { ...REST_POSE.left }, right: { ...REST_POSE.right }, lean: 0, turn: 0 }
+  if (s.kind === null || (e <= 0 && (!isPoint(s.kind) || s.t >= s.duration || s.duration <= 0))) {
+    return { left: { ...REST_POSE.left }, right: { ...REST_POSE.right }, lean: 0, turn: 0 }
+  }
   const side = s.side ?? gestureArm(s.bearing)
   const otherSide: ArmSide = side === 'left' ? 'right' : 'left'
   const restArm = REST_POSE[side]
@@ -464,6 +504,7 @@ export function gesturePose(s: GestureState): FigurePose {
   let other: ArmPose = restOther
   let lean = 0
   let turn = 0
+  let sweep = 1
 
   switch (s.kind) {
     case 'beckon': {
@@ -505,7 +546,7 @@ export function gesturePose(s: GestureState): FigurePose {
       // At the kind's own length the two readings are identical, so nothing
       // about an ordinary "that way" changes; a LONGER gesture now sweeps at
       // that same pace and then simply holds the aim for the rest.
-      const sweep = smoothstep(s.t / (GESTURE_DURATIONS.indicate * 0.6))
+      sweep = smoothstep(s.t / (GESTURE_DURATIONS.indicate * 0.6))
       arm = armAim(s.bearing * sweep, s.elevation * sweep)
       lean = INDICATE_LEAN
       break
@@ -530,11 +571,7 @@ export function gesturePose(s: GestureState): FigurePose {
     lean: lean * e,
     turn: turn * e,
   }
-  // the aiming hand of a point or an indication takes the pointing shape
-  if (s.kind === 'point' || s.kind === 'indicate') posed.pointHand = { left: side === 'left' ? e : 0, right: side === 'right' ? e : 0 }
-  // An aim solved from the drawn shoulder (`side` given) is held along that
-  // line by the glTF body's drawn arm, not reached to the primitive's hand.
-  if (s.side && (s.kind === 'point' || s.kind === 'indicate')) posed.reach = side === 'left' ? { left: 1 } : { right: 1 }
+  if (isPoint(s.kind)) posed.body = pointingBody(s, s.pointSide ?? side, lean, sweep)
   // A kind that begins at its pose names its arm, so the glTF body does not
   // ease it out of the clips' swing after the word has fallen.
   if (GESTURE_NO_FADE_IN.includes(s.kind)) posed.arrive = side === 'left' ? { left: true } : { right: true }

@@ -4594,6 +4594,7 @@ function speakWork(
   gesture.current = gestureIfHeard(distance, said.purpose === 'invitation' ? 'beckon' : 'indicate', {
     ...aimFromShoulder(shoulderOf(side), target, INDICATE_LEAN),
     side,
+    target,
     phase: said.speaker * 1.1, // no two villagers beat in lockstep
   })
 }

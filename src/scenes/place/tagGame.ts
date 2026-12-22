@@ -1819,9 +1819,10 @@ export function bankFigurePose(
   const free: FigurePose = { left: shown.left, right: shown.right, lean: runLean + shown.lean, turn: shown.turn }
   // the tap's touch keeps naming its arm (FigurePose.arrive)
   if (shown.arrive) free.arrive = shown.arrive
+  if (shown.body) free.body = { ...shown.body, lean: runLean + shown.body.lean }
   const pose = slumped ? caughtSlumpPose(cfg) : free
   if (slump <= 0) return pose
-  const body = mixPose(free, caughtBodyPose(slumpCfg), smooth01(slump))
+  const body = mixPose(free.body ?? free, caughtBodyPose(slumpCfg), smooth01(slump))
   // the blend carries no extras: a child easing out of its slump still taps
   if (!slumped && free.arrive && body !== free) body.arrive = free.arrive
   return { ...pose, body }
