@@ -496,13 +496,13 @@ describe('no path turns a red into a pass (Astra review round 2, 17.09.2026)', (
   })
 
   it('does not let ONE owned reading of a check exempt an unowned one', async () => {
-    // The live charge for point 694 is DETAIL-scoped, and a check's key folds
+    // The live charge for point 1687 is DETAIL-scoped, and a check's key folds
     // the measurement away — so these two reds share a key while only the first
     // one's measurement matches the charge. The second must still hold.
     const walk = 'no child walks without getting anywhere'
     const result = await run({
       suite: 'polish-children',
-      tasks: '- [ ] 694. child walking',
+      tasks: '- [ ] 1687. child walking',
       outputs: [`FAIL  ${walk} — worst child 3 at 12.5s, 1.29 m walked inside 0.32 m`],
       records: [{ reds: [
         { name: walk, kind: 'check', detail: 'worst child 3 at 12.5s, 1.29 m walked inside 0.32 m' },
@@ -589,7 +589,7 @@ describe('a red with no name still holds (Astra review round 5, 17.09.2026)', ()
     const walk = 'no child walks without getting anywhere'
     const result = await run({
       suite: 'polish-children',
-      tasks: '- [ ] 694. child walking',
+      tasks: '- [ ] 1687. child walking',
       outputs: [
         `FAIL  ${walk} — worst child 3 at 12.5s, 1.29 m walked inside 0.32 m\n` +
         `FAIL  ${walk} — worst child 7 at 44.0s, 0.02 m walked inside 9.9 m`,
@@ -664,7 +664,7 @@ describe('a section record is judged by what it carries', () => {
     const second = 'worst child 7 at 44.0s, 0.02 m walked inside 9.9 m'
     const result = await run({
       suite: 'polish-children',
-      tasks: '- [ ] 694. child walking',
+      tasks: '- [ ] 1687. child walking',
       outputs: [`FAIL  ${walk} — worst child 3 at 12.5s, 1.29 m walked inside 0.32 m\nFAIL  ${walk} — ${second}`],
       records: [{ reds: [{ name: walk, kind: 'check', detail: 'worst child 3 at 12.5s, 1.29 m walked inside 0.32 m' }] }],
     })
