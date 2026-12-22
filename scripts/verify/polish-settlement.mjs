@@ -2371,6 +2371,52 @@ if (section('inhabitants-glance')) {
     const bodiesAfter = await page.evaluate(() => window.__placeBodies().map((b) => ({ x: b.x, z: b.z })))
     const moved = bodiesAfter.filter((b, i) => bodiesBefore[i] && Math.hypot(b.x - bodiesBefore[i].x, b.z - bodiesBefore[i].z) > 0.5).length
     check('the errands go on while the traveller is glanced at (point 356)', moved > 0, `${moved}/${bodiesAfter.length} inhabitants moved`)
+    // THE TURN ITSELF, step by step (natural-villager-motion step 12): the
+    // traveller stands behind one of the pair, close enough to read its feet,
+    // and the life is let on one drawn moment at a time between the pictures.
+    await nextFrames(Math.ceil((cfg.cooldownSeconds + 1) * 60))
+    const who = pair[0].x > pair[1].x ? 0 : 1
+    const stand = { x: pair[who].x + 2.5, z: pair[who].z + 0.5 }
+    await page.evaluate(([x, z, tx, tz]) => {
+      const p = window.__placePlayer
+      p.x = x; p.z = z
+      p.yaw = Math.atan2(-(tx - x), -(tz - z))
+      p.pitch = -0.42
+    }, [stand.x, stand.z, pair[who].x, pair[who].z])
+    const turnedAt = []
+    for (let k = 0; k < 6; k++) {
+      // let on until the body has turned another half radian (or stands turned)
+      const at = await page.evaluate(
+        ([w, rest, want]) =>
+          new Promise((res) => {
+            const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+            window.__placeFreezeLife(false)
+            let n = 0
+            let still = 0
+            let last = null
+            const tick = () => {
+              const turned = Math.abs(wrapA(window.__placeTalkerYaws()[w] - rest))
+              still = last !== null && Math.abs(turned - last) < 1e-4 && turned > 0.5 ? still + 1 : 0
+              last = turned
+              if (turned >= want || still > 12 || ++n > 1200) {
+                window.__placeFreezeLife(true)
+                res(turned)
+              } else requestAnimationFrame(tick)
+            }
+            requestAnimationFrame(tick)
+          }),
+        [who, pair[who].yaw, k === 5 ? Infinity : 0.1 + k * 0.6],
+      )
+      turnedAt.push(at)
+      await nextFrames(2)
+      await frame(`1688-turn-${k}`, {
+        local: { x: pair[who].x, y: 0.5, z: pair[who].z },
+        label: `a ${PLACE} inhabitant turning on the spot to face the traveller, ${at.toFixed(2)} rad round`,
+        settle: false,
+      })
+    }
+    await page.evaluate(() => window.__placeFreezeLife(false))
+    check('a standing inhabitant turned about to face the traveller, photographed through its turn', turnedAt[5] > 1.5 && turnedAt.every((v, k) => k === 0 || v >= turnedAt[k - 1]), turnedAt.map((v) => v.toFixed(2)).join(', '))
   }
 }
 
