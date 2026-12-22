@@ -3,7 +3,7 @@
 // (design.md §19.10).
 // Dev server only. Split out of polish.mjs by theme; the boot and the shared
 // helpers live in ./_polish.mjs, and every section below owns its staging.
-import { rmSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { assertBackend } from './_browser.mjs'
 import { waitForSceneReady } from './frameSubject.mjs'
 import { AXIS_SAMPLES, CONFIRMED_RATIO, KID_HEIGHT, MIN_CHILD_PIXELS, OCCLUDED_RATIO, armMinZ, armSweep, describeReading, judgeChildFigure, judgePrepareArms, judgeRunnerArms, judgeTagStandpoint, ARM_ACQUISITION, recordArmFrame } from './tagFrameReading.mjs'
@@ -821,6 +821,23 @@ async function checkChildrenMotion(motionPlace) {
       (frames) =>
         new Promise((resolve) => {
           const log = []
+          // What the replay harness does not have: the traveller, and the
+          // settlement's real bodies (full-size ones, so no child is listed twice).
+          // Diagnostic only: a throw here would leave this promise pending for ever,
+          // so it is kept in the frame instead and the motion samples stand.
+          const surroundings = () => {
+            try {
+              const p = window.__placePlayer
+              return {
+                player: p ? { x: p.x, z: p.z } : null,
+                others: (window.__placeBodies?.() ?? [])
+                  .filter((b) => b.active && b.scale === 1)
+                  .map((b) => ({ x: b.x, z: b.z, fixed: b.fixed })),
+              }
+            } catch {
+              return { player: null, others: [], surroundingsFailed: true }
+            }
+          }
           const tick = () => {
             const t = window.__placeTag()
             log.push({
@@ -829,6 +846,14 @@ async function checkChildrenMotion(motionPlace) {
               // Of that clock, the seconds actually played — likewise the
               // game's own count.
               playedClock: t.playedClock,
+              // Who was after whom: read by nobody here, kept for the dump a red
+              // leaves behind (point 694).
+              chaser: t.chaser,
+              target: t.target,
+              phase: t.phase,
+              pauseFor: t.pauseFor,
+              pendingWords: t.pendingWords,
+              ...surroundings(),
               c: t.children.map((k) => ({
                 x: k.x,
                 z: k.z,
@@ -978,6 +1003,11 @@ async function checkChildrenMotion(motionPlace) {
     // with the ground bar a ratio of the distance walked. Both verdicts are ONE
     // check, because they are one question asked at two scales.
     const burst = shuffleWindows(tracks, CHILD_MOTION.short)
+    const motionClean =
+      judgedEnough(shuffle) &&
+      judgedEnough(burst) &&
+      shuffle.worstShare < CHILD_MOTION.shareGate &&
+      burst.worstShare < CHILD_MOTION.shareGate
     checkAtFront(
       'no child walks without getting anywhere',
       // The bar is CHILD-SECONDS of game, not a count of frames: this trace is
@@ -997,10 +1027,7 @@ async function checkChildrenMotion(motionPlace) {
       // was looked at: at a live frame gap of 0.6 s the one-second windows still
       // stand while every half-second one is refused, so the burst half would
       // pass on nothing at all.
-      judgedEnough(shuffle) &&
-        judgedEnough(burst) &&
-        shuffle.worstShare < CHILD_MOTION.shareGate &&
-        burst.worstShare < CHILD_MOTION.shareGate,
+      motionClean,
       `worst child ${shuffle.worstShareChild} at ${(shuffle.worstShare * 100).toFixed(2)} % of its own ` +
         `judged time; group ${(shuffle.share * 100).toFixed(2)} % (${shuffle.bad} of ${shuffle.windows} ` +
         `${CHILD_MOTION.span}s windows, ${shuffle.seconds.toFixed(1)} judged child-seconds). ` +
@@ -1016,6 +1043,20 @@ async function checkChildrenMotion(motionPlace) {
           ? ` — worst child ${shuffle.worst.child} at ${shuffle.worst.clock.toFixed(1)}s, ${shuffle.worst.path.toFixed(2)} m walked inside ${shuffle.worst.out.toFixed(2)} m`
           : ''),
     )
+    // A red leaves its trace behind (point 694): the replay harness does not
+    // reproduce these reds, so the frames are the only evidence. Written after
+    // the verdict, and a failed write never stops the suite. Git-ignored.
+    if (!motionClean) {
+      try {
+        const dir = new URL('../../local/child-traces/', import.meta.url)
+        mkdirSync(dir, { recursive: true })
+        const file = `${new Date().toISOString().replace(/[:.]/g, '-')}-${motionPlace}.json`
+        writeFileSync(new URL(file, dir), JSON.stringify({ place: motionPlace, seed: 2972259115, shuffle, burst, log }))
+        console.log(`child trace kept: local/child-traces/${file}`)
+      } catch (err) {
+        console.log(`child trace NOT kept: ${err.message}`)
+      }
+    }
 
     // 2b. AND NOBODY IS BEING CARRIED (point 656). The stall watch teleports a
     // child that has got nowhere for 1.5 s onto free ground, and that teleport

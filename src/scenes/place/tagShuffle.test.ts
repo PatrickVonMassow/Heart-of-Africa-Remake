@@ -299,6 +299,38 @@ describe('the children never shuffle on the spot (points 648/656)', () => {
     expect(rescueRate(paths).perChildMinute).toBeLessThan(CHILD_MOTION.rescueGate)
   })
 
+  it('keeps every maasai child covering ground under a jittered cadence (point 1576)', () => {
+    // Point 1576 measured 3 of 48 red on 23.11.2026 (0.42/0.59/0.39 %) for this
+    // seed with dt = (lo + rand * span) / 60 over 60 s. Re-measured 19.12.2026
+    // on main 6dd541a8c: 0 of 432 red (maasai at this seed and the six bambara
+    // problem seeds 27/30/33/35/40/50, plus cairo and bambara at this seed, each
+    // over lo {1,2} x span {3,6} x 12 jitter seeds). This keeps the widest band.
+    for (let js = 1; js <= 12; js++) {
+      const v = village('maasai-village', 2972259115)
+      expect(v.bank ? 'bank' : v.game ? 'tag' : null).toBe('tag')
+      const rand = mulberry32(js)
+      const paths: Track[][] = v.children.map(() => [])
+      let t = 0
+      while (t < 60) {
+        const dt = (1 + rand() * 6) / 60
+        frame(v, dt)
+        t += dt
+        sample(v, paths)
+      }
+      for (const r of [shuffleWindows(paths), shuffleWindows(paths, CHILD_MOTION.short)]) {
+        expect(judgedEnough(r)).toBe(true)
+        expect(r.worstShare).toBeLessThan(CHILD_MOTION.shareGate)
+      }
+      // A rescue breaks the trace, so a snag it cut short is judged here.
+      const rescues = rescueRate(paths)
+      expect(rescues.carriedPublished).toBe(true)
+      expect(rescues.carriedMetresPerChildMinute).toBeLessThan(CHILD_MOTION.carryGate)
+      expect(rescues.worstCarriedMetresPerChildMinute).toBeLessThan(CHILD_MOTION.worstChildCarryGate)
+      expect(rescues.perChildMinute).toBeLessThan(CHILD_MOTION.rescueGate)
+      expect(rescues.worstPerChildMinute).toBeLessThan(CHILD_MOTION.worstChildRescueGate)
+    }
+  })
+
   it('keeps covering ground in Cairo when uneven frames sample a chase reversal', () => {
     const v = village('cairo', 2972259115)
     expect(v.game).not.toBeNull()
