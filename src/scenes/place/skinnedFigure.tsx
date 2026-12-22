@@ -854,7 +854,11 @@ export function SkinnedFigure({
           }
           const elbow = i === 0 ? extras?.elbow?.left : extras?.elbow?.right
           if (elbow) _pole.set(elbow[0], elbow[1], elbow[2]).applyQuaternion(chestQ())
-          else _pole.set(s === 'L' ? ELBOW_DEFAULT[0] : -ELBOW_DEFAULT[0], ELBOW_DEFAULT[1], ELBOW_DEFAULT[2]).applyQuaternion(chestQ())
+          else if (arrives[i]) {
+            // The tap keeps its elbow on the same side while the torso leans
+            // into the virtual hand contact. Its pole is in the body's frame.
+            _pole.set(s === 'L' ? 1 : -1, -VILLAGER_POSE.tapElbowDown, 0)
+          } else _pole.set(s === 'L' ? ELBOW_DEFAULT[0] : -ELBOW_DEFAULT[0], ELBOW_DEFAULT[1], ELBOW_DEFAULT[2]).applyQuaternion(chestQ())
           done = solveTo(_t.clone(), _pole)
         } else if (point && i === pointArm) {
           const a = loc(fore, _e).distanceTo(loc(up, _s))

@@ -94,21 +94,37 @@ async function handTrace(kind: GestureKind, elevation = -0.45) {
   await act(async () => root.render(<Stage />))
   const trace: THREE.Vector3[] = []
   const crouch: number[] = []
+  const contacts: { miss: number; turn: number; elbowSide: number }[] = []
+  const at = (o: THREE.Object3D) => group.worldToLocal(o.getWorldPosition(new THREE.Vector3()))
+  const feet: THREE.Vector3[][] = []
   for (frame = 0; frame < REST_FRAMES + HOLD_FRAMES; frame++) {
     act(() => advance((frame + 1) / 60))
-    if (frame < REST_FRAMES) continue
     group.updateMatrixWorld(true)
+    const mesh = group.getObjectByName('figure-body') as THREE.SkinnedMesh
+    const bone = (name: string) => mesh.skeleton.bones[asset.bones.indexOf(name)]
+    if (frame >= REST_FRAMES - 1) feet.push(['foot.L', 'foot.R'].map((name) => at(bone(name))))
+    if (frame < REST_FRAMES) continue
     const anchor = group.getObjectByName('hand-left')!
-    trace.push(group.worldToLocal(anchor.getWorldPosition(new THREE.Vector3())))
+    const virtualHand = group.getObjectByName('figure-trunk')!.children[0].children[0]
+    const shoulder = at(bone('upperArm.L'))
+    const hand = at(anchor)
+    const aim = hand.clone().sub(shoulder).normalize()
+    const elbow = at(bone('forearm.L')).sub(shoulder)
+    contacts.push({
+      miss: hand.distanceTo(at(virtualHand)),
+      turn: anchor.getWorldQuaternion(new THREE.Quaternion()).normalize().angleTo(virtualHand.getWorldQuaternion(new THREE.Quaternion()).normalize()),
+      elbowSide: elbow.addScaledVector(aim, -elbow.dot(aim)).x,
+    })
+    trace.push(hand)
     crouch.push((group.getObjectByName('inhabitant')!.userData.walk as { crouch: number }).crouch)
   }
   await act(async () => root.unmount())
-  return { trace, crouch }
+  return { trace, crouch, contacts, feet }
 }
 
 describe('a touch on the glTF body', () => {
   it('has its hand where it rests in the very frame it begins, and holds it there', async () => {
-    const { trace, crouch } = await handTrace('touch')
+    const { trace, crouch, contacts, feet } = await handTrace('touch')
     // the hand once the touch has stood a whole second: where it rests
     const settled = trace[trace.length - 1]
     const off = trace.map((h) => h.distanceTo(settled))
@@ -116,6 +132,16 @@ describe('a touch on the glTF body', () => {
     expect(Math.max(...off)).toBeLessThan(CONTACT_BAR)
     // the child's body crouches for the primitive's hand, and does so at once
     expect(crouch[0]).toBeGreaterThan(0.3)
+    for (const { miss, turn, elbowSide } of contacts) {
+      expect(miss).toBeLessThan(CONTACT_BAR)
+      expect(turn).toBeLessThan(1e-5)
+      expect(elbowSide).toBeGreaterThan(0.005)
+    }
+    for (const pair of feet) for (const [i, foot] of pair.entries()) {
+      // The ankle can articulate about the planted ball as the knees bend.
+      expect(Math.abs(foot.x - feet[0][i].x)).toBeLessThan(0.001)
+      expect(Math.abs(foot.z - feet[0][i].z)).toBeLessThan(0.001)
+    }
   }, 60_000)
 
   it('only a gesture that begins at its pose skips the clips\' hand-over', () => {

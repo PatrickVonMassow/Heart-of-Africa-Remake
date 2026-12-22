@@ -4769,6 +4769,8 @@ export const VILLAGER_POSE = {
   /** Point and indication on the skinned body. The arm waits in seconds, then
    *  raises with the gesture blend. Clavicle protraction and elbow bend in rad. */
   point: { gazeLead: 0.15, protraction: 0.1, elbowBend: 0.08 },
+  /** Downward component of the bank tap's elbow pole per unit outward. */
+  tapElbowDown: 0.25,
   /** How far out from the flank (m, figure frame) the steadying hand swings
    *  a head load it lifts from the hip, at mid-lift — calibratable: enough to
    *  clear the shoulder, little enough to read as a lift, not a heave. */
