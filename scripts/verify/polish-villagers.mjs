@@ -222,15 +222,15 @@ if (section('villager-gestures')) {
           seen = await page.evaluate((w) => {
             window.__pairWatch.on = false
             const g = window.__placeGestures()[w]
-            return { turned: window.__pairWatch.turned, kind: g.kind, t: g.t }
+            return { turned: window.__pairWatch.turned, kind: g.kind, t: g.t, pose: g.pose }
           }, who)
-          good = seen.turned < 1e-3 && seen.kind === kind
+          good = seen.turned < 1e-3 && seen.kind === kind && poseAway(seen.pose) > 0.5
         }
         check(
           `${kind}: the pair stands facing each other through its picture`,
           good,
           `turned ${before.toFixed(2)} rad before the wait, settled ${settled}, pose open ${opened}, ` +
-            (seen ? `at most ${seen.turned.toFixed(3)} rad through the shutter, gesture ${seen.kind} at ${seen.t.toFixed(1)} s` : 'no picture taken') +
+            (seen ? `at most ${seen.turned.toFixed(3)} rad through the shutter, gesture ${seen.kind} at ${seen.t.toFixed(1)} s, pose distance ${poseAway(seen.pose).toFixed(2)}` : 'no picture taken') +
             `, attempt ${shots} of at most 3`,
         )
       }
