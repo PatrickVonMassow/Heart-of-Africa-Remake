@@ -275,6 +275,13 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
     polish-children on main b0f3c556d: this check is not among the reds, all three reds are
     charged to 1119 (log 2026-12-22T03-03-37-185). NEXT: full WebGL 2 run on main (still owed for
     698), then repeat `--section=children-motion` on the branch until a red leaves a trace.
+  - 22.12.2026, later: the full WebGL 2 run on main 867ce58a3 is GREEN, 15/15 frames (log
+    2026-12-22T03-43-20-819), 0.00 % at bambara, maasai and cairo; that settles the run owed for
+    698. Ten of the frames were looked at, no motion or staging defect. Branch 6fde51159 adds the
+    traveller, the adult bodies, the pause and the waiting words to the kept trace, since the
+    replay stages its own adults and has no traveller and no speech floor (`world.floor`); not yet
+    run in a browser. NEXT: repeat `--section=children-motion` on the branch until a red leaves a
+    trace, then read it with `local/read-child-trace.mjs <file>`.
 
 - [ ] 1383. Natural villager motion d: turning, point and reach, pick-up, carry, calibration sweep
   Queue position: directly after point 1343.
