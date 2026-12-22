@@ -9,7 +9,7 @@ import { act } from 'react'
 import * as THREE from 'three/webgpu'
 import { advance, createRoot, extend } from '@react-three/fiber'
 import { beforeAll, expect, it } from 'vitest'
-import { gesturePose, startGesture } from '../../render/gesture'
+import { gesturePose, REST_POSE, startGesture } from '../../render/gesture'
 import { parseVillager, type VillagerAsset } from '../../render/villagerAsset'
 import type { FigureLook } from './placeFigureContext'
 import { SkinnedFigure } from './skinnedFigure'
@@ -120,5 +120,14 @@ it('keeps the jar lift in the left hand during a left point', async () => {
     last.copy(current)
   }
   expect(shape()).toBeCloseTo(0.5)
+  // If a point and a lift are issued on the same frame, the jar hand had
+  // no pointing shape to carry into the lift.
+  pose.current = REST_POSE
+  act(() => advance(138 / 60))
+  pose.current = gesturePose({ ...point, t: 0.8 })
+  headLift.current = 0.5
+  act(() => advance(139 / 60))
+  expect(figure.userData.steady.arm).toBe('left')
+  expect(shape()).toBe(0)
   await act(async () => root.unmount())
 })

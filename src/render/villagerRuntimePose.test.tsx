@@ -596,6 +596,24 @@ describe('the runtime-pose exporter', () => {
     expect(localTurn(settled, `upperArm.${free}`).angleTo(localTurn(baseline, `upperArm.${free}`))).toBeLessThan(1e-5)
   }, 60_000)
 
+  it('lets the caught bow take over the gaze of a named point during the blend', async () => {
+    const point = SUBJECTS.find((x) => x.id === 'point')!
+    const gesture = { ...startGesture('indicate', { bearing: 0.5, elevation: 0.35, target: [0.6, 2.3, 1.4] }), t: 1.8 }
+    const { frames } = await play({
+      ...point, id: 'caught-from-targeted-point', seconds: 2.1, from: 0.6, to: 2.1, frames: 16,
+      drive: (c) => {
+        const slump = c.t < 0.7 ? 0 : c.t < 1.4 ? 0.5 : 1
+        c.pose = bankFigurePose(slump > 0, gesturePose(gesture), 0, TAG, slump)
+      },
+    })
+    const verticalLook = (t: number) => {
+      const m = frames.find((f) => Math.abs(f.t - t) < 1e-6)!.world[asset.bones.indexOf('head')]
+      return m[9] / Math.hypot(m[8], m[9], m[10])
+    }
+    expect(verticalLook(0.6) - verticalLook(1.3)).toBeGreaterThan(0.15)
+    expect(verticalLook(1.3) - verticalLook(2.1)).toBeGreaterThan(0.15)
+  }, 60_000)
+
   it('records all eleven subjects through the game\'s own figure, and the export is complete', async () => {
     const out: Awaited<ReturnType<typeof play>>[] = []
     for (const s of SUBJECTS) out.push(await play(s))
