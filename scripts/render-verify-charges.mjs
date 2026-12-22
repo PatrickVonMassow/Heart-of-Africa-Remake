@@ -784,8 +784,9 @@ export const RED_CHARGES = [
     why:
       'Intermittent errand-cycle red: one green full run had struck it, then the full WebGL 2 run at ' +
       '67e135a4b (22.12.2026, log 2026-12-22T20-31-30-527) read no order in 10800 frames. ' +
-      'detailReadsPrefix: the record keeps the detail cut at the 200-character bound; what the bound removes is only the ' +
-      'tally of phases seen, and the signature ends at character 40, clear of the bound.',
+      'detailReadsPrefix: the record keeps the detail cut at the 200-character bound; what the bound removes is the ' +
+      'rest of the phase tally and the returning carrier\'s distance, both context for the no-order ' +
+      'verdict already read, and the signature ends at character 40, clear of the bound.',
   },
   {
     point: 1172,
