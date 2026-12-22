@@ -662,10 +662,11 @@ if (section('villager-canoe')) {
                 cancelAnimationFrame(next)
                 done()
               }
+              const capMs = 180000
               const giveUp = () => settle(() => resolve({ ...latest, good: false, trace: trace.slice(-12) }))
               // A clock of its own: a page that stops drawing never reaches a
               // deadline read inside its own frames.
-              const deadline = setTimeout(giveUp, 180000)
+              const deadline = setTimeout(giveUp, capMs)
               const probe = () => {
                 const L = window.__placeLayout
                 const t = window.__placeTag()
