@@ -13,9 +13,9 @@ Point 667 built the other half, because the read-only lever had reached its
 maximum while the largest single item of the spend — the AUTHORING of delegated
 points, ~58 % of the weighted total — was still entirely the main chain's. The cross lane now
 authors suitable points. **Where the cross lane authors, the main chain reviews,
-judges the picture and lands.** Outside
-`main-only` and an outage fallback (below), every point has two vendors on it,
-and neither model ever reviews its own work. See
+judges the picture and lands.** When a point requires a cross-lane review and
+that lane is unavailable, the point waits. Reviewers must be independent of the
+work they read. See
 [Authoring](#authoring-point-667) for what that costs and what it does not buy.
 
 ## The switch
@@ -27,12 +27,12 @@ node scripts/lane-routing.mjs --less           # one step back towards the main 
 node scripts/lane-routing.mjs --set offload    # or prefer-cross, default, main-only
 ```
 
-| setting | review · enumerate | diagnose · audit · explain | author | worktree suites · evidence · board text |
-| --- | --- | --- | --- | --- |
-| `main-only` | main chain | main chain | main chain | main chain |
-| `default` | cross lane | main chain | main chain | main chain |
-| `prefer-cross` | cross lane | cross lane | cross lane, for the points the cut gives it | main chain |
-| `offload` | cross lane | cross lane | cross lane, for the points the cut gives it | cross lane |
+| setting | review requiring the cross lane | enumerate | diagnose · audit · explain | author | worktree suites · evidence · board text |
+| --- | --- | --- | --- | --- | --- |
+| `main-only` | waits | main chain | main chain | main chain | main chain |
+| `default` | cross lane | cross lane | main chain | main chain | main chain |
+| `prefer-cross` | cross lane | cross lane | cross lane | cross lane, for the points the cut gives it | main chain |
+| `offload` | cross lane | cross lane | cross lane | cross lane, for the points the cut gives it | cross lane |
 
 The legacy setting names still resolve to their existing routes. At `default`, a
 blind audit half uses the existing `--anyway`. At `prefer-cross` and `offload`,
@@ -47,11 +47,10 @@ owns the bundle LARGE on main, the picture verdict, landing, review of
 cross-lane authoring, and board publication. `--less` from `offload` restores
 `prefer-cross`. The read-only ask command continues to carry its text tasks.
 
-`main-only` is the escape hatch for the other
-direction — when the cross lane's allowance is the short one — and it stops the review
-path too: `cross-review.mjs` then sends nothing at all and hands the review down the
-`crossUnavailable` chain (scarce lane first, then main) to a reviewer that authored none of the range, with **no verdict**, which is
-the honest state (the cross lane has not seen the change).
+`main-only` lets the operator conserve the cross lane's allowance. Points that
+require the cross lane's review wait until the operator restores routing.
+Cross-authored work still goes to the first eligible reviewer in the role swap,
+main followed by scarce when enabled.
 
 The setting lives in the **main checkout's** `.claude/lane-routing.json` (the legacy file of the old routing command is read
 while the new one is absent), which is
@@ -82,13 +81,14 @@ moved by hand). CLAUDE.md §6 states the rule; point 1194 makes it automatic. A
 routed codex run whose outcome is `allowance-exhausted` or `unreachable`
 (`OUTAGE_KINDS` in `scripts/lane-routing-core.mjs`) writes a `fallback` record —
 signature, kind and a probe clock (`OUTAGE_PROBE_MS`, 30 min, calibratable) —
-beside the operator setting, which stays as it was. While the clock runs every
-kind routes to the main chain: an ask is served on the main chain, `author-delegate.mjs` exits 5
-("author it on the main chain", not the point's red), and a review hands over to
-the scarce lane with a cause that names the fallback. When the clock runs out the next
-routed run is the probe: a success lifts the record, the same signature renews
-it. Any other failure is never a fallback. `--status`, the delegation brief and
-the board footer name an active fallback.
+beside the operator setting, which stays as it was. While the clock runs, asks
+and point authoring route to the main chain. A point requiring cross-lane
+review stays open on its pushed, unmerged branch while the batch owner takes
+the next point. `cross-review.mjs` prints the waiting status, the original
+command, and the retry time if an outage record supplies one. The owner reruns
+that command after the retry time with cross-lane routing enabled. A successful
+cross-lane run clears the outage, and the same outage signature renews it.
+`--status`, the delegation brief and the board footer name an active outage.
 
 ## Asking another lane
 

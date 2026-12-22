@@ -156,6 +156,10 @@ let stdin = ''
 try { stdin = readFileSync(0, 'utf8') } catch {}
 writeFileSync(process.env.STUB_STDIN, stdin)
 appendFileSync(process.env.STUB_LOG, model + '\\n')
+if (process.env.STUB_MODE === 'limit') {
+  process.stderr.write("ERROR: You've hit your usage limit. Try again later.\\n")
+  process.exit(1)
+}
 if (model !== ${JSON.stringify(CROSS.modelId)}) {
   // The unknown-id probe: the real server refuses it, which is what proves -m
   // is honoured at all.
@@ -164,10 +168,6 @@ if (model !== ${JSON.stringify(CROSS.modelId)}) {
 }
 if (process.env.STUB_MODE === 'fail') {
   process.stderr.write('stream error: You are not logged in. Run \`codex login\`.\\n')
-  process.exit(1)
-}
-if (process.env.STUB_MODE === 'limit') {
-  process.stderr.write("ERROR: You've hit your usage limit. Try again later.\\n")
   process.exit(1)
 }
 // A compliant reviewer reads the material to its end and echoes the RECEIPT
@@ -700,48 +700,31 @@ describe('a child that never read its material', () => {
     expect(r.status).toBe(3)
     expect(r.stdout).toContain('no parseable verdict')
     expect(r.stdout).toContain('RECEIPT')
-    expect(r.stdout).toContain('The review is NOT done')
-    // ROUND-2 PASS 4: the stub deliberately answers `VERDICT: merge`, so a
-    // regression that printed a RUNNABLE record command beside the refusal
-    // would have passed every line above. What may travel is the hand-over
-    // TEMPLATE, whose angle-bracket placeholders the recorder refuses — never
-    // the unread child's own verdict as a completed command.
-    const out = `${r.stdout}${r.stderr}`
-    expect(out).not.toContain('--verdict merge ')
-    expect(out).not.toMatch(/--verdict merge$/m)
-    if (out.includes('mechanism-review.mjs --record')) {
-      expect(out).toContain('--verdict <')
-    }
+    expect(r.stdout).toContain('The point waits for the cross lane.')
+    expect(r.stdout).not.toContain('mechanism-review.mjs --record')
+    expect(r.stdout).not.toMatch(/--verdict merge/)
   })
 })
 
-describe('a review that does not run', () => {
-  it('names the cause, hands the review on, and exits 3 — never 0', () => {
-    provenId()
-    const r = run(['--sha', headSha, '--brief', 'judge the fallback path'], { STUB_MODE: 'fail' })
-    expect(r.status).toBe(3)
-    expect(r.stdout).toContain('FALLBACK')
-    expect(r.stdout).toMatch(/login/i)
-    expect(r.stdout).toContain(SCARCE_NAME)
-    expect(r.stdout).toContain('The review is NOT done')
-    // A FAILED DELIVERY OFFERS NO RECORD IN ANY SHAPE (escalation round): the
-    // run errored, so nothing of the range was read, and even a placeholder
-    // template at the whole sha is an offer no completed hand-off backs.
-    expect(r.stdout).toContain('NO RECORD COMMAND IS PRINTED')
-    expect(r.stdout).not.toContain('mechanism-review.mjs --record')
-  })
+describe('a review that waits for the cross lane', () => {
+  const waitMessage = 'The point waits for the cross lane.'
 
-  it('never hands a review to the scarce lane while its switch is off', () => {
+  it.each([
+    ['main', () => headSha],
+    ['scarce', () => scarceSha],
+    ['main with the scarce switch off', () => headSha, () => scarceOffFile],
+  ])('reports a failed review of %s work without another reviewer or a record', (_name, sha, switchFile) => {
     provenId()
-    const r = run(['--sha', headSha, '--brief', 'judge the fallback path'], {
-      STUB_MODE: 'fail',
-      LANE_SWITCH_FILE: scarceOffFile,
+    const r = run(['--sha', sha(), '--brief', 'judge the review path'], {
+      STUB_MODE: 'fail', ...(switchFile ? { LANE_SWITCH_FILE: switchFile() } : {}),
     })
     expect(r.status).toBe(3)
-    // The main chain authored the fixture range, so the first eligible reviewer past the
-    // switched-off scarce lane is the main chain's fallback model.
-    expect(r.stdout).toContain(FALLBACK_NAME)
+    expect(r.stdout).toMatch(/login/i)
+    expect(r.stdout).toContain(waitMessage)
+    expect(r.stdout).not.toContain('mechanism-review.mjs --record')
     expect(r.stdout).not.toContain(SCARCE_NAME)
+    expect(r.stdout).not.toContain(FALLBACK_NAME)
+    expect(calls()).toEqual([CROSS.modelId])
   })
 
   it('treats an answer that admits it saw nothing as no review at all', () => {
@@ -750,61 +733,68 @@ describe('a review that does not run', () => {
       STUB_ANSWER: 'VERDICT: do-not-merge\nEVIDENCE: I could not read the repository, so nothing was verified',
     })
     expect(r.status).toBe(3)
-    expect(r.stdout).toContain('FALLBACK')
+    expect(r.stdout).toContain(waitMessage)
   })
 
-  // THE ROUTING SETTING (point 654) at `main-only` means the operator moved the load off
-  // the cross lane, so nothing may be sent — and the review must land exactly where an
-  // unreachable cross lane lands: with a handover reviewer and NO verdict. A "switched
-  // off" that quietly recorded a green review would be the worst of both.
-  it('asks NOTHING at all while the routing setting is at main-only, and still hands the review on', () => {
-    provenId()
-    const shareFile = join(dir, 'lane-routing.json')
+  it.each([['automatic', []], ['explicit cross', ['--reviewer', 'cross']]])('sends no request at main-only with %s routing', (_label, flags) => {
+    const shareFile = join(dir, 'lane-routing-main-only.json')
     writeFileSync(shareFile, JSON.stringify({ setting: 'main-only' }))
     writeFileSync(join(dir, 'calls.log'), '')
-    const r = run(['--sha', headSha, '--brief', 'judge it'], { LANE_ROUTING_FILE: shareFile })
+    const r = run(['--sha', headSha, '--brief', 'judge it', ...flags], { LANE_ROUTING_FILE: shareFile })
     expect(r.status).toBe(3)
-    expect(r.stdout).toContain('FALLBACK')
     expect(r.stdout).toMatch(/main-only/)
-    expect(r.stdout).toContain('The review is NOT done')
-    // The allowance is what the switch protects: no codex call may have happened.
-    expect(readFileSync(join(dir, 'calls.log'), 'utf8').trim()).toBe('')
-    rmSync(shareFile, { force: true })
+    expect(r.stdout).toContain(waitMessage)
+    expect(r.stdout).toContain(`node scripts/cross-review.mjs --sha ${headSha} --brief "judge it"`)
+    expect(r.stdout).not.toContain('Earliest outage retry')
+    expect(calls()).toEqual([])
   })
 
-  // THE MEASURED OUTAGE FALLBACK (point 1194): a limit signature is recorded with its
-  // probe clock and the review goes to the same-vendor pair, named as a fallback; while
-  // the clock runs nothing is sent at all.
-  it('records a cross-lane usage limit as an outage fallback and hands the review to the scarce lane', () => {
+  it('records a usage limit, waits through the clock, then reviews on the owner’s rerun', () => {
     provenId()
-    const shareFile = join(dir, 'lane-routing.json')
+    const shareFile = join(dir, 'lane-routing-retry.json')
+    const env = { LANE_ROUTING_FILE: shareFile }
+    const args = ['--sha', headSha, '--brief', 'judge it', '--point', '624', '--timeout', '10000']
+    const retry = `node scripts/cross-review.mjs --sha ${headSha} --brief "judge it" --point 624 --timeout 10000`
     writeFileSync(shareFile, JSON.stringify({ setting: 'default' }))
-    const r = run(['--sha', headSha, '--brief', 'judge it'], { STUB_MODE: 'limit', LANE_ROUTING_FILE: shareFile })
+    const r = run(args, { ...env, STUB_MODE: 'limit' })
     expect(r.status).toBe(3)
-    expect(r.stdout).toContain('cross-lane outage FALLBACK')
-    expect(r.stdout).toContain(SCARCE_NAME)
     const saved = JSON.parse(readFileSync(shareFile, 'utf8'))
     expect(saved.setting).toBe('default')
     expect(saved.fallback).toMatchObject({ outage: 'allowance-exhausted', kind: 'review' })
     expect(saved.fallback.probeAt).toBeGreaterThan(Date.now())
     writeFileSync(join(dir, 'calls.log'), '')
-    const again = run(['--sha', headSha, '--brief', 'judge it'], { LANE_ROUTING_FILE: shareFile })
+    const again = run(args, env)
     expect(again.status).toBe(3)
-    expect(again.stdout).toContain('cross-lane outage FALLBACK')
-    expect(readFileSync(join(dir, 'calls.log'), 'utf8').trim()).toBe('')
-    rmSync(shareFile, { force: true })
+    expect(calls()).toEqual([])
+    for (const result of [r, again]) {
+      expect(result.stdout).toContain(waitMessage)
+      expect(result.stdout).toContain(new Date(saved.fallback.probeAt).toISOString())
+      expect(result.stdout).toContain(retry)
+      expect(result.stdout).not.toContain('mechanism-review.mjs --record')
+    }
+    writeFileSync(shareFile, JSON.stringify({ ...saved, fallback: { ...saved.fallback, probeAt: Date.now() - 1 } }))
+    const resumed = run(args, env)
+    expect(resumed.status, resumed.stderr).toBe(0)
+    expect(resumed.stdout).toContain('mechanism-review.mjs --record')
+    expect(calls()).toEqual([CROSS.modelId])
+    expect(JSON.parse(readFileSync(shareFile, 'utf8'))).not.toHaveProperty('fallback')
   })
 
-  it('hands a scarce-authored range to the main chain, never back to the scarce lane', () => {
-    provenId()
-    const r = run(['--sha', scarceSha, '--brief', 'judge it'], { STUB_MODE: 'fail' })
+  it('records the outage even if the required model probe failed first', () => {
+    const shareFile = join(dir, 'lane-routing-probe.json')
+    writeFileSync(join(dir, 'calls.log'), '')
+    const r = run(['--sha', headSha, '--brief', 'judge it'], {
+      STUB_MODE: 'limit', STUB_VERSION: 'codex-cli 0.999.0', LANE_ROUTING_FILE: shareFile,
+    })
     expect(r.status).toBe(3)
-    // The hand-over names its reviewer in PROSE — after a failed delivery no
-    // record command is printed at all, not even a placeholder template.
-    expect(r.stdout).toContain(MAIN_NAME)
+    expect(calls()).toEqual(['gpt-does-not-exist-9.9'])
+    const { fallback } = JSON.parse(readFileSync(shareFile, 'utf8'))
+    expect(fallback).toMatchObject({ outage: 'allowance-exhausted', kind: 'review' })
+    expect(r.stdout).toContain(new Date(fallback.probeAt).toISOString())
+    expect(r.stdout).toContain(waitMessage)
     expect(r.stdout).not.toContain('mechanism-review.mjs --record')
-    expect(r.stdout).not.toContain(`Hand it to ${SCARCE_NAME}`)
   })
+
 })
 
 describe('the guards around the run', () => {
@@ -843,7 +833,7 @@ describe('the guards around the run', () => {
   it('prints a runnable scarce-lane handover when both vendors but not every model authored', () => {
     const r = run(['--sha', unreviewableSha, '--brief', 'judge it', '--point', '870'])
     expect(r.status).toBe(3)
-    expect(r.stdout).toContain('node scripts/cross-review.mjs --reviewer scarce')
+    expect(r.stdout).toContain(`node scripts/cross-review.mjs --reviewer scarce --sha ${unreviewableSha}`)
     expect(r.stdout).toContain('--point 870')
     expect(r.stderr).not.toMatch(/UNREVIEWABLE/)
   })
@@ -1051,10 +1041,12 @@ describe('a range the CROSS LANE authored', () => {
     expect(calls()).toEqual([])
   })
 
-  it('refuses a former model key for --reviewer — roles only', () => {
-    const r = run(['--reviewer', CROSS.familyWords[0], '--sha', crossSha, '--brief', 'judge it'])
-    expect(r.status).toBe(2)
-    expect(r.stderr).toContain('--reviewer must be one of main, cross, scarce, main-fallback')
+  it('refuses a former model key and the serving fallback as review roles', () => {
+    for (const role of [CROSS.familyWords[0], 'main-fallback']) {
+      const r = run(['--reviewer', role, '--sha', crossSha, '--brief', 'judge it'])
+      expect(r.status).toBe(2)
+      expect(r.stderr).toContain('--reviewer must be one of main, cross, scarce.')
+    }
   })
 
   it('runs the scarce lane for the mixed cross/main end state and the recorder accepts exactly that routed verdict', () => {
@@ -1147,13 +1139,13 @@ describe('a modified gitlink', () => {
 // scope as a completed cross-lane round; the placeholder still prevents recording a
 // verdict nobody gave.
 describe('a narrowed --since on the early routes', () => {
-  it('prints a scoped runnable reader at main-only while --since narrows the range', () => {
+  it('keeps the narrowed range in the retry command at main-only', () => {
     const shareFile = join(dir, 'lane-routing.json')
     writeFileSync(shareFile, JSON.stringify({ setting: 'main-only' }))
     writeFileSync(join(dir, 'calls.log'), '')
     const r = run(['--sha', headSha, '--since', `${headSha}~1`, '--brief', 'judge it'], { LANE_ROUTING_FILE: shareFile })
     expect(r.status).toBe(3)
-    expect(r.stdout).toContain('node scripts/cross-review.mjs --reviewer scarce')
+    expect(r.stdout).toContain(`node scripts/cross-review.mjs --sha ${headSha}`)
     expect(r.stdout).toContain(`--since ${headSha}~1`)
     expect(readFileSync(join(dir, 'calls.log'), 'utf8').trim()).toBe('')
     rmSync(shareFile, { force: true })
@@ -1309,10 +1301,7 @@ describe('a range too large for one round', () => {
     rmSync(shareFile, { force: true })
   })
 
-  it('hands over ONE PASS of a range too large when --pass names it (round-2 pass 5)', () => {
-    // The flag was parsed only after the hand-off exits, so a pass-scoped
-    // hand-off was unreachable: --pass was silently ignored and the report
-    // covered the whole range.
+  it('keeps the selected pass in the retry command', () => {
     const shareFile = join(dir, 'lane-routing.json')
     writeFileSync(shareFile, JSON.stringify({ setting: 'main-only' }))
     writeFileSync(join(dir, 'calls.log'), '')
@@ -1321,13 +1310,8 @@ describe('a range too large for one round', () => {
     })
     expect(r.status).toBe(3)
     expect(r.stdout).toMatch(/main-only/)
-    expect(r.stdout).toContain('--pass 1')
-    expect(r.stdout).toContain('--reviewer scarce')
-    // The hand-off template carries the not-cleared warning and the ledger
-    // pointer too (round-5 pass 6) — a fallback pass template without it read
-    // like a cleared range.
-    expect(r.stdout).toContain('clears the listed files at')
-    expect(r.stdout).toContain('mechanism-review.mjs --list')
+    expect(r.stdout).toContain(`node scripts/cross-review.mjs --sha ${bulkSha} --brief "judge the bulk range" --pass 1`)
+    expect(r.stdout).not.toContain('mechanism-review.mjs --record')
     expect(calls()).toEqual([])
     rmSync(shareFile, { force: true })
   })
@@ -1343,14 +1327,12 @@ describe('a range too large for one round', () => {
     rmSync(shareFile, { force: true })
   })
 
-  it('still hands over a runnable reader command where the range DOES fit', () => {
-    // The refusal is about the material, not about the hand-over: a small range
-    // must keep its ready-to-run template.
+  it('keeps the original request when retrying a fitting range', () => {
     const shareFile = join(dir, 'lane-routing.json')
     writeFileSync(shareFile, JSON.stringify({ setting: 'main-only' }))
     const r = run(['--sha', headSha, '--brief', 'judge the ordinary range'], { LANE_ROUTING_FILE: shareFile })
     expect(r.status).toBe(3)
-    expect(r.stdout).toContain('node scripts/cross-review.mjs --reviewer scarce')
+    expect(r.stdout).toContain(`node scripts/cross-review.mjs --sha ${headSha}`)
     rmSync(shareFile, { force: true })
   })
 

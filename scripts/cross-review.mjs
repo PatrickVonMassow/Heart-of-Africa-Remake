@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // THE ONE COMMAND FOR A CROSS-VENDOR FOUR-EYES REVIEW (work-order point 624).
 //
-//   node scripts/cross-review.mjs [--reviewer main|cross|scarce|main-fallback] --sha <sha> --brief "<what to judge>" \
+//   node scripts/cross-review.mjs [--reviewer main|cross|scarce] --sha <sha> --brief "<what to judge>" \
 //        [--mode review|blind-parallel] [--point <N>] [--since <ref>] [--timeout <ms>] \
 //        [--pass <k>] [--file <end-state path>]…
 //   node scripts/cross-review.mjs --probe          # is the -m flag honoured at all?
@@ -23,11 +23,10 @@
 // cannot create user namespaces and codex's sandbox launcher therefore kills
 // every command the reviewer would run (see formatReviewMaterial).
 //
-// WHEN THE CROSS LANE IS NOT AVAILABLE the command says so in ONE line, names the cause,
-// and hands the review to the first eligible handover reviewer — printing the command
-// that starts that reviewer, never a verdict, so nothing can be recorded as reviewed
-// that nobody reviewed. The decision logic is pure (cross-review-core.mjs); this
-// half does the process work and fails LOUD. It is a command, not a hook.
+// When the cross lane is unavailable, the point waits. The report names the cause
+// and prints the batch owner's retry command and any recorded outage retry time.
+// Cross-authored work goes to the first eligible reviewer in the role swap.
+//
 //
 // THE LOGIN (the point's open question, answered here): `codex login` stores its
 // tokens in `$CODEX_HOME/auth.json` (default `~/.codex/`), which lives in the
@@ -54,11 +53,11 @@ import { createHash } from 'node:crypto'
 import { REPO_ROOT } from './repo-paths.mjs'
 import { isMainModule } from './is-main.mjs'
 import { currentSetting, recordLaneRun, settingProblemLine } from './lane-routing.mjs'
-import { effectiveRoute, fallbackReviewCause } from './lane-routing-core.mjs'
+import { effectiveRoute } from './lane-routing-core.mjs'
 import { currentLaneState } from './lane-switch.mjs'
 import { readRecords, verifyCarried } from './mechanism-review.mjs'
 import { mergeProblem, reviewRecordWellFormed } from './mechanism-review-core.mjs'
-import { EXECUTION_ROLES, lane, sharesIdentity } from './model-lanes.mjs'
+import { lane, sharesIdentity } from './model-lanes.mjs'
 import { authoringClaudeArgs } from './author-delegate-core.mjs'
 import { parseClaudeAskOutput } from './ask-lane-core.mjs'
 import {
@@ -71,6 +70,7 @@ import {
   coverageDecision,
   decideReview,
   OUTCOME,
+  OUTAGE_OUTCOMES,
   formatReviewReport,
   formatReviewerCommand,
   isUnknownModelRefusal,
@@ -85,9 +85,9 @@ import {
   savedAuthPathFrom,
   authoredByLane,
   automaticReviewer,
-  HANDOVER_REASONS,
   laneLabel,
   REVIEW_CHAINS,
+  REVIEWER_ROLES,
   unresolvedAuthors,
 } from './cross-review-core.mjs'
 import {
@@ -890,7 +890,7 @@ function readProbeReceipt() {
 }
 
 /** `--probe`: prove the -m flag is honoured rather than silently substituted. */
-export function probe() {
+export function probe({ onFailure } = {}) {
   const bogus = 'gpt-does-not-exist-9.9'
   const res = runCodex({ prompt: 'Answer with the single word: ok', modelId: bogus, timeoutMs: 120_000 })
   const text = `${res.stderr}\n${res.stdout}`
@@ -907,6 +907,7 @@ export function probe() {
     )
     return 0
   }
+  onFailure?.(res)
   console.error(
     `cross-review --probe: FAIL — the unknown id "${bogus}" was NOT refused (exit ${res.exitCode}).\n` +
       '  A model id that is silently substituted makes every recorded cross-lane review worthless:\n' +
@@ -924,11 +925,11 @@ export function probe() {
  * rests on the same proof, since nothing in a run's output names the model that answered.
  * A second implementation of this check would be a second place for it to be skipped.
  */
-export function ensureModelProven({ log = console.error, who = 'cross-review' } = {}) {
+export function ensureModelProven({ log = console.error, who = 'cross-review', onFailure } = {}) {
   const freshness = probeFreshness(readProbeReceipt(), Date.now(), PROBE_MAX_AGE_MS, codexFingerprint())
   if (freshness.fresh) return true
   log(`${who}: ${freshness.warning}\n  proving the model id first …`)
-  return probe() === 0
+  return probe({ onFailure }) === 0
 }
 
 /**
@@ -1036,7 +1037,7 @@ function restoreLogin() {
 
 export const usage = () =>
   [
-    'usage: node scripts/cross-review.mjs [--reviewer main|cross|scarce|main-fallback] --sha <sha> --brief "<what to judge>" \\',
+    'usage: node scripts/cross-review.mjs [--reviewer main|cross|scarce] --sha <sha> --brief "<what to judge>" \\',
     '           [--mode review|blind-parallel] [--point <N>] [--since <ref>] [--timeout <ms>] \\',
     '           [--pass <k>] [--file <current end-state path>]…',
     '       node scripts/cross-review.mjs --probe            (is -m honoured?)',
@@ -1062,11 +1063,9 @@ export const usage = () =>
     'Without --reviewer, the review runs on the first enabled lane whose vendor differs from',
     `every author's (CLAUDE.md §6): ${laneLabel('cross')} at reasoning effort ${lane('cross').reasoningEffort}`,
     `for main-chain and scarce-lane work, ${laneLabel('main')} for cross-lane work. When the`,
-    'cross lane cannot be reached, or the routing setting routes reviews away from it, the',
-    `review is HANDED OVER (cross-unavailable) to the first role of ${REVIEW_CHAINS.crossUnavailable.join(', ')}`,
-    'allowed by the scarce-lane switch (`node scripts/lane-switch.mjs --status`) that authored',
-    'no part of the reviewed range; a range the cross lane co-authored with the other vendor',
-    `goes by role swap (cross-authored) to ${REVIEW_CHAINS.crossAuthored.join(', ')}.`,
+    'cross lane is unavailable or switched off, the point waits. The batch owner reruns',
+    'the same command when the cross lane is available.',
+    `Cross-authored work goes by role swap (cross-authored) to ${REVIEW_CHAINS.crossAuthored.join(', ')}.`,
     '--reviewer <role> runs exactly that reader. The recorded review always names the',
     'model that ACTUALLY ran, and none of them may review its own work.',
   ].join('\n')
@@ -1098,7 +1097,7 @@ if (isMainModule(import.meta.url)) {
       process.exit(2)
     }
     if (reviewerFlag && !requestedReviewer) {
-      console.error(`cross-review: --reviewer must be one of ${EXECUTION_ROLES.join(', ')}.\n`)
+      console.error(`cross-review: --reviewer must be one of ${REVIEWER_ROLES.join(', ')}.\n`)
       console.error(usage())
       process.exit(2)
     }
@@ -1116,12 +1115,7 @@ if (isMainModule(import.meta.url)) {
     }
     const full = (resolved.stdout ?? '').trim()
 
-    // THE ROUTING SETTING IS READ HERE (point 654); its route is decided below, once
-    // the plan and the reviewer checks stand. At `main-only` the operator has moved
-    // the load off the cross lane, so without an explicit --reviewer no request is sent
-    // to it — the review lands exactly where every unavailable cross lane lands: with a
-    // handover reviewer that authored none of the range, and with NO verdict, because
-    // nobody has reviewed it yet.
+    // The operator setting applies to every request for the cross lane.
     const share = currentSetting()
     const scarceState = currentLaneState('scarce')
     if (!scarceState.ok) throw new Error(scarceState.problem)
@@ -1235,22 +1229,10 @@ if (isMainModule(import.meta.url)) {
     // WHO REVIEWS: the requested role, or the first enabled lane of another vendor than
     // every author (null when the authors cover every vendor — the handover chain below).
     const automatic = requestedReviewer ? null : automaticReviewer(rangeAuthors, { scarceState })
-    let targetReviewer = requestedReviewer ?? automatic
+    const targetReviewer = requestedReviewer ?? automatic
     let handover = ''
     if (targetReviewer?.runtime === 'claude') {
-      // A claude-runtime review is a recorded handover from the preferred cross lane; it
-      // must be the route's own first eligible reader, never a hand-picked same-vendor one.
-      handover = crossAuthored ? HANDOVER_REASONS.crossAuthored : HANDOVER_REASONS.crossUnavailable
-      const routed = decideReview({
-        outcome: {
-          ok: false,
-          kind: crossAuthored ? OUTCOME.SELF_REVIEW : OUTCOME.UNREACHABLE,
-          cause: crossAuthored ? causeTextFor(OUTCOME.SELF_REVIEW) : 'the preferred reader was unavailable',
-        },
-        parsed: { ok: false },
-        authorModel: rangeAuthors,
-        scarceState,
-      })
+      const routed = decideReview({ authorModel: rangeAuthors, scarceState })
       if (!routed.model || !sharesIdentity(routed.model, targetReviewer.name)) {
         console.error(
           `cross-review: --reviewer ${targetReviewer.key} is not this range's first eligible handover; ` +
@@ -1258,45 +1240,26 @@ if (isMainModule(import.meta.url)) {
         )
         process.exit(2)
       }
+      handover = 'cross-authored'
     } else if (targetReviewer && crossAuthored) {
       console.error(`cross-review: ${laneLabel('cross')} authored part of this range and may not review it.`)
       process.exit(2)
     }
 
+    const retryCommand = ['node scripts/cross-review.mjs', ...argv.map((arg) =>
+      /^[\w./=-][\w./=~^@+-]*$/.test(arg) ? arg : shellQuote(arg),
+    )].join(' ')
+    const reportWaiting = (outcome, outage) => {
+      const decision = decideReview({ outcome })
+      console.log(formatReviewReport({ decision, sha: full, retryCommand, retryAt: outage?.probeAt }))
+    }
+    const recordCrossRun = (outcome, run) => recordLaneRun({
+      outcome, text: `${run.stderr ?? ''}\n${run.stdout ?? ''}`, kind: 'review', who: 'cross-review',
+    })
     const reviewRoute = effectiveRoute('review', share)
-    if (!requestedReviewer && targetReviewer?.key === 'cross' && reviewRoute.to !== 'cross') {
-      // Under a measured outage the hand-over names itself a fallback (point 1194).
-      const decision = decideReview({
-        outcome: reviewRoute.fallback
-          ? { ok: false, kind: reviewRoute.fallback.outage, cause: fallbackReviewCause(reviewRoute.fallback) }
-          : { ok: false, kind: OUTCOME.SWITCHED_OFF, cause: causeTextFor(OUTCOME.SWITCHED_OFF) },
-        parsed: { ok: false },
-        authorModel: rangeAuthors,
-        scarceState,
-      })
-      // THE FIT IS MEASURED ON THIS PATH TOO (cross-vendor review, second
-      // round). No round is spent here, but the command printed for the
-      // hand-over covers the range or its selected pass — and printing it while
-      // nobody has measured whether that is reviewable in one round is the
-      // assumption this point removes. The measurement costs git, not an
-      // allowance.
-      console.log(
-        formatReviewReport({
-          decision,
-          sha: full,
-          mode,
-          point,
-          partial: pass || !plan.fits ? null : partialFor(base),
-          // A SELECTED PASS is measured by the plan to fit one round, so its
-          // hand-over template prints pass-scoped — exactly as a fitting range
-          // prints its whole-range template; the whole-range shortfall would
-          // suppress the very record the pass split exists to make possible.
-          shortfall: pass ? null : planShortfall(plan),
-          plan,
-          pass,
-          reviewerCommand: commandFor(decision),
-        }),
-      )
+    if (targetReviewer?.key === 'cross' && reviewRoute.to === 'wait') {
+      const kind = reviewRoute.fallback?.outage ?? OUTCOME.SWITCHED_OFF
+      reportWaiting({ kind }, share.fallback)
       process.exit(3)
     }
 
@@ -1346,9 +1309,18 @@ if (isMainModule(import.meta.url)) {
     // was printed either way. The probe therefore RUNS when its receipt is
     // missing or stale, and a failed probe stops the review before a word of it
     // can be attributed to a model that may not have written it.
-    if (targetReviewer.runtime === 'codex' && !ensureModelProven()) {
-      console.error('cross-review: the model id is not proven honoured — refusing to attribute a review to it.')
-      process.exit(2)
+    if (targetReviewer.runtime === 'codex') {
+      let failedProbe
+      const proven = ensureModelProven({ onFailure: (run) => { failedProbe = run } })
+      if (!proven) {
+        const outcome = classifyOutcome(failedProbe)
+        if (OUTAGE_OUTCOMES.includes(outcome.kind)) {
+          reportWaiting(outcome, recordCrossRun(outcome, failedProbe).fallback)
+          process.exit(3)
+        }
+        console.error('cross-review: the model id is not proven honoured — refusing to attribute a review to it.')
+        process.exit(2)
+      }
     }
 
     // A narrowed one-round review records its explicit end-state file scope above;
@@ -1379,11 +1351,7 @@ if (isMainModule(import.meta.url)) {
       ? runCodex(request)
       : runClaudeReviewer({ ...request, reviewer: targetReviewer })
     const outcome = targetReviewer.runtime === 'codex' ? classifyOutcome(run) : run
-    // An outage signature records the fallback; the hand-over below says it is one.
-    const outage = targetReviewer.runtime === 'codex'
-      ? recordLaneRun({ outcome, text: `${run.stderr ?? ''}\n${run.stdout ?? ''}`, kind: 'review', who: 'cross-review' })
-      : { fellBack: false }
-    if (outage.fellBack) outcome.cause = fallbackReviewCause(outage.fallback)
+    const outage = targetReviewer.runtime === 'codex' ? recordCrossRun(outcome, run).fallback : null
     // The RECEIPT is demanded back (finding 8): the token stands only on the
     // material's last line, so an answer that cannot repeat it is a run whose
     // material is not proven read — no verdict, and therefore no record.
@@ -1396,9 +1364,6 @@ if (isMainModule(import.meta.url)) {
     // `ready` rests on this answer (escalation round): a clean exit with a
     // parseable verdict is not delivery evidence.
     const shortfall = materialShortfall({ assembly, sent: run.sentInput, transportError: run.transportError })
-    // WHO AUTHORED IT decides who may review it if the cross lane is unavailable: no model
-    // can review its own commit (see decideReview), and every author of the
-    // selected pass's files counts.
     const decision = targetReviewer.runtime === 'codex'
       ? decideReview({ outcome, parsed, authorModel: rangeAuthors, shortfall, scarceState })
       : outcome.ok && parsed.ok
@@ -1451,7 +1416,8 @@ if (isMainModule(import.meta.url)) {
       modelAt: run.modelAt,
       modelResult: run.resultPath,
       handover,
-      reviewerCommand: commandFor(decision),
+      retryCommand,
+      retryAt: outage?.probeAt,
     }))
     // Round N goes on the board while round N+1 runs: fifteen rounds in one turn
     // used to leave the page standing on finished work for hours.
@@ -1461,10 +1427,7 @@ if (isMainModule(import.meta.url)) {
     await import('./board-heartbeat.mjs')
       .then((m) => m.heartbeat({ trigger: m.TRIGGERS.REVIEW_ROUND, detail: `Prüfrunde zu ${full.slice(0, 7)} beantwortet: ${decision.verdict || 'ohne Urteil'}` }))
       .catch(() => {})
-    // A fallback is not an error of THIS command — it did its job by refusing to
-    // invent a review — but it must not read as a finished one either, so the
-    // exit code distinguishes them for any script that chains on it. A short-fall
-    // is the same shape of answer: a verdict was given, no record may rest on it.
+    // A pending review or incomplete material must never read as finished.
     process.exit(decision.fellBack || shortfall ? 3 : 0)
   } catch (e) {
     console.error(`cross-review failed: ${(e && e.message) || e}`)

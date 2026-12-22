@@ -202,6 +202,26 @@ describe('ledger rows read through the lane registry (point 1393)', () => {
     expect(viaCurrent).toBe('')
   })
 
+  it('keeps old outage handovers and fallback reviewers readable', () => {
+    const authors = { authorModels: [MAIN.trailerName, SCARCE.trailerName] }
+    const model = MAIN.fallback.displayName
+    for (const handover of ['cross-unavailable', ...Object.keys(LEGACY.handovers).filter(
+      (alias) => LEGACY.handovers[alias] === 'cross-unavailable',
+    )]) {
+      expect(independentReviewProblem({ model, handover }, authors)).toBe('')
+      expect(independentReviewProblem({
+        model,
+        handover,
+        handoverChain: [SCARCE.displayName, MAIN.displayName, model],
+      }, authors)).toBe('')
+    }
+    expect(independentReviewProblem({ model, handover: 'cross-authored' }, {
+      authorModels: [CROSS.trailerName, ...authors.authorModels],
+    })).toBe('')
+    expect(handoverChainFor('cross-unavailable')).toEqual([])
+    expect(handoverChainFor('cross-authored')).toEqual([MAIN.displayName, SCARCE.displayName])
+  })
+
   it('keeps resolving a record after the cross lane is moved to a new model id', () => {
     // A synthetic registry in which the cross lane's model id changed and the old id
     // moved into `retired` — the data change model-lanes.mjs prescribes for a switch.

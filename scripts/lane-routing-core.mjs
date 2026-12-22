@@ -15,14 +15,14 @@
 // instead of waiting (user 23.09.2026); point 1194 makes that automatic, with a probe clock.
 // Reachability itself is the owner's recorded probe, never a claim of this file.
 //
-// Route targets are lane roles, `cross` or `main`; model names come from
+// Route targets are lane roles or `wait` for a pending review; model names come from
 // scripts/model-lanes.mjs only.
 //
 // Side-effect free: reading and writing the file, and the printing, belong to
 // scripts/lane-routing.mjs. Pinned by lane-routing-core.test.mjs.
 
 import { KINDS as ASK_KINDS } from './ask-lane-core.mjs'
-import { CROSS, LEGACY, MAIN, SCARCE, lane } from './model-lanes.mjs'
+import { CROSS, LEGACY, MAIN, lane } from './model-lanes.mjs'
 import { OUTAGE_OUTCOMES } from './cross-review-core.mjs'
 import { mainCheckoutFrom } from './main-checkout-core.mjs'
 
@@ -148,7 +148,7 @@ const PREFER_CROSS_ROUTES = Object.freeze({
  * The command, brief, board note and tests use the same routing table.
  */
 const ROUTING = Object.freeze({
-  'main-only': Object.freeze({ review: 'main', diagnose: 'main', audit: 'main', enumerate: 'main', explain: 'main', author: 'main' }),
+  'main-only': Object.freeze({ review: 'wait', diagnose: 'main', audit: 'main', enumerate: 'main', explain: 'main', author: 'main' }),
   default: Object.freeze({ review: 'cross', diagnose: 'main', audit: 'main', enumerate: 'cross', explain: 'main', author: 'main' }),
   'prefer-cross': PREFER_CROSS_ROUTES,
   offload: Object.freeze({ ...PREFER_CROSS_ROUTES, 'worktree-suites': 'cross', evidence: 'cross', 'board-text': 'cross' }),
@@ -156,7 +156,7 @@ const ROUTING = Object.freeze({
 
 /** One line per setting, saying what it is FOR — printed by `--status` and by `--help`. */
 export const SETTING_NOTES = Object.freeze({
-  'main-only': "the escape hatch when the cross lane's allowance is the short one — nothing goes to the cross lane",
+  'main-only': "the escape hatch when the cross lane's allowance is the short one — new cross-lane reviews wait",
   default: 'reviews and enumerate go to the cross lane. The main chain handles the other kinds.',
   'prefer-cross': 'the cross lane takes reviews, read-only asks and point authoring according to the existing lane cut. The main chain handles suites, evidence and board text.',
   offload: 'extends prefer-cross with covering browser tier suites in the feature worktree, evidence collection and board-text preparation through the tool-enabled authoring launcher',
@@ -243,10 +243,9 @@ export function writeState(setting, { now = Date.now(), by = '', fallback = null
 
 // THE MEASURED OUTAGE FALLBACK (point 1194). The setting is the operator's; this is an
 // override on top of it, written only when a routed cross-lane run FAILED on a vendor-limit
-// or unreachable signature, and carrying a probe clock. While the clock runs every kind is
-// served by the main chain — the main lane authors, and four eyes uses the decorrelated
-// same-vendor pair (the scarce lane reads main-lane work). When it runs out, routing returns to the setting
-// and the next routed run is the probe: a success clears the record, the same signature
+// or unreachable signature, and carrying a probe clock. During that interval, reviews
+// requiring the cross lane wait and the other work routes to the main chain. Afterward
+// the next routed run is the probe: a success clears the record, the same signature
 // renews it. An ordinary failure is never a fallback — it stays the point's red.
 
 /** The classified outcomes that are a VENDOR outage — its own signature set. */
@@ -255,9 +254,8 @@ export const OUTAGE_KINDS = OUTAGE_OUTCOMES
 /** How long a recorded outage keeps routing off the cross lane before the next probe. Calibratable. */
 export const OUTAGE_PROBE_MS = 30 * 60 * 1000
 
-/** The models serving under the fallback, named once for every consumer. */
+/** The model that authors during a cross-lane outage. */
 export const FALLBACK_AUTHOR = MAIN.displayName
-const FALLBACK_REVIEWER = SCARCE.displayName
 
 /** A fallback record as stored, or null when it is malformed. PURE. */
 function readFallback(value) {
@@ -316,13 +314,14 @@ export function afterLaneRun({ role = 'cross', outcome = {}, text = '', kind = '
 }
 
 /**
- * Where one kind goes NOW: the setting's route (`cross` or `main`), overridden to the main
- * chain while a fallback is active. PURE. Returns { to, fallback } — `fallback` is the record that moved it, or null.
+ * Where one kind goes now. During an active outage, cross-lane reviews wait
+ * and other cross-lane work goes to the main chain.
  */
 export function effectiveRoute(kind, state, now = Date.now()) {
   const fallback = activeFallback(state, now)
-  const to = routeFor(kind, asState(state, now).setting)
-  return to === 'cross' && fallback ? { to: 'main', fallback } : { to, fallback: null }
+  const key = String(kind ?? '').trim().toLowerCase()
+  const to = routeFor(key, asState(state, now).setting)
+  return to === 'cross' && fallback ? { to: key === 'review' ? 'wait' : 'main', fallback } : { to, fallback: null }
 }
 
 /** The one sentence every consumer prints for an active fallback, or ''. PURE. */
@@ -331,17 +330,8 @@ export function fallbackLine(state, now = Date.now()) {
   if (!fb) return ''
   return (
     `FALLBACK ACTIVE — ${CROSS.displayName} ${fb.outage} since ${new Date(fb.since).toISOString()} ("${fb.signature}"): ` +
-    `every kind is served by the main chain (${FALLBACK_AUTHOR} authors; four eyes is the same-vendor pair, ` +
-    `${FALLBACK_REVIEWER} reads ${FALLBACK_AUTHOR} work, recorded as a fallback) until the probe at ` +
+    `the main chain serves other work (${FALLBACK_AUTHOR} authors); reviews requiring the cross lane wait until the probe at ` +
     `${new Date(fb.probeAt).toISOString()}; the operator setting \`${asState(state, now).setting}\` stays`
-  )
-}
-
-/** The review hand-over cause under the fallback — the record says it was one. PURE. */
-export function fallbackReviewCause(fb) {
-  return (
-    `cross-lane outage FALLBACK (${fb?.outage ?? 'outage'}: "${fb?.signature ?? ''}") — four eyes on the ` +
-    `decorrelated same-vendor pair, ${FALLBACK_REVIEWER} reading ${FALLBACK_AUTHOR} work`
   )
 }
 
@@ -380,6 +370,7 @@ export function kindsToLane(role, setting) {
 
 /** How a route target is spoken of: the cross lane by its model, the main chain by role. PURE. */
 export function routeLabel(to) {
+  if (to === 'wait') return 'waits for the cross lane'
   return to === 'cross' ? CROSS.displayName : 'the main chain'
 }
 
@@ -387,10 +378,11 @@ export function routeLabel(to) {
 export function statusLine(state, now = Date.now()) {
   const { setting: value, fallback } = asState(state, now)
   const cross = fallback ? [] : kindsToLane('cross', value)
-  const main = KINDS.filter((kind) => !cross.includes(kind))
+  const waiting = effectiveRoute('review', state, now).to === 'wait'
+  const main = KINDS.filter((kind) => !cross.includes(kind) && !(waiting && kind === 'review'))
   const half = (to, list) => `to ${routeLabel(to)}: ${list.length ? list.join(', ') : 'nothing'}`
   const mark = fallback ? ` (outage FALLBACK until ${new Date(fallback.probeAt).toISOString()})` : ''
-  return `lane-routing: ${value}${mark} — ${half('cross', cross)} · ${half('main', main)}`
+  return `lane-routing: ${value}${mark} — ${half('cross', cross)} · ${half('main', main)}${waiting ? ' · review waits for the cross lane' : ''}`
 }
 
 /**
@@ -421,7 +413,7 @@ export function briefLine(state) {
     )
   }
   if (value === 'main-only') {
-    return `- LANE ROUTING is at \`main-only\`: the cross lane's allowance is the short one — do NOT call \`scripts/ask-lane.mjs\`.${mark}`
+    return `- LANE ROUTING is at \`main-only\`: reviews requiring the cross lane wait — do NOT call \`scripts/ask-lane.mjs\`.${mark}`
   }
   return `- LANE ROUTING is at \`default\`: reviews and enumerate go to the cross lane (${CROSS.displayName}); hand blind-parallel enumerate halves to \`node scripts/ask-lane.mjs --lane cross --kind enumerate --brief "…"\` (material on stdin). Diagnose, audit, explain and author stay with the main chain; a blind audit half uses \`--anyway\`.${mark}`
 }
@@ -438,8 +430,8 @@ export function boardNoteSegment(state) {
   const { setting: value, corrupt, fallback } = asState(state)
   if (fallback) {
     return (
-      `Lane-Routing: Ausfall-Rückfall (${fallback.outage}) — alles läuft in der Hauptkette, ${FALLBACK_AUTHOR} ` +
-      `schreibt, ${FALLBACK_REVIEWER} prüft; nächste Probe ${new Date(fallback.probeAt).toISOString().slice(11, 16)} UTC, ` +
+      `Lane-Routing: Ausfall-Rückfall (${fallback.outage}) — ${FALLBACK_AUTHOR} ` +
+      `schreibt, Reviews für die Cross-Lane warten; nächste Probe ${new Date(fallback.probeAt).toISOString().slice(11, 16)} UTC, ` +
       `Einstellung bleibt ${value}`
     )
   }
@@ -448,7 +440,7 @@ export function boardNoteSegment(state) {
   const mark = corrupt ? ' (Notfall-Rückfall: die Einstellungsdatei ist unlesbar)' : ''
   if (value === 'offload') return `Lane-Routing: offload — zusätzlich zu prefer-cross übernimmt ${CROSS.displayName} Browser-Suiten im Feature-Worktree, die Belegsammlung und den Entwurf der Board-Aktualisierung${mark}`
   if (value === 'prefer-cross') return `Lane-Routing: prefer-cross — Reviews, Autorschaft, Diagnose, Audit, Aufzählungen und Erklärungen laufen über ${CROSS.displayName}${mark}`
-  if (value === 'main-only') return `Lane-Routing: main-only — auch Reviews bleiben in der Hauptkette${mark}`
+  if (value === 'main-only') return `Lane-Routing: main-only — Reviews für die Cross-Lane warten${mark}`
   return ''
 }
 

@@ -6,20 +6,10 @@
 // (CLAUDE.md §6). A lane of a different vendor is the strongest decorrelation
 // available, so a review goes to the first enabled lane whose vendor differs
 // from every author's (scripts/model-lanes.mjs: `vendor` fields, never names) —
-// the cross lane for main-chain work, the main chain for cross-lane work. Where
-// the preferred cross lane cannot deliver, the review is HANDED OVER along a role
-// chain (REVIEW_CHAINS) with a recorded reason. What this file protects is that no
-// model reviews its own work (`authoredByLane`, the self-review refusal), whoever
-// wrote the commit.
+// the cross lane for main-chain work, the main chain for cross-lane work.
+// If the cross lane cannot deliver, the point waits. A failed run cannot
+// supply a verdict or a record, and a model may never review its own work.
 //
-// THE FAILURE MODE THIS FILE IS SHAPED AROUND: a review nobody ran must never be
-// recorded as done. That is worse than having no second pair of eyes, because
-// the mechanism/criticality gates then read GREEN on a commit nothing judged.
-// So every path out of a failed cross-lane run yields the first eligible handover
-// reviewer (or none, said plainly, when every one of them authored the range) and
-// NO verdict — the verdict is the reviewer's to give, never the runner's to
-// invent — and the model that is RECORDED is always the one that actually ran,
-// never the one that was preferred.
 //
 // Side-effect free: the process spawn, the temp files and the printing belong to
 // scripts/cross-review.mjs. Pinned by cross-review-core.test.mjs.
@@ -28,7 +18,6 @@ import { BLIND_REVIEWER, blindReviewerAdmission, modelFromTrailers, VERDICTS } f
 import { laneIsOn } from './lane-switch-core.mjs'
 import {
   CROSS,
-  EXECUTION_ROLES,
   LANES,
   eligibleReviewers,
   executionTarget,
@@ -58,27 +47,14 @@ export { BLIND_REVIEWER, blindReviewerAdmission }
 // caller of the review command already looks for them.
 export { MATERIAL_BUDGET_CHARS, PATCH_SHARE }
 
-/**
- * The handover chains, as ROLE LISTS in data. `crossUnavailable` answers "the cross
- * lane did not deliver, who else can look at this?" and starts at the scarce lane,
- * the second-opinion model. `crossAuthored` answers "the cross lane wrote it, who
- * takes it from here?" — that reviewer ALSO runs the suites, judges the picture and
- * lands the point, which is the main chain's job, so it starts there. `automatic` is
- * the order the first vendor-eligible reviewer is looked for in. The scarce lane drops
- * out of every chain while its switch is not on. Mirrors the recorder's handover chains
- * (mechanism-review-core.mjs), which verify a recorded handover against the same order.
- */
+/** Roles for automatic review and the cross-authored role swap. The scarce
+ *  lane is eligible only when its switch allows it. */
 export const REVIEW_CHAINS = Object.freeze({
-  automatic: Object.freeze(['cross', 'main', 'scarce', 'main-fallback']),
-  crossUnavailable: Object.freeze(['scarce', 'main', 'main-fallback']),
-  crossAuthored: Object.freeze(['main', 'scarce', 'main-fallback']),
+  automatic: Object.freeze(['cross', 'main', 'scarce']),
+  crossAuthored: Object.freeze(['main', 'scarce']),
 })
 
-/** The recorded handover reason of each chain (LEGACY.handovers reads the old spellings). */
-export const HANDOVER_REASONS = Object.freeze({
-  crossUnavailable: 'cross-unavailable',
-  crossAuthored: 'cross-authored',
-})
+export const REVIEWER_ROLES = Object.freeze(LANES.map((record) => record.role))
 
 /** How output names a role: the role plus the record's display name. */
 export function laneLabel(role, registry = LANES) {
@@ -93,23 +69,23 @@ export function laneLabel(role, registry = LANES) {
 export function reviewerDescriptor(value = '', registry = LANES) {
   const raw = String(value ?? '').trim()
   if (!raw) return null
-  if (EXECUTION_ROLES.includes(raw)) return executionTarget(raw, registry)
+  if (REVIEWER_ROLES.includes(raw)) return executionTarget(raw, registry)
   const hit = resolveModel(raw, registry)
-  if (hit) return executionTarget(hit.fallback ? `${hit.lane.role}-fallback` : hit.lane.role, registry)
+  if (hit) return hit.fallback ? null : executionTarget(hit.lane.role, registry)
   const named = mentionedIdentities(raw, registry)
-  if (named.length === 1 && EXECUTION_ROLES.includes(named[0])) return executionTarget(named[0], registry)
+  if (named.length === 1 && REVIEWER_ROLES.includes(named[0])) return executionTarget(named[0], registry)
   return null
 }
 
 /** The `--reviewer` value: a role, exactly — no model names, no old keys. */
 export function reviewerForRole(role = '', registry = LANES) {
   const raw = String(role ?? '').trim()
-  return EXECUTION_ROLES.includes(raw) ? executionTarget(raw, registry) : null
+  return REVIEWER_ROLES.includes(raw) ? executionTarget(raw, registry) : null
 }
 
 /** Is a role usable under the scarce-lane switch? Only the switch-gated lane can be off. */
 function roleEnabled(role, scarceState, registry = LANES) {
-  const record = lane(role === 'main-fallback' ? 'main' : role, registry)
+  const record = lane(role, registry)
   if (!record.scarce) return true
   return scarceState === undefined || laneIsOn(scarceState)
 }
@@ -138,8 +114,7 @@ export function automaticReviewer(authorModels = [], { scarceState, registry = L
   // The data order first, then any further registered lane in table order.
   const order = [...REVIEW_CHAINS.automatic, ...registry.map((record) => record.role).filter((role) => !REVIEW_CHAINS.automatic.includes(role))]
   const role = order.find((candidate) => {
-    const base = candidate === 'main-fallback' ? 'main' : candidate
-    if (!eligible.has(base) || !roleEnabled(candidate, scarceState, registry)) return false
+    if (!eligible.has(candidate) || !roleEnabled(candidate, scarceState, registry)) return false
     const name = executionTarget(candidate, registry).name
     return !authors.some((author) => sharesIdentity(name, author, registry))
   })
@@ -152,8 +127,7 @@ export const REVIEW_TIMEOUT_MS = 15 * 60_000
 
 /**
  * How a cross-lane run ended. `ok` is the ONLY kind that may be recorded as the cross
- * lane's; each other kind is a cause the command names in one line before handing the
- * review to the first eligible handover reviewer.
+ * lane's. A failed run supplies the reason the review is still pending.
  */
 export const OUTCOME = Object.freeze({
   OK: 'ok',
@@ -165,12 +139,10 @@ export const OUTCOME = Object.freeze({
   TIMEOUT: 'timeout',
   ERROR_EXIT: 'error-exit',
   NO_VERDICT: 'no-verdict',
-  // NOT a failure: the operator has moved the load away from the cross lane (point 654).
-  // It ends in the same place every failure does — the review handed over with NO verdict
-  // — because that is the honest state either way: the cross lane has not seen this change.
+  // The operator has stopped cross-lane requests. The review waits until routing is restored.
   SWITCHED_OFF: 'switched-off',
   // Also not a failure, and not even a fallback: the cross lane AUTHORED this range, so the
-  // review was never its to give (point 667). It ends in the same place for the same reason.
+  // review goes to the first eligible role in the cross-authored chain (point 667).
   SELF_REVIEW: 'self-review',
 })
 
@@ -554,17 +526,8 @@ export function parseVerdict(text, { receipt = '' } = {}) {
   return { ok: true, verdict, evidence: evidence || evidenceClean, error: '' }
 }
 
-/**
- * WHO REVIEWED, AND WHAT MAY BE RECORDED — for a run of the cross lane.
- *
- * The one rule this function exists for: the recorded model NAMES THE RUN THAT
- * ACTUALLY HAPPENED, never the preference. The cross lane is preferred, so a
- * successful cross-lane run records the cross lane — but every failure names the
- * selected handover reviewer, with an EMPTY verdict, because at that moment no second
- * pair of eyes has seen the change yet (formatReviewReport decides whether any
- * template is printed). `ready` says whether a record may be written at all.
- * `model` is the display name a record stores; `role` the lane it belongs to.
- */
+/** A successful cross-lane run names the model that delivered it. Cross-authored
+ *  work gets a role swap. An unsuccessful cross-lane run leaves the review pending. */
 export function decideReview({ outcome = {}, parsed = {}, authorModel = '', shortfall, scarceState } = {}) {
   // THE REVERSED DIRECTION IS DECIDED BEFORE ANYTHING ELSE (point 667). The cross
   // lane AUTHORS as well as reviews, and a model may not review its own work — so a
@@ -612,12 +575,9 @@ export function decideReview({ outcome = {}, parsed = {}, authorModel = '', shor
   const cause = outcome.ok
     ? `${CAUSE_TEXT[OUTCOME.NO_VERDICT]}${parsed.error ? ` (${parsed.error})` : ''}`
     : outcome.cause || CAUSE_TEXT[kind] || 'codex did not deliver a review'
-  const chain = reviewChain('crossUnavailable', scarceState)
-  const model = firstNonAuthor(chain, authorModel)
   return {
-    model,
-    role: model ? reviewerDescriptor(model).key : '',
-    chain,
+    model: '',
+    role: '',
     ranBy: '',
     verdict: '',
     evidence: '',
@@ -626,29 +586,6 @@ export function decideReview({ outcome = {}, parsed = {}, authorModel = '', shor
     kind,
     cause,
   }
-}
-
-/**
- * The fallback reviewer when the cross lane did not deliver, given who AUTHORED the change.
- *
- * The chain follows the scarce-lane switch. The scarce lane also AUTHORS here (CLAUDE.md
- * §6), and its review of its own commit is the self-review both gates refuse. That would
- * leave a scarce-authored change with no reachable reviewer at all whenever the cross lane
- * is down, so the next role in the chain takes over instead (found by the cross-vendor
- * review of this very branch, 10.08.2026).
- *
- * It takes EVERY author in the reviewed range, not just the head commit's: one
- * record covers every commit it contains, so a range with one scarce-lane commit under
- * a main-chain head must be handed to a model that authored NEITHER (second and third
- * rounds of the same review — the first fix picked the main chain for exactly that
- * range, which is a self-review of half of it).
- *
- * With every model in the chain among the authors it returns '' : there is then
- * no valid handover reviewer at all, and saying so is the only honest answer —
- * the review waits for the cross lane rather than being recorded by an author of the work.
- */
-export function fallbackReviewerFor(authorModels = '', scarceState) {
-  return firstNonAuthor(reviewChain('crossUnavailable', scarceState), authorModels)
 }
 
 /** Every model designation of an author list, however it was handed over. */
@@ -915,9 +852,7 @@ export function formatRecordCommand({
 
 /**
  * The whole verdict of a run as the command prints it: one line naming what
- * happened — LOUD on a fallback, per the point's "name the cause in ONE line" —
- * then, only where a record may be offered, the record command or the
- * reviewer command that starts the hand-over.
+ * happened, followed by the command to record, start, or retry the review.
  */
 export function formatReviewReport({
   decision = {},
@@ -932,7 +867,18 @@ export function formatReviewReport({
   modelResult = '',
   handover = '',
   reviewerCommand = '',
+  retryCommand = '',
+  retryAt,
 } = {}) {
+  if (decision.fellBack && decision.kind !== OUTCOME.SELF_REVIEW) {
+    return [
+      `cross-review: ${laneLabel('cross')} did not review ${short(sha)}: ${decision.cause}.`,
+      '  The point waits for the cross lane. NO RECORD COMMAND IS PRINTED.',
+      ...(retryAt ? [`  Earliest outage retry: ${new Date(retryAt).toISOString()}.`] : []),
+      ...(retryCommand ? ['  The batch owner reruns this command when the cross lane is available:', `    ${retryCommand}`] : []),
+      ...(shortfall ? ['', formatShortfall(shortfall, { sha, plan })] : []),
+    ].join('\n')
+  }
   // THE REPORT RESTS ON decision.ready, NEVER ON A PARAMETER'S DEFAULT (fourth
   // cross-vendor round, pass 3). decideReview answers ready:false for a round
   // whose delivery accounting it was never shown — and this function then
@@ -941,7 +887,7 @@ export function formatReviewReport({
   // That is the fail-open this point exists to close, surviving in the one
   // function that decides what the caller is told to run. An absent accounting
   // is now the same refusal the accounting itself makes of an unknown fit; the
-  // deliberate fallback templates (whose placeholders the recorder refuses
+  // role-swap templates (whose placeholders the recorder refuses
   // anyway) keep their shape, so only the successful-run path is gated here.
   const gap =
     shortfall !== null && shortfall !== undefined
@@ -999,11 +945,9 @@ export function formatReviewReport({
     const handOver = who
       ? `  The review is ${who}'s, and it is NOT done.`
       : '  No model of the chain may review this range — every one of them authored part of it.'
-    const said = !decision.fellBack
-      ? `${decision.ranBy || CROSS.displayName} answered ${decision.verdict} on ${String(sha).slice(0, 7)}\n  ${decision.evidence}`
-      : decision.kind === OUTCOME.SELF_REVIEW
-        ? `ROLE SWAP — ${laneLabel('cross')} AUTHORED part of ${String(sha).slice(0, 7)}, so it may not review it.\n${handOver}`
-        : `${laneLabel('cross')} did not review it: ${decision.cause}.\n${handOver}`
+    const said = decision.fellBack
+      ? `ROLE SWAP — ${laneLabel('cross')} AUTHORED part of ${short(sha)}, so it may not review it.\n${handOver}`
+      : `${decision.ranBy || CROSS.displayName} answered ${decision.verdict} on ${short(sha)}\n  ${decision.evidence}`
     return [`cross-review: ${said}`, '', formatShortfall(gap, { sha, plan })].join('\n')
   }
   const cmd = formatRecordCommand({
@@ -1046,66 +990,21 @@ export function formatReviewReport({
       ...passWarning,
     ].join('\n')
   }
-  // The prose names the model the DECISION picked, not the usual one. If the
-  // first candidate authored the change another reviewer is selected; an
-  // instruction naming the wrong model beside the command is how a self-review gets
-  // recorded (four-eyes finding, second round, 10.08.2026).
   const who = decision.model
-  // THE ROLE SWAP IS NOT A FALLBACK (point 667), and calling it one would read as
-  // something having gone wrong. The cross lane authored this range; the review was
-  // always the main chain's, together with the suites, the picture and the landing.
-  if (decision.kind === OUTCOME.SELF_REVIEW) {
-    if (!who) {
-      return [
-        `cross-review: ROLE SWAP — ${laneLabel('cross')} AUTHORED part of ${String(sha).slice(0, 7)}, so it may not review it.`,
-        `  And every model of ${(decision.chain ?? reviewChain('crossAuthored')).join(', ')} authored part of it too, so none of them`,
-        '  may either. The review is NOT done and cannot be recorded: review a narrower range.',
-      ].join('\n')
-    }
-    return [
-      `cross-review: ROLE SWAP — ${laneLabel('cross')} AUTHORED part of ${String(sha).slice(0, 7)}, so it may not review it.`,
-      `  The review is ${who}'s, which also runs the suites, judges the picture and lands the point.`,
-      reviewerCommand ? '  Start that reader with the same bounded request:' : '  Record what IT says — never a verdict this command invented:',
-      '',
-      `     ${reviewerCommand || cmd}`,
-      ...passWarning,
-    ].join('\n')
-  }
+  const heading = `cross-review: ROLE SWAP — ${laneLabel('cross')} AUTHORED part of ${short(sha)}, so it may not review it.`
   if (!who) {
     return [
-      `cross-review: FALLBACK — ${laneLabel('cross')} did not review ${String(sha).slice(0, 7)}: ${decision.cause}.`,
-      `  And EVERY model in the fallback chain (${(decision.chain ?? reviewChain('crossUnavailable')).join(', ')}) authored part of this`,
-      '  range, so none of them may review it. The review is NOT done and cannot be recorded:',
-      `  fix the cross-lane (${CROSS.displayName}) run, or review a narrower range one of them did not write.`,
-    ].join('\n')
-  }
-  // A FAILED DELIVERY OFFERS NO RECORD IN ANY SHAPE (escalation round). A record
-  // is offered only for what was actually read — and after a spawn error, a
-  // timeout, a dead host, a refused login or an error exit, nothing is proven
-  // read: whether the material arrived is unknown. The placeholder template used to survive
-  // here for the next reviewer to fill, but a ready-made whole-sha template is
-  // an offer no completed hand-off backs. The two kinds below are different: a
-  // NO_VERDICT run exited cleanly and answered unusably (a missing or wrong
-  // RECEIPT included), and the share
-  // switch never attempted one — both hand-offs rest on a measured, fitting
-  // plan, so their template (whose placeholders the recorder refuses anyway)
-  // stays. Every other kind — the unknown ones included — refuses.
-  if (decision.kind !== OUTCOME.NO_VERDICT && decision.kind !== OUTCOME.SWITCHED_OFF) {
-    return [
-      `cross-review: FALLBACK — ${laneLabel('cross')} did not review ${String(sha).slice(0, 7)}: ${decision.cause}.`,
-      '  NO RECORD COMMAND IS PRINTED: no completed hand-off proves any of this range was read,',
-      '  so nothing of it may be recorded.',
-      `  The review is NOT done — it is ${who}'s now. Hand it the commit and the brief above;`,
-      '  it reads the range itself, and only what IT actually read may be recorded.',
-      ...(reviewerCommand ? ['', `     ${reviewerCommand}`] : []),
+      heading,
+      `  Every model of ${(decision.chain ?? reviewChain('crossAuthored')).join(', ')} authored part of it too.`,
+      '  The review is NOT done and cannot be recorded: review a narrower range.',
     ].join('\n')
   }
   return [
-    `cross-review: FALLBACK — ${laneLabel('cross')} did not review ${String(sha).slice(0, 7)}: ${decision.cause}.`,
-    `  The review is NOT done. Hand it to ${who} and record what IT says:`,
+    heading,
+    `  The review is ${who}'s, which also runs the suites, judges the picture and lands the point.`,
+    reviewerCommand ? '  Start that reader with the same bounded request:' : '  Record what IT says — never a verdict this command invented:',
     '',
-    reviewerCommand ? `  Start it: ${reviewerCommand}` : `  1. give ${who} the commit and the brief above,`,
-    ...(reviewerCommand ? [] : [`  2. then record its verdict — never this command's:`, `     ${cmd}`]),
+    `     ${reviewerCommand || cmd}`,
     ...passWarning,
   ].join('\n')
 }

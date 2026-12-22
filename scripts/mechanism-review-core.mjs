@@ -314,10 +314,8 @@ function namesLane(name, role, registry = LANES) {
   return mentionedIdentities(name, registry).includes(role)
 }
 
-/** The two reasons the preferred cross-lane reader can legitimately yield to the
- *  main vendor's chain. They are explicit because a same-vendor review without a
- *  handover would otherwise bypass the cross-vendor preference by assertion. */
-export const REVIEW_HANDOVERS = Object.freeze(['cross-authored', 'cross-unavailable'])
+/** The handover the recorder accepts for new reviews. */
+export const REVIEW_HANDOVERS = Object.freeze(['cross-authored'])
 
 /** The current spelling of a recorded handover reason. PURE. Former spellings are
  *  READ through LEGACY.handovers, never written, so an old record keeps its meaning. */
@@ -326,29 +324,31 @@ function normaliseHandover(reason) {
   return LEGACY.handovers[raw] ?? raw
 }
 
-/** The roles each handover hands to, in order: with the cross lane absent the scarce
- *  lane reads first; with the cross lane an author the main chain does. */
-const HANDOVER_CHAIN_ROLES = Object.freeze({
+const CROSS_AUTHORED_ROLES = Object.freeze(['main', 'scarce'])
+
+// Older rows may omit the chain snapshot. Preserve the order they were written under.
+const LEGACY_HANDOVER_ROLES = Object.freeze({
   'cross-unavailable': Object.freeze(['scarce', 'main', 'main-fallback']),
-  'cross-authored': Object.freeze(['main', 'scarce', 'main-fallback']),
+  'cross-authored': Object.freeze([...CROSS_AUTHORED_ROLES, 'main-fallback']),
 })
 
-/** The chain in force for a handover at record time, as the models' display names
- *  (what a record stores). The scarce lane drops out while its switch is not on. */
+/** The models the recorder may name for a new handover, in order. */
 export function handoverChainFor(reason, scarceState, registry = LANES) {
-  const roles = HANDOVER_CHAIN_ROLES[normaliseHandover(reason)] ?? []
-  const usable = scarceState === undefined || laneIsOn(scarceState) ? roles : roles.filter((role) => role !== 'scarce')
-  return Object.freeze(usable.map((role) => executionTarget(role, registry).name))
+  if (normaliseHandover(reason) !== 'cross-authored') return []
+  const roles = scarceState === undefined || laneIsOn(scarceState) ? CROSS_AUTHORED_ROLES : ['main']
+  return Object.freeze(roles.map((role) => executionTarget(role, registry).name))
 }
 
 /** What is wrong with a recorded handover, or ''. The selected fallback must
  *  be the first chain member that authored no part of the range. */
 function reviewHandoverProblem({ reviewer = '', authors = [], handover = '', chain = null } = {}) {
   const reason = normaliseHandover(handover)
-  if (!REVIEW_HANDOVERS.includes(reason)) return 'missing-or-unknown-handover'
+  if (!Object.hasOwn(LEGACY_HANDOVER_ROLES, reason)) return 'missing-or-unknown-handover'
   const named = (Array.isArray(authors) ? authors : [authors]).map(String).filter(Boolean)
   if (!named.length || named.some((author) => modelVendor(author) === 'unknown')) return 'unknown-author'
-  const candidates = Array.isArray(chain) && chain.length ? chain.map(String) : handoverChainFor(reason)
+  const candidates = Array.isArray(chain) && chain.length
+    ? chain.map(String)
+    : LEGACY_HANDOVER_ROLES[reason].map((role) => executionTarget(role).name)
   if (reason === 'cross-authored' && !named.some((author) => namesLane(author, 'cross'))) {
     return 'cross-was-not-an-author'
   }
@@ -1408,6 +1408,12 @@ export function validateRecord({
   handoverChain,
 } = {}) {
   const errors = []
+  if (normaliseHandover(handover) === 'cross-unavailable') {
+    errors.push('--handover: cross-unavailable is for existing ledger rows only. The point waits for the cross lane.')
+  }
+  if (namesLane(model, 'main-fallback')) {
+    errors.push('--model: the main-fallback role is unavailable for new reviews')
+  }
   errors.push(...validateMode({ mode, framing }).errors)
   const authorFrame = String(authorFraming ?? '').trim()
   const examination = String(specExamination ?? '').trim()

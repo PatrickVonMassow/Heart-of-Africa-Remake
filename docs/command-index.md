@@ -175,7 +175,7 @@
 | `criticality-review-guard-core.mjs` | Pure decision core of the CRITICALITY four-eyes gate (work-order point 298). | — |
 | `criticality-review-guard.mjs` | Stop hook (work-order point 298), SWITCHED OFF (see below): it once refused a HIGH-criticality tick without a second model's recorded, ANSWERED review; today the hook path exits silently and `--status` reports the same debt. | usage: node scripts/criticality-review-guard.mjs --record-unavailable <sha> --point <N> --files "<exact paths>" --reason "<why no vendor is eligible>" |
 | `cross-review-core.mjs` | Pure decision core of the CROSS-VENDOR four-eyes review (work-order point 624). | — |
-| `cross-review.mjs` | THE ONE COMMAND FOR A CROSS-VENDOR FOUR-EYES REVIEW (work-order point 624). | usage: node scripts/cross-review.mjs [--reviewer main\|cross\|scarce\|main-fallback] --sha <sha> --brief "<what to judge>" \\ |
+| `cross-review.mjs` | THE ONE COMMAND FOR A CROSS-VENDOR FOUR-EYES REVIEW (work-order point 624). | usage: node scripts/cross-review.mjs [--reviewer main\|cross\|scarce] --sha <sha> --brief "<what to judge>" \\ |
 | `cut-account-attest.mjs` | Preserve the floor witnesses while the platform's expiring transcript exists. | Usage: node scripts/cut-account-attest.mjs [owner\|subagent]<br>usage: verbatim(usage), kind: verbatim(kind), earliest: verbatim(earliest) } |
 | `cut-account-core.mjs` | Pure parser and judge for the CUT ACCOUNT of work-order point 757, plus the parsing and dating of its FLOOR readings (session kinds, Berlin dates). | — |
 | `dashboard-card-topic-guard-core.mjs` | Pure decision logic of the dashboard-card-topic Stop-hook guard (dashboard-card-topic-guard.mjs is the thin fail-open I/O wrapper). | — |
