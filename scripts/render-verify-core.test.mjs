@@ -2931,7 +2931,6 @@ describe('the shipped charge ledger', () => {
 
   it.each([
     ['polish-villager-figures', 'webgl', 1381, 'village walk: each arm swings against its own side’s leg'],
-    ['polish-villagers', 'webgpu', 1382, 'and he is still under it at the shutter, rather than having set it down'],
     ['polish-villager-figures', 'webgpu', 1382, 'figure micro-structure: walk frame B shows the same walker at the opposite stride phase'],
   ])('charges the existing %s/%s failure of point %i in its current suite', (suite, backend, point, name) => {
     const featureLevel = backend === 'webgpu' ? 'compatibility' : null

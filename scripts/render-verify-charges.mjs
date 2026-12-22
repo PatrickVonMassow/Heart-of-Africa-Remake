@@ -72,21 +72,6 @@ export const RED_CHARGES = [
     why: 'Red in the WebGL 2 run of 19.12.2026 18:03Z (id 69c1e5f69aa0); its log is gone, so the named kind is unknown. The charge dies with 1686.',
   },
   {
-    point: 1172,
-    suite: 'polish-villagers',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    match: /the order at the stand can be photographed: a sender still there and a carrier already going|and both are still at the stroke, on opposite sides of the hole/i,
-    why: 'Red in the first full WebGPU pass after point 1476 landed (main 9e917597d, 16.12.2026 19:30, unverified machine); absent from every earlier log. The charge dies with 1667.',
-  },
-  {
-    point: 1172,
-    suite: 'polish-villagers',
-    backend: 'webgl',
-    match: /the order at the stand can be photographed: a sender still there and a carrier already going|and both are still at the stroke, on opposite sides of the hole/i,
-    why: 'Same errand-cycle reds as on WebGPU after point 1476 (main 9e917597d); backend-neutral scene logic. The charge dies with 1667.',
-  },
-  {
     point: 1575,
     suite: 'polish-settlement',
     backend: 'webgpu',
@@ -160,15 +145,6 @@ export const RED_CHARGES = [
     backend: 'webgl',
     match: /^village walk: each arm swings against its own side.s leg/i,
     why: 'Full WebGL 2 polish-villagers run on feat/1333 8d9d3217e, 25.10.2026 (log 2026-10-25T20-16-48-094): 2/5 children seen from behind the upstream rock, and the arm-swing check red on gait gaps; both named in point 1381 since that day, green on WebGPU. The charge dies with it.',
-  },
-  {
-    point: 1382,
-    suite: 'polish-villagers',
-    kind: 'check',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    match: /^and he is still under it at the shutter, rather than having set it down/i,
-    why: 'Full WebGPU polish-villagers runs on feat/1415 d3201e61c, 26.10.2026 (logs 05-21 crashed run, 06-39-00-663): red only in the long full run, green on the merge-base and in three --section=figure-micro runs. Charged to the full-run load point until it measures them. The charge dies with it.',
   },
   {
     point: 1382,
@@ -288,15 +264,6 @@ export const RED_CHARGES = [
       + 'LARGE (WebGL 2); a frame-acquisition red seen before on WebGPU. The charge dies with 1470.',
   },
   {
-    point: 1172,
-    suite: 'polish-villagers',
-    kind: 'check',
-    match: /^the filmed errand adult walks on between moving-capture frames 1 and 2/i,
-    why:
-      'FILED AS 1471 ON 30.10.2026: red without detail in the d6fe67e7c closing LARGE (WebGL 2); '
-      + 'test-only moving capture. The charge dies with 1471.',
-  },
-  {
     point: 1217,
     suite: 'gamepad',
     kind: 'check',
@@ -368,29 +335,6 @@ export const RED_CHARGES = [
       + 'charge dies with that point.'
       + ' Both backends since 18.10.2026: the full WebGPU run on feat/1375 35d84fe red the same '
       + '{struck:2, heard:3, thuds:3}.',
-  },
-  {
-    point: 1292,
-    backend: 'webgl',
-    suite: 'polish-villagers',
-    kind: 'check',
-    match: /back at the mortar both strike again, half a stroke apart/i,
-    why:
-      'WebGL 2 full polish-villagers on main 7690109ce after point 1354 (18.10.2026): before '
-      + '[195,194] after [196,194], every gap 0.50 — the 80-frame window missed the second strike. '
-      + 'The same counting race 1292 owns; 1354 only touched villager poses.',
-  },
-  {
-    point: 1381,
-    backend: 'webgl',
-    suite: 'polish-villagers',
-    kind: 'check',
-    match: /at least three unhidden fish are in the frame/i,
-    why:
-      'FILED AS 1381 ON 19.10.2026 from the WebGL 2 full polish-villagers on main 7690109ce after '
-      + 'point 1354: third fish {px:64, seen:false, hit:BoxGeometry}; green on WebGPU at the same '
-      + 'head, and 1354 only touched villager poses. Seen on WebGPU too on 20.10.2026 (617e5a876, '
-      + 'third fish {px:59, seen:false, hit:BoxGeometry}), so no backend is excluded.',
   },
   {
     point: 939,
@@ -844,16 +788,6 @@ export const RED_CHARGES = [
   {
     point: 1172,
     suite: 'polish-villagers',
-    backend: 'webgl',
-    kind: 'check',
-    match: /an errand adult is caught about to set off from its stop/i,
-    why:
-      'The same intermittent catch on WebGL 2: red in 2 of 3 adult-errands section runs at ' +
-      '8c4566d9f (1476 branch, 16.12.2026, machine under load), green in the third; 1585 owns the catch.',
-  },
-  {
-    point: 1172,
-    suite: 'polish-villagers',
     backend: 'webgpu',
     featureLevel: 'compatibility',
     kind: 'check',
@@ -862,26 +796,6 @@ export const RED_CHARGES = [
       'Queued as 1666 on 16.12.2026 but never charged: red on main f02d3514f and again at ' +
       '78f4caeae (1476 branch, 16.12.2026 15:25 UTC, feet y -0.28 on ground y -0.28 mid-crossing), ' +
       'green at 8c4566d9f the same day, so intermittent and not that branch\'s.',
-  },
-  {
-    point: 1172,
-    suite: 'polish-villagers',
-    backend: 'webgl',
-    kind: 'check',
-    match: /setting-off errand adult stands on land or wades with the water over the feet/i,
-    why:
-      'The same intermittent set-off red on WebGL 2: red at 7c6a9254b (1476 branch, 16.12.2026 ' +
-      '16:40 UTC), green in the two runs after it, so not that branch\'s.',
-  },
-  {
-    point: 1382,
-    suite: 'polish-villagers',
-    backend: 'webgl',
-    kind: 'check',
-    match: /and he is still under it at the shutter, rather than having set it down/i,
-    why:
-      'The same intermittent carrier red on WebGL 2: red at 7c6a9254b (1476 branch, 16.12.2026 ' +
-      '16:45 UTC, carrying none 13.95 m on), green in the run after it, so not that branch\'s.',
   },
   {
     point: 563,
@@ -1531,17 +1445,6 @@ export const RED_CHARGES = [
       + 'each, which closes nothing (point 640). A duration is the load signature, not a '
       + 'verdict: point 1050 owes the throttle probe over that section which says whether the '
       + 'spread is the host or the scene, and the charge dies with that point.',
-  },
-  {
-    point: 1187,
-    backend: 'webgl',
-    suite: 'polish-villagers',
-    kind: 'check',
-    match: /BOTH her hands are elsewhere half a pass later/i,
-    why:
-      'FILED AS 1187 ON 22.09.2026 from the full webgpu polish pass at e1b7d1561 (279 pass / '
-      + '3 fail): the village-loom hand check reds inside the pass and is green in its own '
-      + 'section (12/12) on the same state and on main. The charge dies with point 1187.',
   },
   {
     point: 563,

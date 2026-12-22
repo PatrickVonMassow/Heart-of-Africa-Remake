@@ -3467,6 +3467,10 @@ if (section('adult-errands')) {
           // Slightly DOWN, so the jar on his head is met from a little above
           // and the water standing at its rim is an ellipse rather than an edge.
           p.pitch = -0.04
+          // Held from the placement to the reading after the exposure: the waits
+          // for the scene took 36 s on WebGL 2, and he walked 14 m and set the
+          // jar down meanwhile.
+          window.__placeFreezeLife(true)
           return true
         }, [returning.who, rank, dist, CAMERA_EDGE_MARGIN])
         if (!placed) continue
@@ -3523,6 +3527,8 @@ if (section('adult-errands')) {
             others: vs.map((p, j) => ({ who: j, x: p.x, z: p.z })).filter((o) => o.who !== w),
           }
         }, returning.who)
+        // The neighbours walk on between two placements.
+        await page.evaluate(() => window.__placeFreezeLife(false))
         const over = lineOverlapFrom(atShutter.lens, atShutter, atShutter.others)
         // The reading distance at the exposure too: he walks on through it.
         atShutter.gap = Math.hypot(atShutter.x - atShutter.lens.x, atShutter.z - atShutter.lens.z)
