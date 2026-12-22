@@ -3,7 +3,7 @@
 // (design.md §19.10).
 // Dev server only. Split out of polish.mjs by theme; the boot and the shared
 // helpers live in ./_polish.mjs, and every section below owns its staging.
-import { rmSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { assertBackend } from './_browser.mjs'
 import { waitForSceneReady } from './frameSubject.mjs'
 import { AXIS_SAMPLES, CONFIRMED_RATIO, KID_HEIGHT, MIN_CHILD_PIXELS, OCCLUDED_RATIO, armMinZ, armSweep, describeReading, judgeChildFigure, judgePrepareArms, judgeRunnerArms, judgeTagStandpoint, ARM_ACQUISITION, recordArmFrame } from './tagFrameReading.mjs'
@@ -829,6 +829,11 @@ async function checkChildrenMotion(motionPlace) {
               // Of that clock, the seconds actually played — likewise the
               // game's own count.
               playedClock: t.playedClock,
+              // Who was after whom: read by nobody here, kept for the dump a red
+              // leaves behind (point 694).
+              chaser: t.chaser,
+              target: t.target,
+              phase: t.phase,
               c: t.children.map((k) => ({
                 x: k.x,
                 z: k.z,
@@ -978,6 +983,16 @@ async function checkChildrenMotion(motionPlace) {
     // with the ground bar a ratio of the distance walked. Both verdicts are ONE
     // check, because they are one question asked at two scales.
     const burst = shuffleWindows(tracks, CHILD_MOTION.short)
+    // A RED LEAVES ITS TRACE BEHIND (point 694): the replay harness does not
+    // reproduce these reds, so the frames themselves are the only evidence that
+    // tells the game's fault from the measure's. Git-ignored, written on red only.
+    if (Math.max(shuffle.worstShare, burst.worstShare) >= CHILD_MOTION.shareGate) {
+      const dir = new URL('../../local/child-traces/', import.meta.url)
+      mkdirSync(dir, { recursive: true })
+      const file = `${new Date().toISOString().replace(/[:.]/g, '-')}-${motionPlace}.json`
+      writeFileSync(new URL(file, dir), JSON.stringify({ place: motionPlace, seed: 2972259115, shuffle, burst, log }))
+      console.log(`child trace kept: local/child-traces/${file}`)
+    }
     checkAtFront(
       'no child walks without getting anywhere',
       // The bar is CHILD-SECONDS of game, not a count of frames: this trace is
