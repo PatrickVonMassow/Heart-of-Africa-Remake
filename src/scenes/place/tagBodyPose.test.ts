@@ -499,6 +499,7 @@ describe('the caught child on the glTF body (natural-villager-motion step 16)', 
         share: point ? (point.targetGazeShare ?? 1) : 0,
         yaw: body?.gaze?.yaw ?? 0,
       })
+      expect(body?.pointHand?.left ?? 0).toBe(0) // a right-handed indication never shapes the left hand
       if (n === 4 + pause) expect(body).toEqual(caughtBodyPose())
       // The chaser does not take the indication up again, not for one frame: its
       // arms and its gaze belong to the quarry (natural-villager-motion step 15).
