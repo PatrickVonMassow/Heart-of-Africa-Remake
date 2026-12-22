@@ -51,6 +51,7 @@ import type { DressLayer } from '../systems/appearance'
 import { figureIdentity } from '../scenes/place/figureIdentity'
 import type { FigureLook, FigureWork } from '../scenes/place/placeFigureContext'
 import { easeDigWeight, mixDigPose } from '../scenes/place/shovelHold'
+import { intendHeading } from '../scenes/place/headingIntent'
 import { SkinnedFigure } from '../scenes/place/skinnedFigure'
 import { bankFigurePose, easeWeight, grabAim, newTagBodyWeights, steerGrab, tagFigurePose, type GrabAim, type TagBodyWeights } from '../scenes/place/tagGame'
 import { VILLAGER_POSE } from '../config/balance'
@@ -134,7 +135,10 @@ const SUBJECTS: Subject[] = [
     views: ['front', 35],
     elevation: 25,
     drive: (c, dt) => {
-      if (c.t > 0.3) c.root.rotation.y = yawStep(c.root.rotation.y, Math.PI / 2, TAG.turnRate, dt)
+      if (c.t > 0.3) {
+        c.root.rotation.y = yawStep(c.root.rotation.y, Math.PI / 2, TAG.turnRate, dt)
+        intendHeading(c.root, Math.PI / 2, false)
+      }
       c.pose = REST_POSE
     },
   },
@@ -668,13 +672,17 @@ describe('the runtime-pose exporter', () => {
     const settled = by('caught').frames.filter((f) => f.t >= 0.4 + VILLAGER_POSE.caughtSlump.settleSeconds + 0.2)
     expect(settled.length).toBeGreaterThan(2)
     for (const foot of ['foot.L', 'foot.R']) {
-      const p0 = at(settled[0].world[bone(foot)])
-      for (const f of settled) expect(at(f.world[bone(foot)]).distanceTo(p0), foot).toBeLessThan(0.001)
+      // (from the stand before the catch on: through the settle into the hold)
+      const p0 = at(by('caught').frames[0].world[bone(foot)])
+      for (const f of by('caught').frames) expect(at(f.world[bone(foot)]).distanceTo(p0), foot).toBeLessThan(0.001)
     }
     for (const f of settled) {
       expect(f.root.s).toEqual([1, 1, 1])
       expect(face(f.world[bone('head')]).y).toBeLessThan(-Math.sin(0.2))
     }
+    // its weight over the left leg, the right knee softened
+    const knee = (f: (typeof settled)[number], side: 'L' | 'R') => 2 * Math.acos(Math.min(1, Math.abs(f.bones[bone(`shin.${side}`)].q[3])))
+    expect(knee(settled[0], 'R')).toBeGreaterThan(knee(settled[0], 'L') + 0.2)
     const before = by('caught').frames.find((f) => f.t < 0.4)!
     expect(face(before.world[bone('head')]).y).toBeGreaterThan(-Math.sin(0.15))
     // the child chaser at 3.4 u/s and the caught child stay at a child's

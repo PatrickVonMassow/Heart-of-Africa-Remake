@@ -21,6 +21,7 @@ export interface StepTurnConfig {
   twistMax: number
   rateSmoothing: number
   liftShare: number
+  liftMin: number
   liftMax: number
   toeDown: number
   setDown: number
@@ -41,8 +42,9 @@ export interface StepTurn {
   /** Left, right: where each foot stands — the one in the air, where it is now. */
   feet: [FootStand, FootStand]
   /** The step under way: the foot in the air, its share of the step (0 … 1)
-   *  where it left the ground, and the ground its ball covers (figure units). */
-  swing: { foot: 0 | 1; u: number; from: FootStand; cover: number } | null
+   *  where it left the ground, the heading it is bound for and the ground its
+   *  ball covers (figure units). */
+  swing: { foot: 0 | 1; u: number; from: FootStand; goal: number; cover: number } | null
   /** The body's yaw last seen (null: none yet), its turn rate (rad/s),
    *  smoothed, and that of the last frame alone. */
   yaw: number | null
@@ -113,7 +115,7 @@ export function stepPath(u: number, cfg: StepTurnConfig): number {
  *  `toeDown`) as the walk's swinging foot leaves the ground heel first and
  *  comes down level. */
 export function stepShape(u: number): { lift: number; toes: number } {
-  const arc = Math.sin(Math.PI * Math.min(1, Math.max(0, u))) ** 2
+  const arc = Math.sin(Math.PI * Math.min(1, Math.max(0, u))) ** 2.5
   return { lift: arc, toes: arc * Math.min(1, 2 * (1 - u)) }
 }
 
@@ -151,15 +153,18 @@ export function stepFeet(s: StepTurn, body: TurnBody, stand: readonly [Spot, Spo
       const inner = by[0] + by[1] >= 0 ? 0 : 1
       const behind = Math.abs(by[0]) - Math.abs(by[1])
       const foot = (due[0] !== due[1] ? (due[0] ? 0 : 1) : Math.abs(behind) < 1e-3 ? inner : behind > 0 ? 0 : 1) as 0 | 1
-      s.swing = { foot, u: 0, from: { ...s.feet[foot] }, cover: 0 }
+      s.swing = { foot, u: 0, from: { ...s.feet[foot] }, goal, cover: 0 }
     }
     const w = s.swing
     const step = Math.min(left, (1 - w.u) * seconds)
     left -= step
     w.u = Math.min(1, w.u + step / seconds)
     const rest = (1 - w.u) * seconds
-    const goal = body.yaw + rate * Math.max(0, rest - left) + lead
-    const turn = Math.max(-cfg.footMax, Math.min(cfg.footMax, wrapTurn(goal - w.from.yaw)))
+    // a body changing its turn takes the foot in the air along, eased; one
+    // about to land keeps its spot (the next step makes up what is left)
+    const by = wrapTurn(body.yaw + rate * Math.max(0, rest - left) + lead - w.goal)
+    if (w.u < 1 - 2 * cfg.setDown) w.goal += by * (1 - Math.exp(-step / Math.max(1e-6, cfg.rateSmoothing)))
+    const turn = Math.max(-cfg.footMax, Math.min(cfg.footMax, wrapTurn(w.goal - w.from.yaw)))
     const yaw = w.from.yaw + turn
     const at = spotAt(body, yaw, stand[w.foot])
     const p = stepPath(w.u, cfg)

@@ -163,6 +163,8 @@ export interface ClipLayers {
   /** A stop into a turn: the foot landed first keeps its spot to the end of
    *  the settle and the step turn takes both feet on from there. */
   turnHold: boolean
+  /** The spine's roll into a curve walked (rad, + to the right), eased. */
+  curve: number
   /** A start taken up from a begun stop (point 1583): each foot starts from
    *  where the stop drew it (`lastAt`), the stand drawing it back under the
    *  body at G.standHoldSettle (no step) until the clip lifts it; `resumeY`
@@ -246,6 +248,7 @@ export function clipLayers(asset: VillagerAsset): ClipLayers {
     turnOn: false,
     turnLift: [0, 0],
     turnHold: false,
+    curve: 0,
     resumed: false,
     resumeNew: false,
     resumeY: [0, 0],
@@ -373,6 +376,10 @@ export function applyClipLayers(
   if (g0) {
     if (placed) Object.assign(c.turn, { yaw: g0.yaw, rate: 0 })
     trackTurn(c.turn, g0.yaw, dt, G.stepTurn)
+    // walking a curve, the spine rolls into it
+    const { perRate, max, seconds } = VILLAGER_POSE.curve
+    const roll = Math.max(-max, Math.min(max, -perRate * c.turn.rate * m.speed * walking))
+    c.curve += (roll - c.curve) * (1 - Math.exp(-dt / Math.max(1e-6, seconds)))
   }
   // (a start cut short steps back at the settle's own pace: its feet are in mid-step)
   const turning = went || c.starting || c.handoff || c.anchor > 0 ? 0 : Math.min(1, Math.abs(c.turn.rateNow) / TURNING_RATE)
@@ -559,6 +566,9 @@ export function applyClipLayers(
   }
 }
 
+/** The toes' tip off the ankle, in the ball's distance from it (the asset's foot). */
+const TOE_TIP = 1.5
+
 /** The turn rate on the spot (rad/s) from which a stop counts as one into a turn, in full. */
 const TURNING_RATE = 1
 
@@ -586,6 +596,7 @@ const _lift = [0, 0]
 const _plain = LEG_SIDES.map(() => [0, 1, 2, 3].map(() => new THREE.Quaternion()))
 const _yAxis = new THREE.Vector3(0, 1, 0)
 const _xAxis = new THREE.Vector3(1, 0, 0)
+const _zAxis = new THREE.Vector3(0, 0, 1)
 const _ik = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
 const _target = [new THREE.Vector3(), new THREE.Vector3()]
 /** Per foot, the ball (the toe's joint) off the ankle in the stand's foot frame. */
@@ -969,7 +980,7 @@ function settleFeet(asset: VillagerAsset, bones: Record<string, THREE.Bone>, c: 
     const step = shares[i]
     const p = handPlace(c, i, stepPlace(step, c.stop))
     const chain = legChain(bones, s)
-    const [H, K, A, , pole] = _ik
+    const [H, K, A] = _ik
     const T = _target[i]
     // the foot turned from the gait's turn to the stand's with its step
     if (c.starting) _footQ.copy(_startQ[i])
@@ -1016,18 +1027,7 @@ function settleFeet(asset: VillagerAsset, bones: Record<string, THREE.Bone>, c: 
       const from = a + b - soft
       T.copy(H).addScaledVector(toT, (from + soft * (1 - Math.exp(-(d - from) / soft))) / d)
     }
-    // the knee bends where it bends now (forward where the leg is straight)
-    const line = _p[0].copy(A).sub(H).normalize()
-    pole.copy(K).sub(H)
-    pole.addScaledVector(line, -pole.dot(line))
-    if (pole.lengthSq() < 1e-10) pole.set(0, 0, 1)
-    const sol = solveTwoBone(H, T, a, b, pole)
-    swing(chain[0], K.clone().sub(H), sol.upper)
-    inBody(chain[1], K, _q)
-    inBody(chain[2], A, _q)
-    swing(chain[1], A.clone().sub(K), sol.fore)
-    inBody(chain[1], _s, _q)
-    chain[2].quaternion.copy(_q.invert().multiply(_footQ))
+    legOnto(chain, T, _footQ)
     // drawn over the plain blend by `share`
     if (share < 1) chain.forEach((bn, k) => bn.quaternion.copy(_plain[i][k].clone().slerp(bn.quaternion, share)))
     chain[0].updateMatrixWorld(true)
@@ -1092,9 +1092,9 @@ function holdFeet(c: ClipLayers, body: GroundBody, ease: number, dt: number): nu
     const toes = (shape?.toes ?? 0) * G.stepTurn.toeDown
     c.settleStand[i].x = foot.x
     c.settleStand[i].z = foot.z
-    // the toes hang about the foot's own side axis, the ball kept at the lift's height
+    // the toes hang about the foot's own side axis, their tip kept at the lift's height
     c.settleTurn[i].copy(_standQ[i]).premultiply(_liveQ.setFromAxisAngle(_xAxis, toes)).premultiply(_yawQ.setFromAxisAngle(_yAxis, foot.yaw))
-    c.turnLift[i] = w && shape ? Math.min(G.stepTurn.liftMax, G.stepTurn.liftShare * w.cover) * shape.lift + Math.hypot(_ballOff[i].x, _ballOff[i].z) * Math.sin(toes) : 0
+    c.turnLift[i] = w && shape ? Math.min(G.stepTurn.liftMax, Math.max(G.stepTurn.liftMin, G.stepTurn.liftShare * w.cover)) * shape.lift + TOE_TIP * Math.hypot(_ballOff[i].x, _ballOff[i].z) * Math.sin(toes) : 0
     const { dx, dz } = off(body, i)
     miss = Math.max(miss, w ? 1 : 0, Math.hypot(dx, dz) / unit / G.standHoldReach, Math.abs(wrapTurn(body.yaw - foot.yaw)))
   })
@@ -1257,6 +1257,75 @@ function swing(b: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3): void 
   b.updateMatrixWorld(true)
 }
 
+/**
+ * A leg (thigh, shin, foot, …) solved onto the ankle target `T`, its foot
+ * turned as `foot` (body frame). The knee bends where it bends now (forward
+ * where the leg is straight; toward `toes` too, where given).
+ */
+function legOnto(chain: THREE.Object3D[], T: THREE.Vector3, foot: THREE.Quaternion, toes?: THREE.Vector3): void {
+  const [H, K, A, , pole] = _ik
+  inBody(chain[0], H, _q)
+  inBody(chain[1], K, _q)
+  inBody(chain[2], A, _q)
+  const a = H.distanceTo(K)
+  const b = K.distanceTo(A)
+  const line = _p[0].copy(A).sub(H).normalize()
+  pole.copy(K).sub(H)
+  if (toes) pole.addScaledVector(toes, 0.1 * a)
+  pole.addScaledVector(line, -pole.dot(line))
+  if (pole.lengthSq() < 1e-10) pole.set(0, 0, 1)
+  const sol = solveTwoBone(H, T, a, b, pole)
+  swing(chain[0], K.clone().sub(H), sol.upper)
+  inBody(chain[1], K, _q)
+  inBody(chain[2], A, _q)
+  swing(chain[1], A.clone().sub(K), sol.fore)
+  inBody(chain[1], _s, _q)
+  chain[2].quaternion.copy(_q.invert().multiply(foot))
+  chain[0].updateMatrixWorld(true)
+}
+
+const _ankles = [new THREE.Vector3(), new THREE.Vector3()]
+const _soles = [new THREE.Quaternion(), new THREE.Quaternion()]
+const _toes = new THREE.Vector3()
+
+/**
+ * The weight on one leg (FigurePose.stance, natural-villager-motion step 16):
+ * after every layer, the pelvis moved over that foot and tilted down to the
+ * other side, both legs solved back onto the ankles they stood on — the
+ * weight's leg as long as it was, the other's knee softened — and the spine
+ * turned back upright. The feet do not move, whatever the pose's weight.
+ */
+export function shiftWeight(bones: Record<string, THREE.Bone>, stance: { shift: number; tilt: number } | undefined, legLength: number): void {
+  if (!stance || (!stance.shift && !stance.tilt)) return
+  const hips = bones.hips
+  hips.updateWorldMatrix(true, true)
+  if (hips.parent) _base.copy(hips.parent.matrixWorld).invert()
+  else _base.identity()
+  const [H] = _ik
+  const long = LEG_SIDES.map((s, i) => {
+    inBody(bones[`foot.${s}`], _ankles[i], _soles[i])
+    inBody(bones[`thigh.${s}`], H, _q)
+    return H.distanceTo(_ankles[i])
+  })
+  hips.position.x += stance.shift * legLength
+  _q2.setFromAxisAngle(_zAxis, stance.tilt)
+  hips.quaternion.premultiply(_q2)
+  // the spine's own turn kept over the tilted pelvis
+  _held[0].copy(hips.quaternion).invert().multiply(_q2.invert()).multiply(hips.quaternion)
+  bones.spine?.quaternion.premultiply(_held[0])
+  hips.updateMatrixWorld(true)
+  // down until neither leg is asked to be longer than it stood
+  let drop = 0
+  LEG_SIDES.forEach((s, i) => {
+    inBody(bones[`thigh.${s}`], H, _q)
+    const flat = (_ankles[i].x - H.x) ** 2 + (_ankles[i].z - H.z) ** 2
+    drop = Math.max(drop, H.y - _ankles[i].y - Math.sqrt(Math.max(0, long[i] ** 2 - flat)))
+  })
+  hips.position.y -= drop
+  hips.updateMatrixWorld(true)
+  LEG_SIDES.forEach((s, i) => legOnto(legChain(bones, s), _ankles[i], _soles[i], _toes.set(0, 0, 1).applyQuaternion(_soles[i]).setY(0)))
+}
+
 /** Turn bone `b` by `by` (rad) about `axis` (body frame) through its joint. */
 function turnAbout(b: THREE.Object3D, axis: THREE.Vector3, by: number): void {
   if (Math.abs(by) < 1e-6) return
@@ -1326,16 +1395,16 @@ const _lq = new THREE.Quaternion()
 
 /**
  * The trunk's additive lean on the glTF body (natural-villager-motion step 9):
- * `pitch` (rad, + leaning in) and `turn` (rad) distributed over spine, spine1
+ * `pitch` (rad, + leaning in), `turn` and `roll` (rad) distributed over spine, spine1
  * and chest (VILLAGER_POSE.leanShares), each on top of its clip turn `base`.
  * Every lean of the game goes through here: the pose's (gesture, tag, caught
  * slump), the elder's stoop and the contact lean.
  */
-export function leanTrunk(bones: Record<string, THREE.Bone>, base: TrunkBase, pitch: number, turn: number): void {
-  const d = distributeLean(pitch, turn, VILLAGER_POSE.leanShares)
+export function leanTrunk(bones: Record<string, THREE.Bone>, base: TrunkBase, pitch: number, turn: number, roll = 0): void {
+  const d = distributeLean(pitch, turn, VILLAGER_POSE.leanShares, roll)
   for (const n of LEAN_BONES) {
     const b = bones[n]
-    if (b) b.quaternion.copy(base[n]).multiply(_lq.setFromEuler(_le.set(d[n].pitch, d[n].yaw, 0, 'XYZ')))
+    if (b) b.quaternion.copy(base[n]).multiply(_lq.setFromEuler(_le.set(d[n].pitch, d[n].yaw, d[n].roll, 'XYZ')))
   }
 }
 

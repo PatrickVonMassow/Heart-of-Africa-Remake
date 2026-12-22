@@ -64,6 +64,7 @@ import { devAssert } from '../../systems/devAssert'
 import { markActor } from '../actorLabelSource'
 import { useGame } from '../../state/store'
 import { PORTER_WALK, TASK_LOAD_HANDLING, VILLAGER_MOTION, VILLAGER_POSE, balance } from '../../config/balance'
+import { intendHeading } from './headingIntent'
 import { planPorterRoutes, reconcilePorters, stepPorter, walkableStep, type PorterState } from './porterWalk'
 import { climbBoulder } from './looseRocks'
 import type { RegionPlaceStyle } from './regionStyles'
@@ -184,7 +185,7 @@ import { speechLabelSeconds } from '../../communication/speechLabel'
 import { playLoomBeat, playSpeech, playTagCry } from '../../systems/ambience'
 import { speakOverhead, speechClock } from './speechChannel'
 import { placePlayerPosition } from './playerPosition'
-import { createNoticeBoard, glanceActive, glanceYaw, noticeStep, placeNoticeBoard, settleYaw, shyWeight } from './noticeGlance'
+import { bearingTo, createNoticeBoard, glanceActive, glanceYaw, noticeStep, placeNoticeBoard, settleYaw, shyWeight } from './noticeGlance'
 import { animalAnchors, animalBodies, animalScene, liveFigureColliders, setAnimalFigures, stepAnimal, turnToward, ANIMAL_TURN_RATE } from './animalSpots'
 import {
   createInhabitantSet,
@@ -1183,6 +1184,7 @@ function Kids({
       }
       childYaws.current[i] = drawn
       g.rotation.y = drawn
+      intendHeading(g, glanceActive(stare) && stare.glance > 0 ? bearingTo(c, placePlayerPosition) : c.heading, c.pace > 0)
       const pose = poses.current[i].current
       if (!pose) return
       // The chase's posture and the speaker's arms on ONE body: the gesture owns
@@ -2045,6 +2047,8 @@ function Porters({
         () => `porters/${i} without progress for ${p.stalled.toFixed(1)} s at ${p.x.toFixed(2)}/${p.z.toFixed(2)}`)
       g.position.set(p.x, groundHeight(p.x, p.z), p.z)
       g.rotation.y = p.yaw
+      const way = p.way[0]
+      if (p.pause <= 0 && way) intendHeading(g, Math.atan2(way.x - p.x, way.z - p.z), true)
     })
   }, -1)
   const crate = PORTER_WALK.crate
@@ -2168,6 +2172,7 @@ function Talkers({ x, z, cloth }: { x: number; z: number; cloth: string[] }) {
       pairYaws.current[k] = glanceYaw(e, pairYaws.current[k] ?? st.yaw, st, placePlayerPosition, VILLAGER_MOTION.spotTurnRate * dt, st.yaw)
       const g = pairRefs.current[k]
       if (g) g.rotation.y = pairYaws.current[k]
+      intendHeading(g, e.glance > 0 ? bearingTo(st, placePlayerPosition) : st.yaw, false)
     })
   })
 
@@ -2676,6 +2681,7 @@ export function TaskWalker({
       // Turned toward the way, never snapped (a planted foot rides a snap).
       // at the pace its body has: setting off, no tighter than VILLAGER_MOTION.turnRadius
       const turn = steerHeading(s.yaw, Math.atan2(dx, dz), s.pace, dt)
+      intendHeading(stand, Math.atan2(dx, dz), true)
       s.yaw = turn.yaw
       s.x += Math.sin(s.yaw) * step * turn.pace
       s.z += Math.cos(s.yaw) * step * turn.pace
@@ -2691,6 +2697,7 @@ export function TaskWalker({
       const way = wayHeading(s.x, s.z, tx, tz, dx, dz, step)
       // at the pace its body has: setting off, no tighter than VILLAGER_MOTION.turnRadius
       const turn = steerHeading(s.yaw, way, s.pace, dt)
+      intendHeading(stand, way, true)
       s.yaw = turn.yaw
       const [fromX, fromZ] = [s.x, s.z]
       ;[s.x, s.z] = resolveMove(colliders, s.x + Math.sin(s.yaw) * step * turn.pace, s.z + Math.cos(s.yaw) * step * turn.pace, NPC_RADIUS, [s.x, s.z])
@@ -3076,7 +3083,10 @@ export function Walkers({
         const other = states.current[meeting.a === i ? meeting.b : meeting.a]
         s.pace = 0
         settleBody(i, s, true)
-        if (other) s.yaw = turnYawToward(s.yaw, facingYaw(s, other), VILLAGER_MOTION.spotTurnRate * dt)
+        if (other) {
+          s.yaw = turnYawToward(s.yaw, facingYaw(s, other), VILLAGER_MOTION.spotTurnRate * dt)
+          intendHeading(g, facingYaw(s, other), false)
+        }
         const lean = bowLean(meeting, tuning.bowLean)
         if (bow) bow.current = lean > 0 ? { ...REST_POSE, lean } : null
         s.pinned = 0
@@ -3093,6 +3103,7 @@ export function Walkers({
         settleBody(i, s, true)
         g.position.set(s.x, groundHeight(s.x, s.z), s.z)
         g.rotation.y = s.yaw + Math.sin(t * 0.6 + i) * 0.35
+        intendHeading(g, g.rotation.y, false)
         return
       }
 
@@ -3128,6 +3139,7 @@ export function Walkers({
         // Turned toward the way, never snapped (a planted foot rides a snap).
         // at the pace its body has: setting off, no tighter than VILLAGER_MOTION.turnRadius
         const turn = steerHeading(s.yaw, Math.atan2(dx, dz), s.pace, dt)
+        intendHeading(g, Math.atan2(dx, dz), true)
         s.yaw = turn.yaw
         s.x += Math.sin(s.yaw) * step * turn.pace
         s.z += Math.cos(s.yaw) * step * turn.pace
@@ -3146,7 +3158,9 @@ export function Walkers({
         // The body turns toward where it can really go and steps along its
         // heading: a snapped turn swings a planted foot across the ground.
         // at the pace its body has: setting off, no tighter than VILLAGER_MOTION.turnRadius
-        const turn = steerHeading(s.yaw, wayHeading(s.x, s.z, tx, tz, dx, dz, step), s.pace, dt)
+        const way = wayHeading(s.x, s.z, tx, tz, dx, dz, step)
+        const turn = steerHeading(s.yaw, way, s.pace, dt)
+        intendHeading(g, way, true)
         s.yaw = turn.yaw
         ;[s.x, s.z] = resolveMove(colliders, s.x + Math.sin(s.yaw) * step * turn.pace, s.z + Math.cos(s.yaw) * step * turn.pace, NPC_RADIUS, [s.x, s.z])
         // held by its turn or blocked, it sets off on the ramp again
@@ -3694,7 +3708,9 @@ function ErrandVillagers({
           // The step stays the way round bodies and walls, only shortened by
           // that pace, so the turn never walks it into a body it routes round.
           // at the pace its body has: setting off, no tighter than VILLAGER_MOTION.turnRadius
-          const turn = steerHeading(yaws.current[i], wayHeading(me.x, me.z, tx, tz, ax, az, step), state.pace, dt)
+          const way = wayHeading(me.x, me.z, tx, tz, ax, az, step)
+          const turn = steerHeading(yaws.current[i], way, state.pace, dt)
+          intendHeading(refs.current[i], way, true)
           yaws.current[i] = turn.yaw
           faceTo.current[i] = null
           const sx = me.x + (tx - me.x) * turn.pace
@@ -3924,9 +3940,14 @@ function ErrandVillagers({
         const busy = facing !== null || (aim !== null && aim !== undefined) || filling !== null || taking !== null || figureWork.dig
         const notice = noticeStep(placeNoticeBoard, `errand:${i}`, me, placePlayerPosition, { exempt: busy }, balance.villageLife.notice, dt)
         if (facing !== null) yaws.current[i] = facing
-        else if (!busy && glanceActive(notice)) yaws.current[i] = glanceYaw(notice, yaws.current[i], me, placePlayerPosition, VILLAGER_MOTION.spotTurnRate * dt)
+        else if (!busy && glanceActive(notice)) {
+          const back = notice.rest ?? yaws.current[i]
+          yaws.current[i] = glanceYaw(notice, yaws.current[i], me, placePlayerPosition, VILLAGER_MOTION.spotTurnRate * dt)
+          intendHeading(g, notice.glance > 0 ? bearingTo(me, placePlayerPosition) : back, false)
+        }
         else if (aim !== null && aim !== undefined) {
           yaws.current[i] = turnToward(yaws.current[i], aim, VILLAGER_MOTION.spotTurnRate * dt)
+          intendHeading(g, aim, false)
           if (yaws.current[i] === aim) faceTo.current[i] = null
         }
         if (import.meta.env.DEV) {

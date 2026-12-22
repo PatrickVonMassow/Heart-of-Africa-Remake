@@ -941,6 +941,13 @@ function groundLevel(asset: VillagerAsset, frame: PersonFrame, walkClip: Village
   return hit
 }
 
+/** A foot's stride in a curve, as a share of the straight one: `curve` the
+ *  body's turn per unit walked (rad, + to the left), `x` the foot's place
+ *  beside the body's line (+ left); the outer foot keeps its whole stride. */
+export function insideStride(curve: number, x: number): number {
+  return Math.min(1, Math.max(P.curve.insideStrideMin, 1 - P.curve.insideStride * curve * x))
+}
+
 /**
  * The gait pose at the gait's phase and `speed` (figure units/s) on the
  * person's A-pose skeleton: walk, jog and sprint blended by the gait weights, the
@@ -1064,7 +1071,7 @@ export function clipGaitPose(
   const clipHeels = body ? SIDES.map((s) => {
     const p = _h.copy(cs[s].heel)
     const foot = asset.bones.indexOf(`foot.${s}`)
-    p.z += (world.p[foot].z - world.p[hips].z) * (gait.stride - 1)
+    p.z += (world.p[foot].z - world.p[hips].z) * (gait.stride * insideStride(g.turn.rate / Math.max(1e-6, gait.cycle), world.p[foot].x) - 1)
     return toWorld(frame, body, p)
   }) as [HeelSpot, HeelSpot] : null
   const fade = Math.min(1, walkedPhase / Math.max(1e-6, G.plantFadeCycle))
@@ -1073,7 +1080,8 @@ export function clipGaitPose(
   ;(['L', 'R'] as const).forEach((s, i) => {
     const foot = asset.bones.indexOf(`foot.${s}`)
     // The stride: the foot's reach fore and aft of the hips scaled to the cycle.
-    const shift = (world.p[foot].z - world.p[hips].z) * (gait.stride - 1)
+    // (walking a curve, the inner foot's shorter by its smaller circle)
+    const shift = (world.p[foot].z - world.p[hips].z) * (gait.stride * insideStride(body ? g.turn.rate / Math.max(1e-6, gait.cycle) : 0, world.p[foot].x) - 1)
     _t.copy(world.p[foot])
     _t.z += shift
     // The planted foot: every sole contact on the ground stays where it
