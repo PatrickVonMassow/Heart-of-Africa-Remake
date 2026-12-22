@@ -23,11 +23,10 @@
 // cannot create user namespaces and codex's sandbox launcher therefore kills
 // every command the reviewer would run (see formatReviewMaterial).
 //
-// WHEN THE CROSS LANE IS NOT AVAILABLE the command says so in ONE line, names the cause,
-// and hands the review to the first eligible handover reviewer — printing the command
-// that starts that reviewer, never a verdict, so nothing can be recorded as reviewed
-// that nobody reviewed. The decision logic is pure (cross-review-core.mjs); this
-// half does the process work and fails LOUD. It is a command, not a hook.
+// When the cross lane is unavailable, the point waits. The report names the cause
+// and prints the batch owner's retry command and any recorded outage retry time.
+// Cross-authored work goes to the first eligible reviewer in the role swap.
+//
 //
 // THE LOGIN (the point's open question, answered here): `codex login` stores its
 // tokens in `$CODEX_HOME/auth.json` (default `~/.codex/`), which lives in the
