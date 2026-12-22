@@ -52049,3 +52049,82 @@ Refs: scripts/verify/gamepad.mjs (section `position-query`), src/systems/gamepad
     geändert (Dashboard-Regel), deshalb hier gesammelt statt umgesetzt. Nebenbefund:
     dieselbe Sektion enthält transliterierte Umlaute (etwa „Haeuser"), die der
     Umlaut-Audit dort nicht prüft — er greift nur auf Aktuell- und Warteschlangenkarten.
+
+- [x] 698. The children cross the traveller's line too rarely for the picture the bank round
+  PROMISES (measured 17.08.2026 on `feat/687-roam-bound-fixes`; the user decided the same day to
+  land the round as it stands and calibrate the density here). The round's acceptance is that the
+  children play PAST the traveller, and the check that claimed it counted a crossing over the
+  WHOLE simulation — roaming, gathering, running, regrouping alike — so drift while roaming
+  satisfied it. Counted only while the round is actually RUNNING, three of four measured cases
+  show NO child crossing at all inside the old 200 s window; over 600 s the four cases reach
+  2/3/1/4 of four children, with the FIRST crossing at 251 s, 81 s, 447 s and 228 s of game time
+  (bambara@42, bambara@2972259115, nubian@42, mandinka@99). A player standing at the stretch's
+  middle therefore waits minutes for the thing the round exists to show. The mechanic is sound —
+  this is density, not correctness, which is why it is deferred rather than blocking.
+  FINAL STATE:
+  - A traveller standing at the middle of the stretch sees a child pass him within a SHORT,
+    stated wait — set the target as a balance value and name it here when it is chosen (a first
+    guess: a crossing within ~30 s in the median case, every case under a minute).
+  - It is reached through the round's OWN calibratable numbers (run length, the pause between
+    runs, how the catcher picks its target, where the group re-forms) — all of them balance
+    values the debug menu already edits. No new mechanism, and the round's rules do not change.
+  - The measurement is the phase-coupled one: crossings counted ONLY while the round runs. The
+    figures above are the baseline this point improves on, and the new figures replace them in
+    the test's comment when it lands.
+  ALSO OPEN, FOUND IN THE SAME MEASUREMENT: at three of the four seeds every run ended as a full
+  three-tag sweep — zero arrivals, zero regroup phases — so the arrival `ROCK` call and the
+  multi-run cycle effectively never play there. Judge whether the dodge is doing its job before
+  calibrating the density, because a round that always ends in a sweep is also a round whose
+  length is decided by something other than the numbers above.
+  VERIFIABLE: the phase-coupled Vitest measurement over the same four cases, asserting the chosen
+  target rather than "greater than zero"; plus the browser section's traveller check, which must
+  see a child pass inside its window rather than at the end of a long one.
+  Criticality: medium — nothing is broken, but the round's whole purpose is a picture the player
+  currently has to wait minutes for.
+  Author lane: astra.
+  Why the lane: the communication mechanic is authored by Astra (user 08.09.2026); the
+  rendered picture, the browser suites and the landing stay in the main session.
+  Bundle: Dorfleben.
+  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U19): Use timed bank-round replays to verify crossings through the middle and catcher regrouping before a charge.
+  Merged from point 1046 (verbatim):
+    - [ ] 1046. The children's bank round hardly ever carries anyone past the middle of the
+      stretch (measured 02.09.2026 while answering the cross-vendor findings of point 688).
+      The replay in `tagShuffle.test.ts` used to walk adult bodies to the water's FOOT, which
+      stands on the children's own stage — a place the shipped scene pointedly refuses as a
+      stroll target. A grown man crossing the round shoves children over the middle of the
+      stretch, and a good share of the "the stretch was run" events were his doing. With the
+      replay driving the shipped choreography instead, measured at `12b17c25a`, the event is
+      rare: bambara-village@42 needs 1711 s of play and 13 runs before its first crossing;
+      the other three cases fall at 175 s, 290 s and 358 s. The middle of the stretch is
+      exactly where the browser section plants the traveller, so "the children run PAST him"
+      is a thing the player rarely gets to see at all.
+      Final state:
+      - A round that reaches its stage ends at a rock often enough that a watching player sees
+        the stretch actually run, rather than a chase that peters out in a tag short of it.
+      - The number that says so is measured and stated, not assumed: the replay's first
+        crossing falls inside a window a player would plausibly watch.
+      Test: Vitest over the bank round — the first run-phase crossing of the stretch's middle
+      falls within the stated window at every swept village and seed.
+      Criticality: medium — the round is the whole of what the children teach, and its most
+      legible moment is the one that hardly happens.
+      Refs: src/scenes/place/bankGame.ts, src/scenes/place/tagShuffle.test.ts (the bank-round
+      replay and `BANK_ROUND_WINDOW`)
+      Bundle: Dorfleben.
+  Merged from point 1553 (verbatim):
+    - [ ] 1553. A bank-game catcher is not back in line when the charge starts
+      Measured 19.11.2026: WebGPU `polish-children --section=children-bank-game` on feat/1164 7ba7344cc
+      (only change a scatter-rock material; log local/verify-logs/2026-11-19T15-11-36-540-polish-children.log)
+      red "the charge starts with every catcher back in one line before its rock": child 4 at -45.65/-7.19
+      against its station -50.07/-1.24 (about 7.5 m off). The same section on main bb81bc0a9 ran green
+      (log 2026-11-19T15-47-17-013), so the red is intermittent and owned by no point.
+      Player impact: a child can still be running back across the bank while the others already charge
+      the rock, which breaks the line the game is about.
+      Final state: the charge waits until every catcher stands within its station tolerance (or the
+      intermittent cause — fixture timing or product — is named and fixed); its charge in
+      scripts/render-verify-charges.mjs dies with this point.
+      Test: Vitest for the charge-start condition (no charge while a catcher is outside its station
+      tolerance), mutation-checked.
+      Picture check: polish-children --section=children-bank-game on WebGPU, green, the line frame showing
+      every catcher in line.
+      Source: finding of the 1164 session, 19.11.2026 16:30.
+      Bundle: Dorfleben.
