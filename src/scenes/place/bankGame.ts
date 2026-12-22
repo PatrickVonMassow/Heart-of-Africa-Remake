@@ -2060,6 +2060,12 @@ function stepArrival(
       (j < i && other.arrival && dist(other.arrival.stand, { x, z }) < world.childRadius * 2)
     ))
   const occupied = (x: number, z: number) => !!obstacles(i, cfg, world)?.(x, z) || byMates(x, z)
+  // The traveller stands over both the stand and the child: waiting for it
+  // would only hold the child beside him until the approach runs out.
+  if (insideStrangerBerth(world, cfg, arrival.stand.x, arrival.stand.z) && insideStrangerBerth(world, cfg, c.x, c.z)) {
+    c.arrival = null
+    return false
+  }
   if (occupied(arrival.stand.x, arrival.stand.z)) {
     drive(s, i, null, false, dt, cfg, world)
     return true
