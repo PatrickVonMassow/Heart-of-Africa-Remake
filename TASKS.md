@@ -268,6 +268,13 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
     `render-verify-core.test.mjs` "charges only points still open after the prospective landing
     tick". This point's own charges in `render-verify-charges.mjs` die at its tick, and moving
     them out is this point's final state, so the branch stays red until (a) or (b) lands.
+  - 22.12.2026: branch 9e2d636c9 (main merged in) writes the live trace to `local/child-traces/`
+    whenever the check goes red; no browser run has exercised it yet. Reader, untested on a real
+    trace: `local/read-child-trace.mjs` in the point-694 worktree. Its CI is red on that one ledger
+    test only (read `commits/<sha>/statuses`; the run itself concludes "success"). Full WebGPU
+    polish-children on main b0f3c556d: this check is not among the reds, all three reds are
+    charged to 1119 (log 2026-12-22T03-03-37-185). NEXT: full WebGL 2 run on main (still owed for
+    698), then repeat `--section=children-motion` on the branch until a red leaves a trace.
 
 - [ ] 1383. Natural villager motion d: turning, point and reach, pick-up, carry, calibration sweep
   Queue position: directly after point 1343.
