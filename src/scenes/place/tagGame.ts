@@ -1822,14 +1822,7 @@ export function bankFigurePose(
   if (shown.body) free.body = { ...shown.body, lean: runLean + shown.body.lean }
   const pose = slumped ? caughtSlumpPose(cfg) : free
   if (slump <= 0) return pose
-  const caughtShare = smooth01(slump)
-  const body = mixPose(free.body ?? free, caughtBodyPose(slumpCfg), caughtShare)
-  const point = free.body?.point
-  if (point && caughtShare < 1) {
-    const weight = point.weight * (1 - caughtShare)
-    body.point = { ...point, weight, targetGazeShare: 1 - caughtShare }
-    body.pointHand = point.side === 'left' ? { left: weight, right: 0 } : { left: 0, right: weight }
-  }
+  const body = mixIntoCaught(free.body ?? free, caughtBodyPose(slumpCfg), smooth01(slump))
   // A child easing out of its slump still taps on the word frame.
   if (!slumped && free.arrive && body !== free) body.arrive = free.arrive
   return { ...pose, body }
@@ -2108,11 +2101,29 @@ export function tagFigurePose(
   const grab = Math.min(envelope, smooth01(w.reach))
   let under = reaching
     ? reachBodyPose(shown, grab, drawn.aim, side, runLean, drawn.bearing, w.prepare, VILLAGER_POSE.tagChaser, w.heldBearing ?? drawn.bearing)
-    : { left: shown.left, right: shown.right, lean: Math.max(runLean, shown.lean), turn }
+    : runnerBody(shown, runLean, turn)
   // the reach handed to the other arm: out of the body drawn before the switch
   if (reaching && w.handFrom && w.handover > 0) under = mixPose(w.handFrom, under, smooth01(1 - w.handover))
-  if (!reaching && w.slump <= 0) return pose
-  return { ...pose, body: mixPose(under, caughtBodyPose(), smooth01(w.slump)) }
+  if (!reaching && w.slump <= 0) return shown.body ? { ...pose, body: under } : pose
+  return { ...pose, body: mixIntoCaught(under, caughtBodyPose(), smooth01(w.slump)) }
+}
+
+/** A runner's skinned body: its gesture's own (a point) or its arms, on the run. */
+function runnerBody(shown: FigurePose, runLean: number, turn: number): FigurePose {
+  const from = shown.body ?? { left: shown.left, right: shown.right, lean: shown.lean, turn }
+  return { ...from, lean: Math.max(runLean, from.lean), turn }
+}
+
+/** Blend a body into the caught hold; a point it carries fades out with it. */
+function mixIntoCaught(from: FigurePose, caught: FigurePose, share: number): FigurePose {
+  const body = mixPose(from, caught, share)
+  const point = from.point
+  if (point && share < 1) {
+    const weight = point.weight * (1 - share)
+    body.point = { ...point, weight, targetGazeShare: (point.targetGazeShare ?? 1) * (1 - share) }
+    body.pointHand = point.side === 'left' ? { left: weight, right: 0 } : { left: 0, right: weight }
+  }
+  return body
 }
 
 /** The primitive figure's tag pose (unchanged by natural-villager-motion). */

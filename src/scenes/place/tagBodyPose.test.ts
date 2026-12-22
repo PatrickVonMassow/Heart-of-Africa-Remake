@@ -469,6 +469,16 @@ describe('the caught child on the glTF body (natural-villager-motion step 16)', 
     expect(mixPose(shown, caughtBodyPose(), 0)).toBe(shown)
   })
 
+  it('a tag runner keeps its indication on the run and fades it into the caught hold', () => {
+    const shown = gesturePose({ ...restGesture(), kind: 'indicate', t: 1.8, duration: 3, bearing: -0.5 })
+    const drawn = (slump: number) =>
+      tagFigurePose('runner', shown, 1, 0.2, 0.1, CFG, { weights: { ...newTagBodyWeights(), slump }, aim: null, bearing: 0 }).body
+    expect(drawn(0)).toMatchObject({ point: { side: 'right', weight: 1 }, pointHand: { left: 0, right: 1 }, turn: 0.1 })
+    expect(drawn(0)!.lean).toBeGreaterThanOrEqual(0.2)
+    expect(drawn(0.5)).toMatchObject({ point: { side: 'right', weight: 0.5, targetGazeShare: 0.5 }, pointHand: { left: 0, right: 0.5 } })
+    expect(drawn(1)?.point).toBeUndefined()
+  })
+
   it('fades a raised indication into the bank slump and restores the same arm on release', () => {
     const target = [-0.5, 0.8, 1] as const
     const shown = gesturePose({ ...restGesture(), kind: 'indicate', t: 1.8, duration: 3, bearing: -0.5, target })
