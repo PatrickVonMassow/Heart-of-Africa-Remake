@@ -479,7 +479,7 @@ describe('the caught child on the glTF body (natural-villager-motion step 16)', 
     expect(drawn(1)?.point).toBeUndefined()
   })
 
-  it('carries an indication through the catch and into the chase without a one-frame loss', () => {
+  it('fades an indication out through the catch without a one-frame loss, and the chase leaves it out', () => {
     // The roles as `tagBody` hands them out: runner, caught for the pause, chaser.
     const shown = gesturePose({ ...restGesture(), kind: 'indicate', t: 1.8, duration: 3, bearing: -0.5 })
     const w = newTagBodyWeights()
@@ -487,13 +487,20 @@ describe('the caught child on the glTF body (natural-villager-motion step 16)', 
     const pause = Math.round(CFG.caughtPauseSeconds / dt)
     const roles = [...Array(5).fill('runner'), ...Array(pause).fill('caught'), ...Array(40).fill('chaser')] as const
     const weights: number[] = []
+    let chased: FigurePose | undefined
     for (const [n, role] of roles.entries()) {
       w.slump = easeWeight(w.slump, role === 'caught', SL.settleSeconds, dt)
       const { body } = tagFigurePose(role, shown, 1, 0.2, 0, CFG, { weights: w, aim: null, bearing: 0 })
       weights.push(body?.point?.weight ?? 0)
+      chased = body
       if (n === 4 + pause) expect(body).toEqual(caughtBodyPose())
     }
     expect(weights[4]).toBe(1)
+    // The chaser does not take the indication up again: its arms and its gaze
+    // belong to the quarry (natural-villager-motion step 15).
+    expect(chased).toMatchObject({ gaze: { yaw: 0 } })
+    expect(chased!.point).toBeUndefined()
+    expect(chased!.pointHand).toBeUndefined()
     // The steepest frame of the smoothstep ease over the settling time.
     const steepest = (1.5 * dt) / SL.settleSeconds + 1e-6
     for (let n = 1; n < weights.length; n++) expect(Math.abs(weights[n] - weights[n - 1])).toBeLessThanOrEqual(steepest)

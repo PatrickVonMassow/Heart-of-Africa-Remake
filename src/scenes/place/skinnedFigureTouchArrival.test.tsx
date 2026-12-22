@@ -95,7 +95,7 @@ async function handTrace(kind: GestureKind, { elevation = -0.45, bearing = 0.35,
   await act(async () => root.render(<Stage />))
   const trace: THREE.Vector3[] = []
   const crouch: number[] = []
-  const contacts: { miss: number; turn: number; wrist: number; elbowSide: number }[] = []
+  const contacts: { miss: number; turn: number; wrist: number; roll: THREE.Quaternion; elbowSide: number }[] = []
   const elbows: THREE.Vector3[] = []
   const at = (o: THREE.Object3D) => group.worldToLocal(o.getWorldPosition(new THREE.Vector3()))
   const feet: THREE.Vector3[][] = []
@@ -118,6 +118,8 @@ async function handTrace(kind: GestureKind, { elevation = -0.45, bearing = 0.35,
       // the drawn wrist against its own forearm: straight (the bone runs up the arm)
       wrist: new THREE.Vector3(0, -1, 0).applyQuaternion(bone('hand.L').getWorldQuaternion(new THREE.Quaternion()))
         .angleTo(hand.clone().sub(at(bone('forearm.L')))),
+      // the whole hand in its forearm's frame, so a twist about the arm counts too
+      roll: bone('forearm.L').getWorldQuaternion(new THREE.Quaternion()).invert().multiply(bone('hand.L').getWorldQuaternion(new THREE.Quaternion())),
       elbowSide: elbow.addScaledVector(aim, -elbow.dot(aim)).x,
     })
     elbows.push(at(bone('forearm.L')))
@@ -138,7 +140,8 @@ describe('a touch on the glTF body', () => {
     expect(Math.max(...off)).toBeLessThan(CONTACT_BAR)
     // the child's body crouches for the primitive's hand, and does so at once
     expect(crouch[0]).toBeGreaterThan(0.3)
-    for (const { miss, turn, wrist, elbowSide } of contacts) {
+    for (const { miss, turn, wrist, roll, elbowSide } of contacts) {
+      expect(2 * Math.acos(Math.min(1, Math.abs(roll.w)))).toBeLessThan(2e-3)
       expect(miss).toBeLessThan(CONTACT_BAR)
       expect(turn).toBeLessThan(1e-5)
       expect(wrist).toBeLessThan(1e-3)
