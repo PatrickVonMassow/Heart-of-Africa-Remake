@@ -455,10 +455,27 @@ describe('runDaemon — dead ticks alert through the daemon itself', () => {
     return { outcome, ticks, sent }
   }
 
+  // The same starved-loop race as below (point 1441): run on stepped fake time,
+  // 60 s of it, so a lost wake still fails instead of sleeping ten minutes.
+  async function onFakeClock(start) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      let settled = false
+      const run = start().finally(() => {
+        settled = true
+      })
+      for (let t = 0; t < 60_000 && !settled; t += 20) await vi.advanceTimersByTimeAsync(20)
+      expect(settled).toBe(true)
+      return await run
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
   it('two dead ticks send one alert, no child involved, and the working tick sends the recovery', { timeout: 30_000 }, async () => {
     const place = arena()
     try {
-      const { outcome, ticks, sent } = await runScripted(place, [null, null, 0], () => Promise.resolve(true))
+      const { outcome, ticks, sent } = await onFakeClock(() => runScripted(place, [null, null, 0], () => Promise.resolve(true)))
       // The stop mark is honoured at the next publish, which reads as a yield
       // (the record was taken from this daemon) — same as the sibling tests.
       expect(outcome).toBe('yielded')
@@ -517,7 +534,7 @@ describe('runDaemon — dead ticks alert through the daemon itself', () => {
   it('a FAILED send is re-demanded on the next dead tick, and never followed by a recovery notice', { timeout: 30_000 }, async () => {
     const place = arena()
     try {
-      const { outcome, ticks, sent } = await runScripted(place, [null, null, null, 0], () => Promise.resolve(false))
+      const { outcome, ticks, sent } = await onFakeClock(() => runScripted(place, [null, null, null, 0], () => Promise.resolve(false)))
       expect(outcome).toBe('yielded')
       expect(ticks).toBe(4)
       // Demanded at dead tick 2 AND again at dead tick 3 — the ladder is what
