@@ -88,6 +88,15 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
+- [ ] 1692. Clear the canoe-section red and give the pointing work its covering runs
+  Queue position: directly before point 1688.
+  Source: agent finding of 22.12.2026, full `polish-villagers` run after point 1383 landed.
+  Finding: on WebGPU at 7bc03defd the check "from behind the upstream rock the children's game is in frame, the children not hidden" read 2/5 children. The frame shows two at the far rock and three hidden behind the near one; a shutter between rounds is likely, not proven, and 1383 is not excluded. WebGL 2 was refused by the ladder and did not run. Evidence: `local/1383-cover-webgpu/`.
+  Final state: the red's cause is named and fixed or charged; `polish-villagers` has a covering run on both backends whose gesture pictures are judged by looking; charges reported as STRIKE there are removed.
+  Verifiable: `npm test -- polish-villagers --section=villager-canoe` green, then the whole suite on WebGPU and WebGL 2 without an uncharged red.
+  Bundle: Dorfleben.
+  Criticality: high - blocks the render verification of every later villager point.
+
 - [ ] 1688. Natural villager motion e: turning, and the caught child's softened knee
   Queue position: directly after point 1383.
   Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
