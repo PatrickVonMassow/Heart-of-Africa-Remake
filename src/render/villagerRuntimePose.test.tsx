@@ -592,6 +592,10 @@ describe('the runtime-pose exporter', () => {
     expect(chest / head).toBeCloseTo(0.25, 1)
     const localTurn = (f: Recorded, name: string) => new THREE.Quaternion(...f.bones[bone(name)].q)
     expect(localTurn(settled, `shoulder.${side}`).angleTo(localTurn(baseline, `shoulder.${side}`))).toBeCloseTo(0.1, 3)
+    // The turn is a protraction: it carries the shoulder joint forward in the chest's own frame.
+    const jointAhead = (f: Recorded) =>
+      at(f, `upperArm.${side}`).applyMatrix4(new THREE.Matrix4().fromArray(f.world[bone('chest')]).invert()).z
+    expect(jointAhead(settled) - jointAhead(baseline)).toBeGreaterThan(0.003)
     const free = side === 'L' ? 'R' : 'L'
     expect(localTurn(settled, `upperArm.${free}`).angleTo(localTurn(baseline, `upperArm.${free}`))).toBeLessThan(1e-5)
   }, 60_000)
