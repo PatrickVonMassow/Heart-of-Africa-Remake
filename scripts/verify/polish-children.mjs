@@ -821,6 +821,23 @@ async function checkChildrenMotion(motionPlace) {
       (frames) =>
         new Promise((resolve) => {
           const log = []
+          // What the replay harness does not have: the traveller, and the
+          // settlement's real bodies (full-size ones, so no child is listed twice).
+          // Diagnostic only: a throw here would leave this promise pending for ever,
+          // so it is kept in the frame instead and the motion samples stand.
+          const surroundings = () => {
+            try {
+              const p = window.__placePlayer
+              return {
+                player: p ? { x: p.x, z: p.z } : null,
+                others: (window.__placeBodies?.() ?? [])
+                  .filter((b) => b.active && b.scale === 1)
+                  .map((b) => ({ x: b.x, z: b.z, fixed: b.fixed })),
+              }
+            } catch (err) {
+              return { player: null, others: [], surroundingsError: String(err) }
+            }
+          }
           const tick = () => {
             const t = window.__placeTag()
             log.push({
@@ -836,12 +853,7 @@ async function checkChildrenMotion(motionPlace) {
               phase: t.phase,
               pauseFor: t.pauseFor,
               pendingWords: t.pendingWords,
-              // What the replay harness does not have: the traveller, and the
-              // settlement's real bodies (full-size ones, so no child is listed twice).
-              player: window.__placePlayer ? { x: window.__placePlayer.x, z: window.__placePlayer.z } : null,
-              others: (window.__placeBodies?.() ?? [])
-                .filter((b) => b.active && b.scale === 1)
-                .map((b) => ({ x: b.x, z: b.z, fixed: b.fixed })),
+              ...surroundings(),
               c: t.children.map((k) => ({
                 x: k.x,
                 z: k.z,
