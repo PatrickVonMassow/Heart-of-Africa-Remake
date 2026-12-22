@@ -8,9 +8,10 @@
 // traveller rather than through him.
 
 import { describe, expect, it } from 'vitest'
+import { balance } from '../../config/balance'
 import { BANK_CFG, NPC_RADIUS, village, frame, RIVER_VILLAGES } from './tagShuffleHarness'
 import { PLAYER_RADIUS } from './collision'
-import { type BankEnd, rockAt, stationAt } from './bankGame'
+import { type BankEnd, leavesStranger, openVisitAtBank, rockAt, stationAt } from './bankGame'
 
 describe('the children`s bank round can reach its own stage (work-order 687)', () => {
   for (const [placeId, seed] of RIVER_VILLAGES) {
@@ -54,7 +55,7 @@ describe('the children`s bank round can reach its own stage (work-order 687)', (
     })
   }
 
-  it('walks round a traveller planted in the running lane, never through him', () => {
+  it('walks round a traveller planted in the running lane, never through him', async () => {
     const [placeId, seed] = RIVER_VILLAGES[0]
     const v = village(placeId, seed)
     const stage = v.stage!
@@ -68,9 +69,11 @@ describe('the children`s bank round can reach its own stage (work-order 687)', (
     const owed = bodies + BANK_CFG.strangerBerth
     let minGap = Infinity
     const dt = 1 / 60
+    let steps = 0
     for (let t = 0; t < 200; t += dt) {
       frame(v, dt)
       for (const c of v.children) minGap = Math.min(minGap, Math.hypot(c.x - him.x, c.z - him.z))
+      if (++steps % 1200 === 0) await new Promise((resolve) => setTimeout(resolve, 0))
     }
     // A run happened with him standing in it, rather than the round halting.
     expect(v.bank!.runs).toBeGreaterThan(0)
@@ -78,7 +81,116 @@ describe('the children`s bank round can reach its own stage (work-order 687)', (
     // the children owe the stranger was kept as well.
     expect(minGap).toBeGreaterThanOrEqual(bodies)
     expect(minGap).toBeGreaterThanOrEqual(owed)
+    // The full separation trace took 22.4 s alongside the regression workers.
+  }, 60_000)
+
+  it.each([0, 0.47, 0.8])('lets a child walk out from under a traveller %f m off it', (off) => {
+    const v = village(...RIVER_VILLAGES[0])
+    const bank = v.bank!
+    openVisitAtBank(bank, v.stage!, BANK_CFG, v.world)
+    const dt = 1 / 60
+    for (let t = 0; t < 12; t += dt) frame(v, dt)
+    const child = bank.children[3]
+    const him = { x: child.x + off, z: child.z, radius: PLAYER_RADIUS }
+    v.world.stranger = him
+    const owed = PLAYER_RADIUS + NPC_RADIUS + BANK_CFG.strangerBerth
+    // It starts inside the berth, and no frame takes it closer to him.
+    let gap = Math.hypot(child.x - him.x, child.z - him.z)
+    expect(gap).toBeLessThan(owed)
+    let free = Infinity
+    for (let t = 0; t < 20 && free === Infinity; t += dt) {
+      frame(v, dt)
+      const now = Math.hypot(child.x - him.x, child.z - him.z)
+      expect(now).toBeGreaterThanOrEqual(gap - 1e-9)
+      gap = now
+      if (gap >= owed) free = t
+    }
+    expect(free).toBeLessThan(20)
+  }, 30_000)
+
+  it('opens only steps that lead away, not a farther point across the traveller', () => {
+    const world = { stranger: { x: 0, z: 0, radius: PLAYER_RADIUS } }
+    expect(leavesStranger({ x: -0.01, z: 0 }, world, -0.05, 0)).toBe(true)
+    // Farther from him at the end, but straight through his centre.
+    expect(leavesStranger({ x: -0.01, z: 0 }, world, 0.02, 0)).toBe(false)
+    expect(leavesStranger({ x: -0.5, z: 0 }, world, -0.4, 0)).toBe(false)
   })
+
+  it('keeps a body beside the traveller closed to the child stepping out', () => {
+    const v = village(...RIVER_VILLAGES[0])
+    const bank = v.bank!
+    openVisitAtBank(bank, v.stage!, BANK_CFG, v.world)
+    const dt = 1 / 60
+    for (let t = 0; t < 12; t += dt) frame(v, dt)
+    const child = bank.children[3]
+    v.world.stranger = { x: child.x + 0.47, z: child.z, radius: PLAYER_RADIUS }
+    const other = { x: child.x - 0.6, z: child.z }
+    const reach = 0.5
+    const before = v.world.occupied
+    v.world.occupied = (self, ignore, x, z) =>
+      !!before?.(self, ignore, x, z) || (self === 3 && Math.hypot(x - other.x, z - other.z) < reach)
+    const him = v.world.stranger
+    const owed = PLAYER_RADIUS + NPC_RADIUS + BANK_CFG.strangerBerth
+    // The child has already arrived and the body covers its rock stand, so it
+    // rests beside both until the next run, which opened at 27 s when measured.
+    expect(child.arrived).toBe(true)
+    let free = Infinity
+    for (let t = 0; t < 45 && free === Infinity; t += dt) {
+      frame(v, dt)
+      expect(Math.hypot(child.x - other.x, child.z - other.z)).toBeGreaterThanOrEqual(reach - 1e-9)
+      if (Math.hypot(child.x - him.x, child.z - him.z) >= owed) free = t
+    }
+    // It ran out past the body with the next run, rather than freezing the round.
+    expect(free).toBeLessThan(45)
+    expect(bank.runs).toBeGreaterThan(1)
+  }, 30_000)
+
+  it('carries a child past the mid-stretch spectator soon after a visit opens', () => {
+    // At shipped settings the first pass took 8.80, 8.80, 8.75, 8.90, 8.88,
+    // and 8.85 s respectively, timed from the visit opening. The last two
+    // layouts retain the Nubian and Mandinka cases of the original sweep.
+    const cases = [
+      ...RIVER_VILLAGES,
+      ['nubian-village', 42],
+      ['mandinka-village', 99],
+    ] as const
+    const wait = balance.villageLife.bankGame.crossingWaitSeconds
+    const dt = 1 / 60
+    const crossings = cases.map(([placeId, seed]) => {
+      const v = village(placeId, seed)
+      const stage = v.stage!
+      const bank = v.bank!
+      const up = rockAt(stage, 'upstream')
+      const down = rockAt(stage, 'downstream')
+      const him = { x: (up.x + down.x) / 2, z: (up.z + down.z) / 2, radius: PLAYER_RADIUS }
+      const span = Math.hypot(down.x - up.x, down.z - up.z)
+      const ax = (down.x - up.x) / span
+      const az = (down.z - up.z) / span
+      v.world.stranger = him
+      if (balance.villageLife.bankGame.visitOpensAtBank) openVisitAtBank(bank, stage, BANK_CFG, v.world)
+
+      const sides = bank.children.map(() => 0)
+      for (let step = 1; step <= wait / dt; step++) {
+        const run = bank.runs
+        frame(v, dt)
+        if (bank.phase !== 'run' || bank.runs !== run || bank.returnFor !== null) {
+          sides.fill(0)
+          continue
+        }
+        for (const [i, child] of bank.children.entries()) {
+          const along = (child.x - him.x) * ax + (child.z - him.z) * az
+          if (Math.abs(along) <= 1) continue
+          const side = Math.sign(along)
+          if (sides[i] !== 0 && sides[i] !== side) return { placeId, seed, first: step * dt }
+          sides[i] = side
+        }
+      }
+      return { placeId, seed, first: Infinity }
+    })
+    for (const { placeId, seed, first } of crossings) {
+      expect(first, `${placeId}@${seed}: first crossing at ${first.toFixed(2)} s`).toBeLessThanOrEqual(wait)
+    }
+  }, 60_000)
 
   /**
    * AND THE BROWSER SECTION'S OWN LANE RULE, REPLAYED (work-order 687). The

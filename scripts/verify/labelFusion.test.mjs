@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // The no-fusion bar (point 628), pinned in the fast layer: what the sampled
 // series may show and what it must red on. The page-side sampler only counts;
 // THIS is where the judgment lives.
@@ -9,6 +10,7 @@ import {
   FUSE_TOLERANCE,
   judgeLabelFusion,
   mergeFusionReadings,
+  readLabelFusion,
 } from './labelFusion.mjs'
 
 const clean = { samples: 90, fusedFrames: 0, deepFrames: 0, worstDepth: 0, worstPair: null, labelsMin: 19, labelsMax: 19 }
@@ -127,8 +129,8 @@ describe('judgeLabelFusion (point 628)', () => {
 })
 
 describe('mergeFusionReadings — the shutter is bracketed by two windows (Sol review, 17.08.)', () => {
-  const pre = { samples: 45, fusedFrames: 1, deepFrames: 0, worstDepth: 8, worstPair: '"A"×"B" 10×8 px', labelsMin: 18, labelsMax: 20 }
-  const post = { samples: 45, fusedFrames: 30, deepFrames: 20, worstDepth: 22, worstPair: '"C"×"D" 40×22 px', labelsMin: 17, labelsMax: 21 }
+  const pre = { samples: 45, fusedFrames: 1, deepFrames: 0, worstDepth: 8, worstPair: '"A"×"B" 10×8 px', labelsMin: 18, labelsMax: 20, worldLabelsMin: 2 }
+  const post = { samples: 45, fusedFrames: 30, deepFrames: 20, worstDepth: 22, worstPair: '"C"×"D" 40×22 px', labelsMin: 17, labelsMax: 21, worldLabelsMin: 1 }
 
   it('sums the counts and keeps the deeper pair, the lower floor and the higher peak', () => {
     const m = mergeFusionReadings(pre, post)
@@ -140,6 +142,7 @@ describe('mergeFusionReadings — the shutter is bracketed by two windows (Sol r
       worstPair: '"C"×"D" 40×22 px',
       labelsMin: 17,
       labelsMax: 21,
+      worldLabelsMin: 1,
     })
   })
 
@@ -158,5 +161,47 @@ describe('mergeFusionReadings — the shutter is bracketed by two windows (Sol r
     const neither = judgeLabelFusion(mergeFusionReadings(null, null))
     expect(neither.ok).toBe(false)
     expect(neither.detail).toContain('both windows')
+  })
+})
+
+describe('the drawn label sample', () => {
+  function addBox(text, className, left, top) {
+    const wrapper = document.createElement('div')
+    wrapper.className = 'projected-label'
+    const label = document.createElement('div')
+    label.className = `map-label ${className}`
+    label.textContent = text
+    label.getBoundingClientRect = () => ({ left, top, right: left + 100, bottom: top + 20 })
+    wrapper.append(label)
+    document.body.append(wrapper)
+    return wrapper
+  }
+
+  it('counts mixed overlap without letting world labels supply the actor floor', async () => {
+    const actor = addBox('Adult giraffe', 'actor-label', 20, 20)
+    const world = addBox('Unknown landmark', 'landmark', 60, 20)
+    const outside = addBox('Offscreen', 'landmark', -150, 20)
+    const hidden = addBox('Hidden landmark', 'landmark', 20, 20)
+    hidden.style.visibility = 'hidden'
+    const sample = () => readLabelFusion({ samples: 1, tolerance: FUSE_TOLERANCE, hard: FUSE_HARD })
+    const requirements = { minLabels: 1, minWorldLabels: 1 }
+    try {
+      const fused = await sample()
+      expect(fused).toMatchObject({
+        fusedFrames: 1,
+        deepFrames: 1,
+        labelsMin: 1,
+        worldLabelsMin: 1,
+        worstPair: '"Adult giraffe"×"Unknown landmark" 60×20 px',
+      })
+      expect(judgeLabelFusion(fused, requirements).ok).toBe(false)
+      actor.remove()
+      expect(judgeLabelFusion(await sample(), requirements).detail).toContain('1-label floor')
+      document.body.append(actor)
+      world.remove()
+      expect(judgeLabelFusion(await sample(), requirements).detail).toContain('world labels did not hold')
+    } finally {
+      for (const el of [actor, world, outside, hidden]) el.remove()
+    }
   })
 })

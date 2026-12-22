@@ -146,152 +146,6 @@ put it is the mistake this line exists to stop.
       Source: agent finding of 09.12.2026 23:02 UTC via the findings carrier.
       Bundle: Testinfrastruktur.
 
-- [ ] 699. An actor label is drawn through the landmark label behind it (seen 17.08.2026 in the
-  hold-Ctrl evidence frame `verification/147-ctrl-actor-labels.png`, on WebGL 2 and WebGPU
-  alike, while judging the picture of the Ctrl layer's declutter). The declutter that point 628
-  delivered keeps ACTOR labels apart from one another, and the picture proves it does. It does
-  not know the OTHER label layer: the italic world labels of the discovery-gated map naming
-  (`§17.2`). In the frame, the box `Adult giraffe` sits on top of `Unknown landmark` and cuts
-  its last letters away — the same thing the player reported about two villagers, one layer
-  further out. A zoomed crop is at `local/699-actor-over-landmark-label.png`.
-  FINAL STATE:
-  - The declutter reasons over EVERY drawn label box, not only the actor ones: a world label and
-    an actor label that would overlap are separated by the same rule that separates two actor
-    labels, and neither is drawn through the other.
-  - Where they cannot both be placed, the ACTOR label yields — a world label names a place the
-    player is navigating by, and it is the rarer of the two; a villager's name may wait a metre.
-    If the measurement contradicts that ranking, say so and rank the other way, but rank it.
-  - The measurement covers it: the sampled fusion check point 628 built (`scripts/verify/
-    labelFusion.mjs`) takes the world labels into its rect set, so this defect fails a check
-    rather than needing an eye. It must be shown to FAIL on today's code before it passes.
-  VERIFIABLE: the fusion check extended and shown red on the current frame, green after; plus
-  the picture — frame 147 with no box cutting into another, judged on both backends.
-  Criticality: low — both labels stay half-readable and nothing is misnamed; it is the same
-  visual untidiness one layer out, found while proving the layer below it correct.
-  Bundle: Chat & Tafel.
-  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U20): Test Ctrl decluttering and speech-note layout in crowded views, with separate assertions for overlap, tail ownership and viewport clipping.
-  Merged from point 1270 (verbatim):
-    - [ ] 1270. The two-close-speakers shot finds no pair whose tails sit on their own anchors on WebGL 2
-      Source: measured 02.10.2026 ~18:40 in the WebGL 2 covering run of point 1129 on 001ef76f1
-      (`polish-speech`, section `speech-owner`, log
-      `local/verify-logs/2026-10-02T16-39-56-622-polish-panorama-polish-speech-polish-settlement-polish-children-polish-villagers.log`);
-      the check came with point 1238 and was last red during its own development on 29.09.2026;
-      the section alone was green on the same head 27 min later, which does not close it.
-      THE RED. "two close speakers are shot unobstructed, each tail on its own speaker's anchor, the
-      older note receded and neither targeted (point 1238)": 16 pairs 1.2-4 m apart were tried; sight
-      was clear (0.97-0.99) but every attempt read `tails false`, and one was rejected at the shutter.
-      Final state:
-      - The cause is measured over repeated `--section=speech-owner` runs on WebGL 2 on a quiet
-        machine (which pairs, what each tail anchor read); a staging that gives up while an honest
-        pair exists is fixed in the staging, and a real tail-anchor defect is fixed in the speech
-        labels, with no check weakened.
-      - `polish-speech --section=speech-owner` green on WebGPU and WebGL 2; its frame picture-checked.
-      Tests: the existing Playwright section; no new mechanism.
-      Bundle: Testinfrastruktur.
-      Criticality: low — no player impact measured; it blocks the green of `polish-speech` on WebGL 2.
-  Merged from point 1466 (verbatim):
-    - [ ] 1466. Ctrl actor labels fuse over most frames in a whole polish-speech run on WebGL 2
-      Source: measured 29.10.2026 07:29 by point 1465 on feat/1465-polish-speech-webgpu-reds 56d0a9ae6,
-      whole `polish-speech` on WebGL 2 (log `local/verify-logs/2026-10-29T06-29-04-941-polish-speech.log`).
-      THE RED. "no two Ctrl labels fuse in the village crowd (point 628)": 50/90 frames held a pair fused
-      beyond 6 px (allowed 13), 22 at the 18 px unreadable bar, deepest 19 px ["Child"×"Child" 30×19 px],
-      16-19 labels in the sample. A SUSTAINED fusion, not the single-frame shape point 1010's charge owns.
-      `--section=ctrl-actor-labels` alone was green on WebGL 2 on the same head minutes later (9/0), which
-      does not close it; the WebGPU whole run of the same head had no such red.
-      Final state:
-      - The cause is measured: what the preceding sections leave behind (children's run state, crowd
-        density, camera) that makes two child labels sit in each other over half the sample; a real
-        label-placement defect is fixed in the labels, a staging leftover in the suite, no check weakened.
-      - Whole `polish-speech` on WebGL 2 shows the check green; the charge in
-        scripts/render-verify-charges.mjs is struck.
-      Tests: the existing Playwright check; no new mechanism.
-      Bundle: Testinfrastruktur.
-      Criticality: low - WebGL 2 only, whole-suite only; a player may see two child Ctrl labels overlap.
-  Merged from backlog entry (verbatim):
-    ## Speech bubble crosses the viewport edge (30.09.2026)
-    In the 1245 upstream-word frame (boat stand) the net man's head sits at the left picture edge and
-    his bubble runs out of the viewport: readable on WebGPU, a few pixels clipped on WebGL 2
-    ("a-BA-BA", "…ess meaning"). The bubble is not clamped to the viewport; the frame passes its checks.
-
-- [ ] 698. The children cross the traveller's line too rarely for the picture the bank round
-  PROMISES (measured 17.08.2026 on `feat/687-roam-bound-fixes`; the user decided the same day to
-  land the round as it stands and calibrate the density here). The round's acceptance is that the
-  children play PAST the traveller, and the check that claimed it counted a crossing over the
-  WHOLE simulation — roaming, gathering, running, regrouping alike — so drift while roaming
-  satisfied it. Counted only while the round is actually RUNNING, three of four measured cases
-  show NO child crossing at all inside the old 200 s window; over 600 s the four cases reach
-  2/3/1/4 of four children, with the FIRST crossing at 251 s, 81 s, 447 s and 228 s of game time
-  (bambara@42, bambara@2972259115, nubian@42, mandinka@99). A player standing at the stretch's
-  middle therefore waits minutes for the thing the round exists to show. The mechanic is sound —
-  this is density, not correctness, which is why it is deferred rather than blocking.
-  FINAL STATE:
-  - A traveller standing at the middle of the stretch sees a child pass him within a SHORT,
-    stated wait — set the target as a balance value and name it here when it is chosen (a first
-    guess: a crossing within ~30 s in the median case, every case under a minute).
-  - It is reached through the round's OWN calibratable numbers (run length, the pause between
-    runs, how the catcher picks its target, where the group re-forms) — all of them balance
-    values the debug menu already edits. No new mechanism, and the round's rules do not change.
-  - The measurement is the phase-coupled one: crossings counted ONLY while the round runs. The
-    figures above are the baseline this point improves on, and the new figures replace them in
-    the test's comment when it lands.
-  ALSO OPEN, FOUND IN THE SAME MEASUREMENT: at three of the four seeds every run ended as a full
-  three-tag sweep — zero arrivals, zero regroup phases — so the arrival `ROCK` call and the
-  multi-run cycle effectively never play there. Judge whether the dodge is doing its job before
-  calibrating the density, because a round that always ends in a sweep is also a round whose
-  length is decided by something other than the numbers above.
-  VERIFIABLE: the phase-coupled Vitest measurement over the same four cases, asserting the chosen
-  target rather than "greater than zero"; plus the browser section's traveller check, which must
-  see a child pass inside its window rather than at the end of a long one.
-  Criticality: medium — nothing is broken, but the round's whole purpose is a picture the player
-  currently has to wait minutes for.
-  Author lane: astra.
-  Why the lane: the communication mechanic is authored by Astra (user 08.09.2026); the
-  rendered picture, the browser suites and the landing stay in the main session.
-  Bundle: Dorfleben.
-  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U19): Use timed bank-round replays to verify crossings through the middle and catcher regrouping before a charge.
-  Merged from point 1046 (verbatim):
-    - [ ] 1046. The children's bank round hardly ever carries anyone past the middle of the
-      stretch (measured 02.09.2026 while answering the cross-vendor findings of point 688).
-      The replay in `tagShuffle.test.ts` used to walk adult bodies to the water's FOOT, which
-      stands on the children's own stage — a place the shipped scene pointedly refuses as a
-      stroll target. A grown man crossing the round shoves children over the middle of the
-      stretch, and a good share of the "the stretch was run" events were his doing. With the
-      replay driving the shipped choreography instead, measured at `12b17c25a`, the event is
-      rare: bambara-village@42 needs 1711 s of play and 13 runs before its first crossing;
-      the other three cases fall at 175 s, 290 s and 358 s. The middle of the stretch is
-      exactly where the browser section plants the traveller, so "the children run PAST him"
-      is a thing the player rarely gets to see at all.
-      Final state:
-      - A round that reaches its stage ends at a rock often enough that a watching player sees
-        the stretch actually run, rather than a chase that peters out in a tag short of it.
-      - The number that says so is measured and stated, not assumed: the replay's first
-        crossing falls inside a window a player would plausibly watch.
-      Test: Vitest over the bank round — the first run-phase crossing of the stretch's middle
-      falls within the stated window at every swept village and seed.
-      Criticality: medium — the round is the whole of what the children teach, and its most
-      legible moment is the one that hardly happens.
-      Refs: src/scenes/place/bankGame.ts, src/scenes/place/tagShuffle.test.ts (the bank-round
-      replay and `BANK_ROUND_WINDOW`)
-      Bundle: Dorfleben.
-  Merged from point 1553 (verbatim):
-    - [ ] 1553. A bank-game catcher is not back in line when the charge starts
-      Measured 19.11.2026: WebGPU `polish-children --section=children-bank-game` on feat/1164 7ba7344cc
-      (only change a scatter-rock material; log local/verify-logs/2026-11-19T15-11-36-540-polish-children.log)
-      red "the charge starts with every catcher back in one line before its rock": child 4 at -45.65/-7.19
-      against its station -50.07/-1.24 (about 7.5 m off). The same section on main bb81bc0a9 ran green
-      (log 2026-11-19T15-47-17-013), so the red is intermittent and owned by no point.
-      Player impact: a child can still be running back across the bank while the others already charge
-      the rock, which breaks the line the game is about.
-      Final state: the charge waits until every catcher stands within its station tolerance (or the
-      intermittent cause — fixture timing or product — is named and fixed); its charge in
-      scripts/render-verify-charges.mjs dies with this point.
-      Test: Vitest for the charge-start condition (no charge while a catcher is outside its station
-      tolerance), mutation-checked.
-      Picture check: polish-children --section=children-bank-game on WebGPU, green, the line frame showing
-      every catcher in line.
-      Source: finding of the 1164 session, 19.11.2026 16:30.
-      Bundle: Dorfleben.
-
 - [ ] 694. The children's accepted WebGL 2 composition needs a home that survives a tick
   (found 14.08.2026 by the cross-vendor review of point 666 — Claude Opus 5 on the Sol-authored
   branch — and verified against the mechanism itself, not argued). Point 666 answered the
@@ -390,64 +244,30 @@ put it is the mistake this line exists to stop.
     diese Landung dagegen dauerhaft hinterlässt: das Tor läuft jetzt auch über den Hafen und
     das banklose Dorf, und jedes `children-motion`-Urteil nennt die Siedlung, in der es
     gefällt wurde.
-
-- [ ] 1435. WebGL 2 water stand reds: the recorded water errand runs past its window, and the empty jar moves too fast in his first steps
-  Final state: polish-villagers --section=water-stand-table is green on WebGL 2 as it is on WebGPU, or each red is traced to a named cause and fixed: (a) "one whole water errand was recorded" timed out (villager 1, 4052 frames in 240 s), which pulls "he sets the full jar down standing at the table" and "his report points at the water he set down" red with it; (b) "the empty jar is taken up from the plank" with the fastest move in his first steps 6.66 m/s (frame 230, 0.296 m in 45 ms, body turned 0.121 rad) against the 6 m/s carry-walk bound. Decide per red whether it is product (the jar pops as he turns off the table, or the carrier stalls on the way) or fixture (wall-clock window, frame pacing); a fixture cause is fixed in scripts/verify, a product cause in the water errand or the carried-prop hand-off. Its charges in scripts/render-verify-charges.mjs die with this point.
-  Observed problem: the WebGL 2 section run on feat/1405-water-carrier-table 98049d22b (log local/verify-logs/2026-10-23T16-40-45-147-polish-villagers.log) after the WebGPU run at the same head was green; both WebGL 2 frames (take, report) show the user's three goals met. Split from 1405 so the user's report could land.
-  Source: picture check of the 1405 landing session, 23.10.2026.
-  Also on WebGPU (measured 25.10.2026): red (b) is red in the full WebGPU polish-villagers run on feat/1446 957968566 (log local/verify-logs/2026-10-25T07-06-50-791-polish-villagers.log: first steps 7.67 m/s, frame 124, 0.375 m in 49 ms, body not turned) and in the full WebGPU runs of 23.10. and 25.10.2026 03:40; the section run alone stays green there. Charged to this point for WebGPU too.
-  Also on WebGPU (measured 25.10.2026): "his report points at the water he set down" red with 5 held frames (needs > 5; aim 0.071 m off, within 0.1) in the section run on feat/1432 f70d504a7 (log local/verify-logs/2026-10-25T14-50*-polish-villagers.log); green at e792c98b1 the run before with the same app code — the held-frame count depends on the frame rate inside the gesture window.
-  Also on WebGPU (measured 26.10.2026): "the empty jar is taken up from the plank" reds with a third cause — the jar is lifted 0.24-0.28 m off the plank before it is in his hand (plank-to-hand gap <= 0.009 m) — in the full runs on feat/1415 d3201e61c (logs local/verify-logs/2026-10-26T05-52-03-752 and 06-39-00-663) and on its merge-base d034d5550 (local/verify-baseline-logs/polish-villagers-baseline-d034d55502aa-run1.log); the same lift (0.24 m) and "his report points at the water he set down" with the aim 0.102 m off (14 held frames) reddened the full WebGL 2 run on feat/1415 (log local/verify-logs/2026-10-26T09-01-27-566). Charged to this point on both backends.
-  Also on WebGPU (measured 26.10.2026): "his report points at the water he set down" red with 9 held frames and the aim 0.137 m off (bound 0.1) in the section run on feat/1417 9bb6e1736, whose diff touches only the fishery (log local/verify-logs/2026-10-26T17-10-17-924-polish-villagers.log); the aim charge now covers both backends.
-  Bundle: Dorfleben.
-  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U47): Trace pairing, forced release, progress and jar handoff through a whole water errand.
-  Merged from point 1612 (verbatim):
-    - [ ] 1612. Bambara water-back errand: fix the lost carrier once a forced-release trace exists
-      Source: split from point 1473 (02.12.2026). Seen once: communication `continuous-route`, WebGPU,
-      30.10.2026 (`local/verify-logs/2026-10-30T09-58-38-857-communication.log`): `adult-atom-lost —
-      bambara-village: water-back pair 2/3/walk: forced after 239.96s; overrun situation water-out pair
-      3/2 (speaker blocked)`; not reproduced 02.12.2026.
-      Precondition: a recorded occurrence carrying the trace point 1473 adds to the message. Until one
-      exists this point waits; do not guess a fix.
-      Final state: the cause is named from that trace; the errand completes or releases inside its bound
-      with that cause fixed, with a Vitest case reproducing the traced state; the assert stays loud.
-      Green in a whole communication run on both backends.
-      Criticality: medium - a villager stuck on an errand is player-visible.
-      Bundle: Dorfleben.
-  Merged from backlog entry (verbatim):
-    ## Das Wasserpaar findet im ersten Anlauf nicht zusammen (14.09.2026)
-    Der Abschnittslauf `polish --section=adult-errands` auf WebGL 2 färbte im ERSTEN
-    Anlauf rot und im zweiten grün (SUSPECT, deckt damit nichts):
-        FAIL  a village adult is really filling his jar, clear of the others
-              — no carrier reached the fill phase in 180 s
-        ERR:  [ASSERT] adult-pair-never-met — water-back: villager 1 expired still
-              on his way to the walk word; the pair never assembled
-    Dieselbe Zusicherung feuert auch in den Unit-Tests (`tagShuffle.test.ts`) als
-    stderr-Zeile, dort gleich zweimal in der Grabvariante (`dig-first`, `dig-second`)
-    und einmal als `way-out-missing` in mandinka-village — ohne den Test rot zu
-    machen. Das ist genau die Deadlock-Klasse, die Punkt 1073 repariert hat; sie ist
-    seltener geworden, aber nicht verschwunden.
-    Gegenmessung derselben Stunde: der ganze Durchgang fuhr die Erwachsenenarbeit
-    danach zweimal ohne diesen Roten — WebGPU 268/0/0 im ersten Anlauf, WebGL 2
-    267/1/0 mit einem fremden, verbuchten Roten. Ein Punkt wird daraus deshalb NICHT:
-    nicht reproduzierbar, kein Spielerimpakt gemessen, keine stehende Blockade.
-    Wenn er wiederkommt, ist das hier die zweite Messung — dann gehört er in einen
-    eigenen Punkt mit `node scripts/throttle-probe.mjs polish --section=adult-errands
-    --backend webgl --runs 8` als erster Messung.
-  Merged from backlog entry (verbatim):
-    ## Die Fehlerquote des Wasserauftrags ist nicht gemessen (15.09.2026)
-    Aus dem Code des 1131-Zweigs abgeleitet, kein Sweep gefahren: Die Blockade am
-    Wasserstand trifft einen Teil der Aufträge, nicht alle — sie hängt daran, wo der
-    Sender bei der Vergabe zufällig steht, nicht an der Lage der beiden Standplätze
-    zueinander. Wie groß dieser Teil ist, steht nicht fest. Der Wiederholungs-
-    Harnisch aus `72dc3907c` kann die Quote über einen Seed- und Startpositions-
-    Sweep der Baseline liefern.
-    Wirkung: keine — die Reparatur von Punkt 1131 hebt die Blockade unabhängig von
-    ihrer Häufigkeit auf, und die Quote beträfe allein die Nachbetrachtung. Nicht
-    als Punkt eingereiht: kein Spielerimpakt, keine Datenfrage, kein Blocker; die
-    Messung kostet einen ruhigen Rechner für einen Sweep, den niemand braucht,
-    solange der Rundgang gelingt. Der billige Weg wäre, die Quote beim nächsten
-    ohnehin fälligen Baseline-Lauf mitzuzählen.
+Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
+  - The first repair is already on main: the run record keeps the measured detail
+    (`render-verify-core.mjs`, "THE RECORD KEEPS THE MEASUREMENT"), so a `detailMatch`
+    charge now clears a red after the fact.
+  - 1576 part: the jitter sweep (3 of 48 red on 23.11.2026) reads 0 of 432 red; pinned on the
+    branch as a Vitest case. The cause in the catch steering was not named — it vanished
+    between be47d1311 and 6dd541a8c.
+  - LIVE RATE (the measurement this point owes): of the 72 local verify logs that judge
+    `no child walks without getting anywhere`, 35 are red (14.08.-02.12.2026). Most read
+    3-9 one-second windows at 0.25-0.74 % (the marginal single-event shape), but four read
+    1.47 / 2.58 / 2.80 / 0.99 % with 11-43 windows, which is NOT one event. So it is far from
+    "one run in ten", and (b) with a single-event signature would not cover the run set.
+  - REPLAY DOES NOT REPRODUCE IT: 144 replays (bambara 2972259115/42/30, cairo, maasai
+    2972259115/42; 8 dt seeds each; dt 1/60-6/60 with 0/30/60 % of frames at the live clamp of
+    0.1 s, `PlaceLife.tsx` `Math.min(rawDt, 0.1)`), all 0 red. The live trace samples one
+    record per rAF on the game clock (`polish-children.mjs` ~line 850), the same way the
+    replay does. So the cause is something only the live settlement has (player body, earlier
+    `__placeHoldCatch` sections, speech, the camera), not the cadence alone. NEXT: record a red
+    live trace (dump `trace.log` on FAIL) and replay its own dt sequence in the harness. That
+    tells whether it is game state or the measure.
+  - CI charge: branch CI run 50528020939 (e8d1c80) is red in unit only on
+    `render-verify-core.test.mjs` "charges only points still open after the prospective landing
+    tick". This point's own charges in `render-verify-charges.mjs` die at its tick, and moving
+    them out is this point's final state, so the branch stays red until (a) or (b) lands.
 
 - [ ] 1383. Natural villager motion d: turning, point and reach, pick-up, carry, calibration sweep
   Queue position: directly after point 1343.
@@ -3235,37 +3055,6 @@ put it is the mistake this line exists to stop.
   Source: agent finding of 14.12.2026 15:25 UTC via the findings carrier, reproduced 14.12.2026 15:28 UTC.
   Bundle: Testinfrastruktur.
 
-- [ ] 1651. Fill in the measures text of the point-658 done card
-  The Erledigt card of point 658 ("Die Netzfreigabe muss den Neustart überleben") on the board shows only "-" under "Umgesetzte Maßnahmen". Replace it with 2-3 German sentences on what was done (merge 3f2647bac0, feat/658-egress-survives-restart):
-  - TTL-aware egress refresher (scripts/egress-refresh.mjs + core) re-resolves the dynamic names at about half the shortest TTL into its own set egress-dynamic, entries time out after 15 min.
-  - Armed by the container start path (batch-launcher --arm); every launcher tick revives a dead refresher.
-  - Reads the domain list from the repository's .devcontainer/init-firewall.sh instead of the image copy.
-  - Every failure is logged loudly (EGRESS FAILURE in .claude/egress-refresh.log); a DNS failure keeps the last entries for a bounded grace period.
-  - The session start check reports an unreachable OpenAI lane.
-  Done by the batch owner (board edit); no code change.
-  Source: user request of 09.12.2026 15:57 UTC via the findings carrier (session unknown).
-  Bundle: Chat & Tafel.
-  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U56): Repair the 658 card, reject empty measures at close and check the generator's stale closing-status text on completed cards.
-  Merged from point 1652 (verbatim):
-    - [ ] 1652. Refuse placeholder measures texts when a card is closed
-      `requireMeasuresText` in scripts/board-core.mjs (the `board.mjs done` refusal from point 1535) judges only presence, so a placeholder such as "-" passes (happened on the 658 card, 09.12.2026: 1 of 1114 done cards).
-      FINAL STATE: `done` refuses a measures text that contains no real words, e.g. one made only of dashes, dots, punctuation or whitespace, or shorter than a few words. Refusal message as today, naming DONE_USAGE. A placeholder can no longer close a card with an empty "Umgesetzte Maßnahmen".
-      This deliberately loosens the user order of 17.11.2026 ("only PRESENCE is judged — no content heuristic") at exactly this one point, by user decision 09.12.2026; update the comment at board-core.mjs ~2499 accordingly. No new mechanism: tighten the existing check only.
-      VERIFIABLE: unit test in scripts/board-core.test.mjs. "-", "--", "…", " . " and a one-word text are refused; a normal 1-sentence measures text passes.
-      Source: user request of 09.12.2026 15:57 UTC via the findings carrier (session unknown).
-      Bundle: Chat & Tafel.
-  Merged from backlog entry (verbatim):
-    ## Erledigt-Karten des Boards behaupten pauschal ausstehende Abschlussarbeiten (14.09.2026)
-    Über die Erledigt-Sektion läuft die Schablone „dieser Punkt ist zusammengeführt und
-    abgehakt; die Abschlussarbeiten stehen noch aus" — gezählt mindestens acht Karten.
-    Für 1087 und 1113 nachgemessen: kein lokaler Zweig, kein Remote-Zweig, kein
-    Worktree. Die Arbeiten sind vollständig erledigt, die Karte sagt das Gegenteil.
-    Es ist Generator-Verhalten, keine einzelne vergessene Karte: von Hand editiert stünde
-    der Satz beim nächsten Publish wieder da. Board-Struktur wird nicht eigenmächtig
-    geändert (Dashboard-Regel), deshalb hier gesammelt statt umgesetzt. Nebenbefund:
-    dieselbe Sektion enthält transliterierte Umlaute (etwa „Haeuser"), die der
-    Umlaut-Audit dort nicht prüft — er greift nur auf Aktuell- und Warteschlangenkarten.
-
 - [ ] 1519. The board's slot line names why independently ready points are not started
   User message on the board chat, 14.11.2026 07:32 UTC: "1518 ist erledigt und trotzdem steht auf dem Dashboard \"2/3 Slots frei: Grund nicht messbar (unabhängig bereit: 348, 353, 354, 356, 357)\"."
   Measured 14.11.2026 08:33: after 1518 landed the board still says "2/3 Slots frei: Grund nicht messbar (unabhängig bereit: 348, 353, 354, 356, 357)". freeSlotReason in scripts/board-slots-core.mjs (~line 115) returns unmeasurable whenever free slots meet independent candidates, so 1518 never covered the most common state: room and ready points, but nothing started.
@@ -3281,31 +3070,6 @@ put it is the mistake this line exists to stop.
   Test: Vitest case in `scripts/batch-autostart-core.test.mjs` for a spawn that died with an auth error line, plus the no-error-line case.
   Source: user request of 23.11.2026 13:18 UTC via the findings carrier, approved: "Ja, reih den Vorschlag mit der Pausenmeldung ein." Real blockade with operator impact (CLAUDE.md §2 finding intake).
   Bundle: Session- & Repo-Hygiene.
-
-- [ ] 1648. Cross-vendor follow-up review of the egress refresher (658)
-  Cross-vendor follow-up review of the egress refresher commits (point 658, range 2c6967621..415008b79, merged in 3f2647bac).
-
-  All reviews of that range on 09.12.2026 between 04:43 and 04:46 UTC were done by Opus 4.8, a same-vendor fallback, because the OpenAI quota had run out overnight. The OpenAI lane is reachable again (measured 09.12.2026 11:21: api.openai.com HTTP 421, chatgpt.com HTTP 200).
-
-  Done when:
-  - The cross-vendor lane has reviewed the range through scripts/cross-review.mjs, and the result is recorded in .claude/mechanism-reviews.jsonl.
-  - Every finding from it is filed as its own point or in docs/backlog.md, following the CLAUDE.md §2 finding intake.
-  - The egress refresher is running again (node scripts/batch-launcher.mjs --arm). At session start it had not renewed for 321 minutes, while the launcher was re-armed.
-  Source: user request of 09.12.2026 10:23 UTC via the findings carrier (session unknown).
-  Bundle: Modell & Wächter.
-  Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U55): Remove the same-vendor review fallback and complete the pending cross-vendor re-review under the resulting routing rules.
-  Merged from point 1649 (verbatim):
-    - [ ] 1649. Drop the Opus 4.8 review fallback: review waits for Sol
-      User decision 09.12.2026: "Opus 4.8 raus, Review wartet auf Sol".
-
-      Target state:
-      - The main-fallback role (Opus 4.8) is removed from every review chain in scripts/cross-review-core.mjs (REVIEW_CHAINS) and from the lane registry scripts/model-lanes.mjs (fallback record, EXECUTION_ROLES, cliKeys opus48). Legacy readers that only parse old ledger rows may keep recognising the name.
-      - Review of work authored by Anthropic models (main or scarce): when the cross lane (Sol) is unreachable or out of quota, there is no hand-over to another Anthropic model. The review WAITS. The point stays unmerged with a recorded "waiting for cross lane" state, and the batch goes on with other work. It is retried once Sol is reachable again.
-      - Work Sol co-authored keeps its role-swap review by an Anthropic model (crossAuthored chain without main-fallback).
-      - Any doc, help text or test naming Opus 4.8 as a review fallback is updated or deleted.
-      - This is a deletion/simplification under the CLAUDE.md §2 infrastructure freeze: no new guard or ledger field. Reuse the existing unavailable/retry state.
-      Source: user request of 09.12.2026 10:26 UTC via the findings carrier (session unknown).
-      Bundle: Modell & Wächter.
 
 - [ ] 531. The spec documents still describe the old bird's-eye collision (found
   06.08.2026 while closing point 299, escalated by the building agent rather than
@@ -3927,3 +3691,25 @@ put it is the mistake this line exists to stop.
   Test: a Vitest case for the summary/exit mapping of a halted run.
   Source: findings carrier, owner finding of 19.12.2026 during point 1522.
   Bundle: Testinfrastruktur.
+- [ ] 1683. enrichments toast-above-panels is red on main: the staged toast no longer overlaps the journal
+  MEASURED 19.12.2026 21:47 WebGPU, main 0e6e2d4c8, `npm test -- enrichments --section=toast-above-panels` (log local/verify-logs/2026-12-19T20-46-07-871-enrichments.log): 'the toast really overlaps the journal panel' and 'inside that overlap the toast is what the hit test finds' fail. Toast rect x 124-884, journal x 1008-1428 (overDialog true, backdrop true); the z-index check passes. Same red on feat/699 53d6cc940, so not caused by 699.
+  Final state: either the toast layout moved and the staging places it over the journal again, or the layout change is identified as a regression and fixed; the section is green on WebGPU.
+  Player impact: none known yet; open whether the toast position itself changed.
+  Test: the existing enrichments toast-above-panels section.
+  Source: findings carrier, agent finding of 19.12.2026 20:47 UTC.
+  Bundle: Testinfrastruktur.
+
+- [ ] 1684. Drop the Opus 4.8 review fallback: review waits for Sol USER-ANSWERED(2026-12-21)
+  Split from point 1648 on 21.12.2026. The point text below is 1649 verbatim.
+  Scope decision 21.12.2026 (veto possible): remove main-fallback from the REVIEW chains only (REVIEW_CHAINS in scripts/cross-review-core.mjs, review hand-over, review docs/help/tests). The MAIN.fallback record in scripts/model-lanes.mjs and the serving chain built from it (scripts/lane-switch-core.mjs servingChain, Opus 5.5 → Opus 4.8) stay, because the user decision names review only; EXECUTION_ROLES/cliKeys keep main-fallback where the serving or legacy readers need it.
+  Open question that blocks authoring (cross-lane escalation 21.12.2026, local/point-1648/reproduction.log): the existing outage record stores only a retry time, with no point or SHA, and reaching that time triggers no retry. Two reviews parked in ready-for-review stop dispatch of independent work. Before authoring, settle who records and retries a review waiting on Sol, and whether waiting points count toward the existing review backlog limit. Stay within the infrastructure freeze.
+  User decision 09.12.2026: "Opus 4.8 raus, Review wartet auf Sol".
+
+  Target state:
+  - The main-fallback role (Opus 4.8) is removed from every review chain in scripts/cross-review-core.mjs (REVIEW_CHAINS) and from the lane registry scripts/model-lanes.mjs (fallback record, EXECUTION_ROLES, cliKeys opus48). Legacy readers that only parse old ledger rows may keep recognising the name.
+  - Review of work authored by Anthropic models (main or scarce): when the cross lane (Sol) is unreachable or out of quota, there is no hand-over to another Anthropic model. The review WAITS. The point stays unmerged with a recorded "waiting for cross lane" state, and the batch goes on with other work. It is retried once Sol is reachable again.
+  - Work Sol co-authored keeps its role-swap review by an Anthropic model (crossAuthored chain without main-fallback).
+  - Any doc, help text or test naming Opus 4.8 as a review fallback is updated or deleted.
+  - This is a deletion/simplification under the CLAUDE.md §2 infrastructure freeze: no new guard or ledger field. Reuse the existing unavailable/retry state.
+  Source: user request of 09.12.2026 10:26 UTC via the findings carrier (session unknown).
+  Bundle: Modell & Wächter.

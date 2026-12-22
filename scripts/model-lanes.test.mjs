@@ -97,6 +97,18 @@ describe('resolving designations', () => {
     }
   })
 
+  it('serves the main lane as Opus 5.6, keeps Opus 4.8 as fallback and still reads the retired Opus 5.5 trailers', () => {
+    expect(MAIN.displayName).toBe('Opus 5.6')
+    expect(MAIN.trailerName).toBe('Claude Opus 5.6')
+    expect(MAIN.modelId).toBe('claude-opus-5-6[1m]')
+    expect(MAIN.fallback.displayName).toBe('Opus 4.8')
+    expect(trailerFor('main')).toContain('Claude Opus 5.6')
+    expect(MAIN.retired[0]).toBe('Opus 5')
+    for (const s of ['Opus 5.5', 'Claude Opus 5.5', 'claude-opus-5-5[1m]', 'claude-opus-5-5']) {
+      expect(resolveModel(s)?.lane.role, s).toBe('main')
+    }
+  })
+
   it('holds the cross aliases that historic fixtures read by position at their index', () => {
     // cross-review-core and four-eyes-artefacts tests read GPT-5.6 Sol by position;
     // new retired spellings are appended, never prepended.

@@ -18,6 +18,7 @@ const frames = vi.hoisted(() => [] as Array<(state: { camera: unknown }) => void
 vi.mock('@react-three/fiber', async () => {
   const React = await import('react')
   return {
+    addAfterEffect: () => () => {},
     useFrame: (cb: (state: { camera: unknown }) => void) => {
       const ref = React.useRef(cb)
       ref.current = cb

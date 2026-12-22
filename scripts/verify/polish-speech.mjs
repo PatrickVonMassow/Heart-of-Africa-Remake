@@ -7,7 +7,7 @@
 import { waitForStable, waitForSceneBuilt } from './_browser.mjs'
 import { captureFrame } from './frameSubject.mjs'
 import { frameSpeakingDrums } from './drumFrame.mjs'
-import { FUSE_CROWD_SHARE, FUSE_HARD, FUSE_TOLERANCE, judgeLabelFusion, mergeFusionReadings } from './labelFusion.mjs'
+import { FUSE_CROWD_SHARE, judgeLabelFusion, mergeFusionReadings, sampleLabelFusion } from './labelFusion.mjs'
 import { OUT, section, check, page, frame, nextFrames, stepUntil, goToPlace, finishPolishSuite, awaitPlaceDrawn } from './_polish.mjs'
 // --- The hypothesis over the speaker's head (design.md §13.4, point 485) ------
 // The lifetime and the note binding are pinned in the Vitest layer. What only a
@@ -678,14 +678,21 @@ if (section('speech-owner')) {
         { timeout: 5000 },
       )
       .catch(() => {})
-  const read = () =>
-    page.evaluate(async () => {
-      // The configured dim, read from the game's own balance module, so the
-      // check follows a recalibration instead of a number written down here.
-      const { balance } = await import('/src/config/balance.ts')
-      // A rectangle alone proves nothing: `visibility: hidden` keeps it. What
-      // the player sees is the RENDERED element and the opacity of it and every
-      // ancestor multiplied together.
+  const read = (pair) =>
+    page.evaluate(({ a, b }) => {
+      const cam = window.__placeCamera
+      const figs = window.__speechOwnerFigures
+      const crowns = [figs[a], figs[b]].map((f) => {
+        let head = null
+        f.traverse((o) => {
+          if (!head && o.name === 'figure-head') head = o
+        })
+        if (!head) return null
+        head.updateWorldMatrix(true, false)
+        const e = head.matrixWorld.elements
+        const v = cam.position.clone().set(e[12], e[13] + 0.16 * Math.hypot(e[4], e[5], e[6]), e[14]).project(cam)
+        return { x: ((v.x + 1) / 2) * window.innerWidth, y: ((1 - v.y) / 2) * window.innerHeight }
+      })
       const rendered = (node) =>
         !!node && node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, contentVisibilityAuto: true })
       const effectiveOpacity = (node) => {
@@ -700,48 +707,33 @@ if (section('speech-owner')) {
         const tail = tailNode?.getBoundingClientRect()
         const pt = window.__speech?.anchorScreen(id)
         if (!el || !bubble || !tail || !pt) return null
+        const rect = el.getBoundingClientRect()
         return {
           tip: { x: tail.left + tail.width / 2, y: tail.bottom },
           anchor: pt,
-          height: el.getBoundingClientRect().height,
+          height: rect.height,
+          bounds: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width },
           opacity: effectiveOpacity(el),
           tailOpacity: effectiveOpacity(tailNode),
           visible: rendered(el) && rendered(tailNode) && tail.width > 0 && tail.height > 0,
-          dim: balance.communication.labelRecede.opacity,
+          dim: window.__balance.communication.labelRecede.opacity,
           receded: bubble.classList.contains('receded'),
           targeted: bubble.classList.contains('targeted'),
           onScreen: tail.bottom > 0 && tail.bottom < window.innerHeight && tail.left > 0 && tail.right < window.innerWidth,
         }
       }
-      return { older: one('owner-older'), newer: one('owner-newer') }
-    })
-  const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y)
-  // The top of each speaker's DRAWN head on screen (its `figure-head` sphere).
-  const crowns = (pair) =>
-    page.evaluate(({ a, b }) => {
-      const figs = window.__speechOwnerFigures
-      const cam = window.__placeCamera
-      return [figs[a], figs[b]].map((f) => {
-        let head = null
-        f.traverse((o) => {
-          if (!head && o.name === 'figure-head') head = o
-        })
-        if (!head) return null
-        head.updateWorldMatrix(true, false)
-        const e = head.matrixWorld.elements
-        const v = new (Object.getPrototypeOf(cam.position).constructor)(e[12], e[13] + 0.16 * Math.hypot(e[4], e[5], e[6]), e[14])
-        v.project(cam)
-        return { x: ((v.x + 1) / 2) * window.innerWidth, y: ((1 - v.y) / 2) * window.innerHeight }
-      })
+      return { older: one('owner-older'), newer: one('owner-newer'), crowns, width: innerWidth, height: innerHeight }
     }, pair)
+  const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y)
   const clear = (ratios) => ratios.every((r) => r !== null && r >= 0.85 && r <= 1.15)
   // Everything the picture must show, read on ONE aimed pose: both speakers
   // unobstructed, both tails on screen and on their own anchors, the older
   // note receded and neither the guess target.
   const stage = async (pair) => {
-    await aimPair(pair, pair.back)
+    if (!(await aimPair(pair, pair.back))) return null
     await nextFrames(2)
-    const view = { sight: await seen(pair), ...(await read()), crowns: await crowns(pair) }
+    // Tail, anchor and crown must come from the same frame while speakers walk.
+    const view = { sight: await seen(pair), ...(await read(pair)) }
     const { older, newer } = view
     const [olderCrown, newerCrown] = view.crowns ?? []
     // Each tip on its own anchor, AND just above its own DRAWN head — nearer
@@ -769,78 +761,96 @@ if (section('speech-owner')) {
     view.ok = clear(view.sight) && view.tails && view.recede
     return view
   }
-  // A pair qualifies only if the whole staging holds AT THE SHUTTER: these
-  // figures walk, and one that steps behind a post or out of the frame after
-  // the choice is the next pair's turn, not a picture.
-  const MAX_ATTEMPTS = 8
+  // Reads that take separate trips through the page can span several steps.
+  // Freeze existing figures only during the shutter and confirm the same
+  // staging again. A candidate that fails one distance can still pass another.
   const attempts = []
-  const rejected = []
   let shot = null
+  let edge = null
   for (const pair of pairs) {
-    if (attempts.length >= MAX_ATTEMPTS || shot) break
-    let back = null
-    for (const b of STAND_BACKS) {
-      if (!(await aimPair(pair, b))) continue
+    for (const back of STAND_BACKS) {
+      const cand = { ...pair, back }
+      if (!(await aimPair(cand, back))) continue
       await nextFrames(2)
-      const sight = await seen(pair)
-      if (clear(sight)) {
-        back = b
-        break
+      const sight = await seen(cand)
+      if (!clear(sight)) {
+        attempts.push({ pair: cand, at: 'sight', view: { sight } })
+        continue
       }
-      rejected.push(sight.map((r) => (r == null ? 'sky' : r.toFixed(2))).join('/'))
+      if (!(await speakPair(cand))) continue
+      await recedeSettled()
+      const before = await stage(cand)
+      if (!before?.ok) {
+        attempts.push({ pair: cand, at: 'staging', view: before })
+        await page.evaluate(() => window.__speech?.clear())
+        continue
+      }
+      await page.evaluate(() => window.__placeFreezeLife(true))
+      try {
+        const atShutter = await stage(cand)
+        attempts.push({ pair: cand, at: 'shutter', view: atShutter })
+        if (!atShutter?.ok) continue
+        const tip = await page.evaluate(() => window.__speech.tipWorld('owner-newer'))
+        if (!tip) continue
+        const capture = await captureFrame(page, OUT, '1238-speech-owner-tails', {
+          local: { x: tip[0], y: tip[1], z: tip[2] },
+          label: 'two close speakers, each note tailed to its own head, the older one receded',
+          settle: false,
+        })
+        if (!capture) continue
+        shot = atShutter
+
+        // Turn until the older speaker's anchor is near the left picture edge.
+        // His card would cross the edge at its neutral position.
+        await page.evaluate(() => {
+          const anchor = window.__speech.anchorScreen('owner-older')
+          const focal = innerHeight / (2 * Math.tan(window.__placeCamera.fov * Math.PI / 360))
+          window.__placePlayer.yaw += Math.atan((20 - innerWidth / 2) / focal) -
+            Math.atan((anchor.x - innerWidth / 2) / focal)
+        })
+        await nextFrames(4)
+        const view = await read(cand)
+        edge = { note: view.older, width: view.width, height: view.height }
+        const edgeTip = await page.evaluate(() => window.__speech.tipWorld('owner-older'))
+        if (edgeTip && edge.note?.anchor.x > 0 && edge.note.anchor.x < 40) {
+          edge.captured = !!(await captureFrame(page, OUT, '699-speech-viewport-edge', {
+            local: { x: edgeTip[0], y: edgeTip[1], z: edgeTip[2] },
+            label: 'the older speaker and the full speech card at the left edge',
+            settle: false,
+          }))
+        }
+      } finally {
+        await page.evaluate(() => {
+          window.__placeFreezeLife(false)
+          window.__speech?.clear()
+        })
+      }
+      if (shot) break
     }
-    if (back === null) continue
-    const cand = { ...pair, back }
-    if (!(await speakPair(cand))) continue
-    await recedeSettled()
-    const before = await stage(cand)
-    if (!before.ok) {
-      attempts.push({ pair: cand, at: 'staging', view: before })
-      await page.evaluate(() => window.__speech?.clear())
-      continue
-    }
-    const pos = await aimPair(cand, cand.back)
-    if (!pos) {
-      // The pair walked on until its stand fell outside the settlement.
-      attempts.push({ pair: cand, at: 'stand-outside' })
-      await page.evaluate(() => window.__speech?.clear())
-      continue
-    }
-    const label = await page.evaluate(() => window.__speech?.labels().find((l) => l.speakerId === 'owner-newer'))
-    let atShutter = null
-    await captureFrame(
-      page,
-      OUT,
-      '1238-speech-owner-tails',
-      {
-        local: {
-          x: (pos[0].x + pos[1].x) / 2,
-          y: (pos[0].y + pos[1].y) / 2 + (label?.height ?? 1.6),
-          z: (pos[0].z + pos[1].z) / 2,
-        },
-        label: 'two close speakers, each note tailed to its own head, the older one receded',
-        // The figures walk: a full readiness wait lets the pair drift apart
-        // across the frame. The scene has long been drawn by now.
-        settle: false,
-      },
-      {
-        beforeCapture: async () => {
-          await speakPair(cand)
-          await recedeSettled()
-          atShutter = await stage(cand)
-        },
-      },
-    )
-    attempts.push({ pair: cand, at: 'shutter', view: atShutter })
-    if (atShutter?.ok) shot = atShutter
-    await page.evaluate(() => window.__speech?.clear())
+    if (shot) break
   }
-  const brief = (a) => `${a.pair.a}/${a.pair.b}@${a.pair.back}m ${a.at}: sight ${a.view?.sight?.map((r) => (r == null ? 'sky' : r.toFixed(2))).join('/')} tails ${a.view?.tails} recede ${a.view?.recede}`
+  const coords = (point) => point ? `${point.x.toFixed(1)},${point.y.toFixed(1)}` : 'missing'
+  const brief = ({ pair, at, view }) => {
+    const sight = view?.sight?.map((r) => (r == null ? 'sky' : r.toFixed(2))).join('/')
+    const notes = [view?.older, view?.newer].map((note, i) =>
+      `tip ${coords(note?.tip)} anchor ${coords(note?.anchor)} crown ${coords(view?.crowns?.[i])}`,
+    )
+    return `${pair.a}/${pair.b}@${pair.back}m ${at}: sight ${sight} tails ${view?.tails} recede ${view?.recede} [${notes.join(' / ')}]`
+  }
   check(
     'two close speakers are shot unobstructed, each tail on its own speaker’s anchor, the older note receded and neither targeted (point 1238)',
     !!shot,
-    `${pairs.length} pairs 1.2-4 m apart (${pairs.filter((p) => p.still).length} standing still); attempts [${attempts.map(brief).join('; ')}]; sight rejected [${rejected.join(', ')}]` +
+    `${pairs.length} pairs 1.2-4 m apart (${pairs.filter((p) => p.still).length} standing still); attempts [${attempts.map(brief).join('; ')}]` +
       (shot ? ` — shot ${JSON.stringify({ older: shot.older, newer: shot.newer })}` : ''),
+  )
+  const edgeNote = edge?.note
+  check(
+    'the speech card fits entirely inside the viewport beside an edge speaker (point 699)',
+    !!edge?.captured && edgeNote.visible && edgeNote.anchor.x > 0 && edgeNote.anchor.x < 40 &&
+      edgeNote.bounds.width / 2 > edgeNote.anchor.x &&
+      edgeNote.bounds.left >= 0 && edgeNote.bounds.right <= edge.width &&
+      edgeNote.bounds.top >= 0 && edgeNote.bounds.bottom <= edge.height,
+    JSON.stringify(edge),
   )
   await page.evaluate((u) => {
     window.__game.getState().setUtteranceHypothesis(u, '')
@@ -1670,11 +1680,12 @@ if (section('speech-guess')) {
 // checked here is that the SAME layer answers in this perspective, over the
 // inhabitants and their animals, and that it leaves nothing behind.
 if (section('ctrl-actor-labels')) {
-  await page.evaluate(() => {
+  const previousPlace = await page.evaluate(() => {
     const g = window.__game.getState()
     g.setJournalOpen(false)
     if (g.placeId) g.leavePlace()
     g.enterPlace('maasai-village')
+    return g.placeId
   })
   await page.waitForFunction(
     () => window.__game.getState().placeId === 'maasai-village' && !!window.__placeLayout,
@@ -1694,6 +1705,18 @@ if (section('ctrl-actor-labels')) {
     p.yaw = Math.atan2(-(0 - p.x), -(0 - p.z))
   })
   await nextFrames(3) // four drawn frames
+
+  const crowdAtStart = await page.evaluate(() => {
+    const kinds = {}
+    window.__placeScene?.traverseVisible((obj) => {
+      if (obj.name !== 'inhabitant') return
+      const kind = obj.userData?.actor?.kind ?? 'unknown'
+      kinds[kind] = (kinds[kind] ?? 0) + 1
+    })
+    const { x, z, yaw, pitch } = window.__placePlayer
+    return { kinds, player: { x, z, yaw, pitch }, camera: window.__placeCamera.position.toArray() }
+  })
+  console.log(`Ctrl crowd at setup: ${JSON.stringify({ previousPlace, ...crowdAtStart })}`)
 
   const idle = await page.evaluate(() => document.querySelectorAll('.actor-label').length)
   check('a settlement stands unlabelled while Ctrl is up (point 342)', idle === 0, `${idle} labels`)
@@ -1725,7 +1748,7 @@ if (section('ctrl-actor-labels')) {
         const step = () => {
           const labels = window.__actorLabels ? window.__actorLabels() : null
           if (labels === null) return res(null)
-          const rendered = [...document.querySelectorAll('.actor-label')].map((el) => el.textContent ?? '')
+          const rendered = [...document.querySelectorAll('.actor-label')].filter((el) => getComputedStyle(el).visibility !== 'hidden').map((el) => el.textContent ?? '')
           if (rendered.length === labels.length || ++frames > 240) return res({ labels, rendered, frames })
           requestAnimationFrame(step)
         }
@@ -1742,11 +1765,9 @@ if (section('ctrl-actor-labels')) {
         `[${held.map((l) => l.kind).join(', ')}]: ${rendered.slice(0, 4).join(' | ')}`
       : `no layer (appeared: ${appeared})`,
   )
-  // A settlement's actors are its INHABITANTS and their animals — nothing else
-  // is drawn here that could pass for one.
-  // The elder is not in this list on purpose: he carries his own standing label,
-  // so the Ctrl layer leaves him to it (see PlaceScene's Villager).
-  const INHABITANTS = ['villager', 'child', 'trader', 'porter', 'goat']
+  // The Maasai kraal's cattle are marked actors alongside the village goats.
+  // The elder carries a standing label, so he has no Ctrl annotation.
+  const INHABITANTS = ['villager', 'child', 'trader', 'porter', 'goat', 'cattle']
   check(
     'the named subjects are inhabitants or their animals (point 342)',
     !!held && held.length > 0 && held.every((l) => INHABITANTS.includes(l.kind)),
@@ -1844,80 +1865,22 @@ if (section('ctrl-actor-labels')) {
     `${walking.named}/${walking.moved} moved figures named after ${walking.frames} frame(s) [${walking.kinds.join(', ')}]`,
   )
 
-  // NO TWO DRAWN BOXES FUSE IN THIS CROWD (point 628). The label checks above
-  // ask which TEXT is present and where its figure stands, never how its drawn
-  // box lies — which is exactly what let the evidence
-  // frame below read "Villager llager" while the whole suite was green: the
-  // defective frame had been written by ANOTHER revision's run (main, 14.08,
-  // before the declutter), and no assertion in THIS suite — the one that owns
-  // the frame — ever measured a rectangle. The only rect check lived in the
-  // sparse savanna half (enrichments.mjs). So the rects are measured HERE, in
-  // the dense scene the defect was reported in, at the very state the frame
-  // photographs — and SAMPLED over many frames rather than one instant, since
-  // the declutter decides at the layer's 10 Hz refresh while the subjects walk
-  // every frame (the verdict and its reasoning: scripts/verify/labelFusion.mjs).
-  // The shutter is BRACKETED: one window before the frame, one after, judged as
-  // one series — a sample that closed before the capture would certify a
-  // picture it never measured (the Sol-review gap, 17.08.).
-  const sampleFusion = (windowFrames) => page.evaluate(
-    ({ TOLERANCE, HARD, SAMPLES }) =>
-      new Promise((res) => {
-        let sampled = 0
-        let fusedFrames = 0
-        // The frames whose deepest pair reached the unreadable bar. The depth is
-        // judged on how many frames HOLD it, not on the single worst one it ever
-        // reached (point 1067), so the count has to be carried out of the page.
-        let deepFrames = 0
-        let worstDepth = 0
-        let worstPair = null
-        let labelsMin = Infinity
-        let labelsMax = 0
-        const read = () => {
-          const boxes = [...document.querySelectorAll('.actor-label')]
-            .map((el) => {
-              const r = el.getBoundingClientRect()
-              return { text: (el.textContent ?? '').trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom }
-            })
-            .filter((b) => b.right > b.left && b.bottom > b.top)
-          labelsMin = Math.min(labelsMin, boxes.length)
-          labelsMax = Math.max(labelsMax, boxes.length)
-          let fusedHere = false
-          let deepHere = false
-          for (let i = 0; i < boxes.length; i++) {
-            for (let j = i + 1; j < boxes.length; j++) {
-              const a = boxes[i]
-              const b = boxes[j]
-              const across = Math.min(a.right, b.right) - Math.max(a.left, b.left)
-              const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
-              if (across > TOLERANCE && down > TOLERANCE) {
-                fusedHere = true
-                const depth = Math.min(across, down)
-                if (depth >= HARD) deepHere = true
-                if (depth > worstDepth) {
-                  worstDepth = depth
-                  worstPair = `"${a.text}"×"${b.text}" ${across.toFixed(0)}×${down.toFixed(0)} px`
-                }
-              }
-            }
-          }
-          if (fusedHere) fusedFrames++
-          if (deepHere) deepFrames++
-          if (++sampled >= SAMPLES)
-            return res({ samples: sampled, fusedFrames, deepFrames, worstDepth, worstPair, labelsMin, labelsMax })
-          requestAnimationFrame(read)
-        }
-        requestAnimationFrame(read)
-      }),
-    { TOLERANCE: FUSE_TOLERANCE, HARD: FUSE_HARD, SAMPLES: windowFrames },
-  )
-  const fusionPre = await sampleFusion(45)
+  // Two sampled windows bracket the screenshot, measuring the boxes
+  // the browser actually drew while the settlement is active.
+  const tagState = () => page.evaluate(() => {
+    const tag = window.__placeTag?.()
+    return tag && { playing: tag.playing, chaser: tag.chaser, target: tag.target, tags: tag.tags }
+  })
+  const tagBefore = await tagState()
+  const fusionPre = await sampleLabelFusion(page, 45)
 
   await frame('148-ctrl-actor-labels-village', {
     place: 'maasai-village',
     label: 'the Maasai village with the Ctrl labels over its inhabitants',
   })
 
-  const fusionPost = await sampleFusion(45)
+  const fusionPost = await sampleLabelFusion(page, 45)
+  console.log(`Tag round during Ctrl sample: ${JSON.stringify({ before: tagBefore, after: await tagState() })}`)
   // The DENSE-CROWD cushion, not the sparse one (point 1067): this scene holds
   // roughly 17–24 labels, so a loaded lane's drift crosses the tolerance in several
   // frames of the ninety where the savanna twin sees none. The measurement

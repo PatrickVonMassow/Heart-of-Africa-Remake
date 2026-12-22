@@ -1524,13 +1524,16 @@ export function toQueue(html, point, { text, estimate, recorded = null, now = ne
 /**
  * Move a current-work card into the archive, keeping its START time (the
  * earliest across the point's merged Erledigt cards) and adding the end — the
- * shape the Erledigt section fixes. The body carries the card's status text,
- * every paragraph, over unless the caller writes a closing one.
+ * shape the Erledigt section fixes. Without explicit measures, ordinary work
+ * cards carry their status over. Closing state cards require measures because
+ * their status describes outstanding duties.
  */
 export function toDone(html, point, { text, end = berlinStamp(), span = null, queueData = null, checked = '' } = {}) {
   const card = nowCard(html, point)
   if (!card) throw new Error(`board: no current-work card for point ${point}`)
-  const body = text?.trim() || statusOf(card)
+  const measures = text?.trim()
+  if (!measures && isTrulyClosingCard(card)) requireMeasuresText(measures, point)
+  const body = measures || statusOf(card)
   if (!body) throw new Error('board: refusing to archive a card with an empty body')
   const start = (metaOf(card).match(START_FIELD_RE) ?? [])[1] ?? end
   // The Erledigt title is the subject alone (user 19.10.2026): archiving the
@@ -2495,11 +2498,12 @@ export const DONE_USAGE =
   `(any "<text>" may be ${TEXT_STDIN_FLAG}, but stdin feeds only one of them)`
 
 /**
- * The single refusal `done` owns (point 1535): the measures text is required.
- * Only PRESENCE is judged — no content heuristic, by user order 17.11.2026.
+ * `done` now requires at least three words containing letters to reject
+ * placeholders (user decision 09.12.2026, superseding the presence-only check).
  */
 export function requireMeasuresText(text, point) {
-  if (String(text ?? '').trim()) return
+  const words = String(text ?? '').split(/\s+/).filter((word) => /\p{L}/u.test(word))
+  if (words.length >= 3) return
   throw new Error(`board: done ${point ?? '<point>'} needs the measures text (what was changed). Accepted syntax: ${DONE_USAGE}`)
 }
 

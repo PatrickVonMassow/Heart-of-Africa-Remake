@@ -2991,6 +2991,18 @@ describe('board cards keep the German description and drop the title from the st
     expect(descriptionOf(doneCard(rearchived, POINT))).toBe(GERMAN)
   })
 
+  it('requires explicit measures before archiving a closing card with outstanding duties', () => {
+    const { closing } = walk(describedQueueCard(GERMAN), { queueData })
+    expect(closingCard(closing)).toContain(`die ${CLOSING_STAGE} stehen noch aus.`)
+    for (const text of [undefined, '   ']) {
+      expect(() => toDone(closing, POINT, { text, end: '11:30' })).toThrow(DONE_USAGE)
+    }
+    const measures = 'Die Beschreibung bleibt beim Verschieben erhalten.'
+    const archived = doneCard(toDone(closing, POINT, { text: measures, end: '11:30' }), POINT)
+    expect(statusText(archived)).toBe(`${MEASURES_SECTION_TITLE} ${measures}`)
+    expect(archived).not.toContain('Das Vier-Augen-Protokoll fehlt noch.')
+  })
+
   it('strips every closing-stage variant the publish gate recognises', () => {
     for (const variant of [`${SUBJECT} — ${CLOSING_STAGE}`, `${SUBJECT}: abschlussarbeiten`, `${SUBJECT} – ABSCHLUSSARBEITEN`]) {
       expect(closingCardTitle(variant)).toBe(`${SUBJECT}: ${CLOSING_STAGE}`)
@@ -3039,13 +3051,14 @@ describe('done cards show the measures, not the status (point 1535)', () => {
     expect(doneCard(out, 1535)).toContain('✓ geprüft: WebGPU')
   })
 
-  it('refuses a missing measures text once, printing the exact syntax — and nothing else', () => {
-    for (const missing of [undefined, '', '   ']) {
-      expect(() => requireMeasuresText(missing, 1535)).toThrow(DONE_USAGE)
-    }
+  it.each([undefined, '', '   ', '-', '--', '…', ' . ', '✓ / 123', 'Erledigt.', 'DNS-TTL-Refresher', 'Fehler behoben.'])(
+    'refuses a missing or placeholder measures text (%j) with the exact syntax',
+    (text) => expect(() => requireMeasuresText(text, 1535)).toThrow(DONE_USAGE),
+  )
+
+  it('accepts a measures sentence, including words with umlauts', () => {
     expect(DONE_USAGE).toMatch(/^node scripts\/board\.mjs done <point> "<Umgesetzte Maßnahmen/)
-    // No content heuristic: any non-empty text passes, process words included.
-    for (const text of ['x', 'Zusammengeführt und gepusht.', 'feat/1535 abc1234']) {
+    for (const text of [MEASURES, 'Änderungen geprüft und übernommen.', 'Übergänge ergänzt. Läuft.']) {
       expect(() => requireMeasuresText(text, 1535)).not.toThrow()
     }
   })

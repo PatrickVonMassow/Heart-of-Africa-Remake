@@ -130,100 +130,6 @@ export const RED_CHARGES = [
       + '35d84fe, 18.10.2026; again 27.10.2026 08:05 in the polish-children+villagers pair run).',
   },
   {
-    point: 1435,
-    suite: 'polish-villager-figures',
-    kind: 'check',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    match: /water stand table: his report points at the water he set down/i,
-    detailMatch: /^[0-5] held frames/i,
-    why: 'WebGPU section run on feat/1432 f70d504a7, 25.10.2026: 5 held frames (needs > 5), aim within bounds; green the run before at the same app code. The charge dies with 1435.',
-  },
-  {
-    point: 1435,
-    suite: 'polish-villager-figures',
-    kind: 'check',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    match: /water stand table: the empty jar is taken up from the plank/i,
-    detailMatch: /fastest in his first steps/i,
-    why: 'Red on WebGPU, 01.12.2026 (feat/1427, fb65ee67b, log 2026-12-01T19-14-56-433): fastest in his first steps 18.96 m/s, the first-steps jar speed 1435 names; 1427 touches only the child separation. The charge dies with 1435.',
-  },
-  {
-    point: 1435,
-    suite: 'polish-villager-figures',
-    kind: 'check',
-    backend: 'webgl',
-    match: /water stand table: one whole water errand was recorded/i,
-    detailMatch: /timed out/i,
-    why: 'WebGL 2 section run on feat/1405-water-carrier-table 98049d22b, 23.10.2026 (log 16-40-45-147), split from 1405 as 1435; the WebGPU run at the same head was green. The charge dies with it.',
-  },
-  {
-    point: 1435,
-    suite: 'polish-villager-figures',
-    kind: 'check',
-    backend: 'webgl',
-    match: /water stand table: he sets the full jar down standing at the table/i,
-    detailMatch: /no set-down seen/i,
-    why: 'WebGL 2 section run on feat/1405-water-carrier-table 98049d22b, 23.10.2026 (log 16-40-45-147), split from 1405 as 1435; the WebGPU run at the same head was green. The charge dies with it.',
-  },
-  {
-    point: 1435,
-    suite: 'polish-villager-figures',
-    kind: 'check',
-    backend: 'webgl',
-    match: /water stand table: his report points at the water he set down/i,
-    detailMatch: /^0 held frames/i,
-    why: 'WebGL 2 section run on feat/1405-water-carrier-table 98049d22b, 23.10.2026 (log 16-40-45-147), split from 1405 as 1435; the WebGPU run at the same head was green. The charge dies with it.',
-  },
-  {
-    point: 1435,
-    suite: 'polish-villager-figures',
-    kind: 'check',
-    backend: 'webgl',
-    match: /water stand table: the empty jar is taken up from the plank/i,
-    detailMatch: /fastest in his first steps [6-9]\.\d+ m\/s/i,
-    why: 'WebGL 2 section run on feat/1405-water-carrier-table 98049d22b, 23.10.2026 (log 16-40-45-147), split from 1405 as 1435; the WebGPU run at the same head was green. Measured again at 8.70 m/s in the full WebGL 2 run on feat/1333 8d9d3217e, 25.10.2026 (log 20-16-48-094). The charge dies with it.',
-  },
-  {
-    point: 1435,
-    suite: 'polish-villager-figures',
-    kind: 'check',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    match: /water stand table: the empty jar is taken up from the plank/i,
-    detailMatch: /fastest in his first steps [6-9]\.\d+ m\/s/i,
-    why: 'Full WebGPU polish-villagers run on feat/1446-dress-gpu-process-loss 957968566, 25.10.2026 (log 07-06-50-791): his first steps 7.67 m/s against the 6 m/s bound, the same red (b) point 1435 owns on WebGL 2; also red in the full WebGPU runs of 23.10. and 25.10.2026 03:40. The charge dies with it.',
-  },
-  {
-    point: 1435,
-    suite: 'polish-villager-figures',
-    kind: 'check',
-    match: /water stand table: the empty jar is taken up from the plank/i,
-    detailMatch: /^order at frame \d+, off the stand at \d+, walking checked to \d+; \d+ take frames; jar lifted 0\.\d+ m off the plank before it is in his hand/i,
-    detailReadsPrefix: true,
-    why: 'Full polish-villagers runs on feat/1415 d3201e61c, 26.10.2026: jar lifted 0.28 m (WebGPU, log 06-39-00-663) and 0.24 m (WebGL 2, log 09-01-27-566) off the plank before it is in his hand; equally red on the merge-base d034d5550. '
-      + 'detailReadsPrefix: the measurement is cut at the 200-character bound; what the bound removes is the take speeds and frame counts after the lift, and the signature ends at the lift, clear of the bound. The charge dies with it.',
-  },
-  {
-    point: 1435,
-    suite: 'polish-villager-figures',
-    kind: 'check',
-    match: /water stand table: his report points at the water he set down/i,
-    detailMatch: /^\d+ held frames; the arm's line passes the jar's water at most 0\.1\d\d m off/i,
-    why: 'Full WebGL 2 polish-villagers run on feat/1415 d3201e61c, 26.10.2026 (log 09-01-27-566): 14 held frames, aim 0.102 m off against the 0.1 m bound; '
-      + 'also WebGPU, section run on feat/1417 9bb6e1736, 26.10.2026 (log 17-10-17-924): 9 held frames, aim 0.137 m off — so both backends. The charge dies with it.',
-  },
-  {
-    point: 1435,
-    suite: 'polish-villager-figures',
-    kind: 'check',
-    backend: 'webgl',
-    match: /water stand table: his report points at the water he set down/i,
-    detailMatch: /^\d+ held frames; the arm's line passes the jar's water at most 0\.2\d\d m off/i,
-    why: 'WebGL 2 polish-villager-figures run on feat/1427 fe94c80d0 (dirty), 01.12.2026 (log 20-11-40-808, record crashed after the reds): 11 held frames, aim 0.237 m off; the same aim miss 1435 already owns at 0.102/0.137 m, beside its jar-lift red in the same run; 1427 touches only the child separation. The charge dies with 1435.',
-  },
-  {
     point: 1381,
     suite: 'polish-villager-figures',
     kind: 'check',
@@ -343,15 +249,6 @@ export const RED_CHARGES = [
     featureLevel: 'compatibility',
     match: /through its beat the caught child stands \(no pace, arms dropped\) while the catcher-that-was is already away/i,
     why: 'Same crashed WebGPU polish-children --section=tag-catch run on feat/680-place-life-dump a17e2f8e1, 09.11.2026 06:38; the catch beat of the same tag-catch section 1493 owns, unfixed since. The charge dies with it.',
-  },
-  {
-    point: 698,
-    suite: 'polish-children',
-    kind: 'check',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    match: /the charge starts with every catcher back in one line before its rock/i,
-    why: 'WebGPU polish-children --section=children-bank-game on feat/1164 7ba7344cc (rock material only), 19.11.2026 (log 15-11-36-540); the same section on main bb81bc0a9 ran green (15-47-17-013). Owned by no point until filed as 1553. The charge dies with it.',
   },
   {
     point: 1236,
@@ -1204,6 +1101,58 @@ export const RED_CHARGES = [
       + 'arrival hold itself.',
   },
   {
+    point: 1119,
+    suite: 'polish-children',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match: /^the arriving runner is read from ROCK to the far side of its contact hold/i,
+    detailMatch: /^[0-5] readings; opening [\d.]+, .* ended true/i,
+    why:
+      'Measured on main 6c2d65876, 21.12.2026 (log 17-19-52-701): 4 readings, "ended true", so the '
+      + 'red predates the bank-crossing change. The same section read 2 readings at 96519c927 on '
+      + '22.12.2026 (log 01-23-11-189). The hold runs its full length and the check samples it too '
+      + 'rarely; machine state unreadable both times. Point 1119 owns the frame budget.',
+  },
+  {
+    point: 1119,
+    suite: 'polish-children',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match: /^the arriving runner was photographed naming ROCK with its hand on the far stone/i,
+    detailMatch: /^no arrival contact frame was captured/i,
+    why:
+      'Follows the sparse reading above: at 96519c927, 22.12.2026 (log 01-23-11-189), the hold was '
+      + 'over after 2 readings, before the shutter. Never measured on main, where 4 readings '
+      + 'sufficed for the frame. The charge dies with 1119.',
+  },
+  {
+    point: 1119,
+    suite: 'polish-children',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match: /^the 1106 frame has nothing between the camera and the arriving runner`s hand/i,
+    detailMatch: /contact hold had ended/i,
+    why:
+      'Same run and cause as the missing frame above (22.12.2026, log 01-23-11-189): the stand was '
+      + 'refused because the hold had ended, not because a body stood in the way — an occluded '
+      + 'hand stays an uncharged red. The charge dies with 1119.',
+  },
+  {
+    point: 1119,
+    suite: 'polish-children',
+    backend: 'webgl',
+    kind: 'check',
+    match: /^the 1106 frame has nothing between the camera and the arriving runner`s hand/i,
+    detailMatch: /^1 occluded stand\(s\) refused: stand 0: at the shutter, the contact hold had ended;/i,
+    why:
+      'Measured at a05cc2ce6, 22.12.2026 (log 02-16-07-650): 2 readings, 8.9 s of the hold left at '
+      + 'the last one, over at the shutter. The wait before the shutter outlasts the hold; the hold '
+      + 'itself runs its full length by code reading. Not measured on main. Dies with 1119.',
+  },
+  {
     point: 200,
     suite: 'polish-speech',
     kind: 'check',
@@ -1246,88 +1195,6 @@ export const RED_CHARGES = [
       'MISSED ITS SUBJECT, and a future failure of the same frame for another reason stays a real ' +
       'red. The charge dies with point 521, which replaces the stopwatch with a wait on the ' +
       'camera actually arriving.',
-  },
-  {
-    point: 698,
-    suite: 'polish-children',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    kind: 'check',
-    match: /^the children walk PAST the traveller/i,
-    // DETAIL-SCOPED 30.08.2026 (cross-vendor review, do-not-merge
-    // finding 4): the name alone charged EVERY future failure of this check,
-    // including one caused by a round that no longer plays at all — which is the
-    // opposite of what 698 owns. 698's claim is DENSITY: the round runs, and the
-    // crossing merely does not fall inside the window. So the detail must show the
-    // round opening runs at all; a window that never reached the `run` phase is a
-    // different defect and stays a real red.
-    // A POSITIVE COUNT, not merely the word (cross-vendor review,
-    // round 2): `run×0` satisfied `run×` and would have charged away exactly
-    // the broken round this narrowing exists to keep red.
-    detailMatch: /crossed his line;[\s\S]*phases \[[^\]]*run×[1-9]/i,
-    // AND IT READS THE FRONT OF THE MEASUREMENT, WHICH THIS ENTRY DECLARES
-    // (cross-vendor review, three refusals over the truncation
-    // finding). The crossing line is 223 characters, so EVERY record of it is
-    // cut at 200 — and a cut measurement may answer only an entry that says in
-    // its own voice that its signature reads the front and the missing tail
-    // cannot matter. This one does: it needs the crossing sentence and the phase
-    // list with a positive `run×`, both of which stand at character 178 of the
-    // kept text, 22 characters clear of the bound. What the bound removes is the
-    // ` over 45s played, 3 tagged` epilogue, which the signature never reads and
-    // which cannot turn a running round into a broken one. The declaration is
-    // reviewed with the entry, and it is the only thing that keeps this measured
-    // charge alive without letting the reader guess the author's intent out of
-    // the pattern text.
-    detailReadsPrefix: true,
-    why:
-      'THE USER DECIDED THIS ONE BY NAME. Measured 17.08.2026 on this same branch and filed as '
-      + 'point 698, whose first line records the ruling: land the bank round as it stands and '
-      + 'calibrate the crossing density there. Counted only while the round is RUNNING — which is '
-      + 'what the check now does — three of four measured cases show no crossing at all inside a '
-      + '200 s window, and the first crossing needs 251 s / 81 s / 447 s / 228 s of game time over '
-      + '600 s. The polish window is 45 s, so a red here is the DENSITY 698 owns, not a broken '
-      + 'round: the same suite passed the same check whole on the retry of the 29.08.2026 LARGE '
-      + 'run (200 checks, 0 fail), and the mechanic itself — the runs, the tags, the body '
-      + 'separation, the stranger berth — passes in the same section. '
-      + 'Scoped to suite, backend, level and kind like its neighbours: the charge dies with point '
-      + '698, and on a CORE adapter this check was never measured and stays a real red. '
-      + 'AND IT READS THE FRONT OF A MEASUREMENT THE RECORD CUT (detailReadsPrefix): the crossing '
-      + 'line is 223 characters, so every record of it is cut at the 200-character bound. The '
-      + 'signature needs the crossing sentence and a positive `run×` in the phase list, and both '
-      + 'stand 22 characters clear of that bound; what the bound removes is the '
-      + '" over 45s played, 3 tagged" epilogue, which the signature never reads and which cannot '
-      + 'turn a running round into a broken one.',
-  },
-  {
-    point: 698,
-    suite: 'polish-children',
-    backend: 'webgl',
-    kind: 'check',
-    match: /^the children walk PAST the traveller/i,
-    // The same detail constraint as the WebGPU half, for the same reason: 698
-    // owns the DENSITY, and a window that never reached the `run` phase is a
-    // different defect that stays a real red.
-    detailMatch: /crossed his line;[\s\S]*phases \[[^\]]*run×[1-9]/i,
-    // Reads the front, for the reason the WebGPU entry above sets out at length:
-    // the same 223-character measurement, the same signature, the same 22
-    // characters of clearance before the bound.
-    detailReadsPrefix: true,
-    why:
-      'THE WebGL 2 HALF OF POINT 698, measured 30.08.2026 and entered because the WebGPU entry '
-      + 'above is scoped to that lane and its compatibility level, so it deliberately excuses '
-      + 'nothing here. The LARGE run on feat/686-five-word-lexicon-game read "0 of 4 crossed his '
-      + 'line" over 45 s played with phases [run×39 part×161 roam×695] — the round OPENED 39 runs, '
-      + 'so it plays and the crossing merely did not fall inside the window, which is exactly the '
-      + 'density 698 owns and not a broken round. The retry of the same suite passed whole (200 '
-      + 'checks, 0 fail), as it did on 29.08.2026. '
-      + 'Which lane drew the frame does not reach this check: the children are simulated in plain '
-      + 'JavaScript and the check reads their positions, not their pixels — the WebGPU half was '
-      + 'measured first only because that is the lane it first reddened on. The charge dies with '
-      + 'point 698. '
-      + 'AND IT READS THE FRONT OF A MEASUREMENT THE RECORD CUT (detailReadsPrefix), for the '
-      + 'reason the WebGPU half sets out: the same 223-character crossing line, cut at the '
-      + '200-character bound, with the crossing count and the positive `run×` standing clear of '
-      + 'it and only the trailing epilogue removed.',
   },
   {
     point: 1012,
@@ -1798,57 +1665,6 @@ export const RED_CHARGES = [
       + 'occurrence in all recorded logs; point 1268 owns the voice/arm pairing. The charge dies with point 1268.',
   },
   {
-    point: 699,
-    suite: 'polish-speech',
-    backend: 'webgl',
-    kind: 'check',
-    match: /^two close speakers are shot unobstructed, each tail on its own speaker.s anchor, the older note receded and neither targeted \(point \d+\)$/i,
-    why:
-      'MEASURED 02.10.2026 on feat/1129 001ef76f1, webgl/polish-speech (speech-owner): 16 close pairs '
-      + 'tried, sight clear but every tail off its anchor — first occurrence since point 1238 landed, the '
-      + 'section alone green on the same head; point 1270 owns the pair staging. The same signature on webgpu '
-      + 'in the whole-suite run 2026-10-29T03-48-21-257 (tails false), the section alone green on webgpu at 97ecef7d0 '
-      + '(point 1465), so the charge holds on both backends. The charge dies with point 1270.',
-  },
-  {
-    point: 699,
-    suite: 'polish-speech',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    kind: 'check',
-    match: /^two close speakers are shot unobstructed, each tail on its own speaker.s anchor, the older note receded and neither targeted \(point \d+\)$/i,
-    why:
-      'MEASURED 02.10.2026 on feat/1129 001ef76f1, webgl/polish-speech (speech-owner): 16 close pairs '
-      + 'tried, sight clear but every tail off its anchor — first occurrence since point 1238 landed, the '
-      + 'section alone green on the same head; point 1270 owns the pair staging. The same signature on webgpu '
-      + 'in the whole-suite run 2026-10-29T03-48-21-257 (tails false), the section alone green on webgpu at 97ecef7d0 '
-      + '(point 1465), so the charge holds on both backends. The charge dies with point 1270.',
-  },
-  {
-    point: 699,
-    suite: 'polish-speech',
-    backend: 'webgl',
-    kind: 'check',
-    match: /^no two Ctrl labels fuse in the village crowd/i,
-    // The sustained shape only (two or more fused frames); the single-frame shape lost its owner when 1010 left the queue.
-    detailMatch:
-      /^(?:[2-9]|[1-9]\d+)\/[1-9]\d* frames held a pair fused beyond \d+ px \(allowed \d+\), \d+ of them at the \d+ px unreadable bar, deepest \d+ px \["[^"]+"×"[^"]+" \d+×\d+ px\], \d+–\d+ labels across the sample — the unreadable overlap STANDS$/i,
-    why:
-      'MEASURED 29.10.2026 by point 1465 on 56d0a9ae6, whole polish-speech on webgl (2026-10-29T06-29-04-941): '
-      + '50/90 frames fused, 22 at the unreadable bar, Child×Child; --section=ctrl-actor-labels alone green on the '
-      + 'same head, webgpu whole run clean. Filed as point 1466. The charge dies with point 1466.',
-  },
-  {
-    point: 1435,
-    suite: 'communication',
-    kind: 'check',
-    match: /^continuous route at [^:]+: continuous route has no browser errors — \[ASSERT\] adult-atom-lost — bambara-village: water-back\b/i,
-    why:
-      'MEASURED 30.10.2026, communication --section=continuous-route alone on aed84aa2f (webgpu): the errand '
-      + 'assert fired for a Bambara water-back pair forced after 240 s. Filed as point 1473, which made the assert '
-      + 'self-diagnosing; the fix moved to point 1612. The charge dies with point 1612.',
-  },
-  {
     point: 1517,
     suite: 'enrichments',
     kind: 'check',
@@ -1937,5 +1753,16 @@ export const RED_CHARGES = [
       'RECORDED 19.12.2026 00:46 UTC on WebGL 2 (local/verify-logs/2026-12-19T00-17-19-004-communication.log): the '
       + 'continuous-route section times out on the return after a place visit. Point 285 (merged 1654) owns that '
       + 'section passing on both backends after the return-path leak. The charge dies with it.',
+  },
+  {
+    point: 1683,
+    suite: 'enrichments',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match: /the toast really overlaps the journal panel|inside that overlap the toast is what the hit test finds/i,
+    why:
+      'MEASURED 19.12.2026 on WebGPU, main 0e6e2d4c8 and feat/699 53d6cc940 alike: --section=toast-above-panels finds '
+      + 'the staged toast no longer over the journal. The staging or layout change is point 1683\'s. The charge dies with it.',
   },
 ]
