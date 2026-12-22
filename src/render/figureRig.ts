@@ -97,6 +97,11 @@ export function liftReachable(t: THREE.Vector3, s: THREE.Vector3, a: number, b: 
 }
 const _down = new THREE.Vector3(0, -1, 0)
 
+/** Shoulder-to-hand distance at a given elbow bend, in the arm's units. */
+export function pointReach(upper: number, lower: number, bend: number): number {
+  return Math.hypot(upper + lower * Math.cos(bend), lower * Math.sin(bend))
+}
+
 /**
  * Two-bone IK: from shoulder `s` toward target `t` with an upper arm `a` and a
  * forearm `b`, the elbow bent toward `pole`. Returns the upper-arm and forearm

@@ -43,6 +43,50 @@ import {
   type GestureState,
 } from './gesture'
 
+describe.each(['point', 'indicate'] as const)('skinned %s', (kind) => {
+  it('starts the gaze before the arm, shoulders and hand shape', () => {
+    const state = startGesture(kind, { bearing: 0.6, elevation: 0.25 })
+    for (const t of [0, 0.1, 0.15]) {
+      const { body } = gesturePose({ ...state, t })
+      expect(body?.gaze).toEqual({ yaw: 0.6, pitch: 0.25, turn: 0 })
+      expect(body?.point?.weight).toBe(0)
+      expect(body?.pointHand).toEqual({ left: 0, right: 0 })
+      expect(body?.shoulders?.left.protraction).toBe(0)
+    }
+    expect(gesturePose({ ...state, t: 0.16 }).body?.point?.weight).toBeGreaterThan(0)
+    const { body } = gesturePose({ ...state, t: 0.5 })
+    expect(body?.pointHand).toEqual({ left: 1, right: 0 })
+    expect(body?.shoulders?.left.protraction).toBeCloseTo(0.1)
+    expect(body?.shoulders?.right.protraction).toBe(0)
+    expect(body?.right).toEqual(REST_POSE.right)
+    expect(gesturePose(advanceGesture(state, state.duration)).body).toBeUndefined()
+  })
+
+  it('keeps the original arm as the aim crosses the figure', () => {
+    const state = startGesture(kind, { bearing: -0.5, duration: 4 })
+    for (const bearing of [-0.5, -0.01, 0, 0.01, 0.5]) {
+      const { body } = gesturePose({ ...state, bearing, t: 2 })
+      expect(body?.point).toMatchObject({ side: 'right', bearing, weight: 1, sweep: 1 })
+      expect(body?.pointHand).toEqual({ left: 0, right: 1 })
+    }
+  })
+
+  it('fits a short raise and release around the gaze lead', () => {
+    const state = startGesture(kind, { bearing: 0.6, duration: 0.35 })
+    expect(gesturePose({ ...state, t: 0.15 }).body?.point?.weight).toBe(0)
+    expect(gesturePose({ ...state, t: 0.25 }).body?.point?.weight).toBe(1)
+    expect(gesturePose({ ...state, t: 0.34 }).body?.point?.weight).toBeLessThan(0.1)
+    expect(gesturePose({ ...state, duration: 0.1, t: 0.08 }).body?.point?.weight).toBe(0)
+  })
+})
+
+it('sweeps the skinned indication toward the bearing the gaze already names', () => {
+  const { body } = gesturePose({ ...startGesture('indicate', { bearing: 1 }), t: 0.5 })
+  expect(body?.gaze?.yaw).toBe(1)
+  expect(body!.point!.sweep).toBeGreaterThan(0)
+  expect(body!.point!.sweep).toBeLessThan(1)
+})
+
 /** Run a gesture forward in fixed steps, collecting every state it passes. */
 function run(start: GestureState, dt: number, steps: number): GestureState[] {
   const seen: GestureState[] = [start]

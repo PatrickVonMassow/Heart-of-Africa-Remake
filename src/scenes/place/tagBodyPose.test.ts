@@ -468,4 +468,68 @@ describe('the caught child on the glTF body (natural-villager-motion step 16)', 
     // a pose blend at its ends is either pose exactly
     expect(mixPose(shown, caughtBodyPose(), 0)).toBe(shown)
   })
+
+  it('a tag runner keeps its indication on the run and fades it into the caught hold', () => {
+    const shown = gesturePose({ ...restGesture(), kind: 'indicate', t: 1.8, duration: 3, bearing: -0.5 })
+    const drawn = (slump: number) =>
+      tagFigurePose('runner', shown, 1, 0.2, 0.1, CFG, { weights: { ...newTagBodyWeights(), slump }, aim: null, bearing: 0 }).body
+    expect(drawn(0)).toMatchObject({ point: { side: 'right', weight: 1 }, pointHand: { left: 0, right: 1 }, turn: 0.1 })
+    expect(drawn(0)!.lean).toBeGreaterThanOrEqual(0.2)
+    expect(drawn(0.5)).toMatchObject({ point: { side: 'right', weight: 0.5, targetGazeShare: 0.5 }, pointHand: { left: 0, right: 0.5 } })
+    expect(drawn(1)?.point).toBeUndefined()
+  })
+
+  it('fades an indication out through the catch without a one-frame loss, and the chase leaves it out', () => {
+    // The roles as `tagBody` hands them out: runner, caught for the pause, chaser.
+    const shown = gesturePose({ ...restGesture(), kind: 'indicate', t: 1.8, duration: 3, bearing: -0.5 })
+    const w = newTagBodyWeights()
+    const dt = 1 / 60
+    const pause = Math.round(CFG.caughtPauseSeconds / dt)
+    const roles = [...Array(5).fill('runner'), ...Array(pause).fill('caught'), ...Array(40).fill('chaser')] as const
+    const quarry = 0.4 // off centre, so a gaze left on neither target shows
+    const drawn: { weight: number; hand: number; share: number; yaw: number }[] = []
+    for (const [n, role] of roles.entries()) {
+      w.slump = easeWeight(w.slump, role === 'caught', SL.settleSeconds, dt)
+      const bearing = role === 'chaser' ? quarry : 0
+      const { body } = tagFigurePose(role, shown, 1, 0.2, 0, CFG, { weights: w, aim: null, bearing })
+      const point = body?.point
+      drawn.push({
+        weight: point?.weight ?? 0,
+        hand: body?.pointHand?.right ?? 0,
+        share: point ? (point.targetGazeShare ?? 1) : 0,
+        yaw: body?.gaze?.yaw ?? 0,
+      })
+      expect(body?.pointHand?.left ?? 0).toBe(0) // a right-handed indication never shapes the left hand
+      if (n === 4 + pause) expect(body).toEqual(caughtBodyPose())
+      // The chaser does not take the indication up again, not for one frame: its
+      // arms and its gaze belong to the quarry (natural-villager-motion step 15).
+      if (role === 'chaser') {
+        expect(point).toBeUndefined()
+        expect(body?.pointHand).toBeUndefined()
+        expect(body!.gaze!.yaw).toBeGreaterThanOrEqual(0)
+      }
+    }
+    expect(drawn[4]).toEqual({ weight: 1, hand: 1, share: 1, yaw: -0.5 })
+    expect(drawn.at(-1)!.yaw).toBeCloseTo(quarry, 9)
+    // The steepest frame of the smoothstep ease over the settling time.
+    const steepest = (1.5 * dt) / SL.settleSeconds + 1e-6
+    for (let n = 1; n < drawn.length; n++) {
+      for (const key of ['weight', 'hand', 'share'] as const) {
+        expect(Math.abs(drawn[n][key] - drawn[n - 1][key])).toBeLessThanOrEqual(steepest)
+      }
+      expect(Math.abs(drawn[n].yaw - drawn[n - 1].yaw)).toBeLessThanOrEqual(steepest * 0.5)
+    }
+  })
+
+  it('fades a raised indication into the bank slump and restores the same arm on release', () => {
+    const target = [-0.5, 0.8, 1] as const
+    const shown = gesturePose({ ...restGesture(), kind: 'indicate', t: 1.8, duration: 3, bearing: -0.5, target })
+    expect(bankFigurePose(false, shown, 0, CFG, 0).body?.point?.weight).toBe(1)
+    for (const caught of [false, true]) {
+      const { body } = bankFigurePose(caught, shown, 0, CFG, 0.5)
+      expect(body?.point).toMatchObject({ side: 'right', weight: 0.5, target, targetGazeShare: 0.5 })
+      expect(body?.pointHand).toEqual({ left: 0, right: 0.5 })
+    }
+    expect(bankFigurePose(true, shown, 0, CFG, 1).body?.point).toBeUndefined()
+  })
 })

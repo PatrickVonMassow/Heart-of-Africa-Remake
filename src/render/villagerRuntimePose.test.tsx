@@ -211,7 +211,7 @@ const SUBJECTS: Subject[] = [
     seconds: 2.4,
     from: 0.2,
     to: 2.3,
-    frames: 12,
+    frames: 16,
     views: ['front', 35],
     drive: (c, dt) => {
       if (c.t >= 0.2 && c.mem.started === undefined) {
@@ -485,7 +485,7 @@ const SHELL_OUTFITS: Array<{ sex: Sex; age: AgeGroup; worn: string[] }> = [
 function expectHeldPointAim(rec: Awaited<ReturnType<typeof play>>) {
   const bone = (n: string) => asset.bones.indexOf(n)
   const at = (m: number[]) => new THREE.Vector3(m[12], m[13], m[14])
-  const held = rec.frames.filter((f) => f.t >= 0.6 && f.t <= 1.9)
+  const held = rec.frames.filter((f) => f.t >= 0.7 && f.t <= 1.9)
   expect(held.length).toBeGreaterThan(3)
   const elevOf = (a: THREE.Vector3, b: THREE.Vector3) => Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z))
   for (const f of held) {
@@ -538,6 +538,88 @@ describe('the runtime-pose exporter', () => {
     const point = SUBJECTS.find((x) => x.id === 'point')!
     expectHeldPointAim(await play({ ...point, id: 'point-self', selfGesture: true }))
   }, 60_000)
+
+  it.each([
+    { age: 'adult', sex: 'male', scale: 1, side: 'L', sign: 1 },
+    { age: 'child', sex: 'female', scale: 0.55, side: 'R', sign: -1 },
+  ] as const)('aims the $age figure at targets across its body with the same arm', async ({ age, sex, scale, side, sign }) => {
+    const point = SUBJECTS.find((x) => x.id === 'point')!
+    const targetAt = (t: number): [number, number, number] => [sign * (0.8 - Math.max(0, t - 0.6) * 1.7), (0.9 + 0.6 * Math.sin(t * 11)) * scale, 1.25]
+    const stage = {
+      ...point, id: `crossing-point-${age}`, age, sex, scale, seconds: 1.6, from: 0.1, to: 1.55, frames: 88,
+    }
+    const rec = await play({
+      ...stage,
+      drive: (c, dt) => {
+        if (c.t < 0.2) return
+        const target = targetAt(c.t)
+        if (c.gesture.kind === null) c.gesture = startGesture('point', { bearing: sign * 0.6, duration: 3 })
+        else c.gesture = advanceGesture(c.gesture, dt)
+        c.gesture = { ...c.gesture, bearing: Math.atan2(target[0], target[2]), target }
+        c.pose = gesturePose(c.gesture)
+      },
+    })
+    const idle = await play({ ...stage, drive: () => {} })
+    const bone = (name: string) => asset.bones.indexOf(name)
+    const at = (f: Recorded, name: string) => new THREE.Vector3().fromArray(f.world[bone(name)], 12)
+    const yaw = (f: Recorded, name: string) => {
+      const m = f.world[bone(name)]
+      return Math.atan2(m[8], m[10])
+    }
+    const before = rec.frames[0]
+    const looking = rec.frames.find((f) => f.t >= 0.31)!
+    const hand = (f: Recorded) => at(f, `hand.${side}`)
+    expect(sign * (yaw(looking, 'head') - yaw(before, 'head'))).toBeGreaterThan(0.1)
+    expect(hand(looking).distanceTo(hand(before))).toBeLessThan(0.02 * scale)
+    // Measure the held line from the actual shoulder across the final torso.
+    const held = rec.frames.filter((f) => f.t >= 0.7)
+    expect(held.length).toBeGreaterThan(10)
+    for (const f of held) {
+      const shoulder = at(f, `upperArm.${side}`)
+      const elbow = at(f, `forearm.${side}`)
+      const wrist = hand(f)
+      const target = new THREE.Vector3(...targetAt(f.t))
+      expect(wrist.clone().sub(shoulder).angleTo(target.sub(shoulder))).toBeLessThan(0.022)
+      expect(wrist.clone().sub(elbow).angleTo(elbow.sub(shoulder))).toBeLessThan(0.1)
+      expect(f.morph.mesh[`point.${side}`]).toBe(1)
+      expect(f.morph.mesh[`point.${side === 'L' ? 'R' : 'L'}`]).toBe(0)
+      for (const foot of ['foot.L', 'foot.R']) expect(at(f, foot).distanceTo(at(before, foot))).toBeLessThan(0.001)
+    }
+    const settled = rec.frames.find((f) => f.t >= 0.7)!
+    const baseline = idle.frames.find((f) => f.t === settled.t)!
+    const chest = yaw(settled, 'chest') - yaw(baseline, 'chest')
+    const head = yaw(settled, 'head') - yaw(baseline, 'head')
+    expect(chest / head).toBeCloseTo(0.25, 1)
+    const localTurn = (f: Recorded, name: string) => new THREE.Quaternion(...f.bones[bone(name)].q)
+    expect(localTurn(settled, `shoulder.${side}`).angleTo(localTurn(baseline, `shoulder.${side}`))).toBeCloseTo(0.1, 3)
+    // The turn is a protraction: it carries the shoulder joint forward in the chest's own frame.
+    const jointAhead = (f: Recorded) =>
+      at(f, `upperArm.${side}`).applyMatrix4(new THREE.Matrix4().fromArray(f.world[bone('chest')]).invert()).z
+    expect(jointAhead(settled) - jointAhead(baseline)).toBeGreaterThan(0.003)
+    const free = side === 'L' ? 'R' : 'L'
+    expect(localTurn(settled, `upperArm.${free}`).angleTo(localTurn(baseline, `upperArm.${free}`))).toBeLessThan(1e-5)
+  }, 60_000)
+
+  it('lets the caught bow take over the gaze of a named point during the blend', async () => {
+    const point = SUBJECTS.find((x) => x.id === 'point')!
+    // The named spot is much higher than the directional aim, so applying its
+    // full correction during the caught blend would keep the head raised.
+    const gesture = { ...startGesture('indicate', { bearing: 0.5, elevation: -0.65, target: [0.6, 2.5, 1.4] }), t: 1.8 }
+    const { frames } = await play({
+      ...point, id: 'caught-from-targeted-point', seconds: 2.1, from: 0.6, to: 2.1, frames: 16,
+      drive: (c) => {
+        const slump = c.t < 0.7 ? 0 : c.t < 1.4 ? 0.5 : 1
+        c.pose = bankFigurePose(slump > 0, gesturePose(gesture), 0, TAG, slump)
+      },
+    })
+    const verticalLook = (t: number) => {
+      const m = frames.find((f) => Math.abs(f.t - t) < 1e-6)!.world[asset.bones.indexOf('head')]
+      return m[9] / Math.hypot(m[8], m[9], m[10])
+    }
+    expect(verticalLook(0.6) - verticalLook(1.3)).toBeGreaterThan(0.15)
+    expect(verticalLook(1.3) - verticalLook(2.1)).toBeGreaterThan(0.15)
+  }, 60_000)
+
   it('records all eleven subjects through the game\'s own figure, and the export is complete', async () => {
     const out: Awaited<ReturnType<typeof play>>[] = []
     for (const s of SUBJECTS) out.push(await play(s))
