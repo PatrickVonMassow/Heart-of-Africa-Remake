@@ -3731,3 +3731,25 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
   - This is a deletion/simplification under the CLAUDE.md §2 infrastructure freeze: no new guard or ledger field. Reuse the existing unavailable/retry state.
   Source: user request of 09.12.2026 10:26 UTC via the findings carrier (session unknown).
   Bundle: Modell & Wächter.
+- [ ] 1686. The speech label check named a subject outside its list once on WebGL 2
+  The run webgl/polish-speech of 2026-12-19T18:03:45Z (record id 69c1e5f69aa02258f396bb9e1a95cf21) is red on
+  "the named subjects are inhabitants or their animals (point 342)". Its cause is unknown: no 2026-12-19 log in
+  local/verify-logs holds the check, so the named kind is lost.
+  Lead, not a finding: the check's INHABITANTS list in `scripts/verify/polish-speech.mjs` holds six kinds, while
+  `ACTOR_KINDS` in `src/systems/actorLabels.ts` also names the Giza crowd and mounts, camp, canoe and the wild fauna.
+  Final state: the kind that was named is known from a run's detail. A legitimate settlement subject joins the list,
+  a subject that should not be named is fixed in the game. The charge in `scripts/render-verify-charges.mjs` is struck.
+  Verifiable: the polish-speech section holding the check, on WebGL 2 on main, read by its printed detail.
+  Source: agent finding of 22.12.2026 04:20 UTC via the findings carrier.
+  Bundle: Testinfrastruktur.
+- [ ] 1687. Name the live cause of the children walking in place from a kept red trace
+  Split from point 694 on 22.12.2026, because that point does not converge: 144 replays do not reproduce the red.
+  This point takes over 694's open final state, (a) or (b) of its text, and every charge 694 held. Point 694 keeps
+  what is built: the trace a red leaves in `local/child-traces/` and the jittered Vitest pin of the maasai round.
+  Work: repeat `polish-children --section=children-motion` until a red leaves a trace, read it with the reader in the
+  point-694 worktree (`local/read-child-trace.mjs`, git-ignored, so copy it before that worktree is removed), and replay
+  its own frame steps in the harness. That tells game state from measure.
+  Measured 22.12.2026: one WebGL 2 section run at 6fde51159 is green (log 2026-12-22T04-22-17-285); a WebGPU run was
+  stopped unfinished, because the browser load kept the pre-push gate from judging its unit tests.
+  Verifiable: as (a) or (b) of point 694 demands, and the charges naming 1687 are struck.
+  Bundle: Dorfleben.
