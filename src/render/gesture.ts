@@ -140,6 +140,8 @@ export interface FigurePose {
     sweep: number
     /** A named spot in world coordinates, in metres. */
     target?: readonly [number, number, number]
+    /** How much the named spot steers the gaze during a blend to another pose. */
+    targetGazeShare?: number
   }
   /** Each clavicle's protraction and elevation (rad; absent: none) — the glTF
    *  body's posable shoulders, added after its clips (natural-villager-motion

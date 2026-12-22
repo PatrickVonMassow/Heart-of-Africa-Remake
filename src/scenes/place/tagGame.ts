@@ -1827,10 +1827,10 @@ export function bankFigurePose(
   const point = free.body?.point
   if (point && caughtShare < 1) {
     const weight = point.weight * (1 - caughtShare)
-    body.point = { ...point, weight }
+    body.point = { ...point, weight, targetGazeShare: 1 - caughtShare }
     body.pointHand = point.side === 'left' ? { left: weight, right: 0 } : { left: 0, right: weight }
   }
-  // the blend carries no extras: a child easing out of its slump still taps
+  // A child easing out of its slump still taps on the word frame.
   if (!slumped && free.arrive && body !== free) body.arrive = free.arrive
   return { ...pose, body }
 }

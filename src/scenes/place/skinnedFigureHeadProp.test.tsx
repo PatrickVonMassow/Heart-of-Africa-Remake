@@ -66,7 +66,8 @@ it('keeps the jar lift in the left hand during a left point', async () => {
     peopleId: 'zulu', drivers: { coldness: 0, harmattan: 0, karif: 0 }, year: 1890,
     palette: PALETTE, radial: 16, villager: asset,
   }
-  const pose = { current: gesturePose({ ...startGesture('point', { bearing: 0.5 }), t: 0.8 }) }
+  const point = startGesture('point', { bearing: 0.5 })
+  const pose = { current: gesturePose({ ...point, t: 0.8 }) }
   const headLift = { current: 0.5 }
   const root = createRoot({} as HTMLCanvasElement)
   const gl = { render() {}, setSize() {}, setPixelRatio() {}, domElement: {} }
@@ -81,11 +82,43 @@ it('keeps the jar lift in the left hand during a left point', async () => {
   const figure = scene.getObjectByName('inhabitant')!
   const mesh = figure.getObjectByName('figure-body') as THREE.SkinnedMesh
   const leftPoint = mesh.morphTargetDictionary!['point.L']
+  const shape = () => mesh.morphTargetInfluences![leftPoint]
+  const clavicle = mesh.skeleton.bones[asset.bones.indexOf('shoulder.L')]
+  const liftShoulder = clavicle.quaternion.clone()
   expect(figure.userData.steady.arm).toBe('left')
-  expect(mesh.morphTargetInfluences![leftPoint]).toBe(0)
+  expect(shape()).toBe(0)
   headLift.current = 1
   act(() => advance(2 / 60))
   expect(figure.userData.steady.arm).toBe('right')
-  expect(mesh.morphTargetInfluences![leftPoint]).toBe(1)
+  expect(shape()).toBe(0)
+  expect(clavicle.quaternion.angleTo(liftShoulder)).toBeLessThan(0.03)
+  for (let frame = 3; frame <= 20; frame++) act(() => advance(frame / 60))
+  expect(shape()).toBeGreaterThan(0)
+  expect(shape()).toBeLessThan(1)
+  for (let frame = 21; frame <= 46; frame++) act(() => advance(frame / 60))
+  expect(shape()).toBe(1)
+  headLift.current = 0.5
+  act(() => advance(47 / 60))
+  expect(figure.userData.steady.arm).toBe('left')
+  expect(shape()).toBe(1)
+  for (let frame = 48; frame <= 67; frame++) act(() => advance(frame / 60))
+  expect(shape()).toBeGreaterThan(0)
+  expect(shape()).toBeLessThan(1)
+  for (let frame = 68; frame <= 91; frame++) act(() => advance(frame / 60))
+  expect(shape()).toBe(0)
+  const wrist = mesh.skeleton.bones[asset.bones.indexOf('hand.L')]
+  const last = wrist.getWorldPosition(new THREE.Vector3())
+  const current = new THREE.Vector3()
+  headLift.current = 1
+  // Hold a partially released point across the lift hand-over's end so its
+  // destination would jump if it were blended toward a fully raised arm.
+  pose.current = gesturePose({ ...point, t: 1.85 })
+  for (let frame = 92; frame <= 137; frame++) {
+    act(() => advance(frame / 60))
+    wrist.getWorldPosition(current)
+    if (frame >= 132) expect(current.distanceTo(last)).toBeLessThan(0.035)
+    last.copy(current)
+  }
+  expect(shape()).toBeCloseTo(0.5)
   await act(async () => root.unmount())
 })
