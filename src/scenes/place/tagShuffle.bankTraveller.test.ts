@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { balance } from '../../config/balance'
 import { BANK_CFG, NPC_RADIUS, village, frame, RIVER_VILLAGES } from './tagShuffleHarness'
 import { PLAYER_RADIUS } from './collision'
-import { type BankEnd, openVisitAtBank, rockAt, stationAt } from './bankGame'
+import { type BankEnd, leavesStranger, openVisitAtBank, rockAt, stationAt } from './bankGame'
 
 describe('the children`s bank round can reach its own stage (work-order 687)', () => {
   for (const [placeId, seed] of RIVER_VILLAGES) {
@@ -94,12 +94,45 @@ describe('the children`s bank round can reach its own stage (work-order 687)', (
     const him = { x: child.x + off, z: child.z, radius: PLAYER_RADIUS }
     v.world.stranger = him
     const owed = PLAYER_RADIUS + NPC_RADIUS + BANK_CFG.strangerBerth
+    // It starts inside the berth, and no frame takes it closer to him.
+    let gap = Math.hypot(child.x - him.x, child.z - him.z)
+    expect(gap).toBeLessThan(owed)
     let free = Infinity
     for (let t = 0; t < 20 && free === Infinity; t += dt) {
       frame(v, dt)
-      if (Math.hypot(child.x - him.x, child.z - him.z) >= owed) free = t
+      const now = Math.hypot(child.x - him.x, child.z - him.z)
+      expect(now).toBeGreaterThanOrEqual(gap - 1e-9)
+      gap = now
+      if (gap >= owed) free = t
     }
     expect(free).toBeLessThan(20)
+  }, 30_000)
+
+  it('opens only steps that lead away, not a farther point across the traveller', () => {
+    const world = { stranger: { x: 0, z: 0, radius: PLAYER_RADIUS } }
+    expect(leavesStranger({ x: -0.01, z: 0 }, world, -0.05, 0)).toBe(true)
+    // Farther from him at the end, but straight through his centre.
+    expect(leavesStranger({ x: -0.01, z: 0 }, world, 0.02, 0)).toBe(false)
+    expect(leavesStranger({ x: -0.5, z: 0 }, world, -0.4, 0)).toBe(false)
+  })
+
+  it('keeps a body beside the traveller closed to the child stepping out', () => {
+    const v = village(...RIVER_VILLAGES[0])
+    const bank = v.bank!
+    openVisitAtBank(bank, v.stage!, BANK_CFG, v.world)
+    const dt = 1 / 60
+    for (let t = 0; t < 12; t += dt) frame(v, dt)
+    const child = bank.children[3]
+    v.world.stranger = { x: child.x + 0.47, z: child.z, radius: PLAYER_RADIUS }
+    const other = { x: child.x - 0.6, z: child.z }
+    const reach = 0.5
+    const before = v.world.occupied
+    v.world.occupied = (self, ignore, x, z) =>
+      !!before?.(self, ignore, x, z) || (self === 3 && Math.hypot(x - other.x, z - other.z) < reach)
+    for (let t = 0; t < 10; t += dt) {
+      frame(v, dt)
+      expect(Math.hypot(child.x - other.x, child.z - other.z)).toBeGreaterThanOrEqual(reach - 1e-9)
+    }
   }, 30_000)
 
   it('carries a child past the mid-stretch spectator soon after a visit opens', () => {
