@@ -458,12 +458,13 @@
       "why": "Wartet auf eine Nutzerentscheidung zum Wartezustand; vorher nicht baubar",
       "origin": "machine",
       "place": "last"
+    },
+    "1686": {
+      "at": "2026-12-22T04:36:52.509Z",
+      "why": "a verification red without known player impact; last is right",
+      "origin": "machine",
+      "place": "last"
     }
-  },
-  "boundary": {
-    "at": "2026-08-21T00:55:14.962Z",
-    "points": [],
-    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
     "at": "2026-12-22T03:04:41.205Z",
@@ -560,5 +561,10 @@
       1683,
       1684
     ]
+  },
+  "boundary": {
+    "at": "2026-08-21T00:55:14.962Z",
+    "points": [],
+    "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   }
 }
