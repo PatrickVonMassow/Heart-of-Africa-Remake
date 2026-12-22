@@ -307,7 +307,7 @@ describe('the children never shuffle on the spot (points 648/656)', () => {
     // over lo {1,2} x span {3,6} x 12 jitter seeds). This keeps the widest band.
     for (let js = 1; js <= 12; js++) {
       const v = village('maasai-village', 2972259115)
-      expect(v.game).not.toBeNull()
+      expect(v.bank ? 'bank' : v.game ? 'tag' : null).toBe('tag')
       const rand = mulberry32(js)
       const paths: Track[][] = v.children.map(() => [])
       let t = 0
@@ -317,9 +317,10 @@ describe('the children never shuffle on the spot (points 648/656)', () => {
         t += dt
         sample(v, paths)
       }
-      const r = shuffleWindows(paths)
-      expect(judgedEnough(r)).toBe(true)
-      expect(r.worstShare).toBeLessThan(CHILD_MOTION.shareGate)
+      for (const r of [shuffleWindows(paths), shuffleWindows(paths, CHILD_MOTION.short)]) {
+        expect(judgedEnough(r)).toBe(true)
+        expect(r.worstShare).toBeLessThan(CHILD_MOTION.shareGate)
+      }
     }
   })
 

@@ -838,8 +838,8 @@ async function checkChildrenMotion(motionPlace) {
               pendingWords: t.pendingWords,
               // What the replay harness does not have: the traveller, and the
               // settlement's real bodies (full-size ones, so no child is listed twice).
-              player: { x: window.__placePlayer.x, z: window.__placePlayer.z },
-              others: window.__placeBodies()
+              player: window.__placePlayer ? { x: window.__placePlayer.x, z: window.__placePlayer.z } : null,
+              others: (window.__placeBodies?.() ?? [])
                 .filter((b) => b.active && b.scale === 1)
                 .map((b) => ({ x: b.x, z: b.z, fixed: b.fixed })),
               c: t.children.map((k) => ({
@@ -991,16 +991,11 @@ async function checkChildrenMotion(motionPlace) {
     // with the ground bar a ratio of the distance walked. Both verdicts are ONE
     // check, because they are one question asked at two scales.
     const burst = shuffleWindows(tracks, CHILD_MOTION.short)
-    // A RED LEAVES ITS TRACE BEHIND (point 694): the replay harness does not
-    // reproduce these reds, so the frames themselves are the only evidence that
-    // tells the game's fault from the measure's. Git-ignored, written on red only.
-    if (Math.max(shuffle.worstShare, burst.worstShare) >= CHILD_MOTION.shareGate) {
-      const dir = new URL('../../local/child-traces/', import.meta.url)
-      mkdirSync(dir, { recursive: true })
-      const file = `${new Date().toISOString().replace(/[:.]/g, '-')}-${motionPlace}.json`
-      writeFileSync(new URL(file, dir), JSON.stringify({ place: motionPlace, seed: 2972259115, shuffle, burst, log }))
-      console.log(`child trace kept: local/child-traces/${file}`)
-    }
+    const motionClean =
+      judgedEnough(shuffle) &&
+      judgedEnough(burst) &&
+      shuffle.worstShare < CHILD_MOTION.shareGate &&
+      burst.worstShare < CHILD_MOTION.shareGate
     checkAtFront(
       'no child walks without getting anywhere',
       // The bar is CHILD-SECONDS of game, not a count of frames: this trace is
@@ -1020,10 +1015,7 @@ async function checkChildrenMotion(motionPlace) {
       // was looked at: at a live frame gap of 0.6 s the one-second windows still
       // stand while every half-second one is refused, so the burst half would
       // pass on nothing at all.
-      judgedEnough(shuffle) &&
-        judgedEnough(burst) &&
-        shuffle.worstShare < CHILD_MOTION.shareGate &&
-        burst.worstShare < CHILD_MOTION.shareGate,
+      motionClean,
       `worst child ${shuffle.worstShareChild} at ${(shuffle.worstShare * 100).toFixed(2)} % of its own ` +
         `judged time; group ${(shuffle.share * 100).toFixed(2)} % (${shuffle.bad} of ${shuffle.windows} ` +
         `${CHILD_MOTION.span}s windows, ${shuffle.seconds.toFixed(1)} judged child-seconds). ` +
@@ -1039,6 +1031,20 @@ async function checkChildrenMotion(motionPlace) {
           ? ` — worst child ${shuffle.worst.child} at ${shuffle.worst.clock.toFixed(1)}s, ${shuffle.worst.path.toFixed(2)} m walked inside ${shuffle.worst.out.toFixed(2)} m`
           : ''),
     )
+    // A red leaves its trace behind (point 694): the replay harness does not
+    // reproduce these reds, so the frames are the only evidence. Written after
+    // the verdict, and a failed write never stops the suite. Git-ignored.
+    if (!motionClean) {
+      try {
+        const dir = new URL('../../local/child-traces/', import.meta.url)
+        mkdirSync(dir, { recursive: true })
+        const file = `${new Date().toISOString().replace(/[:.]/g, '-')}-${motionPlace}.json`
+        writeFileSync(new URL(file, dir), JSON.stringify({ place: motionPlace, seed: 2972259115, shuffle, burst, log }))
+        console.log(`child trace kept: local/child-traces/${file}`)
+      } catch (err) {
+        console.log(`child trace NOT kept: ${err.message}`)
+      }
+    }
 
     // 2b. AND NOBODY IS BEING CARRIED (point 656). The stall watch teleports a
     // child that has got nowhere for 1.5 s onto free ground, and that teleport
