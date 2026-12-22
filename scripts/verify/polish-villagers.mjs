@@ -3491,14 +3491,14 @@ if (section('adult-errands')) {
           }, [returning.who, rank, dist, CAMERA_EDGE_MARGIN])
           if (!placed) continue
           await nextFrames(2)
-          // The new view's shader pipelines are waited for HERE, before the aim:
-          // the shutter's own wait took seconds at 20 FPS while he walked on.
+          // The new view's shader pipelines are waited for HERE, under the hold
+          // and before the aim, so the shutter's own wait stays short.
           await awaitPlaceDrawn('the return shot')
           still = await page.evaluate((w) => {
             const v = window.__placeErrands().villagers[w]
             const p = window.__placePlayer
-            // The last aim is taken at where he IS: even held still he covers
-            // ground between the placement and the exposure.
+            // The last aim is taken at where he IS, not at where the placement
+            // read him: the hold begins only at the placement's end.
             p.yaw = Math.atan2(-(v.x - p.x), -(v.z - p.z))
             return {
               x: v.x, z: v.z, carry: v.carry,
@@ -3506,10 +3506,10 @@ if (section('adult-errands')) {
               gap: Math.hypot(v.x - p.x, v.z - p.z),
             }
           }, returning.who)
-          // READ AT THE SHUTTER, not off the sample above: the shutter itself
-          // waits for the scene to finish drawing, he walks on meanwhile, and a
-          // reading taken before it judged a frame with him at its edge and a
-          // neighbour in front of the lens. So the frame is written first and
+          // READ AT THE SHUTTER, not off the sample above: before the hold he
+          // walked on while the shutter waited, and a reading taken ahead of it
+          // judged a frame with him at its edge and a neighbour in front of the
+          // lens. So the frame is written first and
           // the state it was taken in is read straight after; a spoiled one is
           // shot again from the next placement, overwriting the file.
           await frame('1087-village-carrier-returns-with-water', {
@@ -3548,7 +3548,7 @@ if (section('adult-errands')) {
           await page.evaluate(() => window.__placeFreezeLife(false))
         }
         const over = lineOverlapFrom(atShutter.lens, atShutter, atShutter.others)
-        // The reading distance at the exposure too: he walks on through it.
+        // The reading distance is taken at the exposure too, not only at the aim.
         atShutter.gap = Math.hypot(atShutter.x - atShutter.lens.x, atShutter.z - atShutter.lens.z)
         // In the middle of the frame, not at its edge: the aim is taken at
         // him, so a subject that drifted off it is a lens that moved.
