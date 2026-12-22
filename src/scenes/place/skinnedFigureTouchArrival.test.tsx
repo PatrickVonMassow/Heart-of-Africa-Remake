@@ -54,7 +54,7 @@ const CONTACT_BAR = 0.005
  * the owner's frame callback, after the figure's own, its pose carried
  * through `bankFigurePose` and applied in that same frame.
  */
-async function handTrace(kind: GestureKind, elevation = -0.45) {
+async function handTrace(kind: GestureKind, { elevation = -0.45, bearing = 0.35, caughtAt = Infinity } = {}) {
   const look: FigureLook = {
     peopleId: 'swahili',
     drivers: { coldness: 0, harmattan: 0, karif: 0 },
@@ -72,8 +72,9 @@ async function handTrace(kind: GestureKind, elevation = -0.45) {
     const gesture = useRef<GestureState>(restGesture())
     useFrame((_, dt) => {
       gesture.current = advanceGesture(gesture.current, dt)
-      if (frame === REST_FRAMES) gesture.current = startGesture(kind, { bearing: 0.35, elevation, duration: 4 })
-      const drawn = bankFigurePose(false, gesturePose(gesture.current), 0, cfg)
+      if (frame === REST_FRAMES) gesture.current = startGesture(kind, { bearing, elevation, duration: 4 })
+      const slump = Math.min(1, Math.max(0, (frame - caughtAt) / 30))
+      const drawn = bankFigurePose(frame >= caughtAt, gesturePose(gesture.current), 0, cfg, slump)
       const p = pose.current!
       p.left = drawn.left
       p.right = drawn.right
@@ -95,6 +96,7 @@ async function handTrace(kind: GestureKind, elevation = -0.45) {
   const trace: THREE.Vector3[] = []
   const crouch: number[] = []
   const contacts: { miss: number; turn: number; elbowSide: number }[] = []
+  const elbows: THREE.Vector3[] = []
   const at = (o: THREE.Object3D) => group.worldToLocal(o.getWorldPosition(new THREE.Vector3()))
   const feet: THREE.Vector3[][] = []
   for (frame = 0; frame < REST_FRAMES + HOLD_FRAMES; frame++) {
@@ -115,11 +117,12 @@ async function handTrace(kind: GestureKind, elevation = -0.45) {
       turn: anchor.getWorldQuaternion(new THREE.Quaternion()).normalize().angleTo(virtualHand.getWorldQuaternion(new THREE.Quaternion()).normalize()),
       elbowSide: elbow.addScaledVector(aim, -elbow.dot(aim)).x,
     })
+    elbows.push(at(bone('forearm.L')))
     trace.push(hand)
     crouch.push((group.getObjectByName('inhabitant')!.userData.walk as { crouch: number }).crouch)
   }
   await act(async () => root.unmount())
-  return { trace, crouch, contacts, feet }
+  return { trace, crouch, contacts, feet, elbows }
 }
 
 describe('a touch on the glTF body', () => {
@@ -142,6 +145,14 @@ describe('a touch on the glTF body', () => {
       expect(Math.abs(foot.x - feet[0][i].x)).toBeLessThan(0.001)
       expect(Math.abs(foot.z - feet[0][i].z)).toBeLessThan(0.001)
     }
+  }, 60_000)
+
+  it('keeps the tap elbow pole while a catch takes the arm down', async () => {
+    // Switching to the default pole on the catch swung the elbow 12.5 cm in one
+    // frame; with the tap's own pole kept it moves 7.8 cm, the body's own drop.
+    const { elbows } = await handTrace('touch', { bearing: 0.9, caughtAt: REST_FRAMES + 30 })
+    const steps = elbows.slice(1).map((e, i) => e.distanceTo(elbows[i]))
+    expect(Math.max(...steps.slice(29, 31))).toBeLessThan(0.1)
   }, 60_000)
 
   it('only a gesture that begins at its pose skips the clips\' hand-over', () => {

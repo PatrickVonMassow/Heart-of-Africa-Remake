@@ -351,6 +351,8 @@ export function SkinnedFigure({
     })),
   })), [])
   const armFrame = useRef({ n: 0, seconds: 0 })
+  // An arm that arrived as a tap keeps the tap's elbow pole until it is no longer a contact.
+  const tapPole = useRef<[boolean, boolean]>([false, false])
   const liftingArm = useRef(-1)
   const liftFrom = useRef<{ upper: THREE.Quaternion; fore: THREE.Quaternion; hand: THREE.Quaternion } | null>(null)
   const steadyingArm = useRef(-1)
@@ -482,6 +484,7 @@ export function SkinnedFigure({
       // the contacts that stand at their pose from the first frame (a touch)
       const arrives = [0, 1].map((i) => contactArm[i] && !!(i === 0 ? extras?.arrive?.left : extras?.arrive?.right))
       const arriving = arrives[0] || arrives[1]
+      for (const i of [0, 1] as const) tapPole.current[i] = contactArm[i] && (arrives[i] || tapPole.current[i])
       const standHip = (c: number) => dims.ankle + legExtent(dims, dims.flex + c)
       // THE TRUNK. On the code-built body the code writes it: the pose's lean
       // and turn at the hips, the elder's stoop at the chest. On the glTF body
@@ -879,7 +882,7 @@ export function SkinnedFigure({
           }
           const elbow = i === 0 ? extras?.elbow?.left : extras?.elbow?.right
           if (elbow) _pole.set(elbow[0], elbow[1], elbow[2]).applyQuaternion(chestQ())
-          else if (arrives[i]) {
+          else if (tapPole.current[i]) {
             // The tap keeps its elbow on the same side while the torso leans
             // into the virtual hand contact. Its pole is in the body's frame.
             _pole.set(s === 'L' ? 1 : -1, -VILLAGER_POSE.tapElbowDown, 0)
