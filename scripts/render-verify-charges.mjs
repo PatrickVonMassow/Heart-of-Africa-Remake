@@ -1101,6 +1101,46 @@ export const RED_CHARGES = [
       + 'arrival hold itself.',
   },
   {
+    point: 1119,
+    suite: 'polish-children',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match: /^the arriving runner is read from ROCK to the far side of its contact hold/i,
+    detailMatch: /^[0-5] readings; opening [\d.]+, .* ended true/i,
+    why:
+      'Measured on main 6c2d65876, 21.12.2026 (log 17-19-52-701): 4 readings, "ended true", so the '
+      + 'red predates the bank-crossing change. The same section read 2 readings at 96519c927 on '
+      + '22.12.2026 (log 01-23-11-189). The hold runs its full length and the check samples it too '
+      + 'rarely; machine state unreadable both times. Point 1119 owns the frame budget.',
+  },
+  {
+    point: 1119,
+    suite: 'polish-children',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match: /^the arriving runner was photographed naming ROCK with its hand on the far stone/i,
+    detailMatch: /^no arrival contact frame was captured/i,
+    why:
+      'Follows the sparse reading above: at 96519c927, 22.12.2026 (log 01-23-11-189), the hold was '
+      + 'over after 2 readings, before the shutter. Never measured on main, where 4 readings '
+      + 'sufficed for the frame. The charge dies with 1119.',
+  },
+  {
+    point: 1119,
+    suite: 'polish-children',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match: /^the 1106 frame has nothing between the camera and the arriving runner`s hand/i,
+    detailMatch: /contact hold had ended/i,
+    why:
+      'Same run and cause as the missing frame above (22.12.2026, log 01-23-11-189): the stand was '
+      + 'refused because the hold had ended, not because a body stood in the way — an occluded '
+      + 'hand stays an uncharged red. The charge dies with 1119.',
+  },
+  {
     point: 200,
     suite: 'polish-speech',
     kind: 'check',
