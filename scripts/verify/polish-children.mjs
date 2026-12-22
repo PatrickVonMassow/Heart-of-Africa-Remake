@@ -834,8 +834,8 @@ async function checkChildrenMotion(motionPlace) {
                   .filter((b) => b.active && b.scale === 1)
                   .map((b) => ({ x: b.x, z: b.z, fixed: b.fixed })),
               }
-            } catch (err) {
-              return { player: null, others: [], surroundingsError: err instanceof Error ? err.message : 'not an Error' }
+            } catch {
+              return { player: null, others: [], surroundingsFailed: true }
             }
           }
           const tick = () => {
