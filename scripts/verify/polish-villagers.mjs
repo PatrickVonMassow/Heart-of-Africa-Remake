@@ -148,6 +148,36 @@ if (section('villager-gestures')) {
         partner ? String(partner.kind) : 'no state',
       )
       if (stood) {
+        // The pair GLANCES at a near traveller (design.md §19.10): it turns on
+        // the spot with real steps, then stays home for the glance's cooldown.
+        // A shutter inside that turn photographs a stride, not the gesture, so
+        // the frame waits until both face each other again and the feet are down.
+        const turnedAway = () =>
+          page.evaluate(() => {
+            const yaws = window.__placeTalkerYaws()
+            return Math.max(...window.__placeTalkers.map((t, k) => Math.abs(Math.atan2(Math.sin(yaws[k] - t.yaw), Math.cos(yaws[k] - t.yaw)))))
+          })
+        const before = await turnedAway()
+        await page
+          .waitForFunction(
+            () => {
+              const yaws = window.__placeTalkerYaws()
+              const home = window.__placeTalkers.every((t, k) => Math.abs(Math.atan2(Math.sin(yaws[k] - t.yaw), Math.cos(yaws[k] - t.yaw))) < 1e-3)
+              window.__pairHomeFrames = home ? (window.__pairHomeFrames ?? 0) + 1 : 0
+              return window.__pairHomeFrames >= 12
+            },
+            null,
+            { timeout: 60000 },
+          )
+          .catch(() => {})
+        await page.evaluate(() => delete window.__pairHomeFrames)
+        const turned = await turnedAway()
+        const held = await page.evaluate((w) => window.__placeGestures()[w].kind, who)
+        check(
+          `${kind}: the pair stands facing each other for its picture`,
+          turned < 1e-3 && held === kind,
+          `turned ${turned.toFixed(2)} rad (${before.toFixed(2)} rad before the wait), gesture ${held}`,
+        )
         await nextFrames(4)
         await frame(`479-gesture-${kind}`, {
           local: { x: stood.cx - 0.5, y: 1.15, z: stood.cz },
