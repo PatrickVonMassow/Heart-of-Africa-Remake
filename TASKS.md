@@ -288,12 +288,17 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
     branch); all five are answered in 25144f225, with lint, tsc and the jittered case green. NEXT: Sol re-reads 25144f225
     (`cross-review.mjs --since 90b8f92ea --reviewer cross`, one `--pass` per file), one browser run of `polish-children
     --section=children-motion` (the capture has never run in a browser), full unit run, landing.
+  - 22.12.2026, 07:30: Sol approved both files at 948dc3117 (recorded; branch pushed at 3431e5df9). NEXT, in the
+    point-694 worktree: `VERIFY_GL=webgpu npm test -- polish-children --section=children-motion`; one run with the
+    write temporarily forced (`if (!motionClean)`), since a green run writes no trace, read with
+    `local/read-child-trace.mjs`, then undone; full unit run; landing. The reader is already copied to main's `local/`.
 
 - [ ] 1383. Natural villager motion d: turning, point and reach, pick-up, carry, calibration sweep
   Queue position: directly after point 1343.
   Source: split from point 1343 on 19.10.2026 (owner decision under the standing split rule): its author delivered concept steps 15 and 16 only.
   Spec: docs/natural-villager-motion-concept.md steps 12, 14, 17, 18, 19 and step 20's remaining evidence; the concept's §7 kneel-clip item belongs with step 17. Calibration input: the caught-child hold (`VILLAGER_POSE.caughtSlump`) reads only faintly at the river bank's 10-14 m spectator distance.
   Carried from point 1343: concept step 16's softened knee and weight shift on the caught child (a per-leg pose on the standing legs) is built here.
+  Prep 22.12.2026: steps 12, 14, 17 and 18 have separate file sets of checks and can land as separate parts; step 17 is the largest, because it retargets new clips (`scripts/villager/`). Step 19 comes last.
   Final state: point 1316's final state 5 for walk, turn on the spot and in motion, run, dig, pick up, point, carry and reach, as the concept's steps specify them.
   Verifiable: each step's *Verified* list in the concept; penetration gate and full-ramp no-slide test green; before/after strip of walk, turn, run, dig, pick-up, point and carry; picture check in a port city and a village on both backends, judged by looking; cross-vendor code review record.
   Bundle: Dorfleben.
