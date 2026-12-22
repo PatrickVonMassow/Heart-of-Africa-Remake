@@ -138,7 +138,7 @@ export interface FigurePose {
     bearing: number
     elevation: number
     sweep: number
-    /** A named spot in the figure's frame, in metres above its footing. */
+    /** A named spot in world coordinates, in metres. */
     target?: readonly [number, number, number]
   }
   /** Each clavicle's protraction and elevation (rad; absent: none) — the glTF
@@ -270,7 +270,7 @@ export interface GestureAim {
   phase?: number
   /** The arm the aim was solved for (see `GestureState.side`). */
   side?: ArmSide
-  /** A point's target in the figure's frame, in metres above its footing. */
+  /** A point's target in world coordinates, in metres. */
   target?: readonly [number, number, number]
 }
 

@@ -715,7 +715,11 @@ export function SkinnedFigure({
         const g = gaze.current
         const reaching = [0, 1].filter((i) => contactArm[i] && virtualHands.current[i])
         const wanted = extras?.gaze
-        if (wanted) {
+        if (point?.target) {
+          const a = gazeAngles(body.worldToLocal(_gazeAt.fromArray(point.target)).sub(loc(b.head, _t)))
+          g.wantYaw = a.yaw
+          g.wantPitch = a.pitch
+        } else if (wanted) {
           // the pose names what the head looks at (the quarry, the ground ahead)
           g.wantYaw = wanted.yaw
           g.wantPitch = wanted.pitch
@@ -864,12 +868,9 @@ export function SkinnedFigure({
           const a = loc(fore, _e).distanceTo(loc(up, _s))
           const reach = reachOf(s)
           let { bearing, elevation } = point
-          if (point.target && outer.current) {
-            // The named spot is in metres relative to the figure's footing.
-            // Take its ray from the shoulder the final torso actually drew.
-            _t.fromArray(point.target).applyQuaternion(outer.current.getWorldQuaternion(_q))
-            _t.add(outer.current.getWorldPosition(_toward))
-            const aim = gazeAngles(body.worldToLocal(_t).sub(_s))
+          if (point.target) {
+            // Take the ray from the shoulder the final torso actually drew.
+            const aim = gazeAngles(body.worldToLocal(_t.fromArray(point.target)).sub(_s))
             bearing = aim.yaw
             elevation = aim.pitch
           }
