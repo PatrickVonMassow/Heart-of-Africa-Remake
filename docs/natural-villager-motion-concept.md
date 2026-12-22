@@ -460,7 +460,7 @@ b, all of c, any re-cut after step 5 — the full-ramp test is the gate.
   the quarry's surface; hand readback kept); the drawn hand actually touching the
   quarry at the 0.45 m catch ring is point 1340's acceptance, not 1343's.
 - *Carried (point 1343):* step 16's softened knee and weight shift is not built
-  (it needs a per-leg pose on the standing legs); it moves to point 1383 with the
+  (it needs a per-leg pose on the standing legs); it moves to point 1688 with the
   `caughtSlump` calibration, and §4's asymmetry decision stands until then.
 - `OPEN:` per-foot terrain height (backlog) if a slope defect is measured in a village
   picture during sub-point c.
