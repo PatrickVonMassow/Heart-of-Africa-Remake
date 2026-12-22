@@ -137,6 +137,15 @@ export interface AsyncPipelineHandle {
   runSynchronously<T>(fn: () => T): T
 }
 
+/** three.js names every material of its PMREM generator `PMREM_<type>`. It
+ *  filters `scene.environment` ONCE, in renders with no later frame: a draw
+ *  skipped there leaves the sky's fill light missing until the sun next moves
+ *  (point 1693). Like the panorama shot, these compile synchronously. */
+function isEnvironmentFilter(renderObject: unknown): boolean {
+  const name = (renderObject as { material?: { name?: string } } | null)?.material?.name
+  return typeof name === 'string' && name.startsWith('PMREM_')
+}
+
 const MARK = Symbol.for('hoa.asyncPipelines')
 
 type Marked = PipelineBackend & { [MARK]?: AsyncPipelineHandle }
@@ -256,6 +265,11 @@ export function enableAsyncPipelineCompile(
       // A ONE-SHOT render (the panorama capture) has no later frame to finish
       // in: hand the backend the null it reads as "compile now".
       original.call(this, renderObject, null)
+      return
+    }
+    if (isEnvironmentFilter(renderObject)) {
+      // Inside the scope the WebGL 2 first-use release is not queued either.
+      handle.runSynchronously(() => original.call(this, renderObject, null))
       return
     }
     const sink: unknown[] = []
