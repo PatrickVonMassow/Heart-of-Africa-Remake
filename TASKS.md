@@ -2461,6 +2461,7 @@ put it is the mistake this line exists to stop.
     rather than charged: if it recurs, the question is whether the bar should be
     `>= 10` — or whether an adult standing exactly at the children's earshot is the
     real finding.
+  Also (covering runs of the villager suite at 67e135a4b, 22.12.2026): `the order at the stand can be photographed` red on WebGL 2 with no order in 10800 frames, and `the filmed errand adult walks on between moving-capture frames 2 and 3` red on WebGPU, the second time after 16.12.2026. Both are intermittent and charged here; one green run does not strike them.
 
 - [ ] 1292. The pounding check counts two strikes against three heard thuds on WebGL 2
   Measured 04.10.2026 on the covering WebGL 2 run of `polish-villagers` after point 1121
