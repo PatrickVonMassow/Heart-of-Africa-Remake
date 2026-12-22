@@ -251,15 +251,6 @@ export const RED_CHARGES = [
     why: 'Same crashed WebGPU polish-children --section=tag-catch run on feat/680-place-life-dump a17e2f8e1, 09.11.2026 06:38; the catch beat of the same tag-catch section 1493 owns, unfixed since. The charge dies with it.',
   },
   {
-    point: 698,
-    suite: 'polish-children',
-    kind: 'check',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    match: /the charge starts with every catcher back in one line before its rock/i,
-    why: 'WebGPU polish-children --section=children-bank-game on feat/1164 7ba7344cc (rock material only), 19.11.2026 (log 15-11-36-540); the same section on main bb81bc0a9 ran green (15-47-17-013). Owned by no point until filed as 1553. The charge dies with it.',
-  },
-  {
     point: 1236,
     suite: 'enrichments',
     kind: 'check',
@@ -1110,6 +1101,58 @@ export const RED_CHARGES = [
       + 'arrival hold itself.',
   },
   {
+    point: 1119,
+    suite: 'polish-children',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match: /^the arriving runner is read from ROCK to the far side of its contact hold/i,
+    detailMatch: /^[0-5] readings; opening [\d.]+, .* ended true/i,
+    why:
+      'Measured on main 6c2d65876, 21.12.2026 (log 17-19-52-701): 4 readings, "ended true", so the '
+      + 'red predates the bank-crossing change. The same section read 2 readings at 96519c927 on '
+      + '22.12.2026 (log 01-23-11-189). The hold runs its full length and the check samples it too '
+      + 'rarely; machine state unreadable both times. Point 1119 owns the frame budget.',
+  },
+  {
+    point: 1119,
+    suite: 'polish-children',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match: /^the arriving runner was photographed naming ROCK with its hand on the far stone/i,
+    detailMatch: /^no arrival contact frame was captured/i,
+    why:
+      'Follows the sparse reading above: at 96519c927, 22.12.2026 (log 01-23-11-189), the hold was '
+      + 'over after 2 readings, before the shutter. Never measured on main, where 4 readings '
+      + 'sufficed for the frame. The charge dies with 1119.',
+  },
+  {
+    point: 1119,
+    suite: 'polish-children',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match: /^the 1106 frame has nothing between the camera and the arriving runner`s hand/i,
+    detailMatch: /contact hold had ended/i,
+    why:
+      'Same run and cause as the missing frame above (22.12.2026, log 01-23-11-189): the stand was '
+      + 'refused because the hold had ended, not because a body stood in the way — an occluded '
+      + 'hand stays an uncharged red. The charge dies with 1119.',
+  },
+  {
+    point: 1119,
+    suite: 'polish-children',
+    backend: 'webgl',
+    kind: 'check',
+    match: /^the 1106 frame has nothing between the camera and the arriving runner`s hand/i,
+    detailMatch: /^1 occluded stand\(s\) refused: stand 0: at the shutter, the contact hold had ended;/i,
+    why:
+      'Measured at a05cc2ce6, 22.12.2026 (log 02-16-07-650): 2 readings, 8.9 s of the hold left at '
+      + 'the last one, over at the shutter. The wait before the shutter outlasts the hold; the hold '
+      + 'itself runs its full length by code reading. Not measured on main. Dies with 1119.',
+  },
+  {
     point: 200,
     suite: 'polish-speech',
     kind: 'check',
@@ -1152,88 +1195,6 @@ export const RED_CHARGES = [
       'MISSED ITS SUBJECT, and a future failure of the same frame for another reason stays a real ' +
       'red. The charge dies with point 521, which replaces the stopwatch with a wait on the ' +
       'camera actually arriving.',
-  },
-  {
-    point: 698,
-    suite: 'polish-children',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    kind: 'check',
-    match: /^the children walk PAST the traveller/i,
-    // DETAIL-SCOPED 30.08.2026 (cross-vendor review, do-not-merge
-    // finding 4): the name alone charged EVERY future failure of this check,
-    // including one caused by a round that no longer plays at all — which is the
-    // opposite of what 698 owns. 698's claim is DENSITY: the round runs, and the
-    // crossing merely does not fall inside the window. So the detail must show the
-    // round opening runs at all; a window that never reached the `run` phase is a
-    // different defect and stays a real red.
-    // A POSITIVE COUNT, not merely the word (cross-vendor review,
-    // round 2): `run×0` satisfied `run×` and would have charged away exactly
-    // the broken round this narrowing exists to keep red.
-    detailMatch: /crossed his line;[\s\S]*phases \[[^\]]*run×[1-9]/i,
-    // AND IT READS THE FRONT OF THE MEASUREMENT, WHICH THIS ENTRY DECLARES
-    // (cross-vendor review, three refusals over the truncation
-    // finding). The crossing line is 223 characters, so EVERY record of it is
-    // cut at 200 — and a cut measurement may answer only an entry that says in
-    // its own voice that its signature reads the front and the missing tail
-    // cannot matter. This one does: it needs the crossing sentence and the phase
-    // list with a positive `run×`, both of which stand at character 178 of the
-    // kept text, 22 characters clear of the bound. What the bound removes is the
-    // ` over 45s played, 3 tagged` epilogue, which the signature never reads and
-    // which cannot turn a running round into a broken one. The declaration is
-    // reviewed with the entry, and it is the only thing that keeps this measured
-    // charge alive without letting the reader guess the author's intent out of
-    // the pattern text.
-    detailReadsPrefix: true,
-    why:
-      'THE USER DECIDED THIS ONE BY NAME. Measured 17.08.2026 on this same branch and filed as '
-      + 'point 698, whose first line records the ruling: land the bank round as it stands and '
-      + 'calibrate the crossing density there. Counted only while the round is RUNNING — which is '
-      + 'what the check now does — three of four measured cases show no crossing at all inside a '
-      + '200 s window, and the first crossing needs 251 s / 81 s / 447 s / 228 s of game time over '
-      + '600 s. The polish window is 45 s, so a red here is the DENSITY 698 owns, not a broken '
-      + 'round: the same suite passed the same check whole on the retry of the 29.08.2026 LARGE '
-      + 'run (200 checks, 0 fail), and the mechanic itself — the runs, the tags, the body '
-      + 'separation, the stranger berth — passes in the same section. '
-      + 'Scoped to suite, backend, level and kind like its neighbours: the charge dies with point '
-      + '698, and on a CORE adapter this check was never measured and stays a real red. '
-      + 'AND IT READS THE FRONT OF A MEASUREMENT THE RECORD CUT (detailReadsPrefix): the crossing '
-      + 'line is 223 characters, so every record of it is cut at the 200-character bound. The '
-      + 'signature needs the crossing sentence and a positive `run×` in the phase list, and both '
-      + 'stand 22 characters clear of that bound; what the bound removes is the '
-      + '" over 45s played, 3 tagged" epilogue, which the signature never reads and which cannot '
-      + 'turn a running round into a broken one.',
-  },
-  {
-    point: 698,
-    suite: 'polish-children',
-    backend: 'webgl',
-    kind: 'check',
-    match: /^the children walk PAST the traveller/i,
-    // The same detail constraint as the WebGPU half, for the same reason: 698
-    // owns the DENSITY, and a window that never reached the `run` phase is a
-    // different defect that stays a real red.
-    detailMatch: /crossed his line;[\s\S]*phases \[[^\]]*run×[1-9]/i,
-    // Reads the front, for the reason the WebGPU entry above sets out at length:
-    // the same 223-character measurement, the same signature, the same 22
-    // characters of clearance before the bound.
-    detailReadsPrefix: true,
-    why:
-      'THE WebGL 2 HALF OF POINT 698, measured 30.08.2026 and entered because the WebGPU entry '
-      + 'above is scoped to that lane and its compatibility level, so it deliberately excuses '
-      + 'nothing here. The LARGE run on feat/686-five-word-lexicon-game read "0 of 4 crossed his '
-      + 'line" over 45 s played with phases [run×39 part×161 roam×695] — the round OPENED 39 runs, '
-      + 'so it plays and the crossing merely did not fall inside the window, which is exactly the '
-      + 'density 698 owns and not a broken round. The retry of the same suite passed whole (200 '
-      + 'checks, 0 fail), as it did on 29.08.2026. '
-      + 'Which lane drew the frame does not reach this check: the children are simulated in plain '
-      + 'JavaScript and the check reads their positions, not their pixels — the WebGPU half was '
-      + 'measured first only because that is the lane it first reddened on. The charge dies with '
-      + 'point 698. '
-      + 'AND IT READS THE FRONT OF A MEASUREMENT THE RECORD CUT (detailReadsPrefix), for the '
-      + 'reason the WebGPU half sets out: the same 223-character crossing line, cut at the '
-      + '200-character bound, with the crossing count and the positive `run×` standing clear of '
-      + 'it and only the trailing epilogue removed.',
   },
   {
     point: 1012,

@@ -1573,9 +1573,6 @@ describe('evaluate — a red is not closed by the runs that FOLLOWED it (point 6
       }
     })
 
-    // AND THE DECLARATION IS LOAD-BEARING, not decoration: it is the one thing
-    // that keeps the point-698 crossing charge alive, whose measurement runs
-    // past the bound in every real record.
     it('charges a cut record for an entry that declared it reads the front', () => {
       expect(chargeFor(cutRed, scoped(/^one\.json, two\.json,/, true))?.point).toBe(927)
       // A BROAD entry is unaffected — it never claimed to read a measurement,
@@ -1589,12 +1586,7 @@ describe('evaluate — a red is not closed by the runs that FOLLOWED it (point 6
       expect(chargeFor(cutRed, scoped(/^one\.json, two\.json,/))).toBeNull()
     })
 
-    // THE REAL ENTRY, NOT AN ANALOGUE (cross-vendor review, 8f3f23d,
-    // which asked for it): the point-698 crossing red is 223 characters long, so
-    // every record of it IS cut — and it charges through the shipped ledger,
-    // because its signature stops far short of the bound. This is the case that
-    // would break first if the refusal were ever widened.
-    it('charges the real point-698 crossing red, whose own record the bound cuts', () => {
+    it('keeps the historical bank crossing red visible after its charge expires', () => {
       const measured =
         'from one side of him to the other — 0 of 4 crossed his line; along the lane (0 = his line) ' +
         '[-11..25@1, -10..22@1, -24..0@1, -11..14@1] m, walked [67, 67, 67, 68] m, phases ' +
@@ -1607,7 +1599,7 @@ describe('evaluate — a red is not closed by the runs that FOLLOWED it (point 6
       )
       expect(crossing.detailCut).toBe(true)
       expect(crossing.detail).toHaveLength(200)
-      expect(crossing.point).toBe(698)
+      expect(crossing.point).toBeNull()
     })
 
     // THE CONTROL that makes the mark itself load-bearing: the same end-reaching
@@ -2981,9 +2973,7 @@ describe('the shipped charge ledger', () => {
   // (cross-vendor review, 30.08.2026). A shape check alone would
   // let any narrow entry take `detailReadsPrefix` and read a cut measurement
   // with this file still green — which is the one thing the declaration exists
-  // to make deliberate. The two point-698 crossing entries are the whole list
-  // today, and a third one has to be argued for HERE, in this test, before it
-  // can charge anything.
+  // to make deliberate. Each eligible entry supplies its own measurement below.
   // THE ARGUMENT FOR THE FOURTH READER, 21.09.2026 — point 1068 on WEBGPU. It
   // reads a cut measurement for the same reason its WebGL 2 sibling does and no
   // other: the run record cuts the detail at 200 characters, and the cut falls
@@ -3004,14 +2994,6 @@ describe('the shipped charge ledger', () => {
     // than the bound, so the cut is genuine. A shared sample would only prove
     // that one entry reads a prefix and would say nothing about the others.
     const measuredFor = {
-      '698/polish-children/webgpu':
-        'from one side of him to the other — 0 of 4 crossed his line; along the lane (0 = his line) ' +
-        '[-11..25@1, -10..22@1, -24..0@1, -11..14@1] m, walked [67, 67, 67, 68] m, phases ' +
-        '[run×16 part×72 roam×307] over 45s played, 3 tagged',
-      '698/polish-children/webgl':
-        'from one side of him to the other — 0 of 4 crossed his line; along the lane (0 = his line) ' +
-        '[-11..25@1, -10..22@1, -24..0@1, -11..14@1] m, walked [67, 67, 67, 68] m, phases ' +
-        '[run×16 part×72 roam×307] over 45s played, 3 tagged',
       // A CONSTRUCTED SAMPLE, not historical text: the numbers are the
       // 07.09.2026 WebGL 2 measurement, the `at maasai-village: ` prefix is the
       // shape the check prints since 23.11.2026, which no recorded red of this
@@ -3649,7 +3631,7 @@ describe('the shipped charge ledger', () => {
         { suite: 'settings', backend: 'webgl' },
       ),
     ]
-    expect(records.map((record) => record.point)).toEqual([927, 698, null])
+    expect(records.map((record) => record.point)).toEqual([927, null, null])
     expect(records.map((record) => record.section)).toEqual([
       'bug-report-archive',
       'children-bank-game',
@@ -3937,19 +3919,9 @@ describe('the shipped charge ledger', () => {
     expect(chargeFor(withDetail('no console errors', `TypeError: x is not a function ${sentence}`), scoped)).toBeNull()
   })
 
-  it('charges the crossing to 698 only while the round actually opens runs', () => {
+  it('keeps a bank charge out of line visible as a red', () => {
     const scoped = { suite: 'polish-children', backend: 'webgpu', kind: 'check', featureLevel: 'compatibility' }
-    const density =
-      'from one side of him to the other — 0 of 4 crossed his line; along the lane (0 = his line) ' +
-      '[-11..25@1, -10..22@1, -24..0@1, -11..14@1] m, walked [67, 67, 67, 68] m, phases ' +
-      '[run×16 part×72 roam×307] over 45s played, 3 tagged'
-    const withDetail = (name, detail) => ({ ...red(name), detail })
-    expect(chargeFor(withDetail('the children walk PAST the traveller', density), scoped).point).toBe(698)
-    // A WINDOW THAT NEVER REACHED THE RUN PHASE IS A BROKEN ROUND, NOT THE
-    // DENSITY 698 owns — point 698's claim is that the round runs and the
-    // crossing merely falls outside the window.
-    const noRun = density.replace('[run×16 part×72 roam×307]', '[part×72 roam×323]')
-    expect(chargeFor(withDetail('the children walk PAST the traveller', noRun), scoped)).toBeNull()
+    expect(chargeFor(red('the charge starts with every catcher back in one line before its rock'), scoped)).toBeNull()
   })
 
   it('charges each new cascade signature without taking its neighbouring form', () => {

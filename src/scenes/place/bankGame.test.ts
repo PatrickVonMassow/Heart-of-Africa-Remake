@@ -2185,6 +2185,25 @@ describe('catchers regroup together and share the tap', () => {
   })
 })
 
+it.each([-1, 1])('steers away from a catcher on side %i of the running line', (side) => {
+  const rand = mulberry32(7)
+  const s = createBankGame([{ x: 0, z: 0 }, { x: 2, z: side * 4 }], rand, CFG)
+  s.phase = 'run'
+  s.phaseFor = CFG.runSeconds
+  s.from = 'upstream'
+  s.direction = 'DOWNSTREAM'
+  const [runner, catcher] = s.children
+  runner.role = 'runner'
+  runner.lane = 0
+  runner.heading = Math.PI / 2
+  runner.facing = runner.heading
+  catcher.role = 'catcher'
+
+  stepBankGame(s, 1 / 60, CFG, STAGE, openWorld(), rand)
+
+  expect(runner.z * side).toBeLessThan(0)
+})
+
 describe('the tapper walks back into the catcher line before the charge', () => {
   function readyGroup(catcherCount: number, cfg: BankConfig) {
     const rand = mulberry32(1109)

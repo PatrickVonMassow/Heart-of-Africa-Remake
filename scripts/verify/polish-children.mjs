@@ -1816,17 +1816,13 @@ if (section('children-bank-game')) {
             `(budget ${RUN_WAIT_PLAYED_S}s, phase ${runPhase})`,
     )
     if (planted && running) {
-      // The window is an interval of the GAME's own clock, never a frame count:
-      // a headless frame buys wildly different amounts of game per machine, and
-      // this one has to span a run, the regroup walk and the next run.
-      //
-      // 120 SECONDS OF IT, which is the length at which the crossing below stops
-      // being a coin toss. Measured in the fast-layer replay over the seven river
-      // layouts, opening on a cycle's first run as this wait now does: of 75
-      // windows NONE was without a crossing at 120 s, against one at 90 s and six
-      // of 84 at the 45 s this used to take. The cost is spectator time only —
-      // the round is the shipped one and every check below reads the longer trace.
+      // Observe movement and body clearance across the run and its aftermath.
+      // The crossing has its own shorter deadline on the same game clock.
       const LANE_WINDOW_S = 120
+      const { crossingWaitSeconds, runSeconds } = await page.evaluate(() => {
+        const bank = window.__balance.villageLife.bankGame
+        return { crossingWaitSeconds: bank.crossingWaitSeconds, runSeconds: bank.runSeconds }
+      })
       // What counts as "went nowhere" over that window. A child that walked less
       // than half a metre over the whole window of play did not walk; anything
       // above it is a slow child, which is a different complaint and not this
@@ -1862,6 +1858,8 @@ if (section('children-bank-game')) {
             clock: t.clock,
             playedClock: t.playedClock,
             phase: t.phase,
+            run: t.runs,
+            runRemaining: t.chaserFor,
             tags: t.tags,
             px: p.x,
             pz: p.z,
@@ -1957,12 +1955,18 @@ if (section('children-bank-game')) {
       // WALKED AROUND, not merely near: a child counts as having passed him when
       // it goes from one side of him to the other along the lane's own axis, with
       // a metre of hysteresis so a figure jittering beside him is never counted.
+      // The budget is game time from the first MOVING run sample: the staged tap
+      // hold (9 s here, 1.5 s shipped) runs with `runRemaining` pinned at
+      // `runSeconds`, and charging it would make this stricter than the target.
+      const runStart = lane.find((s) => s.phase === 'run' && s.runRemaining < runSeconds)
       let crossers = 0
+      let firstCrossing = Infinity
       let minGap = Infinity
       let closestAt = null
       const reach = []
       for (let k = 0; k < kids; k++) {
         let side = 0
+        let run = null
         let swapped = false
         let lo = Infinity
         let hi = -Infinity
@@ -1987,13 +1991,20 @@ if (section('children-bank-game')) {
           // proves nothing of the sort. So the side-swap is accumulated inside
           // the run phase only, and the side is forgotten on leaving it, which
           // also stops two separate runs being welded into one crossing.
-          if (s.phase !== 'run') {
+          if (s.phase !== 'run' || s.runRemaining >= runSeconds) {
             side = 0
             continue
           }
+          if (run !== s.run) {
+            run = s.run
+            side = 0
+          }
           if (along > 1 || along < -1) {
             const now = along > 0 ? 1 : -1
-            if (side !== 0 && now !== side) swapped = true
+            if (side !== 0 && now !== side) {
+              swapped = true
+              firstCrossing = Math.min(firstCrossing, s.playedClock - runStart.playedClock)
+            }
             side = now
           }
         }
@@ -2010,8 +2021,9 @@ if (section('children-bank-game')) {
       for (const s of lane) phaseCount.set(s.phase, (phaseCount.get(s.phase) ?? 0) + 1)
       check(
         'the children walk PAST the traveller — from one side of him to the other',
-        crossers >= 1,
-        `${crossers} of ${kids} crossed his line; along the lane (0 = his line) ` +
+        firstCrossing <= crossingWaitSeconds,
+        `${crossers} of ${kids} crossed his line, first at ${firstCrossing.toFixed(2)}s (budget ${crossingWaitSeconds}s); ` +
+          `along the lane (0 = his line) ` +
           `[${reach.join(', ')}] m, walked [${walked.map((m) => m.toFixed(0)).join(', ')}] m, phases ` +
           `[${[...phaseCount].map(([p, n]) => `${p}×${n}`).join(' ')}] over ${played.toFixed(0)}s played, ` +
           `${tail.tags - head.tags} tagged`,
