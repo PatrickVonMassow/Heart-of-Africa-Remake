@@ -88,6 +88,52 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
+- [ ] 1383. Natural villager motion d: point and reach
+  Queue position: directly after point 1343.
+  Source: split from point 1343 on 19.10.2026 (owner decision under the standing split rule).
+  Amended 22.12.2026: this point now delivers concept step 14 only; steps 12, 17, 18 and 19 are points 1688-1691.
+  Spec: docs/natural-villager-motion-concept.md step 14.
+  Final state: a pointing villager looks first and raises the arm 0.15 s later, with a near-straight forearm, the point hand shape, a protracted clavicle and a quarter turn of the chest toward the target; line and arm hold when the target crosses the body; a reaching hand is solved after the final torso with a stable elbow, a step is requested where the target is out of range, and planted feet stay undisturbed.
+  Verifiable: step 14's *Verified* list; before/after strip of the point; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
+  Bundle: Dorfleben.
+  Criticality: high - every pointing or reaching villager, both backends.
+
+- [ ] 1688. Natural villager motion e: turning, and the caught child's softened knee
+  Queue position: directly after point 1383.
+  Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
+  Spec: docs/natural-villager-motion-concept.md step 12, and step 16's open item (one knee softened, weight shifted).
+  Final state: villagers turn on the spot in real steps and lean into curves as step 12 specifies; the caught child stands with one knee softened and the weight shifted, a per-leg pose on the standing legs that closes step 16's `// OPEN`.
+  Verifiable: step 12's *Verified* list; a Vitest that the caught child's feet do not drift; before/after strip of the turn and the caught child; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
+  Bundle: Dorfleben.
+  Criticality: high - every villager that turns, both backends.
+
+- [ ] 1689. Natural villager motion f: pick-up and the jar fill
+  Queue position: directly after point 1688.
+  Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
+  Spec: docs/natural-villager-motion-concept.md step 17, with the kneel-clip item of the concept's §7.
+  Final state: picking up and filling a jar plays as reach, grasp, lift and place with one continuous prop transform, as step 17 specifies; the kneel-clip item is built or its rejection is recorded in the concept.
+  Verifiable: step 17's *Verified* list; before/after strip of the pick-up; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
+  Bundle: Dorfleben.
+  Criticality: high - the bank errands, both backends.
+
+- [ ] 1690. Natural villager motion g: carry
+  Queue position: directly after point 1689.
+  Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
+  Spec: docs/natural-villager-motion-concept.md step 18.
+  Final state: a hand jar, a head load and a shovel each have their own carrying pose with the free arm still swinging, as step 18 specifies.
+  Verifiable: step 18's *Verified* list; before/after strip of the carry; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
+  Bundle: Dorfleben.
+  Criticality: high - split from a high point; every carrying villager, both backends.
+
+- [ ] 1691. Natural villager motion h: calibration sweep and closing evidence
+  Queue position: directly after point 1690; it needs points 1383 and 1688-1690 landed.
+  Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
+  Spec: docs/natural-villager-motion-concept.md step 19 and step 20's remaining evidence. Calibration input: the caught-child hold (`VILLAGER_POSE.caughtSlump`) reads only faintly at the river bank's 10-14 m spectator distance.
+  Final state: every magnitude of steps 2-18 sits in `balance.ts` with its unit, the animation cost is measured against the pre-step-2 baseline on both backends, the caught-child hold reads at 10-14 m, and step 20's evidence is complete.
+  Verifiable: step 19's *Verified* list; the complete before/after strip of step 20; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
+  Bundle: Dorfleben.
+  Criticality: high - split from a high point; calibration and cost of every villager, both backends.
+
 - [ ] 285. Hunt accumulation bugs and memory leaks — a repeatable Fable analysis
   (user 24.07.2026, learning from point 278: a fixed anchor drew ever more animals
   because streamed wildlife re-seeded on every return without releasing the
@@ -145,52 +191,6 @@ put it is the mistake this line exists to stop.
       Related: 1578 (render-pipeline-leak assertion on the first place visit) — check for a shared cause first.
       Source: agent finding of 09.12.2026 23:02 UTC via the findings carrier.
       Bundle: Testinfrastruktur.
-
-- [ ] 1383. Natural villager motion d: point and reach
-  Queue position: directly after point 1343.
-  Source: split from point 1343 on 19.10.2026 (owner decision under the standing split rule).
-  Amended 22.12.2026: this point now delivers concept step 14 only; steps 12, 17, 18 and 19 are points 1688-1691.
-  Spec: docs/natural-villager-motion-concept.md step 14.
-  Final state: a pointing villager looks first and raises the arm 0.15 s later, with a near-straight forearm, the point hand shape, a protracted clavicle and a quarter turn of the chest toward the target; line and arm hold when the target crosses the body; a reaching hand is solved after the final torso with a stable elbow, a step is requested where the target is out of range, and planted feet stay undisturbed.
-  Verifiable: step 14's *Verified* list; before/after strip of the point; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
-  Bundle: Dorfleben.
-  Criticality: high - every pointing or reaching villager, both backends.
-
-- [ ] 1688. Natural villager motion e: turning, and the caught child's softened knee
-  Queue position: directly after point 1383.
-  Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
-  Spec: docs/natural-villager-motion-concept.md step 12, and step 16's open item (one knee softened, weight shifted).
-  Final state: villagers turn on the spot in real steps and lean into curves as step 12 specifies; the caught child stands with one knee softened and the weight shifted, a per-leg pose on the standing legs that closes step 16's `// OPEN`.
-  Verifiable: step 12's *Verified* list; a Vitest that the caught child's feet do not drift; before/after strip of the turn and the caught child; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
-  Bundle: Dorfleben.
-  Criticality: high - every villager that turns, both backends.
-
-- [ ] 1689. Natural villager motion f: pick-up and the jar fill
-  Queue position: directly after point 1688.
-  Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
-  Spec: docs/natural-villager-motion-concept.md step 17, with the kneel-clip item of the concept's §7.
-  Final state: picking up and filling a jar plays as reach, grasp, lift and place with one continuous prop transform, as step 17 specifies; the kneel-clip item is built or its rejection is recorded in the concept.
-  Verifiable: step 17's *Verified* list; before/after strip of the pick-up; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
-  Bundle: Dorfleben.
-  Criticality: high - the bank errands, both backends.
-
-- [ ] 1690. Natural villager motion g: carry
-  Queue position: directly after point 1689.
-  Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
-  Spec: docs/natural-villager-motion-concept.md step 18.
-  Final state: a hand jar, a head load and a shovel each have their own carrying pose with the free arm still swinging, as step 18 specifies.
-  Verifiable: step 18's *Verified* list; before/after strip of the carry; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
-  Bundle: Dorfleben.
-  Criticality: medium - every carrying villager, both backends.
-
-- [ ] 1691. Natural villager motion h: calibration sweep and closing evidence
-  Queue position: directly after point 1690; it needs points 1383 and 1688-1690 landed.
-  Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
-  Spec: docs/natural-villager-motion-concept.md step 19 and step 20's remaining evidence. Calibration input: the caught-child hold (`VILLAGER_POSE.caughtSlump`) reads only faintly at the river bank's 10-14 m spectator distance.
-  Final state: every magnitude of steps 2-18 sits in `balance.ts` with its unit, the animation cost is measured against the pre-step-2 baseline on both backends, the caught-child hold reads at 10-14 m, and step 20's evidence is complete.
-  Verifiable: step 19's *Verified* list; the complete before/after strip of step 20; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
-  Bundle: Dorfleben.
-  Criticality: medium - calibration and cost of every villager, both backends.
 
 - [ ] 1397. Village walk: planted-stance and foot-slide checks red on WebGL 2 only
   Queue position: with point 1396 (Dorfleben), after the planted-soles work of point 1330.
