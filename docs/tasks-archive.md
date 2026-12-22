@@ -52309,3 +52309,14 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
   Verifiable: step 14's *Verified* list; before/after strip of the point; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
   Bundle: Dorfleben.
   Criticality: high - every pointing or reaching villager, both backends.
+
+- [x] 1693. Sky fill light missing after entering a settlement early in a session
+  Queue position: directly before point 1692, whose covering pictures it changes.
+  Source: split from point 1692 on 22.12.2026 (its darker bank pictures).
+  Finding: the full WebGPU `polish-villagers` run (`local/1383-cover-webgpu/`) shows the bank bright, the section runs that go straight to the village show it dark (`local/1692-dark-pictures/new` and `webgl`). Same picture name to compare: `1245-fishers-haul-from-boat-stand.png`.
+  Suspected cause (read in the code, NOT measured): three.js filters `scene.environment` into its PMREM once, in nested one-shot renders (`PMREMNode.updateBefore`, `PMREMGenerator`). `src/render/asyncPipelines.ts` makes every pipeline asynchronous, and a draw whose pipeline is not ready is skipped, so the first filter would stay empty until the next sun step re-bakes it (`Effects.tsx`, a new day or 0.25 degrees of latitude). A player who enters a settlement early would see the same.
+  Spec: first prove or refute it in the browser: fresh page, straight into `bambara-village`, wait until `__shaderPipelines()` is settled, picture; set `needsPMREMUpdate = true` on the scene's environment texture, picture again. If the second is brighter, compile the generator's materials (their names start with `PMREM_`) synchronously in the wrapper, including the WebGL 2 `_completeCompile` throttle, as `withSynchronousPipelineCompile` does for the panorama capture. If not, name the real cause.
+  Final state: the sky's fill light is present from the first settled frame of a fresh session, on both backends.
+  Verifiable: Vitest in `asyncPipelines.test.ts` that a `PMREM_` material compiles synchronously and other materials stay asynchronous; before/after pictures of the fresh village entry on both backends, judged by looking; `startup` suite green (the change adds synchronous compiles at start).
+  Bundle: Dorfleben.
+  Criticality: high - wrong lighting in the opening settlements, if confirmed.
