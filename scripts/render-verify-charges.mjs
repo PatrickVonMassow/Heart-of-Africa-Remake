@@ -776,6 +776,27 @@ export const RED_CHARGES = [
   {
     point: 1172,
     suite: 'polish-villagers',
+    backend: 'webgl',
+    kind: 'check',
+    match: /^the order at the stand can be photographed: a sender still there and a carrier already going/i,
+    why:
+      'Intermittent errand-cycle red: one green full run had struck it, then the full WebGL 2 run at ' +
+      '67e135a4b (22.12.2026, log 2026-12-22T20-31-30-527) read no order in 10800 frames.',
+  },
+  {
+    point: 1172,
+    suite: 'polish-villagers',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match: /^the filmed errand adult walks on between moving-capture frames 2 and 3/i,
+    why:
+      'Intermittent: red in the adult-errands section run at 67e135a4b (22.12.2026, log ' +
+      '2026-12-22T21-08-24-532) and once before it; the filmed adult stood still within 5 s.',
+  },
+  {
+    point: 1172,
+    suite: 'polish-villagers',
     backend: 'webgpu',
     featureLevel: 'compatibility',
     kind: 'check',
