@@ -2930,9 +2930,7 @@ describe('the shipped charge ledger', () => {
   })
 
   it.each([
-    ['polish-villagers', 'webgl', 1381, 'from behind the upstream rock the children’s game is in frame, the children not hidden'],
     ['polish-villager-figures', 'webgl', 1381, 'village walk: each arm swings against its own side’s leg'],
-    ['polish-villagers', 'webgpu', 1382, 'and he is still under it at the shutter, rather than having set it down'],
     ['polish-villager-figures', 'webgpu', 1382, 'figure micro-structure: walk frame B shows the same walker at the opposite stride phase'],
   ])('charges the existing %s/%s failure of point %i in its current suite', (suite, backend, point, name) => {
     const featureLevel = backend === 'webgpu' ? 'compatibility' : null
@@ -3016,6 +3014,13 @@ describe('the shipped charge ledger', () => {
         '{"samples":458,"herdReversed":0,"matesAcross":true,"parentBack":2.94,"herdGainWhileBack":1.76,' +
         '"worstRate":7,"turnedThrough":3.04,"survivorsOnBank":false,"survivors":2,"parentAlive":true,' +
         '"parentDeath":null,"calfAlive":true,"settledAfter":7.47,"deadlineBudget":32}',
+      // The real text, from local/verify-logs/2026-12-22T20-31-30-527-polish-villagers.log.
+      '1172/polish-villagers/webgl':
+        'no order in 10800 frames — phases seen: water-out:send×10722, water-out:fill×1579, dig-fir' +
+        'st:site×13158, dig-second:site×9586, dig-first:dig×2742, dig-second:invite×4698, water-bac' +
+        'k:walk×4287, water-out:wait×1080, water-out:take×724, dig-second:dig×2314, water-out:fetch' +
+        '×3052, dig-first:invite×6166; returning carrier got to 0.95 m of the stand, arrived-sample' +
+        's 766, his goal sits 0.95 m from it',
     }
     expect([...new Set(declaring.map((c) => `${c.point}/${c.suite}/${c.backend}`))].sort()).toEqual(
       Object.keys(measuredFor).sort(),
