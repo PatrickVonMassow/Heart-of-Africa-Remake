@@ -95,7 +95,7 @@ async function handTrace(kind: GestureKind, { elevation = -0.45, bearing = 0.35,
   await act(async () => root.render(<Stage />))
   const trace: THREE.Vector3[] = []
   const crouch: number[] = []
-  const contacts: { miss: number; turn: number; elbowSide: number }[] = []
+  const contacts: { miss: number; turn: number; wrist: number; elbowSide: number }[] = []
   const elbows: THREE.Vector3[] = []
   const at = (o: THREE.Object3D) => group.worldToLocal(o.getWorldPosition(new THREE.Vector3()))
   const feet: THREE.Vector3[][] = []
@@ -115,6 +115,9 @@ async function handTrace(kind: GestureKind, { elevation = -0.45, bearing = 0.35,
     contacts.push({
       miss: hand.distanceTo(at(virtualHand)),
       turn: anchor.getWorldQuaternion(new THREE.Quaternion()).normalize().angleTo(virtualHand.getWorldQuaternion(new THREE.Quaternion()).normalize()),
+      // the drawn wrist against its own forearm: straight (the bone runs up the arm)
+      wrist: new THREE.Vector3(0, -1, 0).applyQuaternion(bone('hand.L').getWorldQuaternion(new THREE.Quaternion()))
+        .angleTo(hand.clone().sub(at(bone('forearm.L')))),
       elbowSide: elbow.addScaledVector(aim, -elbow.dot(aim)).x,
     })
     elbows.push(at(bone('forearm.L')))
@@ -135,9 +138,10 @@ describe('a touch on the glTF body', () => {
     expect(Math.max(...off)).toBeLessThan(CONTACT_BAR)
     // the child's body crouches for the primitive's hand, and does so at once
     expect(crouch[0]).toBeGreaterThan(0.3)
-    for (const { miss, turn, elbowSide } of contacts) {
+    for (const { miss, turn, wrist, elbowSide } of contacts) {
       expect(miss).toBeLessThan(CONTACT_BAR)
       expect(turn).toBeLessThan(1e-5)
+      expect(wrist).toBeLessThan(1e-3)
       expect(elbowSide).toBeGreaterThan(0.005)
     }
     for (const pair of feet) for (const [i, foot] of pair.entries()) {
@@ -152,7 +156,9 @@ describe('a touch on the glTF body', () => {
     // frame; with the tap's own pole kept it moves 7.8 cm, the body's own drop.
     const { elbows } = await handTrace('touch', { bearing: 0.9, caughtAt: REST_FRAMES + 30 })
     const steps = elbows.slice(1).map((e, i) => e.distanceTo(elbows[i]))
-    expect(Math.max(...steps.slice(29, 31))).toBeLessThan(0.1)
+    // The catch and the twenty frames after it. A 21 cm elbow step later in the
+    // same blend (20 cm before the tap pole existed) is recorded in docs/backlog.md.
+    expect(Math.max(...steps.slice(29, 50))).toBeLessThan(0.1)
   }, 60_000)
 
   it('only a gesture that begins at its pose skips the clips\' hand-over', () => {

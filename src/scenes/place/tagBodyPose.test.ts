@@ -479,6 +479,26 @@ describe('the caught child on the glTF body (natural-villager-motion step 16)', 
     expect(drawn(1)?.point).toBeUndefined()
   })
 
+  it('carries an indication through the catch and into the chase without a one-frame loss', () => {
+    // The roles as `tagBody` hands them out: runner, caught for the pause, chaser.
+    const shown = gesturePose({ ...restGesture(), kind: 'indicate', t: 1.8, duration: 3, bearing: -0.5 })
+    const w = newTagBodyWeights()
+    const dt = 1 / 60
+    const pause = Math.round(CFG.caughtPauseSeconds / dt)
+    const roles = [...Array(5).fill('runner'), ...Array(pause).fill('caught'), ...Array(40).fill('chaser')] as const
+    const weights: number[] = []
+    for (const [n, role] of roles.entries()) {
+      w.slump = easeWeight(w.slump, role === 'caught', SL.settleSeconds, dt)
+      const { body } = tagFigurePose(role, shown, 1, 0.2, 0, CFG, { weights: w, aim: null, bearing: 0 })
+      weights.push(body?.point?.weight ?? 0)
+      if (n === 4 + pause) expect(body).toEqual(caughtBodyPose())
+    }
+    expect(weights[4]).toBe(1)
+    // The steepest frame of the smoothstep ease over the settling time.
+    const steepest = (1.5 * dt) / SL.settleSeconds + 1e-6
+    for (let n = 1; n < weights.length; n++) expect(Math.abs(weights[n] - weights[n - 1])).toBeLessThanOrEqual(steepest)
+  })
+
   it('fades a raised indication into the bank slump and restores the same arm on release', () => {
     const target = [-0.5, 0.8, 1] as const
     const shown = gesturePose({ ...restGesture(), kind: 'indicate', t: 1.8, duration: 3, bearing: -0.5, target })
