@@ -321,6 +321,12 @@ describe('the children never shuffle on the spot (points 648/656)', () => {
         expect(judgedEnough(r)).toBe(true)
         expect(r.worstShare).toBeLessThan(CHILD_MOTION.shareGate)
       }
+      // A rescue breaks the trace, so a snag it cut short is judged here.
+      const rescues = rescueRate(paths)
+      expect(rescues.carriedPublished).toBe(true)
+      expect(rescues.carriedMetresPerChildMinute).toBeLessThan(CHILD_MOTION.carryGate)
+      expect(rescues.perChildMinute).toBeLessThan(CHILD_MOTION.rescueGate)
+      expect(rescues.worstPerChildMinute).toBeLessThan(CHILD_MOTION.worstChildRescueGate)
     }
   })
 
