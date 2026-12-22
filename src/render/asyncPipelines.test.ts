@@ -4,9 +4,8 @@
 // which calls are diverted onto the asynchronous branch, that three.js's own
 // compileAsync is left alone, the throttled first-use release and its
 // bookkeeping.
-import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { NodeMaterial, QuadMesh, RenderPipeline, type WebGPURenderer } from 'three/webgpu'
+import { NodeMaterial, PMREMGenerator, QuadMesh, RenderPipeline, type WebGPURenderer } from 'three/webgpu'
 import {
   asyncPipelineHandle,
   enableAsyncPipelineCompile,
@@ -552,8 +551,14 @@ describe('the environment filter (PMREM) pipelines', () => {
     expect(handle.state()).toMatchObject({ started: 2 })
   })
 
-  it('matches the names three.js really gives the generator materials', () => {
-    const source = readFileSync('node_modules/three/src/renderers/common/extras/PMREMGenerator.js', 'utf8')
-    expect(source).toContain('material.name = `PMREM_${ type }`')
+  it('matches the names three.js really gives the generator materials', async () => {
+    const compiled: string[] = []
+    const renderer = {
+      compile: async (mesh: { material: { name: string } }) => {
+        compiled.push(mesh.material.name)
+      },
+    }
+    await new PMREMGenerator(renderer as unknown as WebGPURenderer).compileEquirectangularShader()
+    expect(compiled).toEqual([expect.stringMatching(/^PMREM_/)])
   })
 })
