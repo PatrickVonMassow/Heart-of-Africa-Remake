@@ -650,50 +650,65 @@ if (section('villager-canoe')) {
           // stretch. So the wait is on the round itself, not on a count of
           // rendered frames that a fast machine burns inside one tap pause, and
           // life is held on the very frame that shows it.
-          const game = await page.evaluate(() => new Promise((resolve) => {
-            const began = performance.now()
-            const trace = []
-            let frames = 0
-            const look = () => {
-              const L = window.__placeLayout
-              const t = window.__placeTag()
-              const kids = t.children ?? []
-              // The sight lines are cast only during a run: on every frame of the
-              // whole wait they would slow the page to a couple of frames a second.
-              const running = t.phase === 'run'
-              const now = {
-                downRock: window.__canoeFrameAt(L.playRocks.downstream.x, 0.5, L.playRocks.downstream.z).inFrame,
-                kidsSeen: running ? kids.filter((k) => window.__canoeSeen(k.x, 0.4, k.z)).length : null,
-                kids: kids.length,
-              }
-              const seconds = (performance.now() - began) / 1000
-              const last = trace[trace.length - 1]
-              if (!last || last.phase !== t.phase || last.seen !== now.kidsSeen) trace.push({ phase: t.phase, seen: now.kidsSeen, frame: frames, s: +seconds.toFixed(1) })
-              frames++
-              const good = running && now.downRock && now.kidsSeen >= 3
-              if (!good && seconds < 180) return void requestAnimationFrame(look)
-              if (good) window.__placeFreezeLife(true)
-              resolve({ ...now, good, trace: trace.slice(-12) })
-            }
-            requestAnimationFrame(look)
-          }))
-          check('from behind the upstream rock the children’s game is in frame, the children not hidden',
-            game.good, `${game.kidsSeen}/${game.kids} children seen, downstream rock ${game.downRock}, ${JSON.stringify(game.trace)}`)
-          // The boat's words fall at the lane's upstream end and at the landing:
-          // both beyond the CALL register's reach of this stand.
-          const apart = await page.evaluate((at) => {
-            const c = window.__placeCanoe()
-            const L = c.lane
-            const reach = window.__balance.communication.call.reach
-            const nearest = Math.min(
-              Math.hypot(at.x - L.start.x, at.z - L.start.z),
-              Math.hypot(at.x - L.berth.x, at.z - L.berth.z),
-            )
-            return { nearest, reach }
-          }, behind.at)
-          check('the boat’s spoken exchange cannot be heard there', apart.nearest > apart.reach,
-            `${apart.nearest.toFixed(1)} m to the nearest word against a ${apart.reach} m CALL reach`)
           try {
+            const game = await page.evaluate(() => new Promise((resolve, reject) => {
+              const began = performance.now()
+              const trace = []
+              let frames = 0
+              let latest = { downRock: false, kidsSeen: null, kids: 0 }
+              let next = 0
+              const settle = (done) => {
+                clearTimeout(deadline)
+                cancelAnimationFrame(next)
+                done()
+              }
+              const giveUp = () => settle(() => resolve({ ...latest, good: false, trace: trace.slice(-12) }))
+              // A clock of its own: a page that stops drawing never reaches a
+              // deadline read inside its own frames.
+              const deadline = setTimeout(giveUp, 180000)
+              const probe = () => {
+                const L = window.__placeLayout
+                const t = window.__placeTag()
+                const kids = t.children ?? []
+                // The sight lines are cast only during a run: on every frame of the
+                // whole wait they would slow the page to a couple of frames a second.
+                const running = t.phase === 'run'
+                const now = {
+                  downRock: window.__canoeFrameAt(L.playRocks.downstream.x, 0.5, L.playRocks.downstream.z).inFrame,
+                  kidsSeen: running ? kids.filter((k) => window.__canoeSeen(k.x, 0.4, k.z)).length : null,
+                  kids: kids.length,
+                }
+                const seconds = (performance.now() - began) / 1000
+                const last = trace[trace.length - 1]
+                if (!last || last.phase !== t.phase || last.seen !== now.kidsSeen) trace.push({ phase: t.phase, seen: now.kidsSeen, frame: frames, s: +seconds.toFixed(1) })
+                frames++
+                const good = running && now.downRock && now.kidsSeen >= 3
+                latest = now
+                if (!good) return void (next = requestAnimationFrame(look))
+                window.__placeFreezeLife(true)
+                settle(() => resolve({ ...now, good, trace: trace.slice(-12) }))
+              }
+              const look = () => {
+                try { probe() } catch (error) { settle(() => reject(error)) }
+              }
+              next = requestAnimationFrame(look)
+            }))
+            check('from behind the upstream rock the children’s game is in frame, the children not hidden',
+              game.good, `${game.kidsSeen}/${game.kids} children seen, downstream rock ${game.downRock}, ${JSON.stringify(game.trace)}`)
+            // The boat's words fall at the lane's upstream end and at the landing:
+            // both beyond the CALL register's reach of this stand.
+            const apart = await page.evaluate((at) => {
+              const c = window.__placeCanoe()
+              const L = c.lane
+              const reach = window.__balance.communication.call.reach
+              const nearest = Math.min(
+                Math.hypot(at.x - L.start.x, at.z - L.start.z),
+                Math.hypot(at.x - L.berth.x, at.z - L.berth.z),
+              )
+              return { nearest, reach }
+            }, behind.at)
+            check('the boat’s spoken exchange cannot be heard there', apart.nearest > apart.reach,
+              `${apart.nearest.toFixed(1)} m to the nearest word against a ${apart.reach} m CALL reach`)
             await frame('1245-village-children-from-behind-upstream-rock', {
               local: { x: behind.look.x, y: 0.5, z: behind.look.z },
               label: 'the children’s bank game on its moved stretch, seen from behind the upstream play rock looking downstream; the fishermen’s words do not carry here',
@@ -3436,99 +3451,102 @@ if (section('adult-errands')) {
       for (const [rank, dist, round] of RETURN_TRIES) {
         tries++
         if (round && !rank && dist === 5) await nextFrames(60)
-        const placed = await page.evaluate(([w, rank, dist, margin]) => {
-          const v = window.__placeErrands().villagers[w]
-          const p = window.__placePlayer
-          const r = Math.max(0.001, Math.hypot(v.x, v.z))
-          const ok = []
-          for (let i = 0; i < 12; i++) {
-            const a = (i / 12) * Math.PI * 2
-            const sx = Math.sin(a)
-            const sz = Math.cos(a)
-            const cx = v.x + sx * dist
-            const cz = v.z + sz * dist
-            // Inland of him, or — as placeCamera's second pass — well inside
-            // the settlement's own edge: back among the huts he stands near
-            // the middle, and inland alone left one or two bearings.
-            const inward = Math.hypot(cx, cz) <= r
-            if (!inward) {
-              const edge = window.__placeBoundaryRadius(Math.atan2(cz, cx))
-              if (edge == null || Math.hypot(cx, cz) > edge - margin) continue
+        try {
+          const placed = await page.evaluate(([w, rank, dist, margin]) => {
+            const v = window.__placeErrands().villagers[w]
+            const p = window.__placePlayer
+            const r = Math.max(0.001, Math.hypot(v.x, v.z))
+            const ok = []
+            for (let i = 0; i < 12; i++) {
+              const a = (i / 12) * Math.PI * 2
+              const sx = Math.sin(a)
+              const sz = Math.cos(a)
+              const cx = v.x + sx * dist
+              const cz = v.z + sz * dist
+              // Inland of him, or — as placeCamera's second pass — well inside
+              // the settlement's own edge: back among the huts he stands near
+              // the middle, and inland alone left one or two bearings.
+              const inward = Math.hypot(cx, cz) <= r
+              if (!inward) {
+                const edge = window.__placeBoundaryRadius(Math.atan2(cz, cx))
+                if (edge == null || Math.hypot(cx, cz) > edge - margin) continue
+              }
+              // |cos| to the radial: 0 is side-on.
+              ok.push({ sx, sz, inward, along: Math.abs((sx * v.x + sz * v.z) / r) })
             }
-            // |cos| to the radial: 0 is side-on.
-            ok.push({ sx, sz, inward, along: Math.abs((sx * v.x + sz * v.z) / r) })
-          }
-          ok.sort((a, b) => (b.inward - a.inward) || (a.along - b.along))
-          const c = ok[rank]
-          if (!c) return false
-          p.x = v.x + c.sx * dist
-          p.z = v.z + c.sz * dist
-          p.yaw = Math.atan2(-(v.x - p.x), -(v.z - p.z))
-          // Slightly DOWN, so the jar on his head is met from a little above
-          // and the water standing at its rim is an ellipse rather than an edge.
-          p.pitch = -0.04
-          // Held from the placement to the reading after the exposure: the waits
-          // for the scene took 36 s on WebGL 2, and he walked 14 m and set the
-          // jar down meanwhile.
-          window.__placeFreezeLife(true)
-          return true
-        }, [returning.who, rank, dist, CAMERA_EDGE_MARGIN])
-        if (!placed) continue
-        await nextFrames(2)
-        // The new view's shader pipelines are waited for HERE, before the aim:
-        // the shutter's own wait took seconds at 20 FPS while he walked on.
-        await awaitPlaceDrawn('the return shot')
-        still = await page.evaluate((w) => {
-          const v = window.__placeErrands().villagers[w]
-          const p = window.__placePlayer
-          // The last aim is taken at where he IS: even held still he covers
-          // ground between the placement and the exposure.
-          p.yaw = Math.atan2(-(v.x - p.x), -(v.z - p.z))
-          return {
-            x: v.x, z: v.z, carry: v.carry,
-            px: p.x, pz: p.z, yaw: p.yaw, pitch: p.pitch,
-            gap: Math.hypot(v.x - p.x, v.z - p.z),
-          }
-        }, returning.who)
-        // READ AT THE SHUTTER, not off the sample above: the shutter itself
-        // waits for the scene to finish drawing, he walks on meanwhile, and a
-        // reading taken before it judged a frame with him at its edge and a
-        // neighbour in front of the lens. So the frame is written first and
-        // the state it was taken in is read straight after; a spoiled one is
-        // shot again from the next placement, overwriting the file.
-        await frame('1087-village-carrier-returns-with-water', {
-          local: { x: still.x, y: 1.5, z: still.z },
-          label: 'the water carrier walking back to the village under a full jar, the water surface at its rim',
-        })
-        atShutter = await page.evaluate((w) => {
-          const vs = window.__placeErrands().villagers
-          const cam = window.__placeCamera
-          const e = cam.matrixWorld.elements
-          const apply = (m, v) => [0, 1, 2, 3].map((r) => m[r] * v[0] + m[r + 4] * v[1] + m[r + 8] * v[2] + m[r + 12] * v[3])
-          const clip = apply(cam.projectionMatrix.elements, apply(cam.matrixWorldInverse.elements, [vs[w].x, 1.2, vs[w].z, 1]))
-          // ACROSS HIS WIDTH, not only down his axis: a near neighbour over
-          // one flank of his cone, and a post over half his jar, left the
-          // centre lines clear and passed on WebGL 2. So each height is probed
-          // at its edges too, perpendicular to the line from the lens.
-          const d = Math.max(0.001, Math.hypot(vs[w].x - e[12], vs[w].z - e[14]))
-          const sx = (vs[w].z - e[14]) / d
-          const sz = -(vs[w].x - e[12]) / d
-          const points = []
-          for (const [part, y, half] of [['his jar', 1.9, 0.15], ['his body', 0.75, 0.12], ['his feet', 0.3, 0.22]]) {
-            for (const [side, k] of [['', 0], [' (left)', -1], [' (right)', 1]]) {
-              points.push({ name: part + side, x: vs[w].x + sx * half * k, y, z: vs[w].z + sz * half * k })
+            ok.sort((a, b) => (b.inward - a.inward) || (a.along - b.along))
+            const c = ok[rank]
+            if (!c) return false
+            p.x = v.x + c.sx * dist
+            p.z = v.z + c.sz * dist
+            p.yaw = Math.atan2(-(v.x - p.x), -(v.z - p.z))
+            // Slightly DOWN, so the jar on his head is met from a little above
+            // and the water standing at its rim is an ellipse rather than an edge.
+            p.pitch = -0.04
+            // Held from the placement to the reading after the exposure: the waits
+            // for the scene took 36 s on WebGL 2, and he walked 14 m and set the
+            // jar down meanwhile.
+            window.__placeFreezeLife(true)
+            return true
+          }, [returning.who, rank, dist, CAMERA_EDGE_MARGIN])
+          if (!placed) continue
+          await nextFrames(2)
+          // The new view's shader pipelines are waited for HERE, before the aim:
+          // the shutter's own wait took seconds at 20 FPS while he walked on.
+          await awaitPlaceDrawn('the return shot')
+          still = await page.evaluate((w) => {
+            const v = window.__placeErrands().villagers[w]
+            const p = window.__placePlayer
+            // The last aim is taken at where he IS: even held still he covers
+            // ground between the placement and the exposure.
+            p.yaw = Math.atan2(-(v.x - p.x), -(v.z - p.z))
+            return {
+              x: v.x, z: v.z, carry: v.carry,
+              px: p.x, pz: p.z, yaw: p.yaw, pitch: p.pitch,
+              gap: Math.hypot(v.x - p.x, v.z - p.z),
             }
-          }
-          return {
-            x: vs[w].x, z: vs[w].z, carry: vs[w].carry,
-            lens: { x: e[12], z: e[14] },
-            ndcX: clip[0] / clip[3],
-            unseen: window.__errandUnseen({ who: [w], points }),
-            others: vs.map((p, j) => ({ who: j, x: p.x, z: p.z })).filter((o) => o.who !== w),
-          }
-        }, returning.who)
-        // The neighbours walk on between two placements.
-        await page.evaluate(() => window.__placeFreezeLife(false))
+          }, returning.who)
+          // READ AT THE SHUTTER, not off the sample above: the shutter itself
+          // waits for the scene to finish drawing, he walks on meanwhile, and a
+          // reading taken before it judged a frame with him at its edge and a
+          // neighbour in front of the lens. So the frame is written first and
+          // the state it was taken in is read straight after; a spoiled one is
+          // shot again from the next placement, overwriting the file.
+          await frame('1087-village-carrier-returns-with-water', {
+            local: { x: still.x, y: 1.5, z: still.z },
+            label: 'the water carrier walking back to the village under a full jar, the water surface at its rim',
+          })
+          atShutter = await page.evaluate((w) => {
+            const vs = window.__placeErrands().villagers
+            const cam = window.__placeCamera
+            const e = cam.matrixWorld.elements
+            const apply = (m, v) => [0, 1, 2, 3].map((r) => m[r] * v[0] + m[r + 4] * v[1] + m[r + 8] * v[2] + m[r + 12] * v[3])
+            const clip = apply(cam.projectionMatrix.elements, apply(cam.matrixWorldInverse.elements, [vs[w].x, 1.2, vs[w].z, 1]))
+            // ACROSS HIS WIDTH, not only down his axis: a near neighbour over
+            // one flank of his cone, and a post over half his jar, left the
+            // centre lines clear and passed on WebGL 2. So each height is probed
+            // at its edges too, perpendicular to the line from the lens.
+            const d = Math.max(0.001, Math.hypot(vs[w].x - e[12], vs[w].z - e[14]))
+            const sx = (vs[w].z - e[14]) / d
+            const sz = -(vs[w].x - e[12]) / d
+            const points = []
+            for (const [part, y, half] of [['his jar', 1.9, 0.15], ['his body', 0.75, 0.12], ['his feet', 0.3, 0.22]]) {
+              for (const [side, k] of [['', 0], [' (left)', -1], [' (right)', 1]]) {
+                points.push({ name: part + side, x: vs[w].x + sx * half * k, y, z: vs[w].z + sz * half * k })
+              }
+            }
+            return {
+              x: vs[w].x, z: vs[w].z, carry: vs[w].carry,
+              lens: { x: e[12], z: e[14] },
+              ndcX: clip[0] / clip[3],
+              unseen: window.__errandUnseen({ who: [w], points }),
+              others: vs.map((p, j) => ({ who: j, x: p.x, z: p.z })).filter((o) => o.who !== w),
+            }
+          }, returning.who)
+        } finally {
+          // The neighbours walk on between two placements.
+          await page.evaluate(() => window.__placeFreezeLife(false))
+        }
         const over = lineOverlapFrom(atShutter.lens, atShutter, atShutter.others)
         // The reading distance at the exposure too: he walks on through it.
         atShutter.gap = Math.hypot(atShutter.x - atShutter.lens.x, atShutter.z - atShutter.lens.z)

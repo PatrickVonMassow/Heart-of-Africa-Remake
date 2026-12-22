@@ -1667,4 +1667,25 @@ export const RED_CHARGES = [
       'MEASURED 19.12.2026 on WebGPU, main 0e6e2d4c8 and feat/699 53d6cc940 alike: --section=toast-above-panels finds '
       + 'the staged toast no longer over the journal. The staging or layout change is point 1683\'s. The charge dies with it.',
   },
+  {
+    point: 1172,
+    suite: 'polish-villagers',
+    backend: 'webgl',
+    kind: 'check',
+    match: /an errand adult is caught about to set off from its stop/i,
+    why:
+      'The same intermittent catch on WebGL 2: red in 2 of 3 adult-errands section runs at ' +
+      '8c4566d9f (1476 branch, 16.12.2026, machine under load), green in the third; 1585 owns the catch.',
+  },
+  {
+    point: 1172,
+    suite: 'polish-villagers',
+    backend: 'webgl',
+    kind: 'check',
+    match: /setting-off errand adult stands on land or wades with the water over the feet/i,
+    why:
+      'The same intermittent set-off red on WebGL 2: red at 7c6a9254b (1476 branch, 16.12.2026 ' +
+      '16:40 UTC), green in the two runs after it, so not that branch\'s. ' +
+      'Red again in the adult-errands section at 38dcfc393 (22.12.2026), green in the full run before it.',
+  },
 ]
