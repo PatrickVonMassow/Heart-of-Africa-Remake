@@ -5,7 +5,7 @@
 // compileAsync is left alone, the throttled first-use release and its
 // bookkeeping.
 import { describe, expect, it, vi } from 'vitest'
-import { NodeMaterial, QuadMesh, RenderPipeline, type WebGPURenderer } from 'three/webgpu'
+import { NodeMaterial, PMREMGenerator, QuadMesh, RenderPipeline, type WebGPURenderer } from 'three/webgpu'
 import {
   asyncPipelineHandle,
   enableAsyncPipelineCompile,
@@ -521,5 +521,44 @@ describe('withSynchronousPipelineCompile (point 545)', () => {
     expect(value).toBe('shot')
     expect(backend.calls[0].promises).toBeNull()
     expect(withSynchronousPipelineCompile(null, () => 7)).toBe(7)
+  })
+})
+
+// Point 1693: three.js filters the sky environment once, in renders nothing
+// repeats — a skipped draw there left freshly entered settlements without the
+// sky's fill light.
+describe('the environment filter (PMREM) pipelines', () => {
+  const named = (id: number, name: string) => ({ ...renderObject(id), material: { name } })
+
+  it('compiles a PMREM_ material synchronously and completes it at once', () => {
+    const backend = fakeWebglBackend()
+    const frames = fakeFrames()
+    const handle = enableAsyncPipelineCompile(backend, { schedule: frames.schedule })!
+    backend.createRenderPipeline(named(1, 'PMREM_equirect'), null)
+    expect(backend.calls[0].promises).toBeNull()
+    expect(backend.completed).toHaveLength(1)
+    expect(handle.state()).toMatchObject({ started: 0, pending: 0, queued: 0 })
+  })
+
+  it('keeps every other material on the asynchronous path', () => {
+    const backend = fakeWebglBackend()
+    const handle = enableAsyncPipelineCompile(backend, { schedule: fakeFrames().schedule })!
+    backend.createRenderPipeline(named(1, 'PMREM_blur'), null)
+    backend.createRenderPipeline(named(2, 'ground'), null)
+    backend.createRenderPipeline(renderObject(3), null)
+    expect(backend.calls.map((c) => c.promises !== null)).toEqual([false, true, true])
+    expect(backend.completed).toHaveLength(1)
+    expect(handle.state()).toMatchObject({ started: 2 })
+  })
+
+  it('matches the names three.js really gives the generator materials', async () => {
+    const compiled: string[] = []
+    const renderer = {
+      compile: async (mesh: { material: { name: string } }) => {
+        compiled.push(mesh.material.name)
+      },
+    }
+    await new PMREMGenerator(renderer as unknown as WebGPURenderer).compileEquirectangularShader()
+    expect(compiled).toEqual([expect.stringMatching(/^PMREM_/)])
   })
 })
