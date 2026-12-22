@@ -282,6 +282,8 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
     replay stages its own adults and has no traveller and no speech floor (`world.floor`); not yet
     run in a browser. NEXT: repeat `--section=children-motion` on the branch until a red leaves a
     trace, then read it with `local/read-child-trace.mjs <file>`.
+  - 22.12.2026, SPLIT: the cause search, final state (a)/(b) and every charge moved to 1687. What is left here is the
+    trace a red leaves and the jittered Vitest pin. NEXT: cross-vendor review of the branch, cheap gate, landing.
 
 - [ ] 1383. Natural villager motion d: turning, point and reach, pick-up, carry, calibration sweep
   Queue position: directly after point 1343.

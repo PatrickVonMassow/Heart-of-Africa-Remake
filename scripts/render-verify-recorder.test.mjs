@@ -1045,10 +1045,10 @@ describe('the captured lines charge the way the guard reads them', () => {
     const record = run.exit(1)
     expect(record.reds).toHaveLength(1)
     expect(record.reds[0].detail).toContain('1.42 m walked inside 0.31 m')
-    expect(record.reds[0].point).toBe(694)
+    expect(record.reds[0].point).toBe(1687)
     // And the stored red is chargeable again when it is RE-READ from the record,
     // which is the retroactivity the detail exists for.
-    expect(chargeFor(record.reds[0], { suite: 'polish-children', backend: 'webgpu', featureLevel: 'compatibility' })?.point).toBe(694)
+    expect(chargeFor(record.reds[0], { suite: 'polish-children', backend: 'webgpu', featureLevel: 'compatibility' })?.point).toBe(1687)
   })
 
   it('writes the measurement and section as separate fields through the real exit handler', async () => {
@@ -1082,7 +1082,7 @@ describe('the captured lines charge the way the guard reads them', () => {
       featureLevel: 'compatibility',
     })
     expect(stored.detail).toContain('1.42 m walked inside 0.31 m')
-    expect(stored.point).toBe(694)
+    expect(stored.point).toBe(1687)
   })
 
   it('refuses a NARROW charge when the same check printed two different measurements', () => {
@@ -1122,7 +1122,7 @@ describe('the captured lines charge the way the guard reads them', () => {
       featureLevel: 'compatibility',
     })
     expect(ok.detailVaried).toBeUndefined()
-    expect(ok.point).toBe(694)
+    expect(ok.point).toBe(1687)
   })
 
   it('charges the same output to the OTHER point on the other lane, where the goat red is real', () => {
@@ -1479,7 +1479,7 @@ describe('the armed recorder — the REAL wiring, not a stand-in', () => {
     expect(record.reds).toHaveLength(1)
     expect(record.reds[0].detailVaried).toBe(true)
     expect(record.reds[0].point).toBeNull()
-    expect(runVerdict(record, { openPoints: [694] }).status).toBe('red')
+    expect(runVerdict(record, { openPoints: [1687] }).status).toBe('red')
   })
 
   // AND IT KEEPS WHAT IT DID RECORD (review finding, 28.08.2026, round 25). A
