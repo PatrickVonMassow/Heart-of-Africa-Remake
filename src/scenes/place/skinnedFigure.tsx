@@ -669,8 +669,8 @@ export function SkinnedFigure({
         const toProtraction = active && !liftOwnsPoint ? protraction : 0
         const from = liftHandOver.current[i]
         const share = from ? easeLiftMotion(handOverShare(from.startedAt)) : 1
-        drawn.arms[i].pointWeight = active && from ? THREE.MathUtils.lerp(from.pointWeight, toWeight, share) : toWeight
-        drawn.arms[i].pointProtraction = active && from ? THREE.MathUtils.lerp(from.pointProtraction, toProtraction, share) : toProtraction
+        drawn.arms[i].pointWeight = from ? THREE.MathUtils.lerp(from.pointWeight, toWeight, share) : toWeight
+        drawn.arms[i].pointProtraction = from ? THREE.MathUtils.lerp(from.pointProtraction, toProtraction, share) : toProtraction
       }
       // THE ARMS THE CODE GESTURES WITH (and every arm's fallback): the pose's
       // direction carried onto the bones.
@@ -710,10 +710,14 @@ export function SkinnedFigure({
         applyClipLayers(gltf.asset, gltf.person, gb, clips, m, free)
         takeTrunkBase(gb, trunkBase)
         digShare = clips.dig
-        poseShoulders(gb, shoulders && point ? {
-          left: pointSide === 0 ? { ...shoulders.left, protraction: drawn.arms[0].pointProtraction } : shoulders.left,
-          right: pointSide === 1 ? { ...shoulders.right, protraction: drawn.arms[1].pointProtraction } : shoulders.right,
-        } : shoulders)
+        if (point || drawn.arms[0].pointProtraction || drawn.arms[1].pointProtraction) {
+          const shoulder = (i: 0 | 1) => {
+            const posed = i === 0 ? shoulders?.left : shoulders?.right
+            const protraction = i === pointSide ? 0 : posed?.protraction ?? 0
+            return { protraction: protraction + drawn.arms[i].pointProtraction, elevation: posed?.elevation ?? 0 }
+          }
+          poseShoulders(gb, { left: shoulder(0), right: shoulder(1) })
+        } else poseShoulders(gb, shoulders)
         writeTrunk(0, 0, 0)
       }
       ;(['L', 'R'] as const).forEach((s, i) => {
@@ -957,8 +961,8 @@ export function SkinnedFigure({
         gripShaft(gltf.asset, gltf.person, gb, clips, shovel.current)
         const ph = extras?.pointHand
         applyHandShapes(rig.meshes[0], handShapes(clips, [
-          pointSide === 0 ? drawn.arms[0].pointWeight : ph?.left ?? 0,
-          pointSide === 1 ? drawn.arms[1].pointWeight : ph?.right ?? 0,
+          pointSide === 0 ? drawn.arms[0].pointWeight : Math.max(drawn.arms[0].pointWeight, ph?.left ?? 0),
+          pointSide === 1 ? drawn.arms[1].pointWeight : Math.max(drawn.arms[1].pointWeight, ph?.right ?? 0),
         ]))
       }
       // The head's squat correction depends on the chain just posed, and

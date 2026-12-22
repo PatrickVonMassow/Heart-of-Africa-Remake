@@ -104,7 +104,16 @@ it('keeps the jar lift in the left hand during a left point', async () => {
   for (let frame = 48; frame <= 67; frame++) act(() => advance(frame / 60))
   expect(shape()).toBeGreaterThan(0)
   expect(shape()).toBeLessThan(1)
-  for (let frame = 68; frame <= 91; frame++) act(() => advance(frame / 60))
+  const fading = shape()
+  pose.current = REST_POSE
+  act(() => advance(68 / 60))
+  expect(shape()).toBeGreaterThan(fading - 0.08)
+  expect(shape()).toBeLessThan(fading)
+  const afterExpiry = shape()
+  pose.current = gesturePose({ ...point, t: 0.8 })
+  act(() => advance(69 / 60))
+  expect(shape()).toBeLessThan(afterExpiry)
+  for (let frame = 70; frame <= 91; frame++) act(() => advance(frame / 60))
   expect(shape()).toBe(0)
   const wrist = mesh.skeleton.bones[asset.bones.indexOf('hand.L')]
   const last = wrist.getWorldPosition(new THREE.Vector3())
@@ -123,10 +132,11 @@ it('keeps the jar lift in the left hand during a left point', async () => {
   // If a point and a lift are issued on the same frame, the jar hand had
   // no pointing shape to carry into the lift.
   pose.current = REST_POSE
-  act(() => advance(138 / 60))
+  for (let frame = 138; frame <= 183; frame++) act(() => advance(frame / 60))
+  expect(shape()).toBe(0)
   pose.current = gesturePose({ ...point, t: 0.8 })
   headLift.current = 0.5
-  act(() => advance(139 / 60))
+  act(() => advance(184 / 60))
   expect(figure.userData.steady.arm).toBe('left')
   expect(shape()).toBe(0)
   await act(async () => root.unmount())
