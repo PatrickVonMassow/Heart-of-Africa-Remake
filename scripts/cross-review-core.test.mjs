@@ -15,7 +15,6 @@ import {
   coverageDecision,
   decideReview,
   automaticReviewer,
-  fallbackReviewerFor,
   formatRecordCommand,
   formatReviewerCommand,
   formatReviewMaterial,
@@ -30,13 +29,14 @@ import {
   savedAuthPathFrom,
   authoredByLane,
   REVIEW_CHAINS,
+  REVIEWER_ROLES,
   reviewChain,
   reviewerDescriptor,
   reviewerForRole,
   unresolvedAuthors,
 } from './cross-review-core.mjs'
 import { readState, writeState } from './lane-switch-core.mjs'
-import { CROSS, EXECUTION_ROLES, LANES, LEGACY, MAIN, SCARCE, VENDORS, executionTarget, lane, trailerFor } from './model-lanes.mjs'
+import { CROSS, LANES, LEGACY, MAIN, SCARCE, VENDORS, executionTarget, lane, trailerFor } from './model-lanes.mjs'
 
 const SCARCE_OFF = readState(JSON.stringify(writeState('off', { why: 'test', by: 'test', now: 1 })))
 
@@ -324,8 +324,8 @@ describe('parseVerdict — only a real verdict is a verdict', () => {
 
 describe('decideReview — the recorded model follows the RUN, never the preference', () => {
   it('maps every model either review chain can name to this runnable command', () => {
-    expect(EXECUTION_ROLES.map((role) => reviewerForRole(role).name)).toEqual([MAIN_NAME, CROSS_NAME, SCARCE_NAME, FALLBACK_NAME])
-    for (const model of [...reviewChain('crossUnavailable'), ...reviewChain('crossAuthored')]) {
+    expect(REVIEWER_ROLES.map((role) => reviewerForRole(role).name)).toEqual([MAIN_NAME, CROSS_NAME, SCARCE_NAME])
+    for (const model of reviewChain('crossAuthored')) {
       const reviewer = reviewerDescriptor(model)
       expect(reviewer, model).toMatchObject({ name: model, runtime: 'claude' })
       expect(formatReviewerCommand({ model, sha: 'a'.repeat(40), brief: 'read both end-state files' })).toContain(
@@ -369,54 +369,36 @@ describe('decideReview — the recorded model follows the RUN, never the prefere
     ['an expired login', { exitCode: 1, stderr: 'not logged in' }, OUTCOME.LOGIN_EXPIRED],
     ['an exhausted allowance', { exitCode: 1, stderr: 'usage limit reached' }, OUTCOME.ALLOWANCE_EXHAUSTED],
     ['any error exit', { exitCode: 9, stderr: 'panicked at src/main.rs' }, OUTCOME.ERROR_EXIT],
-  ])('%s hands the review to the scarce lane and records NO verdict', (_name, run, kind) => {
+  ])('%s leaves the review waiting without a verdict', (_name, run, kind) => {
     const d = decideReview({ outcome: classifyOutcome(run), parsed: { ok: false } })
-    expect(d).toMatchObject({ model: SCARCE_NAME, fellBack: true, ready: false, verdict: '', evidence: '', kind })
+    expect(d).toMatchObject({ model: '', fellBack: true, ready: false, verdict: '', evidence: '', kind })
     expect(d.cause).toBeTruthy()
   })
 
-  it('a run that exits 0 but says nothing usable is also a fallback — not a green review', () => {
+  it('a run that exits 0 with no usable answer leaves the review pending', () => {
     const d = decideReview(okRun('I had a look and it seems fine.'))
-    expect(d).toMatchObject({ model: SCARCE_NAME, fellBack: true, ready: false, kind: OUTCOME.NO_VERDICT })
+    expect(d).toMatchObject({ model: '', fellBack: true, ready: false, kind: OUTCOME.NO_VERDICT })
   })
 
-  it('does not hand a scarce-authored commit to the scarce lane — that is the self-review both gates refuse', () => {
-    const failed = { outcome: classifyOutcome({ exitCode: 1, stderr: 'not logged in' }), parsed: { ok: false } }
-    expect(decideReview({ ...failed, authorModel: trailerFor('scarce') }).model).toBe(
-      MAIN_NAME,
-    )
-    expect(decideReview({ ...failed, authorModel: MAIN_TRAILER }).model).toBe(
-      SCARCE_NAME,
-    )
-    expect(fallbackReviewerFor('')).toBe(SCARCE_NAME)
+  it('waits for the cross lane for main or scarce authors, regardless of the scarce switch', () => {
+    const outcome = classifyOutcome({ exitCode: 1, stderr: 'not logged in' })
+    for (const authorModel of [MAIN_TRAILER, SCARCE_TRAILER_NAME, [MAIN_TRAILER, SCARCE_TRAILER_NAME]]) {
+      for (const scarceState of [undefined, SCARCE_OFF]) {
+        expect(decideReview({ outcome, authorModel, scarceState })).toMatchObject({
+          model: '', role: '', ready: false, kind: OUTCOME.LOGIN_EXPIRED,
+        })
+      }
+    }
   })
 
-  it('removes the scarce lane from both review directions while its switch refuses it', () => {
-    const failed = { outcome: classifyOutcome({ exitCode: 1, stderr: 'not logged in' }), parsed: { ok: false } }
-    expect(decideReview({ ...failed, scarceState: SCARCE_OFF }).model).toBe(MAIN_NAME)
-    expect(fallbackReviewerFor('', SCARCE_OFF)).toBe(MAIN_NAME)
-    expect(decideReview({ authorModel: [HISTORIC_CROSS, MAIN_NAME], scarceState: SCARCE_OFF }).model).toBe(FALLBACK_NAME)
-    expect(decideReview({ ...failed, authorModel: [MAIN_NAME, FALLBACK_NAME], scarceState: SCARCE_OFF })).toMatchObject({
-      model: '',
-      chain: [MAIN_NAME, FALLBACK_NAME],
-    })
+  it('omits the scarce lane from the role swap while its switch is off', () => {
+    expect(decideReview({ authorModel: [HISTORIC_CROSS, MAIN_NAME], scarceState: SCARCE_OFF }))
+      .toMatchObject({ model: '', chain: [MAIN_NAME] })
   })
 
-  it('looks at EVERY author in the reviewed range, and picks one that wrote none of it', () => {
-    // One record clears every commit it contains, so the reviewer must have
-    // authored NO part of the range — picking the main chain for a main+scarce range
-    // (the second round's fix) is a self-review of half of it (third round).
-    expect(fallbackReviewerFor([MAIN.trailerName, SCARCE_TRAILER_NAME])).toBe(FALLBACK_NAME)
-    expect(fallbackReviewerFor([MAIN.trailerName, FALLBACK_TRAILER_NAME])).toBe(SCARCE_NAME)
-    expect(fallbackReviewerFor([SCARCE_TRAILER_NAME])).toBe(MAIN_NAME)
-  })
-
-  it('sees BOTH models when one commit names two co-authors', () => {
-    // modelFromTrailers answers "who wrote this" with the first name; for "who
-    // may not review this" that would hide the second (third round).
+  it('sees both models when a commit names two co-authors', () => {
     const field = `${MAIN_TRAILER};${trailerFor('scarce')}`
     expect(modelsInTrailerField(field)).toHaveLength(2)
-    expect(fallbackReviewerFor(modelsInTrailerField(field))).toBe(FALLBACK_NAME)
     expect(modelsInTrailerField('Patrick <p@example.com>')).toEqual([])
   })
 
@@ -459,33 +441,6 @@ describe('decideReview — the recorded model follows the RUN, never the prefere
     }
   })
 
-  it('names NOBODY when every model in the chain authored part of the range', () => {
-    const none = fallbackReviewerFor([MAIN.trailerName, SCARCE_TRAILER_NAME, FALLBACK_TRAILER_NAME])
-    expect(none).toBe('')
-    const d = decideReview({
-      outcome: classifyOutcome({ exitCode: 1, stderr: 'not logged in' }),
-      parsed: { ok: false },
-      authorModel: [MAIN.trailerName, SCARCE_TRAILER_NAME, FALLBACK_TRAILER_NAME],
-    })
-    const report = formatReviewReport({ decision: d, sha: 'a'.repeat(40), mode: 'review' })
-    expect(report).toMatch(/cannot be recorded/)
-    // No record command at all: there is nobody to record.
-    expect(report).not.toContain('mechanism-review.mjs --record')
-  })
-
-  it('tells the operator to hand it to the model the record NAMES', () => {
-    const d = decideReview({
-      outcome: classifyOutcome({ exitCode: 1, stderr: 'not logged in' }),
-      parsed: { ok: false },
-      authorModel: SCARCE_TRAILER_NAME,
-    })
-    const report = formatReviewReport({ decision: d, sha: 'a'.repeat(40), mode: 'review' })
-    expect(report).toContain(MAIN_NAME)
-    // An instruction naming the scarce lane beside a command naming the main chain
-    // is how a self-review gets recorded.
-    expect(report).not.toContain(`Hand it to ${SCARCE_NAME}`)
-  })
-
   it.each([
     ['a timeout', { timedOut: true }],
     ['an error exit', { exitCode: 9, stderr: 'panicked at src/main.rs' }],
@@ -495,19 +450,19 @@ describe('decideReview — the recorded model follows the RUN, never the prefere
     const report = formatReviewReport({ decision: d, sha: 'a'.repeat(40), mode: 'review' })
     expect(report).toContain('NO RECORD COMMAND IS PRINTED')
     expect(report).not.toContain('mechanism-review.mjs --record')
-    expect(report).toContain(SCARCE_NAME)
+    expect(report).toContain('The point waits for the cross lane.')
   })
 
-  it('still hands a NO-VERDICT run on with the placeholder template — its transfer completed', () => {
+  it('offers no record template even after a completed transfer with no verdict', () => {
     const d = decideReview(okRun('I had a look and it seems fine.'))
     const report = formatReviewReport({ decision: d, sha: 'a'.repeat(40), mode: 'review' })
-    expect(report).toContain('mechanism-review.mjs --record')
-    expect(report).toMatch(/--verdict <merge\|merge-with-fixes\|do-not-merge>/)
+    expect(report).not.toContain('mechanism-review.mjs --record')
+    expect(report).toContain('The point waits for the cross lane.')
   })
 
-  it('never names the cross lane on a failed run, and never a handover reviewer on a successful one', () => {
+  it('names the cross lane only after a successful run', () => {
     expect(decideReview({ outcome: classifyOutcome({ exitCode: 1, stderr: 'not logged in' }), parsed: parseVerdict(astraSays()) }).model).toBe(
-      SCARCE_NAME,
+      '',
     )
     expect(decideReview(okRun(astraSays('do-not-merge', 'the fallback path records a verdict nobody gave'))).model).toBe(
       CROSS_NAME,
@@ -534,8 +489,8 @@ describe('the record the command prints', () => {
     ).toMatchObject({ ok: true })
   })
 
-  it('is REFUSED by the recorder after a fallback — a review nobody ran cannot be recorded', () => {
-    const d = decideReview({ outcome: classifyOutcome({ exitCode: 1, stderr: 'not logged in' }), parsed: { ok: false } })
+  it('the recorder refuses a role-swap template before the reviewer fills it in', () => {
+    const d = decideReview({ authorModel: [HISTORIC_CROSS, MAIN_TRAILER] })
     const cmd = formatRecordCommand({ sha: 'b'.repeat(40), ...d, mode: 'review' })
     expect(cmd).toContain(`--model "${SCARCE_NAME}"`)
     expect(cmd).toContain(`<${VERDICTS.join('|')}>`)
@@ -666,7 +621,7 @@ describe('the record the command prints', () => {
       mode: 'review',
       shortfall: { reason: 'unplanned', detail: 'never measured', truncated: [], omitted: [], budget: 1, size: 0, rawSize: 0 },
     })
-    expect(down).toContain(SCARCE_NAME)
+    expect(down).toContain('The point waits for the cross lane.')
     expect(down).toContain('unknown fit refuses')
   })
 
@@ -740,12 +695,17 @@ describe('the record the command prints', () => {
     expect(report).toContain('an unknown commit')
   })
 
-  it('the report names the cause in one loud line on a fallback', () => {
-    const d = decideReview({ outcome: classifyOutcome({ exitCode: 1, stderr: 'usage limit' }), parsed: { ok: false } })
-    const report = formatReviewReport({ decision: d, sha: 'c'.repeat(40), mode: 'review' })
-    expect(report.split('\n')[0]).toMatch(/FALLBACK/)
-    expect(report).toMatch(/allowance/i)
-    expect(report).toMatch(/NOT done/)
+  it('prints the outage cause, retry time and owner command without a record', () => {
+    const d = decideReview({ outcome: classifyOutcome({ exitCode: 1, stderr: 'usage limit' }) })
+    const retryCommand = 'node scripts/cross-review.mjs --sha ccccccc --brief "read the change"'
+    const report = formatReviewReport({
+      decision: d, sha: 'c'.repeat(40), retryCommand, retryAt: Date.UTC(2026, 11, 22, 12, 30),
+    })
+    expect(report.split('\n')[0]).toMatch(/allowance/i)
+    expect(report).toContain('The point waits for the cross lane.')
+    expect(report).toContain('2026-12-22T12:30:00.000Z')
+    expect(report).toContain(retryCommand)
+    expect(report).not.toContain('mechanism-review.mjs --record')
   })
 
   it('quotes an evidence line containing a double quote instead of breaking the command line', () => {
@@ -1045,9 +1005,13 @@ describe('the reviewer is chosen by lane vendor, read from the registry', () => 
   })
 
   it('takes --reviewer as a role only — no model name and no former key', () => {
-    for (const role of EXECUTION_ROLES) expect(reviewerForRole(role).key).toBe(role)
+    for (const role of REVIEWER_ROLES) expect(reviewerForRole(role).key).toBe(role)
     for (const key of Object.keys(LEGACY.cliKeys)) expect(reviewerForRole(key), key).toBeNull()
     expect(reviewerForRole(CROSS_NAME)).toBeNull()
+    expect(reviewerForRole('main-fallback')).toBeNull()
+    for (const value of ['main-fallback', FALLBACK_NAME, MAIN.fallback.modelId]) {
+      expect(reviewerDescriptor(value)).toBeNull()
+    }
   })
 })
 
@@ -1069,14 +1033,13 @@ describe('the reversed direction — where the CROSS LANE authored', () => {
   })
 
   it('hands a cross-authored range to the main chain — the lane that also lands it', () => {
-    expect(REVIEW_CHAINS.crossAuthored[0]).toBe('main')
+    expect(REVIEW_CHAINS.crossAuthored).toEqual(['main', 'scarce'])
     expect(reviewChain('crossAuthored')[0]).toBe(MAIN_NAME)
     expect(decideReview({ authorModel: CROSS_COMMIT }).model).toBe(MAIN_NAME)
     // …and skips a handover model that authored part of the range.
     expect(decideReview({ authorModel: [CROSS_COMMIT, `${MAIN.trailerName} <x@y>`] }).model).toBe(SCARCE_NAME)
-    expect(decideReview({ authorModel: [CROSS_COMMIT, `${MAIN.trailerName} <x@y>`, `${SCARCE_TRAILER_NAME} <x@y>`] }).model).toBe(FALLBACK_NAME)
     // Every candidate authored part of it: no reviewer, said plainly.
-    expect(decideReview({ authorModel: [CROSS_COMMIT, MAIN.trailerName, SCARCE_TRAILER_NAME, FALLBACK_TRAILER_NAME] }).model).toBe('')
+    expect(decideReview({ authorModel: [CROSS_COMMIT, MAIN.trailerName, SCARCE_TRAILER_NAME] }).model).toBe('')
   })
 
   it('refuses to record a SUCCESSFUL cross-lane run over a range the cross lane authored', () => {
@@ -1094,9 +1057,7 @@ describe('the reversed direction — where the CROSS LANE authored', () => {
   it('leaves the ordinary direction exactly as it was', () => {
     const d = decideReview({ ...okRun(), authorModel: [`${MAIN.trailerName} <x@y>`] })
     expect(d).toMatchObject({ model: CROSS_NAME, ranBy: CROSS_NAME, verdict: 'merge', ready: true })
-    // The cross lane unavailable over main-chain work still falls back to the scarce lane.
-    expect(fallbackReviewerFor(`${MAIN.trailerName} <x@y>`)).toBe(SCARCE_NAME)
-    expect(fallbackReviewerFor(`${SCARCE_TRAILER_NAME} <x@y>`)).toBe(MAIN_NAME)
+
   })
 
   it('reports a role swap as a role swap, not as a failure, and invents no verdict', () => {
@@ -1123,7 +1084,7 @@ describe('the reversed direction — where the CROSS LANE authored', () => {
   it('says so when the whole chain authored the range', () => {
     const d = decideReview({
       ...okRun(),
-      authorModel: [CROSS_COMMIT, MAIN.trailerName, SCARCE_TRAILER_NAME, FALLBACK_TRAILER_NAME],
+      authorModel: [CROSS_COMMIT, MAIN.trailerName, SCARCE_TRAILER_NAME],
     })
     const text = formatReviewReport({ decision: d, sha: 'abcdef1234567' })
     expect(d.model).toBe('')

@@ -10,7 +10,7 @@
 //   - a consumer keeping its own copy of the table instead of asking this core.
 import { describe, it, expect } from 'vitest'
 import { KINDS as ASK_KINDS } from './ask-lane-core.mjs'
-import { CROSS, LEGACY, MAIN, SCARCE } from './model-lanes.mjs'
+import { CROSS, LEGACY, MAIN } from './model-lanes.mjs'
 import {
   DEFAULT_SETTING,
   KINDS,
@@ -103,7 +103,7 @@ describe('routing', () => {
   })
 
   it('sends NOTHING to the cross lane at main-only — the reviews included, that being the point', () => {
-    for (const kind of KINDS) expect(routeFor(kind, 'main-only')).toBe('main')
+    for (const kind of KINDS) expect(routeFor(kind, 'main-only'), kind).toBe(kind === 'review' ? 'wait' : 'main')
     expect(kindsToLane('cross', 'main-only')).toEqual([])
   })
 
@@ -112,9 +112,8 @@ describe('routing', () => {
   // allowance. The old case only asked about `diagnose`, whose default route is the main chain
   // anyway, and so proved nothing.
   it('routes an unknown setting as the SAFE one — the review included, which is where it hid', () => {
-    for (const kind of KINDS) expect(routeFor(kind, 'whatever'), kind).toBe('main')
-    expect(routeFor('review', 'whatever')).toBe('main')
-    expect(routeFor('review', undefined)).toBe('main')
+    for (const kind of KINDS) expect(routeFor(kind, 'whatever'), kind).toBe(kind === 'review' ? 'wait' : 'main')
+    expect(routeFor('review', undefined)).toBe('wait')
     expect(settingOrSafe('whatever')).toBe(SAFE_SETTING)
     expect(settingOrSafe('prefer-cross')).toBe('prefer-cross')
   })
@@ -300,8 +299,8 @@ describe('the measured outage fallback (point 1194)', () => {
     expect(fellBack.fellBack).toBe(true)
     expect(fellBack.fallback).toMatchObject({ outage: 'allowance-exhausted', kind: 'author', since: now, probeAt: now + OUTAGE_PROBE_MS, probes: 1 })
     expect(fellBack.fallback.signature).toMatch(/usage limit/)
-    for (const kind of KINDS) expect(effectiveRoute(kind, state, now + 1).to, kind).toBe('main')
-    expect(effectiveRoute('author', state, now + 1).fallback).toEqual(fellBack.fallback)
+    for (const kind of KINDS) expect(effectiveRoute(kind, state, now + 1).to, kind).toBe(kind === 'review' ? 'wait' : 'main')
+    expect(effectiveRoute('review', state, now + 1).fallback).toEqual(fellBack.fallback)
   })
 
   it('an unreachable vendor is an outage too, and a renewal keeps its start and counts the probe', () => {
@@ -343,8 +342,9 @@ describe('the measured outage fallback (point 1194)', () => {
     const line = fallbackLine(state, now + 1)
     expect(line).toMatch(/FALLBACK ACTIVE/)
     expect(line).toMatch(/usage limit/)
+    expect(statusLine(state, now + 1)).toContain('review waits for the cross lane')
     expect(line).toContain(`${MAIN.displayName} authors`)
-    expect(line).toContain(`${SCARCE.displayName} reads ${MAIN.displayName} work, recorded as a fallback`)
+    expect(line).toContain('reviews requiring the cross lane wait')
     expect(line).toMatch(/`prefer-cross` stays/)
     expect(statusLine(state, now + OUTAGE_PROBE_MS)).not.toMatch(/FALLBACK/)
     const live = { ...state, fallback: { ...state.fallback, probeAt: Date.now() + 60_000 } }

@@ -491,8 +491,8 @@ describe('the pass report keeps the range warning and ledger pointer', () => {
         decision: {
           fellBack: true,
           ready: false,
-          kind: OUTCOME.SWITCHED_OFF,
-          cause: 'the routing setting is main-only',
+          kind: OUTCOME.SELF_REVIEW,
+          cause: 'the cross lane authored part of the range',
           model: MAIN.displayName,
           verdict: '',
           evidence: '',
