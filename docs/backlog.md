@@ -1928,3 +1928,11 @@ after Erledigt is Backlog, then Entscheidungsprotokoll; the suite expects the de
 and uses that five-section open-state vector. The same 8 checks fail with `board-core.mjs` from
 the baseline 0605bb0eb. Stale test assumption, no player impact. Fix: assert the initial state by
 section identity instead of position.
+
+## Children's hip cloths show white patches and a ragged hem
+
+Seen 22.12.2026 in the full WebGL 2 polish-children run on main 867ce58a3, copies in
+`local/frames-694-webgl-20261222/`: in `1176-tag-catch.png` (Cairo) the standing chaser's white
+cloth ends in ragged strips on the thigh; in `1106-arriving-runner-hand-on-the-far-stone.png`
+(Bambara) the purple and the yellow cloth carry white patches at the waist. Cause not examined;
+WebGPU not compared. Cosmetic.

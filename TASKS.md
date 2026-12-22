@@ -268,6 +268,20 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
     `render-verify-core.test.mjs` "charges only points still open after the prospective landing
     tick". This point's own charges in `render-verify-charges.mjs` die at its tick, and moving
     them out is this point's final state, so the branch stays red until (a) or (b) lands.
+  - 22.12.2026: branch 9e2d636c9 (main merged in) writes the live trace to `local/child-traces/`
+    whenever the check goes red; no browser run has exercised it yet. Reader, untested on a real
+    trace: `local/read-child-trace.mjs` in the point-694 worktree. Its CI is red on that one ledger
+    test only (read `commits/<sha>/statuses`; the run itself concludes "success"). Full WebGPU
+    polish-children on main b0f3c556d: this check is not among the reds, all three reds are
+    charged to 1119 (log 2026-12-22T03-03-37-185). NEXT: full WebGL 2 run on main (still owed for
+    698), then repeat `--section=children-motion` on the branch until a red leaves a trace.
+  - 22.12.2026, later: the full WebGL 2 run on main 867ce58a3 is GREEN, 15/15 frames (log
+    2026-12-22T03-43-20-819), 0.00 % at bambara, maasai and cairo; that settles the run owed for
+    698. Ten of the frames were looked at, no motion or staging defect. Branch 6fde51159 adds the
+    traveller, the adult bodies, the pause and the waiting words to the kept trace, since the
+    replay stages its own adults and has no traveller and no speech floor (`world.floor`); not yet
+    run in a browser. NEXT: repeat `--section=children-motion` on the branch until a red leaves a
+    trace, then read it with `local/read-child-trace.mjs <file>`.
 
 - [ ] 1383. Natural villager motion d: turning, point and reach, pick-up, carry, calibration sweep
   Queue position: directly after point 1343.
@@ -3702,7 +3716,11 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
 - [ ] 1684. Drop the Opus 4.8 review fallback: review waits for Sol USER-ANSWERED(2026-12-21)
   Split from point 1648 on 21.12.2026. The point text below is 1649 verbatim.
   Scope decision 21.12.2026 (veto possible): remove main-fallback from the REVIEW chains only (REVIEW_CHAINS in scripts/cross-review-core.mjs, review hand-over, review docs/help/tests). The MAIN.fallback record in scripts/model-lanes.mjs and the serving chain built from it (scripts/lane-switch-core.mjs servingChain, Opus 5.5 → Opus 4.8) stay, because the user decision names review only; EXECUTION_ROLES/cliKeys keep main-fallback where the serving or legacy readers need it.
-  Open question that blocks authoring (cross-lane escalation 21.12.2026, local/point-1648/reproduction.log): the existing outage record stores only a retry time, with no point or SHA, and reaching that time triggers no retry. Two reviews parked in ready-for-review stop dispatch of independent work. Before authoring, settle who records and retries a review waiting on Sol, and whether waiting points count toward the existing review backlog limit. Stay within the infrastructure freeze.
+  SETTLED 22.12.2026 (veto possible; answers the cross-lane escalation of 21.12.2026, which asked who records and retries a review waiting on Sol and whether waiting points count toward the review backlog limit):
+  - Nothing new is stored and nothing retries automatically. The waiting state IS the pushed, unmerged branch of the still open point plus the existing outage record with its retry time. The batch OWNER retries by re-running the same `scripts/cross-review.mjs` command after that time; the report prints that command, the retry time where the outage record has one, and the sentence that the point waits for the cross lane.
+  - `scripts/batch-dispatch-core.mjs` and its backlog limit stay untouched: they belong to the batch daemon, which is switched off. The session-owned batch takes the next point while a review waits.
+  - The hand-over chain for an unavailable cross lane therefore names NO Anthropic model at all (`crossUnavailable` empty or removed) for work without a cross-lane author; the recorder refuses a new `cross-unavailable` record, while rows already in the ledger stay readable and valid. The same holds for `main-only` routing: the review waits.
+  - Only the cross-authored role swap (`main`, then `scarce`) remains as an Anthropic review.
   User decision 09.12.2026: "Opus 4.8 raus, Review wartet auf Sol".
 
   Target state:
@@ -3713,3 +3731,25 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
   - This is a deletion/simplification under the CLAUDE.md §2 infrastructure freeze: no new guard or ledger field. Reuse the existing unavailable/retry state.
   Source: user request of 09.12.2026 10:26 UTC via the findings carrier (session unknown).
   Bundle: Modell & Wächter.
+- [ ] 1686. The speech label check named a subject outside its list once on WebGL 2
+  The run webgl/polish-speech of 2026-12-19T18:03:45Z (record id 69c1e5f69aa02258f396bb9e1a95cf21) is red on
+  "the named subjects are inhabitants or their animals (point 342)". Its cause is unknown: no 2026-12-19 log in
+  local/verify-logs holds the check, so the named kind is lost.
+  Lead, not a finding: the check's INHABITANTS list in `scripts/verify/polish-speech.mjs` holds six kinds, while
+  `ACTOR_KINDS` in `src/systems/actorLabels.ts` also names the Giza crowd and mounts, camp, canoe and the wild fauna.
+  Final state: the kind that was named is known from a run's detail. A legitimate settlement subject joins the list,
+  a subject that should not be named is fixed in the game. The charge in `scripts/render-verify-charges.mjs` is struck.
+  Verifiable: the polish-speech section holding the check, on WebGL 2 on main, read by its printed detail.
+  Source: agent finding of 22.12.2026 04:20 UTC via the findings carrier.
+  Bundle: Testinfrastruktur.
+- [ ] 1687. Name the live cause of the children walking in place from a kept red trace
+  Split from point 694 on 22.12.2026, because that point does not converge: 144 replays do not reproduce the red.
+  This point takes over 694's open final state, (a) or (b) of its text, and every charge 694 held. Point 694 keeps
+  what is built: the trace a red leaves in `local/child-traces/` and the jittered Vitest pin of the maasai round.
+  Work: repeat `polish-children --section=children-motion` until a red leaves a trace, read it with the reader in the
+  point-694 worktree (`local/read-child-trace.mjs`, git-ignored, so copy it before that worktree is removed), and replay
+  its own frame steps in the harness. That tells game state from measure.
+  Measured 22.12.2026: one WebGL 2 section run at 6fde51159 is green (log 2026-12-22T04-22-17-285); a WebGPU run was
+  stopped unfinished, because the browser load kept the pre-push gate from judging its unit tests.
+  Verifiable: as (a) or (b) of point 694 demands, and the charges naming 1687 are struck.
+  Bundle: Dorfleben.

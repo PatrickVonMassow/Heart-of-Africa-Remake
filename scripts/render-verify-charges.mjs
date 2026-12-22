@@ -65,6 +65,13 @@
 /** @type {RedCharge[]} */
 export const RED_CHARGES = [
   {
+    point: 1686,
+    suite: 'polish-speech',
+    backend: 'webgl',
+    match: /the named subjects are inhabitants or their animals \(point 342\)/i,
+    why: 'Red in the WebGL 2 run of 19.12.2026 18:03Z (id 69c1e5f69aa0); its log is gone, so the named kind is unknown. The charge dies with 1686.',
+  },
+  {
     point: 1172,
     suite: 'polish-villagers',
     backend: 'webgpu',
@@ -181,14 +188,14 @@ export const RED_CHARGES = [
     why: 'Full WebGPU polish-villagers runs on feat/1415 d3201e61c, 26.10.2026 (logs 05-21 crashed run, 06-39-00-663): red only in the long full run, green on the merge-base and in three --section=figure-micro runs. Charged to the full-run load point until it measures them. The charge dies with it.',
   },
   {
-    point: 694,
+    point: 1687,
     suite: 'polish-children',
     kind: 'check',
     match: /the children are photographed from a standpoint in the open/i,
     why: 'Full WebGL 2 run on main ac714e5cf, 23.10.2026 (log 10-51-21-476), owned by no point until filed as 1434. The charge dies with it.',
   },
   {
-    point: 694,
+    point: 1687,
     suite: 'polish-children',
     kind: 'check',
     backend: 'webgl',
@@ -197,7 +204,7 @@ export const RED_CHARGES = [
     why: 'Full WebGL 2 run on main ac714e5cf, 23.10.2026 (log 10-51-21-476), owned by no point until filed as 1434; only this measured composition, every other one stays uncovered. The charge dies with it.',
   },
   {
-    point: 694,
+    point: 1687,
     suite: 'polish-children',
     kind: 'check',
     backend: 'webgpu',
@@ -212,7 +219,7 @@ export const RED_CHARGES = [
       'composition. The charge dies with point 1434.',
   },
   {
-    point: 694,
+    point: 1687,
     suite: 'polish-children',
     kind: 'check',
     backend: 'webgpu',
@@ -507,7 +514,7 @@ export const RED_CHARGES = [
       + 'code under test reaches this reading. The charge dies with point 939.',
   },
   {
-    point: 694,
+    point: 1687,
     suite: 'polish-children',
     backend: 'webgl',
     kind: 'check',
@@ -549,7 +556,7 @@ export const RED_CHARGES = [
       'gate (0.09-0.11 %); red is only where one lands on a child whose judged share is small.',
   },
   {
-    point: 694,
+    point: 1687,
     suite: 'polish-children',
     backend: 'webgpu',
     featureLevel: 'compatibility',
@@ -1369,7 +1376,7 @@ export const RED_CHARGES = [
       'lands.',
   },
   {
-    point: 694,
+    point: 1687,
     suite: 'polish-children',
     backend: 'webgl',
     kind: 'check',

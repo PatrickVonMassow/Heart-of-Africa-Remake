@@ -2999,13 +2999,13 @@ describe('the shipped charge ledger', () => {
       // shape the check prints since 23.11.2026, which no recorded red of this
       // composition carries yet. At these field widths the signature ends at
       // character 196 of 200.
-      '694/polish-children/webgl':
+      '1687/polish-children/webgl':
         'at maasai-village: worst child 0 at 0.34 % of its own judged time; group 0.07 % (4 of 5805 1s windows, ' +
         '151.4 judged child-seconds). Least judgeable child 4 at 96.9 %, group 96.9 % of 156.3 ' +
         'traced. In 0.5s bursts: worst child -1 at 0.00 %, group 0.00 % of 153.8 judged ' +
         'child-seconds, least judgeable child 4 at 98.5 %. Bad = over 1 m walked inside 0.35 m',
       // The real WebGPU text, from local/verify-logs/2026-12-02T06-48-52-300-polish-children.log.
-      '694/polish-children/webgpu':
+      '1687/polish-children/webgpu':
         'at cairo: worst child 1 at 0.26 % of its own judged time; group 0.05 % (4 of 5925 1s windows, ' +
         '375.0 judged child-seconds). Least judgeable child 4 at 98.7 %, group 98.7 % of 379.7 traced. ' +
         'In 0.5s bursts: worst child -1 at 0.00 %, group 0.00 % of 377.3 judged child-seconds, least ' +
@@ -3061,7 +3061,7 @@ describe('the shipped charge ledger', () => {
   // A CONSTRUCTED SAMPLE throughout (no recorded red carries the place prefix).
   // The WebGPU compatibility charge was removed in review round 4 of 1169: no
   // compatibility red AT maasai-village is recorded, so that lane stays red.
-  it('charges a webgl children-motion red to 694 only when it was measured at maasai-village', () => {
+  it('charges a webgl children-motion red to 1687 only when it was measured at maasai-village', () => {
     const lane = { suite: 'polish-children', backend: 'webgl', featureLevel: null }
     const body =
       'worst child 0 at 0.42 % of its own judged time; group 0.08 % (5 of 5810 1s windows, ' +
@@ -3076,7 +3076,7 @@ describe('the shipped charge ledger', () => {
     })
     const [maasai, bambara, cairo] = chargeReds([at('maasai-village'), at('bambara-village'), at('cairo')], lane)
     expect(maasai.detailCut).toBe(true)
-    expect(maasai.point).toBe(694)
+    expect(maasai.point).toBe(1687)
     expect(bambara.detailCut).toBe(true)
     expect(bambara.point).toBeNull()
     expect(chargeFor(bambara, lane)).toBeNull()
@@ -3246,10 +3246,10 @@ describe('the shipped charge ledger', () => {
     const measured = child(
       'worst child 3 at 0.39 % of its own judged time — worst child 3 at 8.9s, 1.29 m walked inside 0.32 m',
     )
-    // The owner is 694, not the point that delivered the acceptance: an entry
+    // The owner is 1687, not the point that delivered the acceptance: an entry
     // charged to 666 would have expired at 666's own tick, taking the
     // acceptance with it on the very landing that made it.
-    expect(chargeFor(measured, { suite: 'polish-children', backend: 'webgl' }).point).toBe(694)
+    expect(chargeFor(measured, { suite: 'polish-children', backend: 'webgl' }).point).toBe(1687)
 
     // The player-reported permanent shiver has the same check label, but not
     // the accepted single-event signature. Missing details are equally unsafe,
@@ -3279,7 +3279,7 @@ describe('the shipped charge ledger', () => {
 
     // At record time the charge sees the detail and stamps the owner.
     const [stored] = chargeReds([parsed], { suite: 'polish-children', backend: 'webgpu', featureLevel: 'compatibility' })
-    expect(stored.point).toBe(694)
+    expect(stored.point).toBe(1687)
 
     // AND THE MEASUREMENT SURVIVES INTO THE RECORD, which is what makes the
     // charge re-readable at all.
@@ -3293,7 +3293,7 @@ describe('the shipped charge ledger', () => {
     const [beforeTheRule] = chargeReds([parsed], { ...lane, ledger: [] })
     expect(beforeTheRule.point).toBeNull()
     expect(beforeTheRule.detail).toContain('1.42 m walked inside 0.31 m')
-    expect(chargeFor(beforeTheRule, lane)?.point).toBe(694)
+    expect(chargeFor(beforeTheRule, lane)?.point).toBe(1687)
     // …on the lane it was measured on, and nowhere else.
     expect(chargeFor(beforeTheRule, { ...lane, featureLevel: 'core' })).toBeNull()
 
@@ -3312,7 +3312,7 @@ describe('the shipped charge ledger', () => {
     // instead, a signature sitting past the bound would stamp a point at record
     // time that the stored red could never reproduce — the record would claim an
     // owner nothing can re-derive. Both readings say the same thing here.
-    const ledger = [{ point: 694, suite: 'polish-children', kind: 'check', match: /flooded check/i, detailMatch: /BURIED SIGNATURE/ }]
+    const ledger = [{ point: 1687, suite: 'polish-children', kind: 'check', match: /flooded check/i, detailMatch: /BURIED SIGNATURE/ }]
     const red = {
       name: 'flooded check',
       key: 'flooded check',
@@ -3320,7 +3320,7 @@ describe('the shipped charge ledger', () => {
       detail: `${'x'.repeat(300)} BURIED SIGNATURE`,
     }
     // The parse would match; the record cannot keep the signature.
-    expect(chargeFor(red, { suite: 'polish-children', backend: 'webgpu', ledger })?.point).toBe(694)
+    expect(chargeFor(red, { suite: 'polish-children', backend: 'webgpu', ledger })?.point).toBe(1687)
     const [stored] = chargeReds([red], { suite: 'polish-children', backend: 'webgpu', ledger })
     expect(stored.detail).toHaveLength(200)
     expect(stored.point).toBeNull()
@@ -3329,13 +3329,13 @@ describe('the shipped charge ledger', () => {
 
   it('charges the same composition on the OTHER backend to the same owner, by its own signature', () => {
     // The WebGL-2-only scoping was disproved the night it was written: the same
-    // composition appeared on WebGPU at a different measurement (point 694).
+    // composition appeared on WebGPU at a different measurement (point 1687).
     // Each entry still answers for ITS signature alone — which is precisely why
-    // 694 must replace them both with a rule about the SHAPE.
+    // 1687 must replace them both with a rule about the SHAPE.
     const child = (detail) => ({ ...red('no child walks without getting anywhere'), detail })
     const onWebgpu = child('worst child 1 at 0.29 % — worst child 1 at 22.2s, 1.42 m walked inside 0.31 m')
     const lane = { suite: 'polish-children', backend: 'webgpu', featureLevel: 'compatibility' }
-    expect(chargeFor(onWebgpu, lane).point).toBe(694)
+    expect(chargeFor(onWebgpu, lane).point).toBe(1687)
     // Not on the other backend, not on the core adapter, and no blanket over the
     // check itself.
     expect(chargeFor(onWebgpu, { suite: 'polish-children', backend: 'webgl' })).toBeNull()
