@@ -154,23 +154,6 @@ export const RED_CHARGES = [
     why: 'WebGL 2 on feat/1417 c1bb057d0, 26.10.2026 (log 19-02-55-019): both stance checks red with the gait-gap signature (walker 0 gaitWalk 0.075–0.485 at 1.4–1.8 m/s mid-segment), the one 1381 names; the branch touched only fishery poses.',
   },
   {
-    point: 1692,
-    suite: 'polish-villagers',
-    kind: 'check',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    match: /^from behind the upstream rock the children.s game is in frame/i,
-    why: 'Full WebGPU polish-villagers run at 7bc03defd, 22.12.2026 (local/1383-cover-webgpu/): 2/5 children seen, three hidden behind the near rock. A trace on feat/1692 shows the count falling to 2/5 between two runs of the game; the branch makes the check wait for a run. Owned by 1692 and removed with its covering runs.',
-  },
-  {
-    point: 1381,
-    suite: 'polish-villagers',
-    kind: 'check',
-    backend: 'webgl',
-    match: /^from behind the upstream rock the children.s game is in frame/i,
-    why: 'Full WebGL 2 polish-villagers run on feat/1333 8d9d3217e, 25.10.2026 (log 2026-10-25T20-16-48-094): 2/5 children seen from behind the upstream rock, and the arm-swing check red on gait gaps; both named in point 1381 since that day, green on WebGPU. The charge dies with it.',
-  },
-  {
     point: 1381,
     suite: 'polish-villager-figures',
     kind: 'check',

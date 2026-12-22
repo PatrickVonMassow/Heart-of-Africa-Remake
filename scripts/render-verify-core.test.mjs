@@ -2930,7 +2930,6 @@ describe('the shipped charge ledger', () => {
   })
 
   it.each([
-    ['polish-villagers', 'webgl', 1381, 'from behind the upstream rock the children’s game is in frame, the children not hidden'],
     ['polish-villager-figures', 'webgl', 1381, 'village walk: each arm swings against its own side’s leg'],
     ['polish-villagers', 'webgpu', 1382, 'and he is still under it at the shutter, rather than having set it down'],
     ['polish-villager-figures', 'webgpu', 1382, 'figure micro-structure: walk frame B shows the same walker at the opposite stride phase'],
