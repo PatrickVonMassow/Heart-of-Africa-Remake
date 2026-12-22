@@ -834,6 +834,14 @@ async function checkChildrenMotion(motionPlace) {
               chaser: t.chaser,
               target: t.target,
               phase: t.phase,
+              pauseFor: t.pauseFor,
+              pendingWords: t.pendingWords,
+              // What the replay harness does not have: the traveller, and the
+              // settlement's real bodies (full-size ones, so no child is listed twice).
+              player: { x: window.__placePlayer.x, z: window.__placePlayer.z },
+              others: window.__placeBodies()
+                .filter((b) => b.active && b.scale === 1)
+                .map((b) => ({ x: b.x, z: b.z, fixed: b.fixed })),
               c: t.children.map((k) => ({
                 x: k.x,
                 z: k.z,
