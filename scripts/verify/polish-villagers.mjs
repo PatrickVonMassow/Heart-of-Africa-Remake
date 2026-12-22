@@ -146,28 +146,50 @@ if (section('villager-gestures')) {
       )
     for (const kind of ['beckon', 'point', 'refuse', 'indicate']) {
       const who = 0
-      let ready = await pairSettled(1)
-      await page.evaluate(([k, hold, w]) => window.__placeForceGesture(w, k, hold), [kind, HOLD, who])
-      // Wait for the POSE to be open, not for a reading on the gesture's clock.
-      // That clock is the frame delta CLAMPED to 0.1 s, so on a host rendering
-      // at 1 FPS under load it advances ten times slower than the wall clock and
-      // a threshold in gesture-seconds turns into minutes of waiting. The pose
-      // is the thing the frame must show, and it is open after three frames.
-      const opened = await page
-        .waitForFunction(
-          (w) => {
-            const g = window.__placeGestures()[w]
-            if (!g || !g.kind) return false
-            const p = g.pose
-            return (
-              Math.abs(p.left.pitch - 0.04) + Math.abs(p.right.pitch - 0.04) + Math.abs(p.lean) > 0.5
-            )
+      // Settle the pair, watch its turn in EVERY frame from here on, then open the
+      // gesture: the first picture and every retake take this same path.
+      const openGesture = async () => {
+        const settled = await pairSettled(1)
+        await page.evaluate(
+          ([k, hold, w]) => {
+            const watch = (window.__pairWatch = { turned: 0, on: true })
+            const tick = () => {
+              if (!watch.on) return
+              const yaws = window.__placeTalkerYaws()
+              window.__placeTalkers.forEach((t, i) => {
+                const d = yaws[i] - t.yaw
+                watch.turned = Math.max(watch.turned, Math.abs(Math.atan2(Math.sin(d), Math.cos(d))))
+              })
+              requestAnimationFrame(tick)
+            }
+            tick()
+            window.__placeForceGesture(w, k, hold)
           },
-          who,
-          { timeout: 60000 },
+          [kind, HOLD, who],
         )
-        .then(() => true)
-        .catch(() => false)
+        // Wait for the POSE to be open, not for a reading on the gesture's clock.
+        // That clock is the frame delta CLAMPED to 0.1 s, so on a host rendering
+        // at 1 FPS under load it advances ten times slower than the wall clock and
+        // a threshold in gesture-seconds turns into minutes of waiting. The pose
+        // is the thing the frame must show, and it is open after three frames.
+        const open = await page
+          .waitForFunction(
+            (w) => {
+              const g = window.__placeGestures()[w]
+              if (!g || !g.kind) return false
+              const p = g.pose
+              return (
+                Math.abs(p.left.pitch - 0.04) + Math.abs(p.right.pitch - 0.04) + Math.abs(p.lean) > 0.5
+              )
+            },
+            who,
+            { timeout: 60000 },
+          )
+          .then(() => true)
+          .catch(() => false)
+        return { settled: settled.settled, before: settled.first, open }
+      }
+      let { settled, before, open: opened } = await openGesture()
       check(`the ${kind} gesture opens into a pose that can be seen`, opened)
       const shown = await page.evaluate((w) => window.__placeGestures()[w], who)
       check(
@@ -184,28 +206,32 @@ if (section('villager-gestures')) {
       )
       if (stood) {
         // A new glance may start while the gesture runs; its picture is then taken
-        // again from a settled pair, at most twice.
-        const shoot = async () => {
+        // again from a settled pair, at most twice. An unsettled pair is not drawn.
+        let good = false
+        let seen = null
+        let shots = 0
+        while (!good && shots < 3) {
+          if (shots > 0) ({ settled, before, open: opened } = await openGesture())
+          shots++
+          if (!settled || !opened) continue
           await nextFrames(4)
           await frame(`479-gesture-${kind}`, {
             local: { x: stood.cx - 0.5, y: 1.15, z: stood.cz },
             label: `the villager's ${kind} gesture`,
           })
-          return pairSettled(0)
-        }
-        const good = (r) => ready.settled && r.first < 1e-3 && r.kind === kind
-        let after = await shoot()
-        let shots = 1
-        for (; !good(after) && shots < 3; shots++) {
-          ready = await pairSettled(1)
-          await page.evaluate(([k, hold, w]) => window.__placeForceGesture(w, k, hold), [kind, HOLD, who])
-          await nextFrames(12)
-          after = await shoot()
+          seen = await page.evaluate((w) => {
+            window.__pairWatch.on = false
+            const g = window.__placeGestures()[w]
+            return { turned: window.__pairWatch.turned, kind: g.kind, t: g.t }
+          }, who)
+          good = seen.turned < 1e-3 && seen.kind === kind
         }
         check(
           `${kind}: the pair stands facing each other through its picture`,
-          good(after),
-          `turned ${ready.first.toFixed(2)} rad before the wait, ${after.first.toFixed(2)} rad after the shutter, gesture ${after.kind} at ${after.t.toFixed(1)} s, picture ${shots} of at most 3`,
+          good,
+          `turned ${before.toFixed(2)} rad before the wait, settled ${settled}, pose open ${opened}, ` +
+            (seen ? `at most ${seen.turned.toFixed(3)} rad through the shutter, gesture ${seen.kind} at ${seen.t.toFixed(1)} s` : 'no picture taken') +
+            `, attempt ${shots} of at most 3`,
         )
       }
     }
