@@ -645,23 +645,37 @@ if (section('villager-canoe')) {
         const held = !!behind && await inPlace()
         check('the stand behind the upstream rock is inside the settlement', held)
         if (held) {
-          const seenOnce = () => page.evaluate(() => {
-            const at = window.__canoeFrameAt
-            const L = window.__placeLayout
-            const kids = window.__placeTag().children ?? []
-            return {
-              downRock: at(L.playRocks.downstream.x, 0.5, L.playRocks.downstream.z).inFrame,
-              kidsSeen: kids.filter((k) => window.__canoeSeen(k.x, 0.4, k.z)).length,
-              kids: kids.length,
+          // Between two runs the runners stand at a rock, and at the near one it
+          // hides them from here: the picture belongs to a RUN across the open
+          // stretch. So the wait is on the round itself, not on a count of
+          // rendered frames that a fast machine burns inside one tap pause, and
+          // life is held on the very frame that shows it.
+          const game = await page.evaluate(() => new Promise((resolve) => {
+            const began = performance.now()
+            const trace = []
+            let frames = 0
+            const look = () => {
+              const L = window.__placeLayout
+              const t = window.__placeTag()
+              const kids = t.children ?? []
+              const now = {
+                downRock: window.__canoeFrameAt(L.playRocks.downstream.x, 0.5, L.playRocks.downstream.z).inFrame,
+                kidsSeen: kids.filter((k) => window.__canoeSeen(k.x, 0.4, k.z)).length,
+                kids: kids.length,
+              }
+              const seconds = (performance.now() - began) / 1000
+              const last = trace[trace.length - 1]
+              if (!last || last.phase !== t.phase || last.seen !== now.kidsSeen) trace.push({ phase: t.phase, seen: now.kidsSeen, frame: frames, s: +seconds.toFixed(1) })
+              frames++
+              const good = t.phase === 'run' && now.downRock && now.kidsSeen >= 3
+              if (!good && seconds < 180) return void requestAnimationFrame(look)
+              if (good) window.__placeFreezeLife(true)
+              resolve({ ...now, good, trace: trace.slice(-12) })
             }
-          })
-          let seen = await seenOnce()
-          for (let tries = 0; tries < 40 && seen.kidsSeen < 3; tries++) {
-            await nextFrames(3)
-            seen = await seenOnce()
-          }
+            requestAnimationFrame(look)
+          }))
           check('from behind the upstream rock the children’s game is in frame, the children not hidden',
-            seen.downRock && seen.kidsSeen >= 3, `${seen.kidsSeen}/${seen.kids} children seen, downstream rock ${seen.downRock}`)
+            game.good, `${game.kidsSeen}/${game.kids} children seen, downstream rock ${game.downRock}, ${JSON.stringify(game.trace)}`)
           // The boat's words fall at the lane's upstream end and at the landing:
           // both beyond the CALL register's reach of this stand.
           const apart = await page.evaluate((at) => {
@@ -676,10 +690,14 @@ if (section('villager-canoe')) {
           }, behind.at)
           check('the boat’s spoken exchange cannot be heard there', apart.nearest > apart.reach,
             `${apart.nearest.toFixed(1)} m to the nearest word against a ${apart.reach} m CALL reach`)
-          await frame('1245-village-children-from-behind-upstream-rock', {
-            local: { x: behind.look.x, y: 0.5, z: behind.look.z },
-            label: 'the children’s bank game on its moved stretch, seen from behind the upstream play rock looking downstream; the fishermen’s words do not carry here',
-          })
+          try {
+            await frame('1245-village-children-from-behind-upstream-rock', {
+              local: { x: behind.look.x, y: 0.5, z: behind.look.z },
+              label: 'the children’s bank game on its moved stretch, seen from behind the upstream play rock looking downstream; the fishermen’s words do not carry here',
+            })
+          } finally {
+            await page.evaluate(() => window.__placeFreezeLife(false))
+          }
         }
       }
 
