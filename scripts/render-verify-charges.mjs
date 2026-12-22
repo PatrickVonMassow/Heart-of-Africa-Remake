@@ -779,11 +779,13 @@ export const RED_CHARGES = [
     backend: 'webgl',
     kind: 'check',
     match: /^the order at the stand can be photographed: a sender still there and a carrier already going/i,
-    detailMatch: /^no order in 10800 frames/i,
+    detailMatch: /^no order in 10800 frames — phases seen: /i,
     detailReadsPrefix: true,
     why:
       'Intermittent errand-cycle red: one green full run had struck it, then the full WebGL 2 run at ' +
-      '67e135a4b (22.12.2026, log 2026-12-22T20-31-30-527) read no order in 10800 frames.',
+      '67e135a4b (22.12.2026, log 2026-12-22T20-31-30-527) read no order in 10800 frames. ' +
+      'detailReadsPrefix: the record keeps the detail cut at the 200-character bound; what the bound removes is only the ' +
+      'tally of phases seen, and the signature ends at character 40, clear of the bound.',
   },
   {
     point: 1172,
