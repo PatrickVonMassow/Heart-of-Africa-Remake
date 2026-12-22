@@ -486,24 +486,38 @@ describe('the caught child on the glTF body (natural-villager-motion step 16)', 
     const dt = 1 / 60
     const pause = Math.round(CFG.caughtPauseSeconds / dt)
     const roles = [...Array(5).fill('runner'), ...Array(pause).fill('caught'), ...Array(40).fill('chaser')] as const
-    const weights: number[] = []
-    let chased: FigurePose | undefined
+    const quarry = 0.4 // off centre, so a gaze left on neither target shows
+    const drawn: { weight: number; hand: number; share: number; yaw: number }[] = []
     for (const [n, role] of roles.entries()) {
       w.slump = easeWeight(w.slump, role === 'caught', SL.settleSeconds, dt)
-      const { body } = tagFigurePose(role, shown, 1, 0.2, 0, CFG, { weights: w, aim: null, bearing: 0 })
-      weights.push(body?.point?.weight ?? 0)
-      chased = body
+      const bearing = role === 'chaser' ? quarry : 0
+      const { body } = tagFigurePose(role, shown, 1, 0.2, 0, CFG, { weights: w, aim: null, bearing })
+      const point = body?.point
+      drawn.push({
+        weight: point?.weight ?? 0,
+        hand: body?.pointHand?.right ?? 0,
+        share: point ? (point.targetGazeShare ?? 1) : 0,
+        yaw: body?.gaze?.yaw ?? 0,
+      })
       if (n === 4 + pause) expect(body).toEqual(caughtBodyPose())
+      // The chaser does not take the indication up again, not for one frame: its
+      // arms and its gaze belong to the quarry (natural-villager-motion step 15).
+      if (role === 'chaser') {
+        expect(point).toBeUndefined()
+        expect(body?.pointHand).toBeUndefined()
+        expect(body!.gaze!.yaw).toBeGreaterThanOrEqual(0)
+      }
     }
-    expect(weights[4]).toBe(1)
-    // The chaser does not take the indication up again: its arms and its gaze
-    // belong to the quarry (natural-villager-motion step 15).
-    expect(chased).toMatchObject({ gaze: { yaw: 0 } })
-    expect(chased!.point).toBeUndefined()
-    expect(chased!.pointHand).toBeUndefined()
+    expect(drawn[4]).toEqual({ weight: 1, hand: 1, share: 1, yaw: -0.5 })
+    expect(drawn.at(-1)!.yaw).toBeCloseTo(quarry, 9)
     // The steepest frame of the smoothstep ease over the settling time.
     const steepest = (1.5 * dt) / SL.settleSeconds + 1e-6
-    for (let n = 1; n < weights.length; n++) expect(Math.abs(weights[n] - weights[n - 1])).toBeLessThanOrEqual(steepest)
+    for (let n = 1; n < drawn.length; n++) {
+      for (const key of ['weight', 'hand', 'share'] as const) {
+        expect(Math.abs(drawn[n][key] - drawn[n - 1][key])).toBeLessThanOrEqual(steepest)
+      }
+      expect(Math.abs(drawn[n].yaw - drawn[n - 1].yaw)).toBeLessThanOrEqual(steepest * 0.5)
+    }
   })
 
   it('fades a raised indication into the bank slump and restores the same arm on release', () => {
