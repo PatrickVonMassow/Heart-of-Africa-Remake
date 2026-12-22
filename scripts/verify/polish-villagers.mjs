@@ -658,16 +658,19 @@ if (section('villager-canoe')) {
               const L = window.__placeLayout
               const t = window.__placeTag()
               const kids = t.children ?? []
+              // The sight lines are cast only during a run: on every frame of the
+              // whole wait they would slow the page to a couple of frames a second.
+              const running = t.phase === 'run'
               const now = {
                 downRock: window.__canoeFrameAt(L.playRocks.downstream.x, 0.5, L.playRocks.downstream.z).inFrame,
-                kidsSeen: kids.filter((k) => window.__canoeSeen(k.x, 0.4, k.z)).length,
+                kidsSeen: running ? kids.filter((k) => window.__canoeSeen(k.x, 0.4, k.z)).length : null,
                 kids: kids.length,
               }
               const seconds = (performance.now() - began) / 1000
               const last = trace[trace.length - 1]
               if (!last || last.phase !== t.phase || last.seen !== now.kidsSeen) trace.push({ phase: t.phase, seen: now.kidsSeen, frame: frames, s: +seconds.toFixed(1) })
               frames++
-              const good = t.phase === 'run' && now.downRock && now.kidsSeen >= 3
+              const good = running && now.downRock && now.kidsSeen >= 3
               if (!good && seconds < 180) return void requestAnimationFrame(look)
               if (good) window.__placeFreezeLife(true)
               resolve({ ...now, good, trace: trace.slice(-12) })
