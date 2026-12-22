@@ -198,7 +198,7 @@ describe('the state file', () => {
     expect(readSetting('{"setting":"cross-only"}')).toMatchObject({ setting: SAFE_SETTING, corrupt: true })
     expect(readSetting('{"setting":"cross-only"}').problem).toMatch(/not one of/)
     expect(SAFE_SETTING).toBe('main-only')
-    for (const kind of KINDS) expect(routeFor(kind, SAFE_SETTING)).toBe('main')
+    for (const kind of KINDS) expect(routeFor(kind, SAFE_SETTING), kind).toBe(kind === 'review' ? 'wait' : 'main')
     expect(readSetting('{"setting":"prefer-cross","changedAt":"soon"}').changedAt).toBeNull()
   })
 

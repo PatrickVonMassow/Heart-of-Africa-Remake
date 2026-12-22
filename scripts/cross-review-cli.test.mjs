@@ -710,13 +710,13 @@ describe('a review that waits for the cross lane', () => {
   const waitMessage = 'The point waits for the cross lane.'
 
   it.each([
-    ['main', () => headSha, {}],
-    ['scarce', () => scarceSha, {}],
-    ['main with the scarce switch off', () => headSha, () => ({ LANE_SWITCH_FILE: scarceOffFile })],
-  ])('reports a failed review of %s work without another reviewer or a record', (_name, sha, env) => {
+    ['main', () => headSha],
+    ['scarce', () => scarceSha],
+    ['main with the scarce switch off', () => headSha, () => scarceOffFile],
+  ])('reports a failed review of %s work without another reviewer or a record', (_name, sha, switchFile) => {
     provenId()
     const r = run(['--sha', sha(), '--brief', 'judge the review path'], {
-      STUB_MODE: 'fail', ...(typeof env === 'function' ? env() : env),
+      STUB_MODE: 'fail', ...(switchFile ? { LANE_SWITCH_FILE: switchFile() } : {}),
     })
     expect(r.status).toBe(3)
     expect(r.stdout).toMatch(/login/i)
@@ -833,7 +833,7 @@ describe('the guards around the run', () => {
   it('prints a runnable scarce-lane handover when both vendors but not every model authored', () => {
     const r = run(['--sha', unreviewableSha, '--brief', 'judge it', '--point', '870'])
     expect(r.status).toBe(3)
-    expect(r.stdout).toContain(`node scripts/cross-review.mjs --sha ${headSha}`)
+    expect(r.stdout).toContain(`node scripts/cross-review.mjs --reviewer scarce --sha ${unreviewableSha}`)
     expect(r.stdout).toContain('--point 870')
     expect(r.stderr).not.toMatch(/UNREVIEWABLE/)
   })
