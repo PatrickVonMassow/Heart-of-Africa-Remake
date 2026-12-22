@@ -110,8 +110,43 @@ if (section('villager-gestures')) {
       Math.abs(p.right.yaw) +
       Math.abs(p.lean) +
       Math.abs(p.turn)
+    // The pair GLANCES at a near traveller (design.md §19.10): it turns on the
+    // spot with real steps, then stays home for the glance's cooldown. A shutter
+    // inside that turn photographs a stride, not the gesture, so each gesture
+    // starts only once both face each other and the feet are down. The wait counts
+    // the game's own clamped frame time (at most 0.1 s a frame) and is bounded.
+    const pairSettled = (seconds) =>
+      page.evaluate(
+        (need) =>
+          new Promise((res) => {
+            const read = () => {
+              const yaws = window.__placeTalkerYaws()
+              const g = window.__placeGestures()[0]
+              const turned = Math.max(...window.__placeTalkers.map((t, k) => Math.abs(Math.atan2(Math.sin(yaws[k] - t.yaw), Math.cos(yaws[k] - t.yaw)))))
+              return { turned, kind: g.kind, t: g.t }
+            }
+            const first = read().turned
+            let home = 0
+            let waited = 0
+            let last = performance.now()
+            const tick = () => {
+              const at = performance.now()
+              const dt = Math.min(0.1, (at - last) / 1000)
+              last = at
+              waited += dt
+              const now = read()
+              home = now.turned < 1e-3 ? home + dt : 0
+              const settled = now.turned < 1e-3 && home >= need
+              if (settled || waited > 30) res({ ...now, settled, first })
+              else requestAnimationFrame(tick)
+            }
+            tick()
+          }),
+        seconds,
+      )
     for (const kind of ['beckon', 'point', 'refuse', 'indicate']) {
       const who = 0
+      let ready = await pairSettled(1)
       await page.evaluate(([k, hold, w]) => window.__placeForceGesture(w, k, hold), [kind, HOLD, who])
       // Wait for the POSE to be open, not for a reading on the gesture's clock.
       // That clock is the frame delta CLAMPED to 0.1 s, so on a host rendering
@@ -148,47 +183,29 @@ if (section('villager-gestures')) {
         partner ? String(partner.kind) : 'no state',
       )
       if (stood) {
-        // The pair GLANCES at a near traveller (design.md §19.10): it turns on
-        // the spot with real steps, then stays home for the glance's cooldown.
-        // A shutter inside that turn photographs a stride, not the gesture, so
-        // the frame waits until both face each other again and the feet are down.
-        // Settled is counted on the gesture's own clock (s), which the feet's fade
-        // also runs on, and the state is read once more after the shutter.
-        const pairNow = (settle) =>
-          page.evaluate(
-            ([w, seconds]) =>
-              new Promise((res) => {
-                const read = () => {
-                  const yaws = window.__placeTalkerYaws()
-                  const g = window.__placeGestures()[w]
-                  const turned = Math.max(...window.__placeTalkers.map((t, k) => Math.abs(Math.atan2(Math.sin(yaws[k] - t.yaw), Math.cos(yaws[k] - t.yaw)))))
-                  return { turned, kind: g.kind, t: g.t }
-                }
-                const first = read()
-                let since = null
-                const tick = () => {
-                  const now = read()
-                  if (now.turned >= 1e-3) since = null
-                  else since ??= now.t
-                  const settled = since !== null && now.t - since >= seconds
-                  if (settled || now.kind === null) res({ ...now, settled, before: first.turned })
-                  else requestAnimationFrame(tick)
-                }
-                tick()
-              }),
-            [who, settle],
-          )
-        const ready = await pairNow(1)
-        await nextFrames(4)
-        await frame(`479-gesture-${kind}`, {
-          local: { x: stood.cx - 0.5, y: 1.15, z: stood.cz },
-          label: `the villager's ${kind} gesture`,
-        })
-        const after = await pairNow(0)
+        // A new glance may start while the gesture runs; its picture is then taken
+        // again from a settled pair, at most twice.
+        const shoot = async () => {
+          await nextFrames(4)
+          await frame(`479-gesture-${kind}`, {
+            local: { x: stood.cx - 0.5, y: 1.15, z: stood.cz },
+            label: `the villager's ${kind} gesture`,
+          })
+          return pairSettled(0)
+        }
+        const good = (r) => ready.settled && r.first < 1e-3 && r.kind === kind
+        let after = await shoot()
+        let shots = 1
+        for (; !good(after) && shots < 3; shots++) {
+          ready = await pairSettled(1)
+          await page.evaluate(([k, hold, w]) => window.__placeForceGesture(w, k, hold), [kind, HOLD, who])
+          await nextFrames(12)
+          after = await shoot()
+        }
         check(
           `${kind}: the pair stands facing each other through its picture`,
-          ready.settled && ready.kind === kind && after.settled && after.kind === kind && after.before < 1e-3,
-          `turned ${ready.before.toFixed(2)} rad before the wait, ${after.before.toFixed(2)} rad after the shutter, gesture ${after.kind} at ${after.t.toFixed(1)} s`,
+          good(after),
+          `turned ${ready.first.toFixed(2)} rad before the wait, ${after.first.toFixed(2)} rad after the shutter, gesture ${after.kind} at ${after.t.toFixed(1)} s, picture ${shots} of at most 3`,
         )
       }
     }
