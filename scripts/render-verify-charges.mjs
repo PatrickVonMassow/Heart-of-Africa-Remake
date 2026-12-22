@@ -1141,6 +1141,18 @@ export const RED_CHARGES = [
       + 'hand stays an uncharged red. The charge dies with 1119.',
   },
   {
+    point: 1119,
+    suite: 'polish-children',
+    backend: 'webgl',
+    kind: 'check',
+    match: /^the 1106 frame has nothing between the camera and the arriving runner`s hand/i,
+    detailMatch: /^1 occluded stand\(s\) refused: stand 0: at the shutter, the contact hold had ended;/i,
+    why:
+      'Measured at a05cc2ce6, 22.12.2026 (log 02-16-07-650): 2 readings, 8.9 s of the hold left at '
+      + 'the last one, over at the shutter. The wait before the shutter outlasts the hold; the hold '
+      + 'itself runs its full length by code reading. Not measured on main. Dies with 1119.',
+  },
+  {
     point: 200,
     suite: 'polish-speech',
     kind: 'check',
