@@ -9,7 +9,7 @@ import { executionTarget } from './model-lanes.mjs'
 import { passComposition } from './review-material-core.mjs'
 
 /** The reviewer roster, in preference order: the cross lane, the main chain, the scarce
- *  lane, the main fallback — as display names (what a record names). */
+ *  lane — as display names (what a record names). */
 const REVIEWER_CANDIDATES = Object.freeze(['cross', 'main', 'scarce'].map((role) => executionTarget(role).name))
 const UNREVIEWABLE_NARROWING_REMEDY =
   'Review every runnable pass and record the exact measured remainder with the criticality-review-unavailable command printed by cross-review.'

@@ -284,6 +284,10 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
     trace, then read it with `local/read-child-trace.mjs <file>`.
   - 22.12.2026, SPLIT: the cause search, final state (a)/(b) and every charge moved to 1687. What is left here is the
     trace a red leaves and the jittered Vitest pin. NEXT: cross-vendor review of the branch, cheap gate, landing.
+  - 22.12.2026, review: Sol read both files at 2b8722ec6 (merge-with-fixes, five findings, both verdicts recorded on the
+    branch); all five are answered in 25144f225, with lint, tsc and the jittered case green. NEXT: Sol re-reads 25144f225
+    (`cross-review.mjs --since 90b8f92ea --reviewer cross`, one `--pass` per file), one browser run of `polish-children
+    --section=children-motion` (the capture has never run in a browser), full unit run, landing.
 
 - [ ] 1383. Natural villager motion d: turning, point and reach, pick-up, carry, calibration sweep
   Queue position: directly after point 1343.
