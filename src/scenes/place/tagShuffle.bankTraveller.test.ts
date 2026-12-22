@@ -129,10 +129,20 @@ describe('the children`s bank round can reach its own stage (work-order 687)', (
     const before = v.world.occupied
     v.world.occupied = (self, ignore, x, z) =>
       !!before?.(self, ignore, x, z) || (self === 3 && Math.hypot(x - other.x, z - other.z) < reach)
-    for (let t = 0; t < 10; t += dt) {
+    const him = v.world.stranger
+    const owed = PLAYER_RADIUS + NPC_RADIUS + BANK_CFG.strangerBerth
+    // The child has already arrived and the body covers its rock stand, so it
+    // rests beside both until the next run, which opened at 27 s when measured.
+    expect(child.arrived).toBe(true)
+    let free = Infinity
+    for (let t = 0; t < 45 && free === Infinity; t += dt) {
       frame(v, dt)
       expect(Math.hypot(child.x - other.x, child.z - other.z)).toBeGreaterThanOrEqual(reach - 1e-9)
+      if (Math.hypot(child.x - him.x, child.z - him.z) >= owed) free = t
     }
+    // It ran out past the body with the next run, rather than freezing the round.
+    expect(free).toBeLessThan(45)
+    expect(bank.runs).toBeGreaterThan(1)
   }, 30_000)
 
   it('carries a child past the mid-stretch spectator soon after a visit opens', () => {
