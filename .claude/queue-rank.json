@@ -203,10 +203,10 @@
       "place": "last"
     },
     "1383": {
-      "at": "2026-10-19T05:31:26.558Z",
-      "why": "split remainder of 1343; follows it within Dorfleben",
+      "at": "2026-12-22T07:48:27.504Z",
+      "why": "split from 1343",
       "origin": "machine",
-      "place": "last"
+      "place": "ahead"
     },
     "1397": {
       "at": "2026-10-20T14:57:23.592Z",
@@ -459,6 +459,30 @@
       "why": "follows 694, whose trace tooling it needs",
       "origin": "machine",
       "place": "last"
+    },
+    "1688": {
+      "at": "2026-12-22T07:47:50.326Z",
+      "why": "split from 1383",
+      "origin": "machine",
+      "place": "ahead"
+    },
+    "1689": {
+      "at": "2026-12-22T07:47:50.928Z",
+      "why": "split from 1383",
+      "origin": "machine",
+      "place": "ahead"
+    },
+    "1690": {
+      "at": "2026-12-22T07:47:51.532Z",
+      "why": "split from 1383",
+      "origin": "machine",
+      "place": "ahead"
+    },
+    "1691": {
+      "at": "2026-12-22T07:47:52.139Z",
+      "why": "split from 1383",
+      "origin": "machine",
+      "place": "ahead"
     }
   },
   "boundary": {
@@ -467,7 +491,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-22T07:30:24.361Z",
+    "at": "2026-12-22T07:48:27.506Z",
     "points": [
       184,
       200,
@@ -559,7 +583,11 @@
       1682,
       1683,
       1686,
-      1687
+      1687,
+      1688,
+      1689,
+      1690,
+      1691
     ]
   }
 }
