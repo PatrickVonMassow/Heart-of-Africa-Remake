@@ -1966,11 +1966,11 @@ export const balance: BalanceConfig = {
   // rather than wading. Solved on the profile, it lands the carrier a few
   // centimetres past the drawn waterline.
   bankFillDepth: 0.12,
-  // Calibratable: 0.7 s down, 1.6 s under the surface, 0.7 s up. A grown man
+  // Calibratable: 0.8 s down, 1.6 s under the surface, 0.8 s up. A grown man
   // squats to the water and stands up again at that pace (at 1.4 s for the
   // whole act he dropped in 0.28 s), and the errand's own timing backstops
   // are untouched.
-  bankFillSeconds: 3,
+  bankFillSeconds: 3.2,
   // Calibratable (work-order 1117): solved against the dip's own hand, which
   // sits at the surface. 2.2 rad lays the jar base-up with its axis about 35°
   // under level; held near the base and slid 0.15 m up the arm, the mouth's
