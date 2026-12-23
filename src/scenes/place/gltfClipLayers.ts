@@ -134,6 +134,8 @@ export interface ClipLayers {
   lastTurn: [THREE.Quaternion, THREE.Quaternion]
   /** Per foot, how far the ankle moved in that last frame (as `lastAt`). */
   lastMove: [THREE.Vector3, THREE.Vector3]
+  /** Per foot, where that frame's travel began: a frame posed again measures its last pose from here. */
+  lastFrom: [THREE.Vector3, THREE.Vector3]
   /** Set down elsewhere this frame: the way there is no motion of the feet. */
   setDown: boolean
   /** How often the frame has been posed: posed again, its feet's motion stands. */
@@ -242,6 +244,7 @@ export function clipLayers(asset: VillagerAsset): ClipLayers {
     lastAt: [new THREE.Vector3(), new THREE.Vector3()],
     lastTurn: [new THREE.Quaternion(), new THREE.Quaternion()],
     lastMove: [new THREE.Vector3(), new THREE.Vector3()],
+    lastFrom: [new THREE.Vector3(), new THREE.Vector3()],
     setDown: false,
     poses: 0,
     handoff: false,
@@ -1068,15 +1071,15 @@ function settleFeet(asset: VillagerAsset, bones: Record<string, THREE.Bone>, c: 
     chain[0].updateMatrixWorld(true)
     // where and as this foot was drawn, for a start cut short next frame
     const at = c.lastAt[i]
-    _p[1].copy(at)
+    if (c.poses <= 1) c.lastFrom[i].copy(at)
     inBody(chain[2], at, c.lastTurn[i])
     if (body) {
       bodyToWorld(body, at, _liveW)
       at.set(_liveW.x, at.y, _liveW.z)
       c.lastTurn[i].premultiply(_yawQ.setFromAxisAngle(_yAxis, body.yaw))
     }
-    if (c.setDown) c.lastMove[i].set(0, 0, 0)
-    else if (c.poses <= 1) c.lastMove[i].subVectors(at, _p[1])
+    if (c.setDown) c.lastFrom[i].copy(at)
+    c.lastMove[i].subVectors(at, c.lastFrom[i])
   })
   return miss
 }
