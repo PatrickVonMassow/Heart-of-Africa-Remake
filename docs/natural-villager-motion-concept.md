@@ -472,8 +472,14 @@ b, all of c, any re-cut after step 5 — the full-ramp test is the gate.
 
 ## 7. Open items for the final check
 
-- `OPEN:` whether the kneel clips replace `kneelBlend` on the glTF body in step 8 or
-  stay procedural until step 17 needs the pick-up kneel (either keeps the order).
+- *Rejected (point 1689):* the kneel clips do not replace `kneelBlend` on the glTF
+  body. Step 17 needs no kneel: both of its sources stoop and squat over two planted
+  feet. The kneeling figures (cook, weaver, fire tender, griller, net man) hold the
+  kneel for as long as their work runs with their own hands' poses on top; `kneelBlend`
+  gives them the held leg pose at any weight, both feet and knees on the ground.
+  `kneelDown`/`kneelUp` are cut from a repair man's one-knee kneel, a different
+  posture, so they would change every seated picture and its garment clearances for no
+  gain. The three clips stay in the asset for the dress sheets.
 - *Decided (point 1343):* the prepare distance (3.2 m) lies beyond the commit
   distance (2 m, the window the grab is due in — there is no `grabWindow`); the
   pre-aim is drawn only and `grabDue` is unchanged, so it never delays a catch

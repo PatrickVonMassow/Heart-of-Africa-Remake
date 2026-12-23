@@ -116,10 +116,18 @@ interface BalanceConfig {
   /** Seconds the carrier takes to reach for the empty jar on the stand, lift
    *  it into his hand and straighten up again. */
   waterJarTakeSeconds: number
+  /** How far the hand raises the empty jar off the plank before drawing it in (m). */
+  waterJarRise: number
   /** Seconds the carrier takes to lift the filled jar from his hand at the
    *  hip onto his head, the steadying hand rising with it (never a pop
    *  between the two carry poses). */
   waterJarLiftSeconds: number
+  /** Seconds the carrier takes to set the full jar down on the stand: from his
+   *  head to the plank's front edge, pushed back into the row, his arm back. */
+  waterJarPlaceSeconds: number
+  /** Seconds a jar just taken in the hand takes to swing from how it was
+   *  grasped to how it hangs there. */
+  waterJarSettleSeconds: number
   /** Arrival tolerance at the fill spot in the river (work-order 1117), so the
    *  carrier dips ankle-deep rather than from the dry edge. */
   bankFillArrivalRadius: number
@@ -1960,10 +1968,11 @@ export const balance: BalanceConfig = {
   // rather than wading. Solved on the profile, it lands the carrier a few
   // centimetres past the drawn waterline.
   bankFillDepth: 0.12,
-  // Calibratable: 1.4 s under the surface. Long enough for a player who is not
-  // looking for it to see the jar go down and come up, short enough that the
-  // errand's own timing backstops are untouched.
-  bankFillSeconds: 1.4,
+  // Calibratable: 0.8 s down, 1.6 s under the surface, 0.8 s up. A grown man
+  // squats to the water and stands up again at that pace (at 1.4 s for the
+  // whole act he dropped in 0.28 s), and the errand's own timing backstops
+  // are untouched.
+  bankFillSeconds: 3.2,
   // Calibratable (work-order 1117): solved against the dip's own hand, which
   // sits at the surface. 2.2 rad lays the jar base-up with its axis about 35°
   // under level; held near the base and slid 0.15 m up the arm, the mouth's
@@ -1981,9 +1990,10 @@ export const balance: BalanceConfig = {
   // begins 5-29 m past the drawn waterline along the visible bank; 40 m covers
   // that gap with room, and a map river further off is left alone.
   backdropRiverFillReach: 40,
-  // Calibratable: three standing jars. The fourth delivery replaces the oldest,
+  // Calibratable: two standing jars, as many as the carrier's arm reaches beside
+  // the empty one (waterStand.ts). The third delivery replaces the oldest,
   // which is what lets the stand need no consumer.
-  waterStandCapacity: 3,
+  waterStandCapacity: 2,
   // Calibratable: stop within 0.3 m of the assigned spot. The generic 1.1 m
   // tolerance let a waiting carrier occupy the sender's approach lane.
   waterStandArrivalRadius: 0.3,
@@ -1995,9 +2005,16 @@ export const balance: BalanceConfig = {
   waterStandTableArrivalRadius: 0.1,
   // Calibratable: long enough to read as reaching, lifting and straightening.
   waterJarTakeSeconds: 1.6,
+  // Estimated, calibratable: clear of the plank and the jars beside it.
+  waterJarRise: 0.18,
   // Calibratable: a lift from the hip to the head reads as one deliberate
   // movement at about a second; 0.35 s (the clips' arm hand-over) read as a pop.
   waterJarLiftSeconds: 1.1,
+  // Calibratable (natural-villager-motion step 17): ~1.1 s from the head to
+  // the plank, ~0.6 s of push, ~0.7 s to straighten up.
+  waterJarPlaceSeconds: 2.4,
+  // Calibratable: the straightening half of the take.
+  waterJarSettleSeconds: 0.6,
   // Calibratable: keep the entire radius deep enough to dip the mouth and shallow
   // enough to leave the jar's centre above water (riverBank.test.ts).
   bankFillArrivalRadius: 0.05,
@@ -4725,6 +4742,13 @@ export interface ChaserBodyConfig {
   reachMax: number
 }
 
+/** The lining under a chest garment's hem (render/villagerFigureBody.ts
+ *  lineCoveredSkin): the front of the trunk this far (fraction of the stature)
+ *  below the cloth's own edge is lined too, as the hem stands well off the
+ *  body there. Kept out of VILLAGER_ASSET, which keys the pipeline's garment
+ *  fit. Calibratable. */
+export const VILLAGER_LINING = { chestHem: 0.012 }
+
 /**
  * The glTF villager's runtime pose on top of its clips (natural-villager-motion
  * steps 9–11). Calibratable, read off the runtime sheets.
@@ -4832,6 +4856,11 @@ export const VILLAGER_POSE = {
    *  a hand given back from the crown to a raised gesture never jumps
    *  (~0.5 m), short enough that the lift still starts at once. */
   headLiftHandOver: 0.7,
+  /** The pick-ups (step 17): how much further than its clip the pelvis sinks
+   *  at the object (share of the leg), so the knees take the bend before the
+   *  back does. Calibratable, read off the runtime sheet: a table's height
+   *  asks for soft knees, the ground for a squat. */
+  pickUp: { sink: { table: 0.05, ground: 0.12 } },
   /** The corrective leg solve (step 10): it runs only where the leg's target
    *  misses the clip's own ankle by more than this (person units per unit of
    *  leg). The concept's ~2 mm would leave a held foot up to 2 mm off its hold

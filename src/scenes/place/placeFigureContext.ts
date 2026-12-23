@@ -9,6 +9,7 @@ import type { SpeechFloor } from '../../communication/speechFloor'
 import type { ColdDress } from './useColdCloaks'
 import type { DressDrivers } from '../../systems/dress'
 import type { VillagerAsset } from '../../render/villagerAsset'
+import type { PickUpWork } from '../../render/pickUp'
 import {
   addBodies,
   createBodies,
@@ -67,6 +68,10 @@ export interface FigureWork {
    *  one are the same instant; left as it was while the bout holds or fades,
    *  which freezes the stroke. Absent: the clip layers keep their own clock. */
   digT?: number
+  /** The pick-up under way (the glTF body's pick-up clips); null or absent: none. */
+  pickUp?: PickUpWork | null
+  /** How far the left hand is closed on what it holds (0 … 1; absent: open). */
+  grip?: number
 }
 
 /**

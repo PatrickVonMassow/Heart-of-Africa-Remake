@@ -88,8 +88,11 @@ describe('the surface answers the dip with a spreading ring', () => {
   it('spreads: a ring grows and fades as its phase runs', () => {
     const { period } = balance.bankFillRing
     const step = (0.3 * period) / balance.bankFillSeconds
-    const a = (fillRings(0.3) ?? [])[0]
-    const b = (fillRings(0.3 + step) ?? [])[0]
+    // a fifth into the first phase born in the hold, whatever the fill's seconds
+    const from = ((Math.ceil((0.2 * balance.bankFillSeconds) / period) + 0.2) * period) / balance.bankFillSeconds
+    expect(from + step).toBeLessThan(0.76)
+    const a = (fillRings(from) ?? [])[0]
+    const b = (fillRings(from + step) ?? [])[0]
     expect(b.radius).toBeGreaterThan(a.radius)
     expect(b.opacity).toBeLessThan(a.opacity)
     for (const r of fillRings(0.5) ?? []) {

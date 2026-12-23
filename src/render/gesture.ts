@@ -165,8 +165,10 @@ export interface FigurePose {
    *  the hand reaches for a target beyond the primitive's straight arm. `lunge`: the trunk may lean in, as far as
    *  it takes, to bring such a hand onto its target (the catch's last stride);
    *  without it a pose with a reach leans by its own lean alone. A number is
-   *  that lean-in's share (true = 1), so a blend between poses eases it. */
-  reach?: { left?: number; right?: number; lunge?: boolean | number }
+   *  that lean-in's share (true = 1), so a blend between poses eases it.
+   *  `at`: the world point the hand itself is put on, by `weight` from that
+   *  line's end (an object grasped or set down, step 17). */
+  reach?: { left?: number; right?: number; lunge?: boolean | number; at?: { left?: ReachPoint; right?: ReachPoint } }
   /** Where a reached hand's elbow points (glTF body), in the chest's own
    *  frame (absent: out, down and back): a hand brought up close in front of
    *  the face needs its elbow down in front, or the solve raises it beside
@@ -181,6 +183,12 @@ export interface FigurePose {
    *  primitive figure keeps (the low preset untouched, natural-villager-motion
    *  constraint 7): applyFigurePose writes it onto a skinned figure's pivots. */
   body?: FigurePose
+}
+
+/** A world point (m) a reaching hand is put on, by `weight` (0 … 1). */
+export interface ReachPoint {
+  point: readonly [number, number, number]
+  weight: number
 }
 
 /** A clavicle's turn off the clip: forward (protraction) and up (elevation, rad). */
@@ -676,16 +684,20 @@ const FILL_REACH_ELEVATION = -1.28
 /** The side the jar is carried on, and therefore the arm that dips it. */
 export const FILL_CARRY_SIDE: ArmSide = 'left'
 
+/** Where in the fill the dip is all the way down, and where he comes up again. */
+export const FILL_DOWN = 0.255
+export const FILL_UP = 0.76
+
 /**
- * The dip's envelope: down over the first fifth, HELD through the middle, up
+ * The dip's envelope: down over the first quarter, HELD through the middle, up
  * over the last quarter. The hold is what makes the fill an act rather than a
  * dab — the readable moment the jar is filling — and it is the only part of the
  * motion a screenshot can be expected to catch.
  */
 export function fillDip(progress: number): number {
   const p = Math.max(0, Math.min(1, progress))
-  if (p < 0.2) return smoothstep(p / 0.2)
-  if (p > 0.76) return 1 - smoothstep((p - 0.76) / 0.24)
+  if (p < FILL_DOWN) return smoothstep(p / FILL_DOWN)
+  if (p > FILL_UP) return 1 - smoothstep((p - FILL_UP) / (1 - FILL_UP))
   return 1
 }
 

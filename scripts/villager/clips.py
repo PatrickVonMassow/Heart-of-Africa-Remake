@@ -33,10 +33,20 @@ SOURCES = {
     'jog': ('UAL1', 'Jog_Fwd_Loop', 'gait'),
     'sprint': ('UAL1', 'Sprint_Loop', 'gait'),
     'kneelWork': ('UAL1', 'Fixing_Kneeling', 'once'),
+    'pickTable': ('UAL1', 'PickUp_Table', 'once'),
+    'pickGround': ('UAL2', 'Farm_Harvest', 'once'),
 }
 # The kneel transitions cut from Fixing_Kneeling (seconds): going down, the
 # held kneel (one frame), getting up.
 KNEEL_CUTS = {'kneelDown': (0.0, 0.75), 'kneel': (1.2, 1.2), 'kneelUp': (4.1, 4.85)}
+# The pick-ups (natural-villager-motion step 17), in source seconds: down until
+# `hold`, the hand at the object until `up`, standing again at `end`. The game
+# plays the three parts at its own pace (render/pickUp.ts). `mirror`: the
+# source works with its right hand, the villagers carry in the left.
+PICKS = {
+    'pickTable': {'hold': 0.25, 'up': 0.29, 'end': 0.8333, 'mirror': False},
+    'pickGround': {'hold': 1.08, 'up': 1.21, 'end': 2.25, 'mirror': True},
+}
 FILES = {'UAL1': 'quaternius/AnimationLibrary_Godot_Standard.gltf', 'UAL2': 'quaternius/UAL2_Standard.glb'}
 MAPS = {'UAL1': SK.UAL1, 'UAL2': SK.UAL2}
 
@@ -155,6 +165,18 @@ def retarget(src, anim, joints, ref):
         flip = (Q[f] * Q[f - 1]).sum(1) < 0
         Q[f, flip] *= -1
     return {'times': times, 'q': Q, 'hips': P, 'duration': dur}
+
+
+def mirror(c):
+    """A clip played by the other side: every bone takes its counterpart's
+    turn, reflected in the figure's own median plane (x = 0)."""
+    swap = {'L': 'R', 'R': 'L'}
+    Q = c['q'].copy()
+    for b in SK.JOINT_NAMES:
+        part, dot, side = b.partition('.')
+        Q[:, SK.INDEX[b]] = c['q'][:, SK.INDEX[part + dot + swap.get(side, '')]] * np.array([1.0, -1.0, -1.0, 1.0])
+    c['q'] = Q
+    c['hips'] = c['hips'] * np.array([-1.0, 1.0, 1.0])
 
 
 # ---- the feet -------------------------------------------------------------------
@@ -522,6 +544,36 @@ def restyle(c, name, joints, style):
     return after
 
 
+def square_work(c, joints):
+    """A work clip's stand squared: the constant turns of its first frame taken
+    out of the hips (with their travel) and the head, and both feet planted side
+    by side for the whole clip, where the idle has them (`restyle` square). By
+    the first frame alone: a trunk bent low has no heading to average."""
+    from gltfio import qaxis
+    from toolclips import two_bone
+    Q, P = c['q'], c['hips']
+    wr, _wp = rig.fk(joints, Q[0], P[0])
+    unyaw = qaxis(Y, -heading(wr, 'hips'))
+    head = heading(wr, 'head') - heading(wr, 'hips')
+    at = P[0].copy()
+    for f in range(len(Q)):
+        P[f] = at + qrot(unyaw, P[f] - at)
+        Q[f, SK.INDEX['hips']] = qnorm(qmul(unyaw, Q[f, SK.INDEX['hips']]))
+        Q[f, SK.INDEX['head']] = qnorm(qmul(Q[f, SK.INDEX['head']], qaxis(Y, -head)))
+    wr, wp = rig.fk(joints, Q[0], P[0])
+    L, R = (wp[SK.INDEX['foot.' + s]] for s in ('L', 'R'))
+    stand = {}
+    for side, sg, foot in (('L', 1.0, L), ('R', -1.0, R)):
+        t = np.array([at[0] + sg * 0.5 * (L[0] - R[0]), foot[1], 0.5 * (L[2] + R[2])])
+        stand[side] = t, qmul(qaxis(Y, -heading(wr, 'foot.' + side)), wr[SK.INDEX['foot.' + side]])
+    for f in range(len(Q)):
+        for side, (t, turn) in stand.items():
+            two_bone(joints, Q[f], P[f], 'thigh.' + side, 'shin.' + side, t, Z, turn, 'foot.' + side)
+    for f in range(1, len(Q)):
+        flip = (Q[f] * Q[f - 1]).sum(1) < 0
+        Q[f, flip] *= -1
+
+
 def restance(c, joints, cp, s):
     """A run's stance lengthened (VILLAGER_ASSET.gaitStance): the source jog
     keeps each foot down ~11 % of its cycle and reads as floating. The whole
@@ -689,6 +741,13 @@ def build_clips(src_dir, body, cfg, only=None, style=True):
             c['heights'] = an['heights']
             c['contacts'] = {'seam': float(c['seam']), 'support': contact_intervals(an, len(c['times']))}
         else:
+            if name in PICKS:
+                cut = PICKS[name]
+                if cut['mirror']:
+                    mirror(c)
+                c = slice_clip(c, 0.0, cut['end'], name)
+                square_work(c, joints)
+                c['phases'] = {'hold': cut['hold'], 'up': cut['up']}
             ground(c, joints, cp, per_frame=False)
         out['clips'][name] = c
         if name == 'kneelWork':
@@ -717,5 +776,15 @@ def selftest():
     wr2 = list(wr)
     wr2[SK.INDEX['hips']] = turned
     assert abs(tilt(wr2, 'hips') - target) < 1e-6
+    # a mirrored clip: the left arm's outward swing becomes the right's, twice is the clip
+    q = np.tile(np.array([0, 0, 0, 1.0]), (1, len(SK.NAMES), 1))
+    q[0, SK.INDEX['upperArm.L']] = qaxis(Z, 0.4)
+    q[0, SK.INDEX['chest']] = qaxis(X, 0.3)
+    c = {'q': q.copy(), 'hips': np.array([[0.1, 1.0, 0.2]])}
+    mirror(c)
+    assert np.allclose(c['q'][0, SK.INDEX['upperArm.R']], qaxis(Z, -0.4)) and np.allclose(c['q'][0, SK.INDEX['upperArm.L']], [0, 0, 0, 1])
+    assert np.allclose(c['q'][0, SK.INDEX['chest']], qaxis(X, 0.3)) and np.allclose(c['hips'], [[-0.1, 1.0, 0.2]])
+    mirror(c)
+    assert np.allclose(c['q'], q)
     print('clips selftest: ok')
 

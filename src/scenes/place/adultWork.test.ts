@@ -34,7 +34,7 @@ import { DIG_CYCLE_SECONDS, digPose } from '../../render/gesture'
 import { keptPace, setOffSpeed, steerHeading, walkStepLength } from '../../render/figureWalk'
 import { resetDevAsserts } from '../../systems/devAssert'
 import { JAR_HEIGHT } from './fillJar'
-import { newestJarWater, STAND_PLANK_TOP, TAKE_GRAB } from './waterStand'
+import { newestJarWater, PLACE_RELEASE, STAND_PLANK_TOP, TAKE_GRAB } from './waterStand'
 
 const CFG: AdultWorkConfig = {
   intervalSeconds: 1,
@@ -172,7 +172,16 @@ function pastHold(state: AdultWorkState, v: AdultWorkView, concept: 'RIVER' | 'D
   state.next = next
 }
 
-function threeWordsDue(): { state: AdultWorkState; v: AdultWorkView } {
+/** Runs the arrived carrier's set-down (phase 'place') to its end, casting nothing. */
+function setDown(state: AdultWorkState, v: AdultWorkView, index = 0): void {
+  for (let f = 0; f <= Math.ceil(balance.waterJarPlaceSeconds * 60) + 3 && (taskOf(state, index)?.carry === 'fullJar' || taskOf(state, index)?.phase === 'place'); f++) {
+    stepAdultWork(state, v, 1 / 60, CFG, () => 0.5)
+  }
+}
+
+/** `carry`: the returning carrier's jar — already set down (the report is due
+ *  at once), or still on his head. */
+function threeWordsDue(carry: 'none' | 'fullJar' = 'none'): { state: AdultWorkState; v: AdultWorkView } {
   const v = view(5, [
     // The returning carrier stands at the stand, where his report falls.
     { ...STAND },
@@ -184,7 +193,7 @@ function threeWordsDue(): { state: AdultWorkState; v: AdultWorkView } {
   const state = createAdultWork(5, CFG)
   state.next = Number.POSITIVE_INFINITY
   state.tasks[0] = {
-    situation: 'water-back', phase: 'walk', carry: 'fullJar', role: 'worker', partner: null, siteIndex: null,
+    situation: 'water-back', phase: 'walk', carry, role: 'worker', partner: null, siteIndex: null,
     orderedBy: 1, standSpot: { ...STAND },
     x: STAND.x, z: STAND.z, arrived: false, dug: 0, owes: true,
     say: { at: STAND, aim: STAND }, via: null, age: 0,
@@ -246,16 +255,126 @@ describe('RIVER is ordered and reported at the village water stand', () => {
   })
 
   it('finishes the return walk before delivering, even while the report is held', () => {
-    const { state, v } = threeWordsDue()
+    const { state, v } = threeWordsDue('fullJar')
     v.childrenHear = () => true
     v.villagers[0].x += 0.6
     stepAdultWork(state, v, 1 / 60, CFG, () => 0.5)
     expect(state.standJars).toBe(0)
     expect(taskOf(state, 0)).toMatchObject({ arrived: false, carry: 'fullJar', owes: true })
     putAtGoal(state, v, 0)
+    setDown(state, v)
     stepAdultWork(state, v, 1 / 60, CFG, () => 0.5)
     expect(state.standJars).toBe(1)
     expect(taskOf(state, 0)).toMatchObject({ arrived: true, carry: 'none', owes: true, hushed: true })
+  })
+
+  it('hands the jar to the stand exactly once, at the release of the set-down', () => {
+    // (step 17: ownership changes at the release event, whatever the frame rate)
+    for (const dt of [1 / 30, 1 / 60, 1 / 144, 0.3]) {
+      const { state, v } = threeWordsDue('fullJar')
+      putAtGoal(state, v, 0)
+      const log: Array<{ carry: string; jars: number; dug: number; phase: string }> = []
+      for (let t = 0; t < balance.waterJarPlaceSeconds + 1; t += dt) {
+        const word = stepAdultWork(state, v, dt, CFG, () => 0.5)
+        const task = taskOf(state, 0)!
+        // no report before the arm is back
+        if (task.phase === 'place') expect(word?.id).not.toBe('water-back')
+        log.push({ carry: task.carry, jars: state.standJars, dug: task.dug, phase: task.phase })
+      }
+      const releases = log.filter((f, k) => k > 0 && f.carry === 'none' && log[k - 1].carry === 'fullJar')
+      expect(releases).toHaveLength(1)
+      for (const f of log) expect(f.jars, 'his or the stand\'s, never both or neither').toBe(f.carry === 'fullJar' ? 0 : 1)
+      // on the first step that reaches the release, also one that ends the act
+      const due = log.findIndex((_, k) => k > 0 && log[k - 1].phase === 'place' && log[k - 1].dug + dt >= balance.waterJarPlaceSeconds * PLACE_RELEASE)
+      expect(log.indexOf(releases[0])).toBe(due)
+    }
+  })
+
+  it('delivers and reports when he reaches the table on the last eligible step', () => {
+    const { state, v } = threeWordsDue('fullJar')
+    putAtGoal(state, v, 0)
+    const dt = 1 / 60
+    for (const t of state.tasks) if (t) t.age = CFG.errandSeconds - dt / 2
+    const said: Array<string | undefined> = []
+    let heard = 0
+    for (let k = 0; k < (balance.waterJarPlaceSeconds + 4) / dt; k++) {
+      said.push(stepAdultWork(state, v, dt, CFG, () => 0.5)?.id)
+      if (state.tasks[0]?.holdFor !== undefined) heard += dt
+    }
+    expect(state.standJars).toBe(1)
+    expect(said).toContain('water-back')
+    // heard out: the hold runs on although the errand's time is up, and then ends
+    expect(heard).toBeGreaterThan(0.5)
+    expect(taskOf(state, 0)).toBeNull()
+  })
+
+  it.each([[0, 1], [1, 0]])('hears the report out past the deadline with the carrier at %i and the sender at %i', (carrier, sender) => {
+    const { state, v } = threeWordsDue('none')
+    const back = state.tasks[0]!
+    state.tasks = [null, null]
+    v.villagers = [{ ...STAND, free: true }, { ...STAND, free: true }]
+    state.tasks[carrier] = { ...back, partner: sender, orderedBy: sender, arrived: true }
+    state.tasks[sender] = { ...back, situation: 'water-out', phase: 'send', role: 'initiator', partner: carrier, orderedBy: null, arrived: true, owes: false, say: null }
+    const dt = 1 / 60
+    // the word falls in the pair's last eligible step
+    for (const t of state.tasks) t!.age = CFG.errandSeconds - dt / 2
+    expect(stepAdultWork(state, v, dt, CFG, () => 0.5)?.id).toBe('water-back')
+    const hold = taskOf(state, carrier)!.holdFor!
+    expect(hold).toBeGreaterThan(0.5)
+    let heard = 0
+    while (state.tasks[carrier] && heard < hold + 1) {
+      expect(state.tasks[sender], `the sender listens at ${heard.toFixed(2)} s`).not.toBeNull()
+      stepAdultWork(state, v, dt, CFG, () => 0.5)
+      heard += dt
+    }
+    expect(heard).toBeGreaterThan(hold - 2 * dt)
+    expect(heard).toBeLessThan(hold + 2 * dt)
+    expect(state.tasks).toEqual([null, null])
+  })
+
+  it('a full stand gets its jar back when the carrier who was to replace it is cancelled', () => {
+    for (const cancel of [true, false]) {
+      const { state, v } = threeWordsDue('fullJar')
+      state.standJars = balance.waterStandCapacity
+      Object.assign(state.tasks[0]!, { situation: 'water-out', phase: 'fill', carry: 'emptyJar', dug: balance.bankFillSeconds, arrived: true, owes: false })
+      stepAdultWork(state, v, 1 / 60, CFG, () => 0.5)
+      expect(state.standJars).toBe(balance.waterStandCapacity - 1)
+      if (!cancel) {
+        Object.assign(state.tasks[0]!, { phase: 'place', arrived: true, dug: balance.waterJarPlaceSeconds * PLACE_RELEASE })
+        stepAdultWork(state, v, 1 / 60, CFG, () => 0.5)
+        expect(state.standJars).toBe(balance.waterStandCapacity)
+        expect(taskOf(state, 0)!.carry).toBe('none')
+      }
+      clearTask(state, 0)
+      expect(state.standJars).toBe(balance.waterStandCapacity)
+    }
+  })
+
+  it('cancelled before the grasp, after it and before the release leaves no jar in two places', () => {
+    const at = (phase: 'take' | 'place', carry: 'none' | 'emptyJar' | 'fullJar', dug: number) => {
+      const { state, v } = threeWordsDue('fullJar')
+      Object.assign(state.tasks[0]!, { phase, carry, dug, arrived: true, situation: phase === 'take' ? 'water-out' : 'water-back', owes: false })
+      stepAdultWork(state, v, 1 / 60, CFG, () => 0.5)
+      return { state, v }
+    }
+    const take = balance.waterJarTakeSeconds
+    const place = balance.waterJarPlaceSeconds
+    const before = at('take', 'none', take * (TAKE_GRAB - 0.1))
+    expect(taskOf(before.state, 0)!.carry).toBe('none')
+    const after = at('take', 'none', take * TAKE_GRAB)
+    expect(taskOf(after.state, 0)!.carry).toBe('emptyJar')
+    const held = at('place', 'fullJar', place * (PLACE_RELEASE - 0.1))
+    expect(taskOf(held.state, 0)!.carry).toBe('fullJar')
+    for (const { state, v } of [before, after, held]) {
+      clearTask(state, 0)
+      for (let f = 0; f < 200; f++) stepAdultWork(state, v, 1 / 60, CFG, () => 0.5)
+      expect(carryOf(state, 0)).toBe('none')
+      expect(state.standJars).toBe(0)
+    }
+    // after the release the jar stays delivered
+    const done = at('place', 'fullJar', place * PLACE_RELEASE)
+    clearTask(done.state, 0)
+    expect(done.state.standJars).toBe(1)
   })
 
   it('speaks both water words at the STAND, never at the water', () => {
@@ -490,10 +609,12 @@ describe('the water carrier dips his jar at the water (work-order 1087)', () => 
     // to a passing child: the errand ran into its backstop and was cleared with
     // the water still on the carrier's head, so a fetched jar was DELETED. The
     // report may wait; the water may not.
-    const { state, v } = threeWordsDue()
+    const { state, v } = threeWordsDue('fullJar')
     let heard = true
     const listening: AdultWorkView = { ...v, childrenHear: () => heard }
     const carrier = 0
+    stepAdultWork(state, listening, 1 / 60, CFG, () => 0.5)
+    setDown(state, listening)
 
     const hushedWord = stepAdultWork(state, listening, 1 / 60, CFG, () => 0.5)
     expect(hushedWord).toBeNull()

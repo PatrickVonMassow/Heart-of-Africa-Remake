@@ -199,6 +199,21 @@ export function leastLean(leans: readonly number[], shortfall: (l: number) => nu
   return best
 }
 
+/** The least lean between `from` (short of reach) and `to` (`leastLean`'s
+ *  step): the reach met without the search's steps showing. A `to` that does
+ *  not reach either is kept. */
+export function refineLean(from: number, to: number, shortfall: (l: number) => number): number {
+  if (shortfall(to) > 0) return to
+  let short = Math.max(0, from)
+  let met = to
+  for (let k = 0; k < 7; k++) {
+    const mid = (short + met) / 2
+    if (shortfall(mid) > 0) short = mid
+    else met = mid
+  }
+  return met
+}
+
 /** The extra forward chest lean (rad) that brings `t` within `reach` of a
  *  shoulder at `s` when the chest pivots about `pivot`; 0 when it already is
  *  or when the target is not a reachable contact in front (see the limits). */

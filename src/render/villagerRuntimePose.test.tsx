@@ -31,7 +31,8 @@ import {
   advanceGesture,
   digPose,
   fillPose,
-  fillSquat,
+  FILL_DOWN,
+  FILL_UP,
   gestureEnvelope,
   gesturePose,
   REST_POSE,
@@ -42,6 +43,7 @@ import {
   type FigurePose,
   type GestureState,
 } from './gesture'
+import { pickPhase } from './pickUp'
 import { parseVillager, type VillagerAsset } from './villagerAsset'
 import { ROUND_TRIP_SEQUENCES, runSequence } from './villagerSkirtDriverSequences'
 import { garmentMeshName, gltfLayerGeometry, gltfPerson, gltfShellParts, isShellLayer } from './villagerFigureBody'
@@ -183,7 +185,8 @@ const SUBJECTS: Subject[] = [
     },
   },
   {
-    // the jar fill at the water (adultWork 'fill', PlaceLife: fillPose + the group's y-squash)
+    // the jar fill at the water (adultWork 'fill', PlaceLife: fillPose + the ground pick-up
+    // clip; the hand's world point is PlaceLife's own and waterJar.test.tsx's to judge)
     id: 'pickup',
     title: 'pick-up: adult woman, jar fill',
     sex: 'female',
@@ -199,9 +202,7 @@ const SUBJECTS: Subject[] = [
       const p = c.t < 0.2 ? null : Math.min(1, (c.t - 0.2) / balance.bankFillSeconds)
       c.work.tool = false
       c.pose = p === null ? REST_POSE : fillPose(p)
-      const squash = p === null ? 1 : fillSquat(p)
-      c.root.scale.set(1, squash, 1)
-      c.squat.current = squash
+      c.work.pickUp = p === null ? null : { kind: 'ground', phase: pickPhase(p, FILL_DOWN, FILL_UP) }
     },
   },
   {
@@ -370,7 +371,7 @@ interface Recorded {
 }
 
 /** Mount one subject's figure through the game's reconciler and run it, recording its window. */
-async function play(s: Subject) {
+async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void) {
   const id = figureIdentity(s.id, s.scale, s.sex, s.age)
   const look: FigureLook = {
     peopleId: s.peopleId,
@@ -435,6 +436,7 @@ async function play(s: Subject) {
   for (let k = 1; k <= steps; k++) {
     caller.t = k * DT
     act(() => advance(k * DT))
+    everyStep?.([caller.root, ...chainNodes])
     const due = want.findIndex((w) => Math.abs(w - caller.t) < DT / 2 + 1e-9 && !frames.some((f) => f.t === w))
     if (due < 0 || frames.length > due) continue
     caller.root.updateMatrixWorld(true)
@@ -750,7 +752,9 @@ describe('the runtime-pose exporter', () => {
 
   it('records all eleven subjects through the game\'s own figure, and the export is complete', async () => {
     const out: Awaited<ReturnType<typeof play>>[] = []
-    for (const s of SUBJECTS) out.push(await play(s))
+    // the pick-up's scales on every simulated step, not only the exported ones
+    const chainScales: number[][][] = []
+    for (const s of SUBJECTS) out.push(await play(s, s.id === 'pickup' ? (chain) => chainScales.push(chain.map((o) => o.scale.toArray())) : undefined))
     expect(out.map((s) => s.id)).toEqual(['walk', 'turn', 'run', 'dig', 'pickup', 'point', 'chaser', 'caught', 'suit', 'gown', 'drill'])
     for (const s of out) {
       const spec = SUBJECTS.find((x) => x.id === s.id)!
@@ -775,10 +779,21 @@ describe('the runtime-pose exporter', () => {
         })
       }
     }
-    // the subjects are what they say: the pick-up squashes its group, the dig shows the shovel,
+    // the subjects are what they say: the pick-up sinks at the hips under an unsquashed group, the dig shows the shovel,
     // the walkers travel, the turn turns
     const by = (id: string) => out.find((s) => s.id === id)!
-    expect(Math.min(...by('pickup').frames.map((f) => f.root.s[1]))).toBeLessThan(0.95)
+    expect(by('pickup').frames.every((f) => f.root.s[1] === 1)).toBe(true)
+    // (nor squashed by any group between it and the skinned mesh)
+    expect(chainScales.length).toBeGreaterThan(by('pickup').frames.length)
+    for (const scales of chainScales) {
+      expect(scales).toEqual(chainScales[0])
+      for (const s of scales) expect(s[1] / s[0]).toBeCloseTo(1, 6)
+    }
+    const hipsY = by('pickup').frames.map((f) => f.world[asset.bones.indexOf('hips')][13])
+    expect(Math.min(...hipsY)).toBeLessThan(0.85 * Math.max(...hipsY))
+    // the free arm hangs from the folded trunk, never thrown up behind it
+    const heightOf = (f: (typeof out)[number]['frames'][number], bone: string) => f.world[asset.bones.indexOf(bone)][13]
+    for (const f of by('pickup').frames) expect(heightOf(f, 'hand.R')).toBeLessThan(heightOf(f, 'upperArm.R'))
     expect(by('dig').frames.some((f) => f.tool?.visible)).toBe(true)
     const yaw = (q: number[]) => 2 * Math.atan2(q[1], q[3])
     expect(yaw(by('turn').frames.at(-1)!.root.q)).toBeGreaterThan(1.5)

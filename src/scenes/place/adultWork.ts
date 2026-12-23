@@ -29,7 +29,7 @@ import { instructionDelay } from '../../communication/speaking'
 import type { ConceptId } from '../../communication/lexicon'
 import { DIG_CYCLE_SECONDS } from '../../render/gesture'
 import { devAssert } from '../../systems/devAssert'
-import { newestJarWater, TAKE_GRAB, tableSpot } from './waterStand'
+import { newestJarWater, PLACE_RELEASE, TAKE_GRAB, tableSpot } from './waterStand'
 
 export type AdultSituationId = 'water-out' | 'water-back' | 'dig-first' | 'dig-second'
 
@@ -41,7 +41,7 @@ export const ADULT_SITUATIONS: readonly AdultSituationId[] = [
 ] as const
 
 export type AdultCarry = 'none' | 'emptyJar' | 'fullJar' | 'digTool'
-type AdultPhase = 'walk' | 'take' | 'fetch' | 'fill' | 'send' | 'wait' | 'invite' | 'site' | 'dig'
+type AdultPhase = 'walk' | 'take' | 'fetch' | 'fill' | 'place' | 'send' | 'wait' | 'invite' | 'site' | 'dig'
 type DigUtterance = 'invitation' | 'site'
 
 export interface ErrandPoint { x: number; z: number }
@@ -145,9 +145,11 @@ export interface AdultTask extends ErrandPoint {
    *  and comes back here to set the full one down. */
   tableSpot?: ErrandPoint
   arrived: boolean
-  /** Seconds into the current bout: the dig's, and the clock of the take
-   *  and the fill too. */
+  /** Seconds into the current bout: the dig's, and the clock of the take,
+   *  the fill and the set-down too. */
   dug: number
+  /** A full stand's oldest jar was cleared for the one he brings: put back if he never delivers. */
+  clearedJar?: boolean
   /** The utterance belonging to the current phase is still owed. */
   owes: boolean
   say: { at: ErrandPoint; aim: ErrandPoint } | null
@@ -309,6 +311,9 @@ function clearPair(state: AdultWorkState, index: number, reason: ReleaseReason =
     // The request names the hold as `actAfter`, so the floor's reservation
     // covers it at any calibration, not only at shipped balance.
     state.floor?.release(task.speechOwner ?? task)
+  }
+  for (const gone of [task, task?.partner == null ? null : state.tasks[task.partner]]) {
+    if (gone?.clearedJar) state.standJars = Math.min(balance.waterStandCapacity, state.standJars + 1)
   }
   state.tasks[index] = null
   if (task?.partner !== null && task?.partner !== undefined) state.tasks[task.partner] = null
@@ -515,6 +520,13 @@ function rememberWord(state: AdultWorkState, spoken: SpokenWord): SpokenWord {
 
 /** A word becomes queued only at its teaching moment. Its debt then survives
  * a passing child, a competing exchange, or a bystander's late obstruction. */
+/** Takes this step's `dt` back off both clocks of a pair. */
+function holdPairAge(state: AdultWorkState, t: AdultTask, dt: number): void {
+  t.age -= dt
+  const mate = t.partner === null ? null : state.tasks[t.partner]
+  if (mate) mate.age -= dt
+}
+
 function readyWord(state: AdultWorkState, view: AdultWorkView, t: AdultTask, i: number): SpokenWord | null {
   const me = view.villagers[i]
   if (!t.owes || !me) return null
@@ -523,11 +535,9 @@ function readyWord(state: AdultWorkState, view: AdultWorkView, t: AdultTask, i: 
     return { id: t.situation, concept: 'RIVER', speaker: i, aim: { ...t.say.aim, y: 0.2 } }
   }
   if (t.situation === 'water-back' && t.say && Math.hypot(me.x - t.say.at.x, me.z - t.say.at.z) <= workArrivalRadius(t)) {
-    // Delivery is physical work, independent of permission to make the report.
-    if (t.carry === 'fullJar') {
-      t.carry = 'none'
-      state.standJars = Math.min(balance.waterStandCapacity, state.standJars + 1)
-    }
+    // Delivery is physical work, independent of permission to make the report:
+    // he sets the jar down first (phase 'place', stepAdultWork), then speaks.
+    if (t.carry === 'fullJar' || t.phase === 'place') return null
     const sender = t.orderedBy === null ? null : view.villagers[t.orderedBy]
     // Said TO the sender, POINTED AT the water just set down (work-order 1405):
     // the hand names what was fetched, and the sender stands across the table.
@@ -615,6 +625,10 @@ function stallRemaining(t: AdultTask | null, cfg: AdultWorkConfig): number {
   return cfg.stallSeconds - p.stalled
 }
 
+function isReporting(t: AdultTask | null): boolean {
+  return !!t && t.situation === 'water-back' && t.carry === 'none' && t.holdFor !== undefined
+}
+
 export function stepAdultWork(
   state: AdultWorkState,
   view: AdultWorkView,
@@ -644,7 +658,9 @@ export function stepAdultWork(
     const t = state.tasks[i]
     if (!t) continue
     const me = view.villagers[i]
-    if (!me || t.age >= cfg.errandSeconds) {
+    // the report of a jar delivered in time is heard out by both: its hold, bounded, outlasts the deadline
+    const reporting = isReporting(t) || (t.partner !== null && isReporting(state.tasks[t.partner]))
+    if (!me || (t.age >= cfg.errandSeconds && !reporting)) {
       // Neither hush nor a floor reservation excuses an unpaid word.
       assertNoOwedWord(t, i)
       if (t.partner !== null) {
@@ -785,6 +801,26 @@ export function stepAdultWork(
       // has run its configured hold.
       t.phase = 'fill'
       t.dug = 0
+    } else if (t.situation === 'water-back' && t.arrived && t.phase === 'walk' && t.carry === 'fullJar') {
+      t.phase = 'place'
+      t.dug = 0
+      holdPairAge(state, t, dt)
+    } else if (t.phase === 'place') {
+      // THE SET-DOWN: the jar is the carrier's until it stands released in its
+      // place, the stand's from there on; then his arm comes back. He came in
+      // time, so the act costs the pair none of its deadline.
+      t.dug += dt
+      holdPairAge(state, t, dt)
+      const seconds = balance.waterJarPlaceSeconds
+      if (t.carry === 'fullJar' && t.dug >= seconds * PLACE_RELEASE) {
+        t.carry = 'none'
+        delete t.clearedJar
+        state.standJars = Math.min(balance.waterStandCapacity, state.standJars + 1)
+      }
+      if (t.dug >= seconds) {
+        t.phase = 'walk'
+        t.dug = 0
+      }
     } else if (t.arrived && t.phase === 'fill') {
       t.dug += dt
       const geo = view.geography
@@ -795,6 +831,11 @@ export function stepAdultWork(
         // LABELS, which is what keeps the lexicon bookkeeping and the staged
         // counters unchanged.
         t.carry = 'fullJar'
+        // At a full stand the oldest jar has been used up while he was away.
+        if (state.standJars >= balance.waterStandCapacity) {
+          state.standJars = balance.waterStandCapacity - 1
+          t.clearedJar = true
+        }
         t.situation = 'water-back'
         t.phase = 'walk'
         // Back to the TABLE, not to the waiting ring 2.4 m off it (work-order

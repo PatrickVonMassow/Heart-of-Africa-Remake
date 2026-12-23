@@ -15,7 +15,6 @@ import {
   standYaw,
   tableSpot,
   takeEnvelope,
-  takeJarTravel,
   takePose,
   TAKE_GRAB,
   TAKE_REACHED,
@@ -66,19 +65,11 @@ describe('the stand frame', () => {
 })
 
 describe('the take', () => {
-  it('reaches out first, lifts the jar only while the hand is out, then straightens', () => {
+  it('reaches out first, closes on the jar only while the hand is out, then straightens', () => {
     expect(takeEnvelope(0)).toBe(0)
     expect(takeEnvelope(TAKE_REACHED)).toBe(1)
     expect(takeEnvelope(TAKE_GRAB)).toBe(1)
     expect(takeEnvelope(1)).toBe(0)
-    expect(takeJarTravel(TAKE_REACHED)).toBe(0)
-    expect(takeJarTravel(TAKE_GRAB)).toBe(1)
-    // In flight between plank and hand only while the arm is fully out.
-    for (let k = 0; k <= 100; k++) {
-      const p = k / 100
-      const t = takeJarTravel(p)
-      if (t > 0 && t < 1) expect(takeEnvelope(p)).toBe(1)
-    }
   })
 
   it('puts the carrying arm onto the aim at full reach, and leaves it at rest before', () => {

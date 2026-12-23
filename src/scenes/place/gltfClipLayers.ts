@@ -10,6 +10,8 @@
 //   carry  the right arm shouldering the shovel (walking: `carry` in step with
 //          the gait; standing: `carryIdle`)
 //   dig    the authored dig on the whole body
+//   pick   a pick-up (step 17): trunk, pelvis and the free arm from the clip,
+//          the legs bent onto the feet they stand on, the hand the contact's
 //
 // Under them all the idle is the standing base of the trunk, neck, head and
 // the free arms with their clavicles (natural-villager-motion step 8: one pose pipeline).
@@ -22,11 +24,12 @@ import { VILLAGER_GLTF as G, VILLAGER_POSE } from '../../config/balance'
 import { clipBones, type VillagerAsset } from '../../render/villagerAsset'
 import { LIVE_MORPHS, type LiveMorph } from '../../render/villagerBody'
 import { clipGaitPose, clipPoseAt, gaitStance, newClipGait, releaseClipGait, samplePhase, shovelOnHungHand, stanceOf, stepClipGait, toHung, type ClipGait, type GroundBody } from '../../render/villagerClipPose'
-import type { GltfPerson } from '../../render/villagerFigureBody'
+import type { GltfPerson, PersonFrame } from '../../render/villagerFigureBody'
 import { aimHead, distributeLean, gazeDirection, LEAN_BONES, solveTwoBone, type LeanBone } from '../../render/figureRig'
 import { newStepTurn, plantFeet, spotAt, stepFeet, stepShape, trackTurn, wrapTurn, type FootStand, type StepTurn } from '../../render/stepTurn'
 import { blendPoses, newPose, type VillagerPose } from '../../render/villagerRig'
 import type { FigureWork } from './placeFigureContext'
+import { PICK_CLIPS, pickClipTime, pickDepth, type PickKind } from '../../render/pickUp'
 import type { ShoulderPose } from '../../render/gesture'
 
 /** The motion a figure's clip layers read from its code-built walk. */
@@ -46,6 +49,12 @@ export interface ClipLayers {
   /** Layer weights, eased toward the work. */
   dig: number
   carry: number
+  /** The pick-up's share, which one it is and its phase (render/pickUp.ts),
+   *  held where they stood while it fades; the left hand's grip on its prop. */
+  pick: number
+  pickKind: PickKind
+  pickPhase: number
+  grip: number
   /** Per arm (left, right), how far the clips own it: eased toward `free`
    *  as the last applyClipLayers found it, so a hand taken for a gesture or a
    *  contact (or given back) blends between the clip and the code. */
@@ -207,6 +216,10 @@ export function clipLayers(asset: VillagerAsset): ClipLayers {
     ground: null,
     lastGround: null,
     dig: 0,
+    pick: 0,
+    pickKind: 'table',
+    pickPhase: 0,
+    grip: 0,
     carry: 0,
     arms: [1, 1],
     free: [true, true],
@@ -298,6 +311,13 @@ export function stepClipLayers(
   c.dig = ease(c.dig, work?.dig ? 1 : 0, dt)
   // the carry stays under the dig while it eases in, and is there again after
   c.carry = ease(c.carry, work?.tool && (!work.dig || c.dig < 1) ? 1 : 0, dt)
+  const pickUp = work?.pickUp && asset.clips[PICK_CLIPS[work.pickUp.kind]] ? work.pickUp : null
+  if (pickUp) {
+    c.pickKind = pickUp.kind
+    c.pickPhase = pickUp.phase
+  }
+  c.pick = ease(c.pick, pickUp ? 1 : 0, dt)
+  c.grip = ease(c.grip, work?.grip ?? 0, dt)
   // the stroke on the work's clock where the caller keeps one (it stops, and the
   // pose freezes, while the bout holds or fades); else it starts from its top
   // when the dig begins and runs on while it fades
@@ -598,6 +618,8 @@ export function applyClipLayers(
     blendInto(asset, bones, clipBones(asset), c.local, c.dig)
     blendHips(bones, c.hips, c.dig)
   }
+  // THE PICK-UP, over all of them
+  if (c.pick > 0) layPickUp(asset, f, bones, c)
 }
 
 /** The toes' tip off the ankle, in the ball's distance from it (the asset's foot). */
@@ -1224,9 +1246,9 @@ function handFeet(c: ClipLayers, body: GroundBody, shares: [number, number], w: 
  * is softly curled, never a flat board — wherever neither holds. Per hand the
  * three weights sum to 1, so no shape stacks on another.
  */
-export function handShapes(c: Pick<ClipLayers, 'dig' | 'carry' | 'arms'>, point: readonly [number, number] = [0, 0]): Record<LiveMorph, number> {
+export function handShapes(c: Pick<ClipLayers, 'dig' | 'carry' | 'arms'> & { grip?: number }, point: readonly [number, number] = [0, 0]): Record<LiveMorph, number> {
   const clamp = (x: number) => Math.min(1, Math.max(0, x))
-  const gripL = clamp(c.dig)
+  const gripL = clamp(Math.max(c.dig, c.grip ?? 0))
   // the carry is the right arm's only while the clips own that arm
   const gripR = clamp(Math.max(c.dig, c.carry * c.arms[1]))
   const pointL = clamp(point[0]) * (1 - gripL)
@@ -1328,6 +1350,67 @@ const _ankles = [new THREE.Vector3(), new THREE.Vector3()]
 const _soles = [new THREE.Quaternion(), new THREE.Quaternion()]
 const _toes = new THREE.Vector3()
 
+/** Take the feet as they stand: ankles and soles (body frame, into `_ankles`,
+ *  `_soles`) and how long each leg is. */
+function takeStand(bones: Record<string, THREE.Bone>): number[] {
+  const hips = bones.hips
+  hips.updateWorldMatrix(true, true)
+  if (hips.parent) _base.copy(hips.parent.matrixWorld).invert()
+  else _base.identity()
+  const [H] = _ik
+  return LEG_SIDES.map((s, i) => {
+    inBody(bones[`foot.${s}`], _ankles[i], _soles[i])
+    inBody(bones[`thigh.${s}`], H, _q)
+    return H.distanceTo(_ankles[i])
+  })
+}
+
+/** Both legs back onto the feet `takeStand` took, under a pelvis moved since:
+ *  that down until neither leg is asked to be longer than it stood (`long`).
+ *  `toeward`: how far the knees are drawn over the toes, faded with its layer. */
+function keepStand(bones: Record<string, THREE.Bone>, long: number[], toeward = 1): void {
+  const hips = bones.hips
+  const [H] = _ik
+  hips.updateMatrixWorld(true)
+  let drop = 0
+  LEG_SIDES.forEach((s, i) => {
+    inBody(bones[`thigh.${s}`], H, _q)
+    const flat = (_ankles[i].x - H.x) ** 2 + (_ankles[i].z - H.z) ** 2
+    drop = Math.max(drop, H.y - _ankles[i].y - Math.sqrt(Math.max(0, long[i] ** 2 - flat)))
+  })
+  hips.position.y -= drop
+  hips.updateMatrixWorld(true)
+  LEG_SIDES.forEach((s, i) => legOnto(legChain(bones, s), _ankles[i], _soles[i], _toes.set(0, 0, 1).applyQuaternion(_soles[i]).setY(0).multiplyScalar(toeward)))
+}
+
+const _pickFrom = new THREE.Vector3()
+
+/**
+ * The pick-up at `c.pick`: the trunk, the pelvis' turn and the arms the clips
+ * own from its clip at the act's phase, the pelvis moved as the clip moves it
+ * from its own first frame (and VILLAGER_POSE.pickUp.sink further, the knees
+ * before the back), the legs bent onto the feet as they stood.
+ */
+function layPickUp(asset: VillagerAsset, f: PersonFrame, bones: Record<string, THREE.Bone>, c: ClipLayers): void {
+  const clip = asset.clips[PICK_CLIPS[c.pickKind]]
+  if (!clip) return
+  const long = takeStand(bones)
+  clipPoseAt(asset, f, clip, 0, c.pose)
+  toHung(asset, f, c.pose, c.local, _pickFrom)
+  clipPoseAt(asset, f, clip, pickClipTime(clip, c.pickPhase), c.pose)
+  toHung(asset, f, c.pose, c.local, c.hips)
+  blendInto(asset, bones, ['hips', ...TRUNK], c.local, c.pick)
+  blendInto(asset, bones, ARM('L'), c.local, c.pick * c.arms[0])
+  blendInto(asset, bones, ARM('R'), c.local, c.pick * c.arms[1])
+  const legLength = Math.max(...long)
+  c.hips.sub(_pickFrom)
+  c.hips.y -= VILLAGER_POSE.pickUp.sink[c.pickKind] * legLength * pickDepth(c.pickPhase)
+  // faded out by the square at its end: a straightening knee moves with the
+  // root of the drop, and an even fade would snap it straight in the last frame
+  bones.hips.position.addScaledVector(c.hips, c.pick * c.pick * (2 - c.pick))
+  keepStand(bones, long, c.pick)
+}
+
 /**
  * The weight on one leg (FigurePose.stance, natural-villager-motion step 16):
  * after every layer, the pelvis moved over that foot and tilted down to the
@@ -1338,32 +1421,14 @@ const _toes = new THREE.Vector3()
 export function shiftWeight(bones: Record<string, THREE.Bone>, stance: { shift: number; tilt: number } | undefined, legLength: number): void {
   if (!stance || (!stance.shift && !stance.tilt)) return
   const hips = bones.hips
-  hips.updateWorldMatrix(true, true)
-  if (hips.parent) _base.copy(hips.parent.matrixWorld).invert()
-  else _base.identity()
-  const [H] = _ik
-  const long = LEG_SIDES.map((s, i) => {
-    inBody(bones[`foot.${s}`], _ankles[i], _soles[i])
-    inBody(bones[`thigh.${s}`], H, _q)
-    return H.distanceTo(_ankles[i])
-  })
+  const long = takeStand(bones)
   hips.position.x += stance.shift * legLength
   _q2.setFromAxisAngle(_zAxis, stance.tilt)
   hips.quaternion.premultiply(_q2)
   // the spine's own turn kept over the tilted pelvis
   _held[0].copy(hips.quaternion).invert().multiply(_q2.invert()).multiply(hips.quaternion)
   bones.spine?.quaternion.premultiply(_held[0])
-  hips.updateMatrixWorld(true)
-  // down until neither leg is asked to be longer than it stood
-  let drop = 0
-  LEG_SIDES.forEach((s, i) => {
-    inBody(bones[`thigh.${s}`], H, _q)
-    const flat = (_ankles[i].x - H.x) ** 2 + (_ankles[i].z - H.z) ** 2
-    drop = Math.max(drop, H.y - _ankles[i].y - Math.sqrt(Math.max(0, long[i] ** 2 - flat)))
-  })
-  hips.position.y -= drop
-  hips.updateMatrixWorld(true)
-  LEG_SIDES.forEach((s, i) => legOnto(legChain(bones, s), _ankles[i], _soles[i], _toes.set(0, 0, 1).applyQuaternion(_soles[i]).setY(0)))
+  keepStand(bones, long)
 }
 
 /** Turn bone `b` by `by` (rad) about `axis` (body frame) through its joint. */
