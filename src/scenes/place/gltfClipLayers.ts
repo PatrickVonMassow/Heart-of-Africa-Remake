@@ -386,7 +386,8 @@ export function applyClipLayers(
   const went = !!g0 && !!g1 && Math.hypot(g0.x - g1.x, g0.z - g1.z) > 1e-9
   const turnBy = g0 && g1 ? wrapTurn(g0.yaw - g1.yaw) : 0
   const placed = (went && c.walked === 0) || Math.abs(turnBy) > VILLAGER_POSE.stepTurn.placedTurn
-  c.setDown = placed
+  // (posed again, the placed frame has taken the new ground already: it stays set down)
+  c.setDown = placed || (c.poses > 0 && c.setDown)
   c.poses++
   // (a placement begins every hold and settle afresh, where the body now stands)
   if (placed && g0) {

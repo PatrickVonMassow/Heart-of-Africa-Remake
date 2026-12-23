@@ -477,7 +477,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
   /** Per frame: the legs' share of the gait, each foot's world points, the
    *  shins' turns, and the start's state per foot (`ClipLayers.startState`,
    *  -1 when no start runs) with whether the walk clip swings that foot. */
-  type Sole = { x: number; z: number; steps: number; yaw: number; pelvis: number; toes: number[]; air: number; roll: number; curve: number; w: number; feet: THREE.Vector3[][]; knee: THREE.Quaternion[]; start: number[]; stance: boolean[]; swing: boolean[]; step: number; hold: number; resumed: boolean; brake: (number | null)[]; held: boolean[]; heel: boolean[]; ball: boolean[]; tip: boolean[]; starting: boolean; legs: number; anchor: number }
+  type Sole = { x: number; z: number; steps: number; yaw: number; pelvis: number; toes: number[]; air: number; roll: number; curve: number; w: number; feet: THREE.Vector3[][]; knee: THREE.Quaternion[]; start: number[]; stance: boolean[]; swing: boolean[]; step: number; hold: number; resumed: boolean; brake: (number | null)[]; held: boolean[]; heel: boolean[]; ball: boolean[]; tip: boolean[]; starting: boolean; legs: number; anchor: number; travel: number[] }
   /** The world points of each foot (ankle, heel, ball, toe tip), rigid on the foot bone. */
   function soleOf(bones: Record<string, THREE.Bone>) {
     const f = person.frame
@@ -599,7 +599,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         const [land, lift] = gaitStance(i)
         return lift - land > 1e-6 && ((((c.gait.phase - land) % 1) + 1) % 1) >= lift - land
       })
-      frames.push({ x, z, steps: c.turn.steps, yaw, pelvis, toes, air: c.turn.swing?.foot ?? -1, roll, curve: c.curve, w: c.legs * (1 - kneel), feet: sole(), knee: (['L', 'R'] as const).map((s) => bones[`shin.${s}`].quaternion.clone()), start: c.starting ? [...c.startState] : [-1, -1], stance: [...c.startStance], swing, step, hold: c.stop, resumed: c.resumed, brake: c.gait.brake.map((b) => b?.share ?? null), held: c.gait.held.map((h) => !!(h.heel || h.ball || h.tip)), heel: c.gait.held.map((h) => !!h.heel), ball: c.gait.held.map((h) => !!h.ball), tip: c.gait.held.map((h) => !!h.tip), starting: c.starting, legs: c.legs, anchor: c.anchor })
+      frames.push({ x, z, steps: c.turn.steps, yaw, pelvis, toes, air: c.turn.swing?.foot ?? -1, roll, curve: c.curve, w: c.legs * (1 - kneel), feet: sole(), knee: (['L', 'R'] as const).map((s) => bones[`shin.${s}`].quaternion.clone()), start: c.starting ? [...c.startState] : [-1, -1], stance: [...c.startStance], swing, step, hold: c.stop, resumed: c.resumed, brake: c.gait.brake.map((b) => b?.share ?? null), held: c.gait.held.map((h) => !!(h.heel || h.ball || h.tip)), heel: c.gait.held.map((h) => !!h.heel), ball: c.gait.held.map((h) => !!h.ball), tip: c.gait.held.map((h) => !!h.tip), starting: c.starting, legs: c.legs, anchor: c.anchor, travel: c.lastMove.map((m) => m.length()) })
     }
     return frames
   }
@@ -822,6 +822,21 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       for (const n of [k, k + 1, k + 2]) expect(twice[n].hold, `placed at ${at.toFixed(2)} s, frame ${n - k}`).toBeCloseTo(once[n].hold, 6)
     }
     expect(held).toBeGreaterThan(3)
+  })
+
+  it('a start set down elsewhere hands on no travel of its feet, however often the frame is posed', () => {
+    let placed = 0
+    for (let at = 0.6; at < 0.95; at += 0.05) {
+      for (const twice of [false, true]) {
+        const frames = settle({ cut: 0.5, start: true, stopAt: at + 2 / 60, tail: 1, place: { at, by: 1.2, x: 3 }, twice })
+        const k = frames.findIndex((f, n) => n > 0 && Math.abs(f.x - frames[n - 1].x) > 1)
+        const what = `placed at ${at.toFixed(2)} s, posed ${twice ? 'twice' : 'once'}`
+        if (!frames[k].starting) continue
+        placed++
+        for (const i of [0, 1]) expect(frames[k].travel[i], `${what}: foot ${i}`).toBe(0)
+      }
+    }
+    expect(placed).toBeGreaterThan(7)
   })
 
   it('a second retarget of a frame keeps a landed foot in the air through its last re-step', () => {
