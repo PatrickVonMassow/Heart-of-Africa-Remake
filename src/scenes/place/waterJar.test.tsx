@@ -290,14 +290,19 @@ describe('the glTF body picks up by its joints', () => {
     const r = await round('gltf')
     const from = r.jar[0]
     const take = r.jar.filter((_, f) => r.act[f] === 'take' && r.place[f] === 'hand')
+    const out = (j: { x: number; z: number }) => Math.hypot(j.x - from.x, j.z - from.z)
     // up first: from the first noticeable pull in, it already hangs clear (past
     // the plank it may sink again to where the arm carries it)
-    const drawn = take.filter((j) => { const d = Math.hypot(j.x - from.x, j.z - from.z); return d > 0.03 && d < 0.2 })
+    const drawn = take.filter((j) => out(j) > 0.03 && out(j) < 0.2)
     expect(drawn.length).toBeGreaterThan(0)
+    // a frame that hangs clear comes before the first one drawn in
+    const clear = take.findIndex((j) => j.y - from.y > 0.05)
+    expect(clear).toBeGreaterThanOrEqual(0)
+    expect(clear).toBeLessThan(take.findIndex((j) => out(j) > 0.03))
     expect(Math.min(...drawn.map((j) => j.y - from.y))).toBeGreaterThan(0.05)
     expect(Math.max(...take.map((j) => j.y - from.y))).toBeGreaterThan(0.1)
     // never into the plank while its base is still over where it stood
-    const over = take.filter((j) => Math.hypot(j.x - from.x, j.z - from.z) < 0.13)
+    const over = take.filter((j) => out(j) < 0.13)
     expect(over.length).toBeGreaterThan(0)
     expect(Math.min(...over.map((j) => j.y - from.y))).toBeGreaterThan(-0.005)
   }, 30000)
