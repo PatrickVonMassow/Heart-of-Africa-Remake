@@ -60,7 +60,8 @@ import { cachedFigure, cachedGltfFigure, cachedPerson, FigureCacheContext, holdG
 import { figureIdentity, type FigureIdentity } from './figureIdentity'
 import type { FigureWork } from './placeFigureContext'
 import { Shovel } from './shovel'
-import { applyClipLayers, applyHandShapes, clipLayers, gazeHead, gripShaft, handShapes, leanTrunk, newTrunkBase, placeShovel, poseShoulders, stepClipLayers, takeTrunkBase } from './gltfClipLayers'
+import { takeHeading } from './headingIntent'
+import { applyClipLayers, applyHandShapes, clipLayers, gazeHead, gripShaft, handShapes, leanTrunk, newTrunkBase, placeShovel, poseShoulders, shiftWeight, stepClipLayers, takeTrunkBase } from './gltfClipLayers'
 
 /** The figure's whole scene graph, built once per identity and look. */
 interface Rig {
@@ -372,6 +373,8 @@ export function SkinnedFigure({
   // The gaze (natural-villager-motion step 9): what the head looks at, damped
   // frame by frame toward what the pose wants; tighter under a head load.
   const gaze = useRef(newGaze())
+  /** How far off its facing (rad) the heading it turns to lies, as far as the head leads (headingIntent.ts). */
+  const leadYaw = useRef(0)
   // the column driver's frame: its dt and a count, so a second retarget in one frame re-solves it
   const columnFrame = useRef({ n: 0, dt: 0, at: null as THREE.Vector3 | null })
   const gazeTight = useRef(1)
@@ -501,7 +504,8 @@ export function SkinnedFigure({
           const k = 1 - digShare
           const own = vTrunk.rotation.y - gazeTurn
           const turn = own + VILLAGER_POSE.gaze.chestYaw * (gaze.current.yaw - own)
-          leanTrunk(gb, trunkBase, (vTrunk.rotation.x + p.stoop + extra) * k, turn * k)
+          // (a curve's roll by half under a head load)
+          leanTrunk(gb, trunkBase, (vTrunk.rotation.x + p.stoop + extra) * k, turn * k, (clips?.curve ?? 0) * k * (loadShown ? VILLAGER_POSE.gaze.headLoad : 1))
         } else {
           b.spine.rotation.set(vTrunk.rotation.x + extra, vTrunk.rotation.y - hipYaw, 0)
           b.chest.rotation.set(p.stoop, chestYaw, 0)
@@ -622,6 +626,7 @@ export function SkinnedFigure({
         }
       }
       const walk = poseLegs()
+      let reshift: (() => void) | null = null
       // the code walk's counter-turn of the trunk is the code-built body's:
       // the glTF body's gait clip carries its own (and its stray −hipYaw goes)
       hipYaw = gltf ? 0 : walk.hipYaw
@@ -711,6 +716,20 @@ export function SkinnedFigure({
         // its hand swung in from the clips' arm while the word was falling.
         for (const i of [0, 1] as const) if (arrives[i]) clips.arms[i] = 0
         applyClipLayers(gltf.asset, gltf.person, gb, clips, m, free)
+        const unshiftedSpine = gb.spine.quaternion.clone()
+        shiftWeight(gb, extras?.stance, dims.thigh + dims.shin)
+        // the legs posed anew lose the weight shift: taken off whole, then put on again
+        reshift = () => {
+          gb.spine.quaternion.copy(unshiftedSpine)
+          // the clip layers solve the feet onto their plants again; what
+          // else they write stays as it was posed
+          const kept = Object.entries(gb).filter(([n]) => !/^(hips|thigh|shin|foot|toe)/.test(n)).map(([, bone]) => [bone, bone.quaternion.clone()] as const)
+          poseLegs()
+          applyClipLayers(gltf.asset, gltf.person, gb, clips, m, free)
+          for (const [bone, q] of kept) bone.quaternion.copy(q)
+          shiftWeight(gb, extras?.stance, dims.thigh + dims.shin)
+          trunkBase.spine.copy(gb.spine.quaternion)
+        }
         takeTrunkBase(gb, trunkBase)
         digShare = clips.dig
         if (point || drawn.arms[0].pointProtraction || drawn.arms[1].pointProtraction) {
@@ -756,7 +775,8 @@ export function SkinnedFigure({
         // crouched for at once too, not over the crouch rate
         if (arriving && m.crouch !== m.crouchTarget) {
           m.crouch = m.crouchTarget
-          poseLegs()
+          if (reshift) reshift()
+          else poseLegs()
         }
         writeTrunk(0, hipYaw, chestYaw)
         b.hips.updateWorldMatrix(false, true)
@@ -791,7 +811,8 @@ export function SkinnedFigure({
           g.wantYaw = a.yaw
           g.wantPitch = a.pitch
         } else {
-          g.wantYaw = vTrunk.rotation.y
+          // nothing to look at: the way ahead, or where a turn is bound for
+          g.wantYaw = vTrunk.rotation.y + leadYaw.current
           g.wantPitch = 0
         }
         gazeTight.current = loadShown ? VILLAGER_POSE.gaze.headLoad : 1
@@ -1047,13 +1068,20 @@ export function SkinnedFigure({
         return { hips: { x: hips.x, z: hips.z }, thigh: { x: t.x, z: t.z } }
       }) as [HipJoint, HipJoint]
       const body = { x: _here.x, z: _here.z, yaw: Math.atan2(_facing.x, _facing.z), unit }
-      const walked = stepWalk(m, body, dt, dims, id.age, kneel || !!kneeling?.current, joints)
+      // the heading its caller turns it to; a standing glTF body steps its
+      // turn itself (render/stepTurn.ts), a walking one walks it round
+      const bound = takeHeading(g)
+      const lead = bound ? Math.atan2(Math.sin(bound.yaw - body.yaw), Math.cos(bound.yaw - body.yaw)) : 0
+      leadYaw.current = Math.max(-VILLAGER_POSE.gaze.headLead, Math.min(VILLAGER_POSE.gaze.headLead, lead))
+      const stepsTurn = !!rig.gltf && (m.weight <= 0 || bound?.walking === false)
+      const walked = stepWalk(m, body, dt, dims, id.age, kneel || !!kneeling?.current, joints, stepsTurn ? 0 : undefined)
       if (rig.gltf && clips) stepClipLayers(rig.gltf.asset, rig.gltf.person, clips, walked, m.speed, body, work?.current ?? null, dt)
       // Dev: the walk the village-walk verification reads beside the bones,
       // and the glTF body's gait shares at that speed (walk/jog/sprint), so
       // it can pick a figure that really walks.
       if (import.meta.env.DEV) {
         g.userData.walk = m
+        g.userData.stepTurn = rig.gltf && clips ? clips.turn : null
         const f = rig.gltf?.person.frame
         g.userData.gait = f ? gaitWeights(m.speed / f.scale, f.legScale) : null
         // the clips' clocks, for the dress lineup's frozen clip time

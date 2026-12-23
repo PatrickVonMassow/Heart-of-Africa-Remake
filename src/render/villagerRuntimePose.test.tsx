@@ -51,9 +51,10 @@ import type { DressLayer } from '../systems/appearance'
 import { figureIdentity } from '../scenes/place/figureIdentity'
 import type { FigureLook, FigureWork } from '../scenes/place/placeFigureContext'
 import { easeDigWeight, mixDigPose } from '../scenes/place/shovelHold'
+import { intendHeading } from '../scenes/place/headingIntent'
 import { SkinnedFigure } from '../scenes/place/skinnedFigure'
 import { bankFigurePose, easeWeight, grabAim, newTagBodyWeights, steerGrab, tagFigurePose, type GrabAim, type TagBodyWeights } from '../scenes/place/tagGame'
-import { VILLAGER_POSE } from '../config/balance'
+import { VILLAGER_MOTION, VILLAGER_POSE } from '../config/balance'
 
 extend(THREE as unknown as Parameters<typeof extend>[0])
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -134,7 +135,10 @@ const SUBJECTS: Subject[] = [
     views: ['front', 35],
     elevation: 25,
     drive: (c, dt) => {
-      if (c.t > 0.3) c.root.rotation.y = yawStep(c.root.rotation.y, Math.PI / 2, TAG.turnRate, dt)
+      if (c.t > 0.3) {
+        c.root.rotation.y = yawStep(c.root.rotation.y, Math.PI / 2, TAG.turnRate, dt)
+        intendHeading(c.root, Math.PI / 2, false)
+      }
       c.pose = REST_POSE
     },
   },
@@ -620,6 +624,130 @@ describe('the runtime-pose exporter', () => {
     expect(verticalLook(1.3) - verticalLook(2.1)).toBeGreaterThan(0.15)
   }, 60_000)
 
+  /** A bone's heading and its spot in the world, off a recorded frame. */
+  const drawnYaw = (f: Recorded, name: string) => {
+    const m = f.world[asset.bones.indexOf(name)]
+    return Math.atan2(m[8], m[10])
+  }
+  const drawnAt = (f: Recorded, name: string) => new THREE.Vector3().fromArray(f.world[asset.bones.indexOf(name)], 12)
+  const rootYaw = (f: Recorded) => 2 * Math.atan2(f.root.q[1], f.root.q[3])
+  const off = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
+
+  it('turns on the spot with the head ahead of the body, and the drawn body round in the end', async () => {
+    const turn = SUBJECTS.find((x) => x.id === 'turn')!
+    for (const sign of [1, -1]) {
+      const { frames } = await play({
+        ...turn, id: `turn-led-${sign}`, seconds: 3.5, from: 0.2, to: 3.4, frames: 97,
+        drive: (c, dt) => {
+          if (c.t > 0.3) {
+            c.root.rotation.y = yawStep(c.root.rotation.y, (sign * Math.PI) / 2, VILLAGER_MOTION.spotTurnRate * dt, 1)
+            intendHeading(c.root, (sign * Math.PI) / 2, false)
+          }
+          c.pose = REST_POSE
+        },
+      })
+      const rest = off(drawnYaw(frames[0], 'head'), rootYaw(frames[0]))
+      const lead = (f: Recorded) => sign * off(drawnYaw(f, 'head') - rest, rootYaw(f))
+      const during = frames.filter((f) => Math.abs(rootYaw(f)) > 0.2 && Math.abs(rootYaw(f)) < 1.2)
+      expect(during.length).toBeGreaterThan(3)
+      for (const f of during) expect(lead(f), `t=${f.t.toFixed(2)}`).toBeGreaterThan(0.1)
+      // stepped, on the drawn feet: each foot rises while the other stays where it stands
+      for (const [foot, other] of [['foot.L', 'foot.R'], ['foot.R', 'foot.L']]) {
+        const ground = drawnAt(frames[0], foot).y
+        const up = frames.flatMap((f, k) => (k > 0 && drawnAt(f, foot).y > ground + 0.01 && drawnAt(frames[k - 1], foot).y > ground + 0.01 ? [k] : []))
+        expect(up.length, `${foot} in the air`).toBeGreaterThan(2)
+        for (const k of up) expect(drawnAt(frames[k], other).distanceTo(drawnAt(frames[k - 1], other)), `${other} t=${frames[k].t.toFixed(2)}`).toBeLessThan(0.002)
+      }
+      const end = frames.at(-1)!
+      expect(Math.abs(rootYaw(end))).toBeCloseTo(Math.PI / 2, 3)
+      expect(Math.abs(lead(end))).toBeLessThan(0.05)
+      expect(Math.abs(off(drawnYaw(end, 'hips') - drawnYaw(frames[0], 'hips'), rootYaw(end)))).toBeLessThan(0.05)
+    }
+  }, 60_000)
+
+  it('leans the drawn chest into each bend of an S-curve, the head ahead of the turn', async () => {
+    const walk = SUBJECTS.find((x) => x.id === 'walk')!
+    const RATE = 0.9
+    // left for two seconds, then right for two
+    const bend = (t: number) => (t < 1 ? 0 : t < 3 ? RATE : -RATE)
+    const run = (curved: boolean) =>
+      play({
+        ...walk, id: 's-curve', seconds: 5, from: 1, to: 5, frames: 121,
+        drive: (c, dt) => {
+          const w = curved ? bend(c.t) : 0
+          c.root.rotation.y += w * dt
+          c.root.position.x += Math.sin(c.root.rotation.y) * 1.2 * dt
+          c.root.position.z += Math.cos(c.root.rotation.y) * 1.2 * dt
+          intendHeading(c.root, c.root.rotation.y + w * 0.5, true)
+          c.pose = REST_POSE
+        },
+      })
+    const [curve, straight] = [await run(true), await run(false)]
+    // the chest's up axis toward the body's left, and the head's heading off the body's
+    const roll = (f: Recorded) => {
+      const m = f.world[asset.bones.indexOf('chest')]
+      const y = rootYaw(f)
+      return Math.asin((m[4] * Math.cos(y) - m[6] * Math.sin(y)) / Math.hypot(m[4], m[5], m[6]))
+    }
+    const head = (f: Recorded) => off(drawnYaw(f, 'head'), rootYaw(f))
+    // over whole strides, against the same walk straight on: the gait's own sway drops out
+    const mean = (of: (f: Recorded) => number, from: number, to: number) => {
+      const in_ = curve.frames.map((f, k) => [f, straight.frames[k]] as const).filter(([f]) => f.t >= from && f.t <= to)
+      return in_.reduce((a, [f, s]) => a + of(f) - of(s), 0) / in_.length
+    }
+    for (const [from, to, sign] of [[1.6, 3, 1], [3.6, 5, -1]] as const) {
+      expect(sign * mean(roll, from, to), `roll from ${from} s`).toBeGreaterThan(0.02)
+      expect(sign * mean(head, from, to), `head from ${from} s`).toBeGreaterThan(0.15)
+    }
+  }, 60_000)
+
+  it('keeps the weight on one leg as a low contact arrives and crouches it at once', async () => {
+    const caught = SUBJECTS.find((x) => x.id === 'caught')!
+    const { weightShift, pelvisTilt } = VILLAGER_POSE.caughtSlump
+    const run = (stance: FigurePose['stance']) =>
+      play({
+        ...caught, id: 'arriving', seconds: 1.2, from: 0.4, to: 1.2, frames: 49,
+        drive: (c) => {
+          c.pose = c.t < 0.5 ? { ...REST_POSE, stance } : { ...REST_POSE, stance, left: { pitch: -0.5, yaw: 0, roll: 0 }, lean: TOUCH_LEAN, arrive: { left: true } }
+        },
+      })
+    const [shifted, even] = [await run({ shift: weightShift, tilt: pelvisTilt }), await run(undefined)]
+    const hipsY = (f: Recorded) => drawnAt(f, 'hips').y
+    // the contact does crouch the body, else this proves nothing
+    expect(hipsY(even.frames[0]) - Math.min(...even.frames.map(hipsY))).toBeGreaterThan(0.005)
+    // and at once: lower in the contact's first frame already, in either stand
+    for (const { frames } of [shifted, even]) {
+      const first = frames.findIndex((f) => f.t >= 0.5)
+      expect(hipsY(frames[first - 1]) - hipsY(frames[first])).toBeGreaterThan(0.005)
+    }
+    const aside = shifted.frames.map((f, k) => drawnAt(f, 'hips').x - drawnAt(even.frames[k], 'hips').x)
+    for (const [k, f] of shifted.frames.entries()) {
+      expect(Math.abs(aside[k] - aside[0]), `hips t=${f.t.toFixed(2)}`).toBeLessThan(0.002)
+      for (const foot of ['foot.L', 'foot.R']) expect(drawnAt(f, foot).distanceTo(drawnAt(shifted.frames[0], foot)), `${foot} t=${f.t.toFixed(2)}`).toBeLessThan(0.001)
+    }
+    expect(aside[0]).toBeGreaterThan(0.005)
+  }, 60_000)
+
+  it('keeps the standing foot of a turn where it is as a low contact arrives in mid-turn', async () => {
+    const turn = SUBJECTS.find((x) => x.id === 'turn')!
+    const { frames } = await play({
+      ...turn, id: 'arriving-in-turn', seconds: 1.4, from: 0.2, to: 1.4, frames: 73,
+      drive: (c, dt) => {
+        if (c.t > 0.3) c.root.rotation.y = yawStep(c.root.rotation.y, Math.PI, VILLAGER_MOTION.spotTurnRate * dt, 1)
+        c.pose = c.t < 0.7 ? REST_POSE : { ...REST_POSE, left: { pitch: -0.5, yaw: 0, roll: 0 }, lean: TOUCH_LEAN, arrive: { left: true } }
+      },
+    })
+    const first = frames.findIndex((f) => f.t >= 0.7)
+    expect(drawnAt(frames[first - 1], 'hips').y - Math.min(...frames.slice(first).map((f) => drawnAt(f, 'hips').y))).toBeGreaterThan(0.005)
+    // in every frame one foot stands: the same spot as the frame before (the caller turns the body after
+    // the figure's own frame, so a frame that begins or ends the turn carries both feet by that one frame's turn)
+    const spun = frames.map((f, k) => (k > 0 ? Math.atan2(Math.sin(rootYaw(f) - rootYaw(frames[k - 1])), Math.cos(rootYaw(f) - rootYaw(frames[k - 1]))) : 0))
+    for (let k = 1; k < frames.length; k++) {
+      const still = ['foot.L', 'foot.R'].map((foot) => drawnAt(frames[k], foot).distanceTo(drawnAt(frames[k - 1], foot)))
+      expect(Math.min(...still), `t=${frames[k].t.toFixed(2)}`).toBeLessThan(Math.abs(spun[k] - spun[k - 1]) > 1e-3 ? 0.005 : 0.002)
+    }
+  }, 60_000)
+
   it('records all eleven subjects through the game\'s own figure, and the export is complete', async () => {
     const out: Awaited<ReturnType<typeof play>>[] = []
     for (const s of SUBJECTS) out.push(await play(s))
@@ -668,13 +796,21 @@ describe('the runtime-pose exporter', () => {
     const settled = by('caught').frames.filter((f) => f.t >= 0.4 + VILLAGER_POSE.caughtSlump.settleSeconds + 0.2)
     expect(settled.length).toBeGreaterThan(2)
     for (const foot of ['foot.L', 'foot.R']) {
-      const p0 = at(settled[0].world[bone(foot)])
-      for (const f of settled) expect(at(f.world[bone(foot)]).distanceTo(p0), foot).toBeLessThan(0.001)
+      // (from the stand before the catch on: through the settle into the hold)
+      const p0 = at(by('caught').frames[0].world[bone(foot)])
+      for (const f of by('caught').frames) expect(at(f.world[bone(foot)]).distanceTo(p0), foot).toBeLessThan(0.001)
     }
     for (const f of settled) {
       expect(f.root.s).toEqual([1, 1, 1])
       expect(face(f.world[bone('head')]).y).toBeLessThan(-Math.sin(0.2))
     }
+    // its weight over the left leg, the right knee softened
+    const knee = (f: (typeof settled)[number], side: 'L' | 'R') => {
+      // the bend between the drawn thigh and shin
+      const [h, k, a] = ['thigh', 'shin', 'foot'].map((n) => at(f.world[bone(`${n}.${side}`)]))
+      return k.clone().sub(h).angleTo(a.sub(k))
+    }
+    expect(knee(settled[0], 'R')).toBeGreaterThan(knee(settled[0], 'L') + 0.2)
     const before = by('caught').frames.find((f) => f.t < 0.4)!
     expect(face(before.world[bone('head')]).y).toBeGreaterThan(-Math.sin(0.15))
     // the child chaser at 3.4 u/s and the caught child stay at a child's

@@ -11,6 +11,7 @@ import { buildLayout } from './layout'
 import * as workApi from './adultWork'
 import * as collision from './collision'
 import * as routing from './routing'
+import { intendHeading } from './headingIntent'
 import * as inhabitants from './inhabitantBodies'
 import { insidePlace } from './boundary'
 import { errandStandingSpot } from './lifeSpots'
@@ -30,7 +31,7 @@ function sceneMovement() {
   expect(end).toBeGreaterThan(start)
   const movement = ts.transpile(source.slice(start, end) + '\n}', { target: ts.ScriptTarget.ES2022 })
   const deps = {
-    ...workApi, ...collision, ...routing, ...inhabitants, insidePlace, balance, keptPace, setOffSpeed, steerHeading, walkStepLength, wayHeading, errandStandingSpot,
+    ...workApi, ...collision, ...routing, ...inhabitants, insidePlace, balance, keptPace, setOffSpeed, steerHeading, walkStepLength, wayHeading, errandStandingSpot, intendHeading, refs: { current: [] },
     NPC_RADIUS: collision.WALKER_RADIUS, WAYPOINT_RADIUS: 1.2,
   }
   const move = new Function(...Object.keys(deps), 'env', `

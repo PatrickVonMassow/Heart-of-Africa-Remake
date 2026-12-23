@@ -339,17 +339,19 @@ export const LEAN_BONES = ['spine', 'spine1', 'chest'] as const
 export type LeanBone = (typeof LEAN_BONES)[number]
 
 /**
- * A trunk lean `pitch` (rad, + leaning in) and turn `yaw` (rad) shared over
- * the spine segments by `shares` (VILLAGER_POSE.leanShares): per bone the
- * local delta (pitch about its x, then yaw about its y) that sums to the whole.
+ * A trunk lean `pitch` (rad, + leaning in), turn `yaw` and `roll` (rad, + to
+ * the figure's right) shared over the spine segments by `shares`
+ * (VILLAGER_POSE.leanShares): per bone the local delta (pitch about its x,
+ * then yaw about its y, then roll about its z) that sums to the whole.
  */
 export function distributeLean(
   pitch: number,
   yaw: number,
   shares: Readonly<Record<LeanBone, number>>,
-): Record<LeanBone, { pitch: number; yaw: number }> {
-  const out = {} as Record<LeanBone, { pitch: number; yaw: number }>
-  for (const b of LEAN_BONES) out[b] = { pitch: pitch * shares[b], yaw: yaw * shares[b] }
+  roll = 0,
+): Record<LeanBone, { pitch: number; yaw: number; roll: number }> {
+  const out = {} as Record<LeanBone, { pitch: number; yaw: number; roll: number }>
+  for (const b of LEAN_BONES) out[b] = { pitch: pitch * shares[b], yaw: yaw * shares[b], roll: roll * shares[b] }
   return out
 }
 

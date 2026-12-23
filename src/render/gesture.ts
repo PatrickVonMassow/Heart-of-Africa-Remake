@@ -147,6 +147,11 @@ export interface FigurePose {
    *  body's posable shoulders, added after its clips (natural-villager-motion
    *  step 11). */
   shoulders?: { left: ShoulderPose; right: ShoulderPose }
+  /** The weight on one leg (glTF body; absent: on both): the pelvis moved
+   *  `shift` (per unit of leg, + over the left foot) and tilted `tilt` (rad)
+   *  down to the other side, whose knee softens by it. The feet stay where
+   *  they stand (natural-villager-motion step 16). */
+  stance?: { shift: number; tilt: number }
   /** Where the head looks (glTF body; absent: along the pose's own turn):
    *  `yaw`/`pitch` relative to the heading (rad), and `turn`, the part of
    *  this pose's `turn` that is the gaze's rather than the trunk's own — the
@@ -188,13 +193,14 @@ export interface ShoulderPose {
  *  frame (glTF body; the right arm's mirrors x): out, down and back. */
 export const ELBOW_DEFAULT: readonly [number, number, number] = [0.5, -0.4, -1]
 
-/** Carry the pose's optional parts (hand shape, shoulders, gaze, reach, elbow
+/** Carry the pose's optional parts (hand shape, shoulders, stance, gaze, reach, elbow
  *  and body) from `from` onto
  *  `into`, for a caller that copies the arms, lean and turn field by field. */
 export function copyPoseExtras(into: FigurePose, from: FigurePose): void {
   into.pointHand = from.pointHand
   into.point = from.point
   into.shoulders = from.shoulders
+  into.stance = from.stance
   into.gaze = from.gaze
   into.reach = from.reach
   into.elbow = from.elbow

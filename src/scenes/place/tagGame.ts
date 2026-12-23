@@ -1915,7 +1915,7 @@ const lerpArm = (a: ArmPose, b: ArmPose, w: number): ArmPose => ({
 
 /**
  * Two poses blended by `w` (0: `a` exactly, 1: `b` exactly), the optional parts
- * included: an absent clavicle is at 0, a reach absent on one side 1, an absent lunge 0
+ * included: an absent clavicle or stance is at 0, a reach absent on one side 1, an absent lunge 0
  * (blended as a share), an absent gaze the horizon along the pose's own turn.
  */
 export function mixPose(a: FigurePose, b: FigurePose, w: number): FigurePose {
@@ -1938,6 +1938,9 @@ export function mixPose(a: FigurePose, b: FigurePose, w: number): FigurePose {
     })
     out.shoulders = { left: one('left'), right: one('right') }
   }
+  if (a.stance || b.stance) {
+    out.stance = { shift: lerp(a.stance?.shift ?? 0, b.stance?.shift ?? 0, w), tilt: lerp(a.stance?.tilt ?? 0, b.stance?.tilt ?? 0, w) }
+  }
   if (a.reach || b.reach) {
     // a side neither pose names stays absent (the primitive's own hand)
     const one = (s: 'left' | 'right') => (a.reach?.[s] === undefined && b.reach?.[s] === undefined ? undefined : lerp(re(a, s), re(b, s), w))
@@ -1958,10 +1961,9 @@ export function mixPose(a: FigurePose, b: FigurePose, w: number): FigurePose {
  * leaned `trunk` over spine/spine1/chest only (the lean never reaches the
  * hips), both clavicles forward and dropped, the head bowed by the gaze, the
  * arms at rest so the clip hangs them (the clavicles carry them a little
- * forward). No lift and no squash: the feet stay where they stand.
+ * forward), the weight on the left leg and the other knee softened. No lift
+ * and no squash: the feet stay where they stand.
  */
-// OPEN: step 16's "one knee softened and the weight shifted" needs a per-leg
-// pose on the glTF body's standing legs (FigurePose carries none); not built.
 export function caughtBodyPose(c: CaughtSlumpConfig = VILLAGER_POSE.caughtSlump): FigurePose {
   const shoulder = () => ({ protraction: c.shoulderForward, elevation: -c.shoulderDrop })
   return {
@@ -1969,6 +1971,7 @@ export function caughtBodyPose(c: CaughtSlumpConfig = VILLAGER_POSE.caughtSlump)
     right: { ...REST_POSE.right },
     lean: c.trunk,
     turn: 0,
+    stance: { shift: c.weightShift, tilt: c.pelvisTilt },
     shoulders: { left: shoulder(), right: shoulder() },
     gaze: { yaw: 0, pitch: -c.headBow, turn: 0 },
   }

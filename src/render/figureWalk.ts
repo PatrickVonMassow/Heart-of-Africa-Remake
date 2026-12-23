@@ -497,12 +497,14 @@ export function hipJointAt(j: HipJoint, yaw: number): FootOffset {
  * does not already cover (a corner wider than M.turnStep is walked, not stepped round
  * again: counted twice, a walker in a corner read a jog's pace and its knee
  * snapped into the jog). Its rate is the speed the gait is chosen from.
+ * `turnStep` 0 (the glTF body) counts travel alone: that body steps its turns
+ * itself (render/stepTurn.ts).
  */
-export function groundStepped(dx: number, dz: number, fromYaw: number, yaw: number, unit = 1): number {
+export function groundStepped(dx: number, dz: number, fromYaw: number, yaw: number, unit = 1, turnStep: number = M.turnStep): number {
   const ahead = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / unit
   const aside = Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)) / unit
   const turned = Math.abs(Math.atan2(Math.sin(yaw - fromYaw), Math.cos(yaw - fromYaw)))
-  return Math.sign(ahead || 1) * Math.max(Math.abs(ahead) + aside, turned * M.turnStep)
+  return Math.sign(ahead || 1) * Math.max(Math.abs(ahead) + aside, turned * turnStep)
 }
 
 /**
@@ -523,6 +525,7 @@ export function stepWalk(
   age: AgeGroup,
   kneelWanted: boolean,
   joints: readonly [HipJoint, HipJoint],
+  turnStep: number = M.turnStep,
 ): number {
   const unit = body.unit || 1
   let walked = 0
@@ -530,7 +533,7 @@ export function stepWalk(
     const dx = body.x - m.last.x
     const dz = body.z - m.last.z
     if (Math.hypot(dx, dz) / unit / dt <= M.teleportSpeed) {
-      walked = groundStepped(dx, dz, m.last.yaw, body.yaw, unit)
+      walked = groundStepped(dx, dz, m.last.yaw, body.yaw, unit, turnStep)
     } else m.plants = [freePlant(), freePlant()] // placed, not walked: let go
   }
   m.last = { x: body.x, z: body.z, yaw: body.yaw }

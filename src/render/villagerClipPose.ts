@@ -81,6 +81,10 @@ export interface ClipGait {
    *  its yaw last drawn (null without a body) and its turn per cycle walked,
    *  averaged over the cycle walked (`heelBrakeTurnCycle`). */
   turn: { yaw: number | null; rate: number }
+  /** Per foot, its stride's share in the curve walked (`insideStride`): eased
+   *  over the cycle walked while it swings, kept from its heel strike's
+   *  brake (which predicts its landing by it) until it lifts again. */
+  inside: [number, number]
   /** The share of the cycle the last frame drawn walked (the heel strike's
    *  brake tells a hitch by it: `heelBrake`). */
   walkedLast: number
@@ -150,7 +154,7 @@ export interface HeelBraking {
 
 const freeLift = (): LiftOff => ({ on: null, to: null, left: 0, toes: 0, last: legTurns(), from: legTurns() })
 
-export const newClipGait = (): ClipGait => ({ phase: 0, held: [freeFoot(), freeFoot()], slip: [{ x: 0, z: 0 }, { x: 0, z: 0 }], slipPhase: 0, flatYaw: [null, null], planted: [false, false], headingKeep: [0, 0], lift: [freeLift(), freeLift()], brake: [null, null], brakeArmed: [false, false], turn: { yaw: null, rate: 0 }, walkedLast: 0, heelFrame: null, dragged: [false, false] })
+export const newClipGait = (): ClipGait => ({ phase: 0, held: [freeFoot(), freeFoot()], slip: [{ x: 0, z: 0 }, { x: 0, z: 0 }], slipPhase: 0, flatYaw: [null, null], planted: [false, false], headingKeep: [0, 0], lift: [freeLift(), freeLift()], brake: [null, null], brakeArmed: [false, false], turn: { yaw: null, rate: 0 }, inside: [1, 1], walkedLast: 0, heelFrame: null, dragged: [false, false] })
 
 /** Let both feet go (standing: nothing is held for the next walk). */
 export function releaseClipGait(g: ClipGait): void {
@@ -163,6 +167,7 @@ export function releaseClipGait(g: ClipGait): void {
   g.brake = [null, null]
   g.brakeArmed = [false, false]
   g.turn = { yaw: null, rate: 0 }
+  g.inside = [1, 1]
   g.heelFrame = null
   g.dragged = [false, false]
 }
@@ -598,7 +603,7 @@ function blendGait(asset: VillagerAsset, frame: PersonFrame, phase: number, w: G
  * state (`st`, begun here when null) while it runs, null outside it. Read
  * from the clip sampled ahead on the walked ground.
  */
-function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, gait: ReturnType<typeof gaitAt>, walkClip: VillagerClip, phase: number, walked: number, walkedLast: number, st: HeelBraking | null, share: number, armed: boolean, turn: number, i: number, heel: THREE.Vector3, steppedPace: boolean, out: THREE.Vector3): HeelBraking | null {
+function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, gait: ReturnType<typeof gaitAt>, walkClip: VillagerClip, phase: number, walked: number, walkedLast: number, st: HeelBraking | null, share: number, armed: boolean, turn: number, inside: number, i: number, heel: THREE.Vector3, steppedPace: boolean, out: THREE.Vector3): HeelBraking | null {
   out.set(0, 0, 0)
   _brakeEarly = false
   // After the ordinary catch, the remaining brake is in world space.
@@ -692,10 +697,10 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
   // the clip's heel by its stride's warp, up to 0.19 of its swing's pace
   // into its catch; kept from the brake's start, a walk taken up again
   // landed its heel short of where its quickening pace carried the clip's)
-  const now = clipHeelAhead(asset, frame, gait, walkClip, phase, ahead, turn, i, _cur)
+  const now = clipHeelAhead(asset, frame, gait, walkClip, phase, ahead, turn, inside, i, _cur)
   const freeze = st.rest !== null || s >= G.heelBrakeFreeze
   if (freeze || st.paceLimited) {
-    const fin = s >= 1 ? now : clipHeelAhead(asset, frame, gait, walkClip, phase, rise - w - st.lag, turn, i, _fin)
+    const fin = s >= 1 ? now : clipHeelAhead(asset, frame, gait, walkClip, phase, rise - w - st.lag, turn, inside, i, _fin)
     _brakeDestination.copy(fin)
     if (freeze) {
       st.rest ??= toWorld(frame, body, fin)
@@ -709,12 +714,12 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
 }
 /**
  * The clip's heel `ahead` of the cycle on from `phase` (person x, z into
- * `out`), stride warped, on the ground walked by then: the body carried on
+ * `out`), stride warped (and a curve's `inside` share of it), on the ground walked by then: the body carried on
  * along the arc it turns (`turn`, rad per cycle; read straight ahead, a
  * turning body swung the heel's target round with it, and the hold stopped
  * that sideways pace dead).
  */
-function clipHeelAhead(asset: VillagerAsset, frame: PersonFrame, gait: ReturnType<typeof gaitAt>, walkClip: VillagerClip, phase: number, ahead: number, turn: number, i: number, out: THREE.Vector3): THREE.Vector3 {
+function clipHeelAhead(asset: VillagerAsset, frame: PersonFrame, gait: ReturnType<typeof gaitAt>, walkClip: VillagerClip, phase: number, ahead: number, turn: number, inside: number, i: number, out: THREE.Vector3): THREE.Vector3 {
   const n = asset.bones.length
   const pose = blendGait(asset, frame, (((phase + ahead) % 1) + 1) % 1, gait, walkClip, ensure(_bkPose, n))
   const world = ensureWorld(_bkWorld, n)
@@ -723,7 +728,7 @@ function clipHeelAhead(asset: VillagerAsset, frame: PersonFrame, gait: ReturnTyp
   const foot = asset.bones.indexOf(`foot.${s0}`)
   const hips = asset.bones.indexOf('hips')
   const at = contactPoints(asset, world, frame.legScale)[s0].heel
-  at.z += (world.p[foot].z - world.p[hips].z) * (gait.stride - 1)
+  at.z += (world.p[foot].z - world.p[hips].z) * (gait.stride * inside - 1)
   const d = ahead / gait.phasePerUnit
   const th = turn * ahead
   const c = Math.cos(th)
@@ -941,6 +946,13 @@ function groundLevel(asset: VillagerAsset, frame: PersonFrame, walkClip: Village
   return hit
 }
 
+/** A foot's stride in a curve, as a share of the straight one: `curve` the
+ *  body's turn per unit walked (rad, + to the left), `x` the foot's place
+ *  beside the body's line (+ left); the outer foot keeps its whole stride. */
+export function insideStride(curve: number, x: number): number {
+  return Math.min(1, Math.max(P.curve.insideStrideMin, 1 - P.curve.insideStride * curve * x))
+}
+
 /**
  * The gait pose at the gait's phase and `speed` (figure units/s) on the
  * person's A-pose skeleton: walk, jog and sprint blended by the gait weights, the
@@ -1047,12 +1059,19 @@ export function clipGaitPose(
   // round in a frame; standing, no cycle walked turns nothing)
   if (!body) g.turn.yaw = null
   else {
-    if (g.turn.yaw !== null && walkedPhase > 0) {
+    // (a step back reads as most of a cycle walked: it turns nothing)
+    if (g.turn.yaw !== null && walkedPhase > 0 && walkedPhase < 0.5) {
       const most = G.heelBrakeTurnMax * walkedPhase
       const turned = Math.max(-most, Math.min(most, wrapAngle(body.yaw - g.turn.yaw)))
       g.turn.rate += (turned - g.turn.rate * walkedPhase) / Math.max(walkedPhase, G.heelBrakeTurnCycle)
     }
     g.turn.yaw = body.yaw
+    if (walkedPhase < 0.5) SIDES.forEach((s, i) => {
+      const on = g.held[i]
+      if (g.brake[i] || on.heel || on.ball || on.tip) return
+      const to = insideStride(g.turn.rate / Math.max(1e-6, gait.cycle), world.p[asset.bones.indexOf(`foot.${s}`)].x)
+      g.inside[i] += (to - g.inside[i]) * Math.min(1, walkedPhase / Math.max(1e-6, P.curve.strideCycle))
+    })
   }
   const previousHeels = g.heelFrame
   const speedDelta = previousHeels ? speed - previousHeels.speed : 0
@@ -1061,10 +1080,10 @@ export function clipGaitPose(
   // tail of a step and the ramp off a stand keep their ordinary brake.
   const steppedPace = limitHeelPace && previousHeels !== null && speed > 0 && Math.abs(speedDelta) >= paceStepThreshold
     && Math.abs(speedDelta - previousHeels.speedDelta) >= paceStepThreshold
-  const clipHeels = body ? SIDES.map((s) => {
+  const clipHeels = body ? SIDES.map((s, i) => {
     const p = _h.copy(cs[s].heel)
     const foot = asset.bones.indexOf(`foot.${s}`)
-    p.z += (world.p[foot].z - world.p[hips].z) * (gait.stride - 1)
+    p.z += (world.p[foot].z - world.p[hips].z) * (gait.stride * g.inside[i] - 1)
     return toWorld(frame, body, p)
   }) as [HeelSpot, HeelSpot] : null
   const fade = Math.min(1, walkedPhase / Math.max(1e-6, G.plantFadeCycle))
@@ -1073,7 +1092,8 @@ export function clipGaitPose(
   ;(['L', 'R'] as const).forEach((s, i) => {
     const foot = asset.bones.indexOf(`foot.${s}`)
     // The stride: the foot's reach fore and aft of the hips scaled to the cycle.
-    const shift = (world.p[foot].z - world.p[hips].z) * (gait.stride - 1)
+    // (walking a curve, the inner foot's shorter by its smaller circle)
+    const shift = (world.p[foot].z - world.p[hips].z) * (gait.stride * g.inside[i] - 1)
     _t.copy(world.p[foot])
     _t.z += shift
     // The planted foot: every sole contact on the ground stays where it
@@ -1175,7 +1195,7 @@ export function clipGaitPose(
     const brake = g.brake[i]
     const settled = brake?.settled
     const share = brake?.share ?? heelBraking[i]
-    g.brake[i] = body && gait.walk > 0 && share > 0 && !g.dragged[i] && !(held.heel || held.ball || held.tip) && (catching(i) || brake || g.brakeArmed[i]) ? heelBrake(asset, frame, body, gait, walkClip, g.phase, walkedPhase, walkedLast, brake, share, g.brakeArmed[i], g.turn.rate, i, c.heel, steppedPace, _brk) : null
+    g.brake[i] = body && gait.walk > 0 && share > 0 && !g.dragged[i] && !(held.heel || held.ball || held.tip) && (catching(i) || brake || g.brakeArmed[i]) ? heelBrake(asset, frame, body, gait, walkClip, g.phase, walkedPhase, walkedLast, brake, share, g.brakeArmed[i], g.turn.rate, g.inside[i], i, c.heel, steppedPace, _brk) : null
     g.brakeArmed[i] = _brakeEarly
     const active = g.brake[i]
     const slip = g.slip[i]

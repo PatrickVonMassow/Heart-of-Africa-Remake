@@ -258,6 +258,26 @@ with no planted contact moving more than 1 mm; idle 45/90/180° and S-curve scen
 villager turning to face the player, both backends.
 *Keeps:* 2, 4.
 
+*As built (point 1688):* `src/render/stepTurn.ts` holds the step turn as a pure
+stepper: two world-fixed foot plants and the foot in the air, a step aimed at
+the heading the body will have at its landing (`VILLAGER_POSE.stepTurn`), its
+length shortened so the body turns at most 45° meanwhile. The game turns a
+standing body at `VILLAGER_MOTION.spotTurnRate` 3 rad/s (children 3.6), so
+180° take the body 1.05 s and its feet five steps of 0.25 s, about 1.25 s; 90° take three, 45° two. The foot
+leaves the ground heel first with hanging toes, an analytic shape rather than
+the walk clip's (whose lift starts from a foot already rolled onto its toes);
+the turn between foot and hip is carried by thigh and shin, not wrung out of
+the ankle. Only a body turned faster than the feet can step pivots a planted
+foot about its ball. A linger sway inside the trigger moves no foot.
+Deviation: a WALKING body's turn is still walked round (`turnStep`). Without
+it a walker turning right about lost its walk for a third of a second and took
+it up again mid-stop, where a foot slid 6 cm in a frame (measured on
+the skeleton; on the walk 0.3 cm). `headingIntent.ts` tells the two apart: the
+caller names the heading a turn is bound for and whether it walks or stands;
+the head leads toward it by up to `gaze.headLead`. `VILLAGER_POSE.curve` rolls
+the spine into a curve and shortens the inner foot's stride. The low preset's
+figure and the code-built body keep `turnStep`.
+
 **Step 13 (U12, check) — Pelvic secondary motion.** Read step 1's runtime front sheet
 after steps 6 and 8; add a stance-side pelvis shift only if the pelvis is static.
 Measured today the clip already carries it, so this most likely closes without code.
@@ -334,8 +354,11 @@ eased in and out over `settleSeconds` per child (tag beat and bank round
 alike); the arms are left at rest, so the clip hangs them and the protracted
 clavicles carry them forward. `caughtSlumpLean`/`caughtSlumpArmRoll` remain
 as the primitive's slump (its 0.20 roll is infeasible there; the `// OPEN`
-is closed). `// OPEN:` one knee softened and the weight shifted needs a
-per-leg pose on the standing legs; not built.
+is closed). The softened knee (point 1688): `FigurePose.stance` moves the
+pelvis over the left foot (`weightShift`) and tilts it down to the right
+(`pelvisTilt`); `shiftWeight` solves both legs back onto the ankles they stood
+on, the feet at the turn they had, so ankle, heel and ball all hold at any
+weight of the blend, and turns the spine back upright.
 
 **Step 17 (U17) — Pick-up and the jar fill.** Retarget `PickUp_Table` (table height) and
 `Farm_Harvest` (ground), cut down/hold/up; a `pickUp` work layer beside the dig (eased
@@ -459,9 +482,8 @@ b, all of c, any re-cut after step 5 — the full-ramp test is the gate.
   reach at the actual target at the catch frame (the grab names the world point on
   the quarry's surface; hand readback kept); the drawn hand actually touching the
   quarry at the 0.45 m catch ring is point 1340's acceptance, not 1343's.
-- *Carried (point 1343):* step 16's softened knee and weight shift is not built
-  (it needs a per-leg pose on the standing legs); it moves to point 1688 with the
-  `caughtSlump` calibration, and §4's asymmetry decision stands until then.
+- *Closed (point 1688):* step 16's softened knee and weight shift, carried over
+  from point 1343, is built (`shiftWeight`).
 - `OPEN:` per-foot terrain height (backlog) if a slope defect is measured in a village
   picture during sub-point c.
 

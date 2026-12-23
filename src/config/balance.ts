@@ -4699,12 +4699,15 @@ export const VILLAGER_GLTF = {
 
 /** The caught child's slump on the glTF body (natural-villager-motion step 16):
  *  trunk lean over the three spine segments, clavicle protraction and drop,
- *  head bow (rad) and the settle in and out (s). */
+ *  head bow (rad), the weight's shift over one leg (per unit of leg) with the
+ *  pelvis's tilt (rad), and the settle in and out (s). */
 export interface CaughtSlumpConfig {
   trunk: number
   shoulderForward: number
   shoulderDrop: number
   headBow: number
+  weightShift: number
+  pelvisTilt: number
   settleSeconds: number
 }
 
@@ -4736,7 +4739,55 @@ export const VILLAGER_POSE = {
   // (hips 0), clavicles forward 0.25 and dropped 0.1, the head bowed 0.35 by
   // the gaze on the ground about a metre ahead; eased in and out over
   // `settleSeconds`.
-  caughtSlump: { trunk: 0.12, shoulderForward: 0.25, shoulderDrop: 0.1, headBow: 0.35, settleSeconds: 0.25 },
+  // The weight stands on the left leg: the pelvis `weightShift` (figure units
+  // per unit of leg) over it and tilted `pelvisTilt` (rad) down to the other
+  // side, whose knee softens by it; both feet stay where they stand.
+  caughtSlump: { trunk: 0.12, shoulderForward: 0.25, shoulderDrop: 0.1, headBow: 0.35, weightShift: 0.05, pelvisTilt: 0.12, settleSeconds: 0.25 },
+  /** The step turn (natural-villager-motion step 12, render/stepTurn.ts):
+   *  turning on the spot, one foot after the other is lifted, turned and set
+   *  down at the heading the body will have by then, the other standing still.
+   *  Calibratable estimates. `seconds` a step takes, shortened (never below
+   *  `minSeconds`) so the body turns at most `headingMax` (rad) meanwhile;
+   *  `footMax` the most one step turns its foot (rad); `trigger` the miss
+   *  (rad, the foot's heading against the body's at the landing) a step sets
+   *  out at, above a lingering walker's sway of 0.35; `settle` the miss (rad)
+   *  a body still for `stillSeconds` steps out, and `settleReach` the same
+   *  for the foot's place (figure units, no less than `standHoldReach`); `lead` how far ahead of a body
+   *  turning at 1 rad/s or more the foot is set (rad); `twistMax` the turn
+   *  (rad) past which a planted foot turns about its ball; `rateSmoothing`
+   *  the turn rate's time constant (s). The lift is `liftShare` of the ground
+   *  the foot's ball covers, `liftMin` … `liftMax` (figure units), the toes
+   *  hanging by up to `toeDown` (rad); over `setDown` of the step at either
+   *  end the foot only rises or sets down. A yaw set at once by more than
+   *  `placedTurn` (rad) is a placement: the feet go with the body. Of a
+   *  foot's turn off its leg the thigh takes `thighShare`, the shin the rest. */
+  stepTurn: {
+    seconds: 0.25,
+    minSeconds: 0.18,
+    headingMax: Math.PI / 4,
+    footMax: Math.PI / 2,
+    trigger: 0.4,
+    settle: 0.12,
+    settleReach: 0.051,
+    stillSeconds: 0.3,
+    lead: 0.17,
+    twistMax: 1.05,
+    rateSmoothing: 0.05,
+    liftShare: 0.35,
+    liftMin: 0.012,
+    liftMax: 0.03,
+    toeDown: 0.25,
+    setDown: 0.1,
+    placedTurn: Math.PI / 4,
+    thighShare: 0.7,
+  },
+  /** Walking a curve (natural-villager-motion step 12): the spine's roll into
+   *  it, `perRate` rad per (rad/s turned · figure unit/s walked), at most `max`
+   *  (rad), eased over `seconds`. The inner foot's stride is shortened by
+   *  `insideStride` of what its smaller circle asks, to no less than
+   *  `insideStrideMin` of the straight one, eased over `strideCycle` of the
+   *  cycle walked while that foot swings. Calibratable estimates. */
+  curve: { perRate: 0.05, max: 0.105, seconds: 0.15, insideStride: 1, insideStrideMin: 0.6, strideCycle: 0.25 },
   // Natural-villager-motion step 15, calibratable estimates. The run's own
   // lean, capped (rad); inside `prepareDistance` (m, beyond the commit
   // distance, so the pre-aim never delays a grab) one arm blends into a
@@ -4764,8 +4815,9 @@ export const VILLAGER_POSE = {
    *  target; of the rest the neck takes `neck`, the head the remainder.
    *  Limits relative to the heading (rad): yaw ±`yawMax`, pitch `pitchDown`
    *  below … `pitchUp` above. `seconds`: the damping's time constant.
-   *  `headLoad`: the limits' share kept under a head load. */
-  gaze: { chestYaw: 0.25, neck: 0.4, yawMax: 1.22, pitchUp: 0.52, pitchDown: 0.7, seconds: 0.18, headLoad: 0.5 },
+   *  `headLoad`: the limits' share kept under a head load. `headLead`: how far
+   *  at most (rad) the head leads a turn toward the heading it is bound for. */
+  gaze: { chestYaw: 0.25, neck: 0.4, yawMax: 1.22, pitchUp: 0.52, pitchDown: 0.7, seconds: 0.18, headLoad: 0.5, headLead: 0.9 },
   /** Point and indication on the skinned body. The arm waits in seconds, then
    *  raises with the gesture blend. Clavicle protraction and elbow bend in rad. */
   point: { gazeLead: 0.15, protraction: 0.1, elbowBend: 0.08 },
