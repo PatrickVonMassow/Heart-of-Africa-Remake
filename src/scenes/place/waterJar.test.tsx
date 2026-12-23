@@ -75,6 +75,7 @@ interface Trace {
   place: JarPlace[]
   jar: THREE.Vector3[]
   jarTurn: THREE.Quaternion[]
+  jarSize: THREE.Vector3[]
   /** The jar hand's anchor and the point it was given to hold. */
   hand: THREE.Vector3[]
   goal: Array<THREE.Vector3 | null>
@@ -204,7 +205,7 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity, slot = 0): P
   const gl = { render() {}, setSize() {}, setPixelRatio() {}, domElement: {} }
   await root.configure({ gl: gl as never, frameloop: 'never', size: { width: 1, height: 1, top: 0, left: 0 } })
   await act(async () => root.render(<Stage />))
-  const out: Trace = { act: [], p: [], place: [], jar: [], jarTurn: [], hand: [], goal: [], mouth: [], hips: [], knees: [], ankles: [], elbow: [], swaps, segments: [], jars: [], head: [], slotAt: new THREE.Vector3().copy(standToWorld(at, home.rotation.y, standJarLocal(slot))) }
+  const out: Trace = { act: [], p: [], place: [], jar: [], jarTurn: [], jarSize: [], hand: [], goal: [], mouth: [], hips: [], knees: [], ankles: [], elbow: [], swaps, segments: [], jars: [], head: [], slotAt: new THREE.Vector3().copy(standToWorld(at, home.rotation.y, standJarLocal(slot))) }
   const frames = Math.round(TOTAL * FPS)
   const here = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3())
   for (let f = 0; f < frames; f++) {
@@ -216,6 +217,7 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity, slot = 0): P
     out.p.push(a.p)
     out.place.push(place)
     out.jar.push(here(jar))
+    out.jarSize.push(jar.getWorldScale(new THREE.Vector3()))
     out.jarTurn.push(jar.getWorldQuaternion(new THREE.Quaternion()).normalize())
     out.mouth.push(here(mouth))
     out.hand.push(here(mounts.hand!.parent!))
@@ -251,6 +253,9 @@ describe.each(['gltf', 'primitive'] as const)('one jar round the errand (%s)', (
     expect(grasp.by).toBeLessThan(1e-6)
     expect(grasp.turn).toBeLessThan(1e-5)
     expect(grasp.scale).toBeLessThan(1e-6)
+    // its size never changes on the glTF body; the primitive's squash takes the held jar along, without a pop
+    if (body === 'gltf') expect(Math.max(...r.jarSize.map((v) => v.distanceTo(r.jarSize[0])))).toBeLessThan(1e-6)
+    expect(Math.max(...r.jarSize.slice(1).map((v, f) => v.distanceTo(r.jarSize[f])))).toBeLessThan(0.02)
     let step = { by: 0, at: '' }
     let turn = { by: 0, at: '' }
     for (let f = 1; f < r.jar.length; f++) {
