@@ -477,7 +477,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
   /** Per frame: the legs' share of the gait, each foot's world points, the
    *  shins' turns, and the start's state per foot (`ClipLayers.startState`,
    *  -1 when no start runs) with whether the walk clip swings that foot. */
-  type Sole = { steps: number; curve: number; w: number; feet: THREE.Vector3[][]; knee: THREE.Quaternion[]; start: number[]; stance: boolean[]; swing: boolean[]; step: number; hold: number; resumed: boolean; brake: (number | null)[]; held: boolean[]; heel: boolean[]; ball: boolean[]; tip: boolean[]; starting: boolean; legs: number; anchor: number }
+  type Sole = { steps: number; yaw: number; pelvis: number; toes: number[]; air: number; roll: number; curve: number; w: number; feet: THREE.Vector3[][]; knee: THREE.Quaternion[]; start: number[]; stance: boolean[]; swing: boolean[]; step: number; hold: number; resumed: boolean; brake: (number | null)[]; held: boolean[]; heel: boolean[]; ball: boolean[]; tip: boolean[]; starting: boolean; legs: number; anchor: number }
   /** The world points of each foot (ankle, heel, ball, toe tip), rigid on the foot bone. */
   function soleOf(bones: Record<string, THREE.Bone>) {
     const f = person.frame
@@ -516,6 +516,10 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     aim?: (t: number) => number
     /** A turn on the spot (rad/s), given whatever the body's pace. */
     spin?: (t: number) => number
+    /** The body set down elsewhere, turned by `by` (rad), at `at` seconds. */
+    place?: { at: number; by: number; x: number }
+    /** Every frame posed twice, as a second retarget of one frame does. */
+    twice?: boolean
   }
   /** Walk at `v`, stop (or start) with the walk weight easing as the code
    *  walk eases it, the skeleton in a figure group placed and turned as the
@@ -530,6 +534,13 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     const c = clipLayers(asset)
     const hipRest = bones.hips.position.clone()
     const sole = soleOf(bones)
+    // the drawn heading (rad) of a bone against its rest: what is seen, not what was asked for
+    const drawn = ['hips', 'foot.L', 'foot.R'].map((n) => ({ b: bones[n], rest: bones[n].getWorldQuaternion(new THREE.Quaternion()).invert() }))
+    const headings = () => drawn.map(({ b, rest }) => {
+      const ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).multiply(rest))
+      return Math.atan2(ahead.x, ahead.z)
+    })
+    const trunk = newTrunkBase()
     const dt = 1 / (r.hz ?? 60)
     const v = 1.48
     let x = 0
@@ -551,11 +562,16 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       // held, the body gets none of its step, and keeps no pace (as the game's walkers)
       const step = r.held?.(t) ? 0 : pace * steer.pace * dt
       pace = keptPace(pace, step, pace * dt)
+      if (r.place && t >= r.place.at && t - dt < r.place.at) {
+        x += r.place.x
+        yaw += r.place.by
+      }
       x += Math.sin(yaw) * step + (r.drift?.(t, w) ?? 0) * dt
       z += Math.cos(yaw) * step
       // the ground the feet step and the speed the walk weight reads, as stepWalk measures them
       // (a walking body's turn is walked round, a standing one's stepped)
-      const walked = groundStepped(x - from.x, z - from.z, from.yaw, yaw, 1, w > 0 && !r.spin ? undefined : 0)
+      // (a placement is no ground walked)
+      const walked = r.place && t >= r.place.at && t - dt < r.place.at ? 0 : groundStepped(x - from.x, z - from.z, from.yaw, yaw, 1, w > 0 && !r.spin ? undefined : 0)
       speed += (walked / dt - speed) * (1 - Math.exp(-dt / VILLAGER_MOTION.speedSmoothing))
       const moving = Math.abs(speed) > VILLAGER_MOTION.moveSpeed && !(r.stopAt !== undefined && t >= r.stopAt && !(r.start && resumed)) && !(r.stopAgainAt !== undefined && t >= r.stopAgainAt)
       w = r.jump ? (moving ? 1 : 0) : moving ? Math.min(1, w + VILLAGER_MOTION.walkFadeRate * dt) : Math.max(0, w - VILLAGER_MOTION.walkFadeRate * dt)
@@ -563,17 +579,27 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       group.position.set(x, 0, z)
       group.rotation.y = yaw
       group.updateMatrixWorld(true)
-      // the code-built stand: every bone at rest
-      for (const b of Object.values(bones)) b.quaternion.identity()
-      bones.hips.position.copy(hipRest)
       stepClipLayers(asset, person, c, walked, speed, { x, z, yaw, unit: 1 }, null, dt)
-      applyClipLayers(asset, person, bones, c, { speed, weight: w, kneel }, [true, true])
+      for (let pass = 0; pass < (r.twice ? 2 : 1); pass++) {
+        // the code-built stand: every bone at rest
+        for (const b of Object.values(bones)) b.quaternion.identity()
+        bones.hips.position.copy(hipRest)
+        applyClipLayers(asset, person, bones, c, { speed, weight: w, kneel }, [true, true])
+      }
       group.updateMatrixWorld(true)
+      // the trunk leant as the game leans it: what the curve's roll adds to the drawn chest (rad about +z)
+      const flat = bones.chest.getWorldQuaternion(new THREE.Quaternion())
+      takeTrunkBase(bones, trunk)
+      leanTrunk(bones, trunk, 0, 0, c.curve)
+      group.updateMatrixWorld(true)
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(bones.chest.getWorldQuaternion(new THREE.Quaternion()).multiply(flat.invert())).applyAxisAngle(new THREE.Vector3(0, 1, 0), -yaw)
+      const roll = -Math.atan2(up.x, up.y)
+      const [pelvis, ...toes] = headings()
       const swing = [0, 1].map((i) => {
         const [land, lift] = gaitStance(i)
         return lift - land > 1e-6 && ((((c.gait.phase - land) % 1) + 1) % 1) >= lift - land
       })
-      frames.push({ steps: c.turn.steps, curve: c.curve, w: c.legs * (1 - kneel), feet: sole(), knee: (['L', 'R'] as const).map((s) => bones[`shin.${s}`].quaternion.clone()), start: c.starting ? [...c.startState] : [-1, -1], stance: [...c.startStance], swing, step, hold: c.stop, resumed: c.resumed, brake: c.gait.brake.map((b) => b?.share ?? null), held: c.gait.held.map((h) => !!(h.heel || h.ball || h.tip)), heel: c.gait.held.map((h) => !!h.heel), ball: c.gait.held.map((h) => !!h.ball), tip: c.gait.held.map((h) => !!h.tip), starting: c.starting, legs: c.legs, anchor: c.anchor })
+      frames.push({ steps: c.turn.steps, yaw, pelvis, toes, air: c.turn.swing?.foot ?? -1, roll, curve: c.curve, w: c.legs * (1 - kneel), feet: sole(), knee: (['L', 'R'] as const).map((s) => bones[`shin.${s}`].quaternion.clone()), start: c.starting ? [...c.startState] : [-1, -1], stance: [...c.startStance], swing, step, hold: c.stop, resumed: c.resumed, brake: c.gait.brake.map((b) => b?.share ?? null), held: c.gait.held.map((h) => !!(h.heel || h.ball || h.tip)), heel: c.gait.held.map((h) => !!h.heel), ball: c.gait.held.map((h) => !!h.ball), tip: c.gait.held.map((h) => !!h.tip), starting: c.starting, legs: c.legs, anchor: c.anchor })
     }
     return frames
   }
@@ -621,6 +647,21 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     }
     return out
   }
+  /** The farthest a foot of a step turn gets from where it was set down,
+   *  heel and ball, while it stands (a slow creep adds up here). */
+  const planted = (frames: Sole[]) => {
+    let worst = 0
+    for (const i of [0, 1]) {
+      let from: THREE.Vector3[] | null = null
+      for (const f of frames) {
+        if (f.air === i) from = null
+        else if (!from) from = f.feet[i]
+        else for (const j of [1, 2]) worst = Math.max(worst, Math.hypot(f.feet[i][j].x - from[j].x, f.feet[i][j].z - from[j].z))
+      }
+    }
+    return worst
+  }
+  const turnOf = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
   const SPOT = VILLAGER_MOTION.spotTurnRate
   /** A turn of `by` rad at the game's spot rate from `at` seconds on. */
   const spun = (at: number, by: number) => (t: number) => (t > at && t < at + Math.abs(by) / SPOT ? Math.sign(by) * SPOT : 0)
@@ -642,8 +683,46 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         expect(f.lift, where).toBeGreaterThan(0.02)
         expect(f.lift, where).toBeLessThan(0.08)
         expect(f.knee, where).toBeLessThan(0.3)
+        // held where it was set down, not only from frame to frame
+        expect(planted(frames), `${where}: drift since touchdown`).toBeLessThan(0.001)
+        // each step's own bounds, on the drawn body: 45° of the pelvis, 90° of the foot
+        const stands = frames.filter((x, k) => k === 0 || x.steps > frames[k - 1].steps)
+        expect(stands.length, where).toBe(steps + 1)
+        for (let k = 1; k < stands.length; k++) {
+          const [b, a] = [stands[k], stands[k - 1]]
+          if (k > 1) expect(Math.abs(turnOf(b.pelvis, a.pelvis)), `${where}, step ${k}: pelvis`).toBeLessThanOrEqual(Math.PI / 4 + SPOT / 60)
+          for (const i of [0, 1]) expect(Math.abs(turnOf(b.toes[i], a.toes[i])), `${where}, step ${k}: foot ${i}`).toBeLessThanOrEqual(Math.PI / 2 + 1e-3)
+        }
+        // and all of it turned in the end
+        const end = frames[frames.length - 1]
+        for (const [what, at] of [['pelvis', end.pelvis], ['left foot', end.toes[0]], ['right foot', end.toes[1]]] as const)
+          expect(Math.abs(turnOf(at - [frames[0].pelvis, ...frames[0].toes][what === 'pelvis' ? 0 : what === 'left foot' ? 1 : 2], end.yaw)), `${where}: ${what} at the end`).toBeLessThan(what === 'pelvis' ? 0.02 : VILLAGER_POSE.stepTurn.settle)
       }
     }
+  })
+
+  it('a second retarget of a frame changes nothing: stopping into a turn, its feet stand the same', () => {
+    for (const by of [Math.PI, -Math.PI]) {
+      for (const at of [1.2, 1.3, 1.4]) {
+        const [once, twice] = [false, true].map((again) => settle({ cut: 1.2, tail: 2.5, spin: spun(at, by), twice: again }))
+        expect(footwork(twice).slid, `turned from ${at} s`).toBeLessThan(0.004)
+        expect(twice[twice.length - 1].steps).toBe(once[once.length - 1].steps)
+        expect(Math.abs(footwork(twice).flying - footwork(once).flying), `turned from ${at} s`).toBeLessThanOrEqual(1)
+      }
+    }
+  })
+
+  it('a body set down elsewhere in the middle of a step stands there with both feet on the ground', () => {
+    const rest = settle({ cut: 0.5, start: true })[0].feet[0].map((p) => p.y)
+    let caught = 0
+    // (left standing, or walking off at once: a lift left over would hang under the start's first foot)
+    for (const off of [9, 0]) for (let at = 0.55; at < 1.4; at += 0.05) {
+      const frames = settle({ cut: off || at, start: true, tail: off ? -6 : 1, spin: (t) => (t < at ? spun(0.5, Math.PI)(t) : 0), place: { at, by: 1.2, x: 3 } })
+      const k = frames.findIndex((f, n) => n > 0 && Math.abs(f.feet[0][0].x - frames[n - 1].feet[0][0].x) > 1)
+      if (frames[k - 1].air >= 0) caught++
+      for (const f of frames.slice(k, k + 3)) f.feet.forEach((pts) => pts.slice(0, 3).forEach((p, j) => expect(p.y - rest[j], `placed at ${at.toFixed(2)} s`).toBeLessThan(0.001)))
+    }
+    expect(caught).toBeGreaterThan(5)
   })
 
   it('a step turn reversed, begun by a yaw set at once, stopped into or walked out of in mid-step: no foot slides, sinks or jumps', () => {
@@ -675,13 +754,31 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     const s = settle({ cut: 6, tail: 0, aim: (t) => (t > 1 ? 1.4 * Math.sin(1.6 * (t - 1)) : 0) })
     expect(footwork(s).slid).toBeLessThan(0.004)
     const { max } = VILLAGER_POSE.curve
-    const rolls = s.map((f) => f.curve)
+    // on the drawn chest, not the number asked for
+    const rolls = s.map((f) => f.roll)
     // (a left turn, yaw rising, rolls left: negative about +z)
     expect(Math.min(...rolls)).toBeLessThan(-0.05)
     expect(Math.max(...rolls)).toBeGreaterThan(0.05)
-    expect(Math.max(...rolls.map(Math.abs))).toBeLessThanOrEqual(max)
+    expect(Math.max(...rolls.map(Math.abs))).toBeLessThanOrEqual(max + 1e-6)
     expect(Math.abs(rolls[50])).toBeLessThan(1e-3)
     for (const about of [3.08, -3.08, 2.36]) expect(footwork(settle({ cut: 4, tail: 0, aim: (t) => (t > 1.2 ? about : 0) })).slid, `${about} rad about`).toBeLessThan(0.004)
+  })
+
+  it('round a steady curve the inner foot strides shorter than the outer', () => {
+    /** Each foot's mean stride: from one set-down of its ball to its next. */
+    const strides = (frames: Sole[]) => [0, 1].map((i) => {
+      const ground = frames[0].feet[i][2].y + 0.002
+      const downs = frames.filter((f, k) => k > 150 && f.feet[i][2].y < ground && frames[k - 1].feet[i][2].y >= ground).map((f) => f.feet[i][2])
+      expect(downs.length).toBeGreaterThan(2)
+      return downs.slice(1).reduce((sum, p, k) => sum + Math.hypot(p.x - downs[k].x, p.z - downs[k].z), 0) / (downs.length - 1)
+    })
+    const straight = strides(settle({ cut: 7, tail: 0 }))
+    expect(Math.abs(straight[0] / straight[1] - 1)).toBeLessThan(0.02)
+    // (yaw rising is a left turn: the left foot is the inner one)
+    for (const [rate, inner] of [[1.2, 0], [-1.2, 1]]) {
+      const s = strides(settle({ cut: 7, tail: 0, turn: () => rate }))
+      expect(s[inner] / s[1 - inner], `${rate} rad/s`).toBeLessThan(0.93)
+    }
   })
 
   it('each foot steps between the gait and the stand in turn, the other standing: never a foot slid along the ground', () => {
