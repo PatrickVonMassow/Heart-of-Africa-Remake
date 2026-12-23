@@ -1405,7 +1405,9 @@ function layPickUp(asset: VillagerAsset, f: PersonFrame, bones: Record<string, T
   const legLength = Math.max(...long)
   c.hips.sub(_pickFrom)
   c.hips.y -= VILLAGER_POSE.pickUp.sink[c.pickKind] * legLength * pickDepth(c.pickPhase)
-  bones.hips.position.addScaledVector(c.hips, c.pick)
+  // faded out by the square at its end: a straightening knee moves with the
+  // root of the drop, and an even fade would snap it straight in the last frame
+  bones.hips.position.addScaledVector(c.hips, c.pick * c.pick * (2 - c.pick))
   keepStand(bones, long, c.pick)
 }
 
