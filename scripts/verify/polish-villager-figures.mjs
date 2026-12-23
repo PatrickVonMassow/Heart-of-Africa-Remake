@@ -638,31 +638,35 @@ if (section('water-stand-table')) {
       let subject = null
       let seen = null
       const tries = []
-      for (const dist of [2.8, 3.6]) for (const side of [1, -1]) {
+      // `round` turns the lens from the profile toward the far side of the stand:
+      // the empty jar stands between two full ones, which hide it in profile.
+      for (const round of [0, 1.05]) for (const dist of [2.8, 3.6]) for (const side of [1, -1]) {
         if (seen) break
-        subject = await page.evaluate(([at, stand, dist, side]) => {
+        subject = await page.evaluate(([at, stand, dist, side, round]) => {
           const dx = stand.x - at.x
           const dz = stand.z - at.z
           const d = Math.hypot(dx, dz) || 1
           const mid = { x: (at.x + stand.x) / 2, z: (at.z + stand.z) / 2 }
           const p = window.__placePlayer
-          p.x = mid.x - side * (dz / d) * dist
-          p.z = mid.z + side * (dx / d) * dist
+          const c = Math.cos(round) * side
+          const s = Math.sin(round)
+          p.x = mid.x + (-c * dz + s * dx) / d * dist
+          p.z = mid.z + (c * dx + s * dz) / d * dist
           p.yaw = Math.atan2(-(mid.x - p.x), -(mid.z - p.z))
           p.pitch = Math.atan2(0.75 - 1.6, dist)
           return { x: mid.x, y: 0.75, z: mid.z }
-        }, [at, stand, dist, side])
+        }, [at, stand, dist, side, round])
         await nextFrames(4)
         await awaitPlaceDrawn(`water stand ${moment}`)
         const man = await share('man')
         const jar = moment === 'report' ? 1 : await target('jar') ? await share('jar') : 0
-        tries.push(`${dist}/${side}: man ${(man * 100).toFixed(0)} %, jar ${(jar * 100).toFixed(0)} %`)
+        tries.push(`${dist}/${side}/${round}: man ${(man * 100).toFixed(0)} %, jar ${(jar * 100).toFixed(0)} %`)
         // His box is loose about a leaning, reaching body (12 % measured unobstructed
         // from every side at the take); a body in front of him leaves next to none.
-        if (man >= 0.08 && jar >= 0.3) seen = { dist, side, man, jar }
+        if (man >= 0.08 && jar >= 0.3) seen = { dist, side, round, man, jar }
       }
       check(`water stand table: the ${moment} is photographed with him${moment === 'report' ? '' : ' and the jar'} in plain view`,
-        !!seen, seen ? `lens ${seen.dist} m off, side ${seen.side}: ${(seen.man * 100).toFixed(0)} % of his box and ${(seen.jar * 100).toFixed(0)} % of the jar's are his own pixels` : `no lens sees him unobstructed (${tries.join('; ')})`)
+        !!seen, seen ? `lens ${seen.dist} m off, side ${seen.side}, turned ${seen.round} rad: ${(seen.man * 100).toFixed(0)} % of his box and ${(seen.jar * 100).toFixed(0)} % of the jar's are his own pixels` : `no lens sees him unobstructed (${tries.join('; ')})`)
       // the last compared crops, so a red names what hid him without a second run
       if (!seen) for (const [name, png] of Object.entries(crops)) await sharp(png).toFile(`local/water-stand-${moment}-${VERIFY_GL}-${name}.png`)
       if (seen) await frame(shotName(`1405-water-carrier-${moment}`), { local: subject, label })
