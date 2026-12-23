@@ -4211,7 +4211,7 @@ function ErrandVillagers({
             if (o.name === 'hand-left') handY = o.getWorldPosition(new THREE.Vector3()).y
             // the pelvis over the feet, as a share of its height in the bind pose
             if (o instanceof THREE.SkinnedMesh && hipsShare === null) {
-              const k = o.skeleton.bones.findIndex((b) => b.name === 'hips')
+              const k = o.skeleton.bones.findIndex((b) => b.name === 'bone-hips')
               if (k >= 0) {
                 const bind = o.skeleton.boneInverses[k].clone().invert().elements[13] * o.getWorldScale(new THREE.Vector3()).y
                 hipsShare = (o.skeleton.bones[k].getWorldPosition(new THREE.Vector3()).y - g.position.y) / bind
