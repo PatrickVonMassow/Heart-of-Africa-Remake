@@ -89,6 +89,8 @@ interface Trace {
   /** How many jars the scene shows. */
   jars: number[]
   head: string[]
+  /** The jar's own displacement in the very call that changed its parent. */
+  swaps: Array<{ act: Act; place: JarPlace; by: number; turn: number }>
   /** The place in the row it is to be set down on. */
   slotAt: THREE.Vector3
 }
@@ -119,6 +121,7 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity, slot = 0): P
   const lift = { seconds: null as number | null, carry: 'none' as AdultCarry }
   let t = 0
   let place: JarPlace = 'stand'
+  const swaps: Trace['swaps'] = []
   let goal: THREE.Vector3 | null = null
   function Stage() {
     const pose = useRef<FigurePose | null>({ left: { ...REST_POSE.left }, right: { ...REST_POSE.right }, lean: 0, turn: 0 })
@@ -138,7 +141,11 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity, slot = 0): P
       lift.carry = carry
       share.current = jarLiftShare(lift.seconds)
       const held = carry !== 'none'
+      const holder = jar.parent
+      const was = jar.getWorldPosition(new THREE.Vector3())
+      const wasTurned = jar.getWorldQuaternion(new THREE.Quaternion()).normalize()
       place = stepWaterJar({ jar, home, hollow: null, water: null }, state, held ? { villager: 0, handMount: mounts.hand, headMount: mounts.head, carry, filling, placing, slot } : null, dt, !dropped && act === 'place')
+      if (jar.parent !== holder) swaps.push({ act, place, by: jar.getWorldPosition(new THREE.Vector3()).distanceTo(was), turn: jar.getWorldQuaternion(new THREE.Quaternion()).normalize().angleTo(wasTurned) })
       if (mounts.head) mounts.head.visible = place === 'crown'
       const w = work.current
       w.pickUp = null
@@ -196,7 +203,7 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity, slot = 0): P
   const gl = { render() {}, setSize() {}, setPixelRatio() {}, domElement: {} }
   await root.configure({ gl: gl as never, frameloop: 'never', size: { width: 1, height: 1, top: 0, left: 0 } })
   await act(async () => root.render(<Stage />))
-  const out: Trace = { act: [], p: [], place: [], jar: [], jarTurn: [], hand: [], goal: [], mouth: [], hips: [], knees: [], ankles: [], elbow: [], segments: [], jars: [], head: [], slotAt: new THREE.Vector3().copy(standToWorld(at, home.rotation.y, standJarLocal(slot))) }
+  const out: Trace = { act: [], p: [], place: [], jar: [], jarTurn: [], hand: [], goal: [], mouth: [], hips: [], knees: [], ankles: [], elbow: [], swaps, segments: [], jars: [], head: [], slotAt: new THREE.Vector3().copy(standToWorld(at, home.rotation.y, standJarLocal(slot))) }
   const frames = Math.round(TOTAL * FPS)
   const here = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3())
   for (let f = 0; f < frames; f++) {
@@ -237,6 +244,11 @@ describe.each(['gltf', 'primitive'] as const)('one jar round the errand (%s)', (
     const r = await round(body)
     expect(new Set(r.jars)).toEqual(new Set([1]))
     expect(r.place.filter((p, f) => f === 0 || p !== r.place[f - 1])).toEqual(['stand', 'hand', 'crown', 'down', 'stand'])
+    // the grasp itself moves nothing: what the frame still shows is the hand's own motion
+    const grasp = r.swaps[0]
+    expect(grasp).toMatchObject({ act: 'take', place: 'hand' })
+    expect(grasp.by).toBeLessThan(1e-6)
+    expect(grasp.turn).toBeLessThan(1e-5)
     let step = { by: 0, at: '' }
     let turn = { by: 0, at: '' }
     for (let f = 1; f < r.jar.length; f++) {

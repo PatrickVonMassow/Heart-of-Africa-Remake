@@ -371,7 +371,7 @@ interface Recorded {
 }
 
 /** Mount one subject's figure through the game's reconciler and run it, recording its window. */
-async function play(s: Subject) {
+async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void) {
   const id = figureIdentity(s.id, s.scale, s.sex, s.age)
   const look: FigureLook = {
     peopleId: s.peopleId,
@@ -436,6 +436,7 @@ async function play(s: Subject) {
   for (let k = 1; k <= steps; k++) {
     caller.t = k * DT
     act(() => advance(k * DT))
+    everyStep?.(chainNodes)
     const due = want.findIndex((w) => Math.abs(w - caller.t) < DT / 2 + 1e-9 && !frames.some((f) => f.t === w))
     if (due < 0 || frames.length > due) continue
     caller.root.updateMatrixWorld(true)
@@ -751,7 +752,9 @@ describe('the runtime-pose exporter', () => {
 
   it('records all eleven subjects through the game\'s own figure, and the export is complete', async () => {
     const out: Awaited<ReturnType<typeof play>>[] = []
-    for (const s of SUBJECTS) out.push(await play(s))
+    // the pick-up's scales on every simulated step, not only the exported ones
+    const chainScales: number[][][] = []
+    for (const s of SUBJECTS) out.push(await play(s, s.id === 'pickup' ? (chain) => chainScales.push(chain.map((o) => o.scale.toArray())) : undefined))
     expect(out.map((s) => s.id)).toEqual(['walk', 'turn', 'run', 'dig', 'pickup', 'point', 'chaser', 'caught', 'suit', 'gown', 'drill'])
     for (const s of out) {
       const spec = SUBJECTS.find((x) => x.id === s.id)!
@@ -781,7 +784,7 @@ describe('the runtime-pose exporter', () => {
     const by = (id: string) => out.find((s) => s.id === id)!
     expect(by('pickup').frames.every((f) => f.root.s[1] === 1)).toBe(true)
     // (nor squashed by any group between it and the skinned mesh)
-    const chainScales = by('pickup').frames.map((f) => f.chain.map((c) => c.s))
+    expect(chainScales.length).toBeGreaterThan(by('pickup').frames.length)
     for (const scales of chainScales) {
       expect(scales).toEqual(chainScales[0])
       for (const s of scales) expect(s[1] / s[0]).toBeCloseTo(1, 6)

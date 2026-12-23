@@ -497,7 +497,11 @@ if (section('water-stand-table')) {
         if (speed > into.speed) Object.assign(into, { speed, k, from: s.hand ? 'hand' : 'plank', jump: j, dt: s.t - prev.t, turn: Math.abs(s.yaw - S[k - 1].yaw), walk: Math.hypot(s.x - S[k - 1].x, s.z - S[k - 1].z), phase: s.phase, gesture: s.gesture?.kind ?? null })
         if (s.hand && !prev.hand) {
           swap = j
-          swapTurn = Math.max(...at.axes.map((u, n) => Math.acos(Math.max(-1, Math.min(1, u.reduce((d, c, m) => d + c * prev.axes[n][m], 0))))))
+          // the whole relative turn, from the trace of the rotation between the two frames
+          const dot = (u, w) => u.reduce((d, c, m) => d + c * w[m], 0)
+          const third = ([u, w]) => [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]
+          const trace = dot(at.axes[0], prev.axes[0]) + dot(at.axes[1], prev.axes[1]) + dot(third(at.axes), third(prev.axes))
+          swapTurn = Math.acos(Math.max(-1, Math.min(1, (trace - 1) / 2)))
         }
       }
       prev = { ...at, t: s.t, hand: !!s.hand }
