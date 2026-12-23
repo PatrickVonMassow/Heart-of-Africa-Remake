@@ -440,6 +440,9 @@ export function applyClipLayers(
   if (legs > 1e-3 || c.dig >= 1 || m.kneel >= 1 || placed) c.holding = false
   else if (m.kneel <= 0 && (travelled || (c.turnHold && c.settleFirst >= 0))) c.holding = true
   if (!c.holding) c.turnOn = false
+  // (nothing of a turn is carried into a placement or a kneel)
+  if (placed) c.turnHold = false
+  if (placed || m.kneel >= 1) c.turnLift = [0, 0]
   // Each layer blends from what the one below left, so the dig eases in from
   // the carry (or the walk) and out to it again — never from the rest pose.
   const under = c.dig < 1
@@ -815,6 +818,7 @@ function settleFeet(asset: VillagerAsset, bones: Record<string, THREE.Bone>, c: 
       if (was) bodyToWorld(was, _stand[i], c.settleStand[i])
       c.settleTurn[i].copy(_standQ[i]).premultiply(_yawQ.setFromAxisAngle(_yAxis, was?.yaw ?? 0))
     })
+    c.turnHold = false
     c.settleW = w
     LEG_SIDES.forEach((_, i) => {
       if (was) bodyToWorld(was, _gait[i], c.settleGait[i])
@@ -892,8 +896,9 @@ function settleFeet(asset: VillagerAsset, bones: Record<string, THREE.Bone>, c: 
   // STOPPING INTO A TURN the landed foot stays where it stands: the step turn
   // takes it on from there (its re-step chased the turning body with both
   // feet off the ground)
-  if (!falling) c.turnHold = false
-  else if (w < R && c.settleW >= R && body)
+  // (a second retarget of the frame, the weight unchanged, leaves it)
+  if (w > c.settleW || c.holding) c.turnHold = false
+  else if (falling && w < R && c.settleW >= R && body)
     c.turnHold = LEG_SIDES.some((_, i) => shares[i] >= 1 && Math.abs(wrapTurn(body.yaw - headingOff(c.settleTurn[i], _standQ[i]))) > VILLAGER_POSE.stepTurn.settle)
   const restep = falling && w < R ? (left(c.settleW) > 0 ? left(w) / left(c.settleW) : 0) : 1
   LEG_SIDES.forEach((_, i) => {

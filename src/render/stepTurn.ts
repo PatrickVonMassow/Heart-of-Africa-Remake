@@ -137,8 +137,12 @@ export function stepFeet(s: StepTurn, body: TurnBody, stand: readonly [Spot, Spo
   const lead = Math.sign(rate) * cfg.lead * turning
   const seconds = stepSeconds(Math.max(Math.abs(rate), Math.abs(s.rateNow)), cfg)
   let left = dt
+  const landed = [false, false]
   // (a frame longer than a step may land one and set the next out)
   for (let k = 0; k < 4 && left > 0; k++) {
+    // a step set out in this frame gets no further than its middle, the rest
+    // of the frame let go: each step is drawn in the air at least once
+    const fresh = !s.swing
     if (!s.swing) {
       const goal = body.yaw + rate * seconds + lead
       const by = s.feet.map((f) => wrapTurn(goal - f.yaw))
@@ -156,8 +160,8 @@ export function stepFeet(s: StepTurn, body: TurnBody, stand: readonly [Spot, Spo
       s.swing = { foot, u: 0, from: { ...s.feet[foot] }, goal, cover: 0 }
     }
     const w = s.swing
-    const step = Math.min(left, (1 - w.u) * seconds)
-    left -= step
+    const step = Math.min(left, ((fresh ? 0.5 : 1) - w.u) * seconds)
+    left = fresh ? 0 : left - step
     w.u = Math.min(1, w.u + step / seconds)
     const rest = (1 - w.u) * seconds
     // a body changing its turn takes the foot in the air along, eased; one
@@ -173,10 +177,12 @@ export function stepFeet(s: StepTurn, body: TurnBody, stand: readonly [Spot, Spo
     if (w.u >= 1 - 1e-9) {
       s.swing = null
       s.steps++
+      landed[w.foot] = true
     }
   }
   s.feet.forEach((f, i) => {
-    if (s.swing?.foot === i) return
+    // (one landed in this frame has had its turn: it pivots from the next on)
+    if (s.swing?.foot === i || landed[i]) return
     const twist = wrapTurn(body.yaw - f.yaw)
     const over = Math.abs(twist) - cfg.twistMax
     if (over <= 0) return

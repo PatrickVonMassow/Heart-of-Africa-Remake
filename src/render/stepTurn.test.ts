@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { VILLAGER_MOTION as M, VILLAGER_POSE } from '../config/balance'
-import { newStepTurn, plantFeet, stepFeet, stepShape, trackTurn, wrapTurn, type StepTurn } from './stepTurn'
+import { newStepTurn, plantFeet, stepFeet, stepSeconds, stepShape, trackTurn, wrapTurn, type StepTurn } from './stepTurn'
 
 const CFG = VILLAGER_POSE.stepTurn
 const STAND = [{ x: 0.09, z: 0 }, { x: -0.09, z: 0 }] as const
@@ -112,6 +112,37 @@ describe('the step turn', () => {
       }
     }
     expect(pivoted).toBe(true)
+  })
+
+  it('turned too fast, a step still turns its foot by at most footMax, the landing frame included', () => {
+    const { frames } = turn(3, 12)
+    const from = [0, 0]
+    let landings = 0
+    for (let k = 1; k < frames.length; k++) {
+      const [b, a] = [frames[k], frames[k - 1]]
+      for (const i of [0, 1]) {
+        if (b.air === i && a.air !== i) from[i] = a.feet[i].yaw
+        if (a.air !== i || b.air === i) continue
+        landings++
+        expect(Math.abs(wrapTurn(b.feet[i].yaw - from[i]))).toBeLessThanOrEqual(CFG.footMax + 1e-9)
+      }
+    }
+    expect(landings).toBeGreaterThan(1)
+  })
+
+  it('a frame as long as a step still draws the foot in the air before it lands', () => {
+    const s = newStepTurn()
+    plantFeet(s, [{ ...STAND[0], yaw: 0.6 }, { ...STAND[1], yaw: 0.6 }])
+    const dt = stepSeconds(0, CFG)
+    let steps = 0
+    for (let k = 0; k < 12; k++) {
+      const air = s.swing
+      trackTurn(s, 0, dt, CFG)
+      stepFeet(s, { x: 0, z: 0, yaw: 0, unit: 1 }, STAND, BALL, dt, CFG)
+      if (s.steps > steps) expect(air).not.toBeNull()
+      steps = s.steps
+    }
+    expect(steps).toBeGreaterThanOrEqual(2)
   })
 
   it('a reversal in mid-step carries the foot in the air round without a jump', () => {

@@ -263,7 +263,7 @@ stepper: two world-fixed foot plants and the foot in the air, a step aimed at
 the heading the body will have at its landing (`VILLAGER_POSE.stepTurn`), its
 length shortened so the body turns at most 45° meanwhile. The game turns a
 standing body at `VILLAGER_MOTION.spotTurnRate` 3 rad/s (children 3.6), so
-180° take 1.05 s and five steps of 0.25 s; 90° take three, 45° two. The foot
+180° take the body 1.05 s and its feet five steps of 0.25 s, about 1.25 s; 90° take three, 45° two. The foot
 leaves the ground heel first with hanging toes, an analytic shape rather than
 the walk clip's (whose lift starts from a foot already rolled onto its toes);
 the turn between foot and hip is carried by thigh and shin, not wrung out of
@@ -482,9 +482,8 @@ b, all of c, any re-cut after step 5 — the full-ramp test is the gate.
   reach at the actual target at the catch frame (the grab names the world point on
   the quarry's surface; hand readback kept); the drawn hand actually touching the
   quarry at the 0.45 m catch ring is point 1340's acceptance, not 1343's.
-- *Carried (point 1343):* step 16's softened knee and weight shift is not built
-  (it needs a per-leg pose on the standing legs); it moves to point 1688 with the
-  `caughtSlump` calibration, and §4's asymmetry decision stands until then.
+- *Closed (point 1688):* step 16's softened knee and weight shift, carried over
+  from point 1343, is built (`shiftWeight`).
 - `OPEN:` per-foot terrain height (backlog) if a slope defect is measured in a village
   picture during sub-point c.
 

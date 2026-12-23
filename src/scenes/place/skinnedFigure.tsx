@@ -626,6 +626,7 @@ export function SkinnedFigure({
         }
       }
       const walk = poseLegs()
+      let reshift: (() => void) | null = null
       // the code walk's counter-turn of the trunk is the code-built body's:
       // the glTF body's gait clip carries its own (and its stray −hipYaw goes)
       hipYaw = gltf ? 0 : walk.hipYaw
@@ -715,7 +716,17 @@ export function SkinnedFigure({
         // its hand swung in from the clips' arm while the word was falling.
         for (const i of [0, 1] as const) if (arrives[i]) clips.arms[i] = 0
         applyClipLayers(gltf.asset, gltf.person, gb, clips, m, free)
+        const unshiftedX = gb.hips.position.x
+        const unshiftedSpine = gb.spine.quaternion.clone()
         shiftWeight(gb, extras?.stance, dims.thigh + dims.shin)
+        // the legs posed anew lose the weight shift: taken off whole, then put on again
+        reshift = () => {
+          gb.hips.position.x = unshiftedX
+          gb.spine.quaternion.copy(unshiftedSpine)
+          poseLegs()
+          shiftWeight(gb, extras?.stance, dims.thigh + dims.shin)
+          trunkBase.spine.copy(gb.spine.quaternion)
+        }
         takeTrunkBase(gb, trunkBase)
         digShare = clips.dig
         if (point || drawn.arms[0].pointProtraction || drawn.arms[1].pointProtraction) {
@@ -761,7 +772,8 @@ export function SkinnedFigure({
         // crouched for at once too, not over the crouch rate
         if (arriving && m.crouch !== m.crouchTarget) {
           m.crouch = m.crouchTarget
-          poseLegs()
+          if (extras?.stance && reshift) reshift()
+          else poseLegs()
         }
         writeTrunk(0, hipYaw, chestYaw)
         b.hips.updateWorldMatrix(false, true)
