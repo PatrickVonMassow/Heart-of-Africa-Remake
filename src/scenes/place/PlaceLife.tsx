@@ -95,7 +95,7 @@ import { JAR_HEIGHT, fillHandReach, fillRings, wadeRing } from './fillJar'
 import { LIFT_SETTLE, jarLiftShare, placeLiftedJar, stepJarLift, type JarRest } from './jarLift'
 import {
   PLACE_DOWN, PLACE_RELEASE, SPARE_JAR_LOCAL, TAKE_REACHED, TAKE_RETURN,
-  aimFromShoulder, fromFigureFrame, placePose, standJarLocal, STAND_PLANK_WIDTH, toFigureFrame, standToWorld, standYaw, takePose, takeRise,
+  aimFromShoulder, fromFigureFrame, placePose, standJarLocal, STAND_PLANK_WIDTH, toFigureFrame, standToWorld, standYaw, takePose,
 } from './waterStand'
 import { jarGripPoint, jarRimPoint, newJarHandOver, setDownPoint, stepWaterJar } from './waterJar'
 import { pickPhase } from '../../render/pickUp'
@@ -3886,9 +3886,7 @@ function ErrandVillagers({
         // The carrying arm reaches for the jar's rim from its own drawn
         // shoulder, through the trunk's lean at full reach.
         const grip = jarGripPoint(spareAt, yaws.current[i])
-        // The glTF hand lifts the jar off the plank first; the primitive's stiff
-        // arm keeps its plain aim.
-        const reach = takePose(taking, armAimAt(i, me, grip), [grip[0], grip[1] + takeRise(taking), grip[2]])
+        const reach = takePose(taking, armAimAt(i, me, grip), grip)
         figureWork.pickUp = { kind: 'table', phase: pickPhase(taking, TAKE_REACHED, TAKE_RETURN) }
         if (taking >= TAKE_REACHED) figureWork.grip = 1
         if (pose) {

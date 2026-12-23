@@ -110,7 +110,7 @@ export function takeEnvelope(progress: number): number {
 
 /** How far the hand has raised the jar (m) at this take progress: up off the
  *  plank from the grasp on, while the arm only begins to draw it in. */
-export function takeRise(progress: number): number {
+function takeRise(progress: number): number {
   return balance.waterJarRise * smoothstep((progress - TAKE_GRAB) / TAKE_RISE)
 }
 /** The share of the take the rise lasts. */
@@ -154,9 +154,11 @@ export function reachPose(e: number, aim: { bearing: number; elevation: number }
 }
 
 /** The carrier TAKING THE EMPTY JAR UP (work-order 1405): out to the jar,
- *  closed on it, and back with it. Driven by progress through the take. */
+ *  closed on it, and back with it. Driven by progress through the take. The
+ *  hand put on the grip `at` raises the jar off the plank before it draws it
+ *  in; a stiff arm without a hand to put there keeps its plain aim. */
 export function takePose(progress: number, aim: { bearing: number; elevation: number }, at?: readonly [number, number, number]): FigurePose {
-  return reachPose(takeEnvelope(progress), aim, at)
+  return reachPose(takeEnvelope(progress), aim, at && [at[0], at[1] + takeRise(progress), at[2]])
 }
 
 /** The carrier SETTING THE FULL JAR DOWN: the hand that steadied it stays on

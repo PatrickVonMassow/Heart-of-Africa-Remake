@@ -531,9 +531,13 @@ if (section('water-stand-table')) {
       return { off: Math.hypot(w[0] - along * u[0], w[1] - along * u[1], w[2] - along * u[2]), along, reach: Math.hypot(...w) }
     }).filter(Boolean)
     const worstMiss = misses.reduce((m, x) => (x.off > m.off ? x : m), { off: 0 })
+    // Judged by the share of the held pose the samples span, not by their
+    // number, which only counts the machine's frame rate.
+    const heldT = held.map((s) => s.gesture.t)
+    const heldShare = held.length ? (Math.max(...heldT) - Math.min(...heldT)) / (held[0].gesture.duration - 0.4 - 1.75) : 0
     check('water stand table: his report points at the water he set down',
-      misses.length > 5 && worstMiss.off <= 0.1 && misses.every((m) => m.along > 0),
-      `${misses.length} held frames; the arm's line passes the jar's water at most ${worstMiss.off.toFixed(3)} m off (${worstMiss.reach?.toFixed(2) ?? '?'} m out)`)
+      misses.length >= 3 && heldShare >= 0.5 && worstMiss.off <= 0.1 && misses.every((m) => m.along > 0),
+      `${misses.length} held frames over ${(heldShare * 100).toFixed(0)} % of the hold; the arm's line passes the jar's water at most ${worstMiss.off.toFixed(3)} m off (${worstMiss.reach?.toFixed(2) ?? '?'} m out)`)
     // THE PICTURES: a second errand held at the take, with the empty jar between
     // plank and hand, at the set-down, and at the report, with his arm out at the
     // jar set down.
@@ -658,6 +662,8 @@ if (section('water-stand-table')) {
         }, [at, stand, dist, side, round])
         await nextFrames(4)
         await awaitPlaceDrawn(`water stand ${moment}`)
+        // each lens is judged and dumped by its own crops only
+        for (const k of Object.keys(crops)) delete crops[k]
         const man = await share('man')
         const jar = moment === 'report' ? 1 : await target('jar') ? await share('jar') : 0
         tries.push(`${dist}/${side}/${round}: man ${(man * 100).toFixed(0)} %, jar ${(jar * 100).toFixed(0)} %`)
