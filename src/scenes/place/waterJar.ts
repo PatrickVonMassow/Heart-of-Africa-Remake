@@ -24,9 +24,13 @@ export interface JarHandOver {
   /** Where the hand held it as it left the crown (the jar's own frame); null
    *  where no hand was on it. */
   grip: THREE.Vector3 | null
+  /** Someone has the jar; and, once he let go of it undelivered, whether it is
+   *  still on its way back to the plank. */
+  held: boolean
+  returning: boolean
 }
 
-export const newJarHandOver = (): JarHandOver => ({ seconds: 0, position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), grip: null })
+export const newJarHandOver = (): JarHandOver => ({ seconds: 0, position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), grip: null, held: false, returning: false })
 
 const smooth = (v: number) => {
   const t = Math.min(1, Math.max(0, v))
@@ -83,8 +87,11 @@ export type JarPlace = 'stand' | 'hand' | 'crown' | 'down'
  * The jar's step for this frame, before its bearer is posed: handed to whoever
  * has it now and moved within his hold. On the crown its transform is the
  * lift's (jarLift.ts `placeLiftedJar`), written once the body is posed.
+ * `delivered`: it was released in its place in the row this frame, where the
+ * stand's own jar now shows. A jar given up any other way within reach of the
+ * stand goes back to the plank's edge from where it was.
  */
-export function stepWaterJar(prop: JarProp, state: JarHandOver, bearer: JarBearer | null, dt: number): JarPlace {
+export function stepWaterJar(prop: JarProp, state: JarHandOver, bearer: JarBearer | null, dt: number, delivered = false): JarPlace {
   const { jar, home } = prop
   const full = !!bearer && (bearer.carry === 'fullJar' || (bearer.filling !== null && bearer.filling >= 0.5))
   if (prop.hollow) prop.hollow.visible = !full
@@ -94,11 +101,22 @@ export function stepWaterJar(prop: JarProp, state: JarHandOver, bearer: JarBeare
   else delete jar.userData.villager
   if (!bearer) {
     // the next empty jar, back at the plank's front edge
+    _edge.set(...SPARE_JAR_LOCAL)
     handJarTo(jar, home, state)
-    jar.position.set(...SPARE_JAR_LOCAL)
-    jar.quaternion.identity()
+    if (state.held) {
+      state.held = false
+      state.seconds = 0
+      state.position.copy(jar.position)
+      state.quaternion.copy(jar.quaternion)
+      state.returning = !delivered && jar.position.distanceTo(_edge) < JAR_RETURN_REACH
+    } else state.seconds += Math.max(0, dt)
+    const back = state.returning ? smooth(state.seconds / Math.max(1e-6, balance.waterJarSettleSeconds)) : 1
+    if (back >= 1) state.returning = false
+    jar.position.copy(state.position).lerp(_edge, back)
+    jar.quaternion.copy(state.quaternion).slerp(_upright, back)
     return 'stand'
   }
+  state.held = true
   if (bearer.placing !== null) {
     if (handJarTo(jar, home, state)) {
       const hand = bearer.handMount?.parent
@@ -119,11 +137,14 @@ export function stepWaterJar(prop: JarProp, state: JarHandOver, bearer: JarBeare
     const placed = fillJarPlacement(bearer.filling)
     bearer.handMount.position.set(...placed.position)
     bearer.handMount.rotation.set(...placed.rotation)
-    handJarTo(jar, bearer.handMount, state)
-    settleJar(jar, state, dt)
+    // the frame it changes hands draws it exactly where it stood
+    if (!handJarTo(jar, bearer.handMount, state)) settleJar(jar, state, dt)
   }
   return 'hand'
 }
+/** How far from the plank's edge a jar given up is still put back (m); one
+ *  given up further off is out of the scene's reach. */
+const JAR_RETURN_REACH = 2
 const _edge = new THREE.Vector3()
 const _slot = new THREE.Vector3()
 const _upright = new THREE.Quaternion()

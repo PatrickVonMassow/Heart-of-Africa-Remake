@@ -3323,6 +3323,8 @@ function ErrandVillagers({
   const headMounts = useRef<Array<THREE.Object3D | null>>([])
   const handMounts = useRef<Array<THREE.Object3D | null>>([])
   const jarHandOver = useRef(newJarHandOver())
+  /** The stand's jars a frame ago: one more is a delivery. */
+  const jarsStood = useRef(0)
   /** The jar's insides: what is shown of it empty, and full. */
   const jarHollow = useRef<THREE.Object3D | null>(null)
   const jarWater = useRef<THREE.Object3D | null>(null)
@@ -3601,14 +3603,13 @@ function ErrandVillagers({
     const jar = waterJar.current
     const home = jarHome.current
     const jarWho = forcedFill.current?.who ?? people.findIndex((_, k) => ['emptyJar', 'fullJar'].includes(carryOf(work, k)))
-    const jarCarry = jarWho < 0 ? 'none' : carryOf(work, jarWho)
     // The jars standing at the village water stand: as many as the errand
-    // state says have been set down, capped at the stand's capacity. At a full
-    // stand the last place is cleared while the jar that takes it is out full.
+    // state says have been set down, capped at the stand's capacity. The jar
+    // on its way takes the next place (free since the fill, adultWork.ts).
     const slot = Math.min(standJars.current.length, work.standJars + 1) - 1
     for (let k = 0; k < standJars.current.length; k++) {
       const standing = standJars.current[k]
-      if (standing) standing.visible = k < work.standJars && !(k === slot && jarCarry === 'fullJar')
+      if (standing) standing.visible = k < work.standJars
     }
     // The empty jar stands on the plank's front edge until a carrier takes it
     // up (work-order 1405); it is back there once he has set his full one down.
@@ -3616,7 +3617,8 @@ function ErrandVillagers({
     const spareAt = stand ? standToWorld(stand, standFacing, SPARE_JAR_LOCAL) : null
     if (home) home.visible = !!stand || jarWho >= 0
     const jarProp = jar && home ? { jar, home, hollow: jarHollow.current, water: jarWater.current } : null
-    if (jarProp && jarWho < 0) stepWaterJar(jarProp, jarHandOver.current, null, dt)
+    if (jarProp && jarWho < 0) stepWaterJar(jarProp, jarHandOver.current, null, dt, work.standJars > jarsStood.current)
+    jarsStood.current = work.standJars
 
     // The first filling carrier's ring: its fill progress and the mouth's spot.
     let ringFill: number | null = null

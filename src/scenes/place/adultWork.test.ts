@@ -284,8 +284,21 @@ describe('RIVER is ordered and reported at the village water stand', () => {
       const releases = log.filter((f, k) => k > 0 && f.carry === 'none' && log[k - 1].carry === 'fullJar')
       expect(releases).toHaveLength(1)
       for (const f of log) expect(f.jars, 'his or the stand\'s, never both or neither').toBe(f.carry === 'fullJar' ? 0 : 1)
-      if (releases[0].phase === 'place') expect(releases[0].dug).toBeGreaterThanOrEqual(balance.waterJarPlaceSeconds * PLACE_RELEASE - 1e-9)
+      // on the first step that reaches the release, also one that ends the act
+      const due = log.findIndex((_, k) => k > 0 && log[k - 1].phase === 'place' && log[k - 1].dug + dt >= balance.waterJarPlaceSeconds * PLACE_RELEASE)
+      expect(log.indexOf(releases[0])).toBe(due)
     }
+  })
+
+  it('delivers and reports when he reaches the table on the last eligible step', () => {
+    const { state, v } = threeWordsDue('fullJar')
+    putAtGoal(state, v, 0)
+    const dt = 1 / 60
+    for (const t of state.tasks) if (t) t.age = CFG.errandSeconds - dt / 2
+    const said: Array<string | undefined> = []
+    for (let k = 0; k < (balance.waterJarPlaceSeconds + 1) / dt; k++) said.push(stepAdultWork(state, v, dt, CFG, () => 0.5)?.id)
+    expect(state.standJars).toBe(1)
+    expect(said).toContain('water-back')
   })
 
   it('cancelled before the grasp, after it and before the release leaves no jar in two places', () => {

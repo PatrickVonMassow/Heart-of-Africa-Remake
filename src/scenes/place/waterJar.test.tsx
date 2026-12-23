@@ -102,6 +102,8 @@ interface Trace {
   /** How many jars the scene shows. */
   jars: number[]
   head: string[]
+  /** The place in the row it is to be set down on. */
+  slotAt: THREE.Vector3
 }
 
 /** `stopAt`: the errand is dropped at this second, whatever the act. */
@@ -149,7 +151,7 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity, slot = 0): P
       lift.carry = carry
       share.current = jarLiftShare(lift.seconds)
       const held = carry !== 'none'
-      place = stepWaterJar({ jar, home, hollow: null, water: null }, state, held ? { villager: 0, handMount: mounts.hand, headMount: mounts.head, carry, filling, placing, slot } : null, dt)
+      place = stepWaterJar({ jar, home, hollow: null, water: null }, state, held ? { villager: 0, handMount: mounts.hand, headMount: mounts.head, carry, filling, placing, slot } : null, dt, !dropped && act === 'place')
       if (mounts.head) mounts.head.visible = place === 'crown'
       const w = work.current
       w.pickUp = null
@@ -207,7 +209,7 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity, slot = 0): P
   const gl = { render() {}, setSize() {}, setPixelRatio() {}, domElement: {} }
   await root.configure({ gl: gl as never, frameloop: 'never', size: { width: 1, height: 1, top: 0, left: 0 } })
   await act(async () => root.render(<Stage />))
-  const out: Trace = { act: [], p: [], place: [], jar: [], jarTurn: [], hand: [], goal: [], mouth: [], hips: [], ankles: [], elbow: [], segments: [], jars: [], head: [] }
+  const out: Trace = { act: [], p: [], place: [], jar: [], jarTurn: [], hand: [], goal: [], mouth: [], hips: [], ankles: [], elbow: [], segments: [], jars: [], head: [], slotAt: new THREE.Vector3().copy(standToWorld(at, home.rotation.y, standJarLocal(slot))) }
   const frames = Math.round(TOTAL * FPS)
   const here = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3())
   for (let f = 0; f < frames; f++) {
@@ -258,15 +260,11 @@ describe.each(['gltf', 'primitive'] as const)('one jar round the errand (%s)', (
       const a = r.jarTurn[f].angleTo(r.jarTurn[f - 1])
       if (a > turn.by) turn = { by: a, at: label }
     }
-    if (process.env.JAR) for (let f = 1; f < r.jar.length; f++) {
-      const d = r.jar[f].distanceTo(r.jar[f - 1]), a = r.jarTurn[f].angleTo(r.jarTurn[f - 1]), g = r.goal[f] ? r.goal[f]!.distanceTo(r.hand[f]) : 0
-      if (d > 0.03 || a > 0.08 || g > 0.01 || f % 12 === 0) console.log(`J ${body} ${r.act[f]} ${r.p[f].toFixed(2)} ${r.place[f]} d${d.toFixed(3)} a${a.toFixed(3)} g${g.toFixed(3)} jar ${r.jar[f].toArray().map((v) => v.toFixed(2))} hand ${r.hand[f].toArray().map((v) => v.toFixed(2))} hips ${r.hips[f]?.y.toFixed(3)} head ${r.head[f]} goal ${r.goal[f]?.toArray().map((v) => v.toFixed(2))}`)
-    }
     expect(step.by, step.at).toBeLessThan(STEP_BAR)
     expect(turn.by, turn.at).toBeLessThan(TURN_BAR)
     // released standing in its place in the row, where the stand's own jar shows
     const last = r.place.lastIndexOf('down')
-    expect(r.jar[last].y).toBeCloseTo(standJarLocal(0)[1], 3)
+    expect(r.jar[last].distanceTo(r.slotAt)).toBeLessThan(0.005)
   }, 60_000)
 })
 
@@ -293,7 +291,6 @@ describe('the glTF body picks up by its joints', () => {
     let elbow = { by: 0, at: '' }
     for (let f = 1; f < r.elbow.length; f++) {
       const by = r.elbow[f].distanceTo(r.elbow[f - 1])
-      if (process.env.JAR && by > 0.03) console.log('E', r.act[f], r.p[f].toFixed(2), by.toFixed(3))
       if (by > elbow.by) elbow = { by, at: `${r.act[f]} ${r.p[f].toFixed(2)}` }
     }
     expect(elbow.by, elbow.at).toBeLessThan(STEP_BAR)
@@ -318,6 +315,7 @@ describe('the glTF body picks up by its joints', () => {
     const from = Math.floor(stop * FPS) - 5
     for (let f = from; f < from + 60; f++) {
       expect(r.hips[f].distanceTo(r.hips[f - 1])).toBeLessThan(0.02)
+      expect(r.jar[f].distanceTo(r.jar[f - 1]), `jar, frame ${f - from}`).toBeLessThan(STEP_BAR)
       r.ankles[f].forEach((a, k) => expect(a.distanceTo(r.ankles[f - 1][k])).toBeLessThan(0.004))
     }
     expect(r.place[r.place.length - 1]).toBe('stand')

@@ -515,6 +515,13 @@ function rememberWord(state: AdultWorkState, spoken: SpokenWord): SpokenWord {
 
 /** A word becomes queued only at its teaching moment. Its debt then survives
  * a passing child, a competing exchange, or a bystander's late obstruction. */
+/** Takes this step's `dt` back off both clocks of a pair. */
+function holdPairAge(state: AdultWorkState, t: AdultTask, dt: number): void {
+  t.age -= dt
+  const mate = t.partner === null ? null : state.tasks[t.partner]
+  if (mate) mate.age -= dt
+}
+
 function readyWord(state: AdultWorkState, view: AdultWorkView, t: AdultTask, i: number): SpokenWord | null {
   const me = view.villagers[i]
   if (!t.owes || !me) return null
@@ -786,10 +793,13 @@ export function stepAdultWork(
     } else if (t.situation === 'water-back' && t.arrived && t.phase === 'walk' && t.carry === 'fullJar') {
       t.phase = 'place'
       t.dug = 0
+      holdPairAge(state, t, dt)
     } else if (t.phase === 'place') {
       // THE SET-DOWN: the jar is the carrier's until it stands released in its
-      // place, the stand's from there on; then his arm comes back.
+      // place, the stand's from there on; then his arm comes back. He came in
+      // time, so the act costs the pair none of its deadline.
       t.dug += dt
+      holdPairAge(state, t, dt)
       const seconds = balance.waterJarPlaceSeconds
       if (t.carry === 'fullJar' && t.dug >= seconds * PLACE_RELEASE) {
         t.carry = 'none'
@@ -809,6 +819,8 @@ export function stepAdultWork(
         // LABELS, which is what keeps the lexicon bookkeeping and the staged
         // counters unchanged.
         t.carry = 'fullJar'
+        // At a full stand the oldest jar has been used up while he was away.
+        state.standJars = Math.min(state.standJars, balance.waterStandCapacity - 1)
         t.situation = 'water-back'
         t.phase = 'walk'
         // Back to the TABLE, not to the waiting ring 2.4 m off it (work-order

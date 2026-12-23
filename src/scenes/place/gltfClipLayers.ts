@@ -1366,8 +1366,9 @@ function takeStand(bones: Record<string, THREE.Bone>): number[] {
 }
 
 /** Both legs back onto the feet `takeStand` took, under a pelvis moved since:
- *  that down until neither leg is asked to be longer than it stood (`long`). */
-function keepStand(bones: Record<string, THREE.Bone>, long: number[]): void {
+ *  that down until neither leg is asked to be longer than it stood (`long`).
+ *  `toeward`: how far the knees are drawn over the toes, faded with its layer. */
+function keepStand(bones: Record<string, THREE.Bone>, long: number[], toeward = 1): void {
   const hips = bones.hips
   const [H] = _ik
   hips.updateMatrixWorld(true)
@@ -1379,7 +1380,7 @@ function keepStand(bones: Record<string, THREE.Bone>, long: number[]): void {
   })
   hips.position.y -= drop
   hips.updateMatrixWorld(true)
-  LEG_SIDES.forEach((s, i) => legOnto(legChain(bones, s), _ankles[i], _soles[i], _toes.set(0, 0, 1).applyQuaternion(_soles[i]).setY(0)))
+  LEG_SIDES.forEach((s, i) => legOnto(legChain(bones, s), _ankles[i], _soles[i], _toes.set(0, 0, 1).applyQuaternion(_soles[i]).setY(0).multiplyScalar(toeward)))
 }
 
 const _pickFrom = new THREE.Vector3()
@@ -1405,7 +1406,7 @@ function layPickUp(asset: VillagerAsset, f: PersonFrame, bones: Record<string, T
   c.hips.sub(_pickFrom)
   c.hips.y -= VILLAGER_POSE.pickUp.sink[c.pickKind] * legLength * pickDepth(c.pickPhase)
   bones.hips.position.addScaledVector(c.hips, c.pick)
-  keepStand(bones, long)
+  keepStand(bones, long, c.pick)
 }
 
 /**
