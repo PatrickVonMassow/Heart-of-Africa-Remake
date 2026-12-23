@@ -601,10 +601,15 @@ export function SkinnedFigure({
         // (a share of it while a blend eases the lunge in or out)
         const lunge = Math.min(1, Math.max(0, Number(extras?.reach?.lunge ?? 0)))
         const grab = lunge > 0
-        // a hand put on a point in the world: its target already comes and goes
-        // by its own weight, so the lean follows it whole and without steps
-        const atPoint = !!extras?.reach?.at
+        // a hand put on a point in the world: the lean that brings the point
+        // itself within reach, by the hold's own weight and without steps (the
+        // way there runs along the arm's full length, never a lean's reach)
+        const points = extras?.reach?.at
+        const atPoint = !!points
+        const atWeight = Math.max(points?.left?.weight ?? 0, points?.right?.weight ?? 0)
         if (extras?.reach && !grab) lean = 0
+        // a reach being given back takes its lean with it as the clips take the arm
+        const given = extras?.reach ? 1 : Math.min(1, ...[0, 1].map((i) => (contactArm[i] && releasing.current[i] !== null ? 1 - (clips?.arms[i] ?? 0) : 1)))
         const steadying = !!headSteady && rig.crown.children.some((c) => c.visible)
         // a released reach easing back into the clips is still the pose's
         // reach: a bend that only comes nearer would swing what the hand carries
@@ -623,17 +628,23 @@ export function SkinnedFigure({
             ;(['L', 'R'] as const).forEach((s, i) => {
               const vh = virtualHands.current[i]
               if (!vh || !contactArm[i]) return
-              short = Math.max(short, loc(b[`upperArm.${s}`], _s).distanceTo(handTarget(s, i, vh, _t)) - reachOf(s) * 0.995)
+              const at = i === 0 ? points?.left : points?.right
+              if (atPoint && !at) return
+              const reach = reachOf(s) * 0.995
+              const to = at ? body.worldToLocal(_t.fromArray(at.point)) : handTarget(s, i, vh, _t)
+              short = Math.max(short, loc(b[`upperArm.${s}`], _s).distanceTo(to) - reach)
             })
             return short
           }
           lean = leastLean(leans, shortfall, !posedReach || atPoint)
-          if (atPoint && lean > 0) lean = refineLean(lean - 0.05, lean, shortfall)
+          if (atPoint && lean > 0) lean = refineLean(lean - 0.05, lean, shortfall) * atWeight
           if (extras?.reach && !atPoint) lean *= lunge
+          lean *= given
           writeTrunk(lean, hipYaw, chestYaw)
           b.hips.updateWorldMatrix(false, true)
         } else if (lean > 0) {
           if (extras?.reach && !atPoint) lean *= lunge
+          lean *= given
           writeTrunk(lean, hipYaw, chestYaw)
           b.spine.updateWorldMatrix(false, true)
         }
@@ -717,12 +728,17 @@ export function SkinnedFigure({
           return !contactArm[i] && i !== steadyArm && (!v || armAtRest({ pitch: v.rotation.x, yaw: v.rotation.y, roll: v.rotation.z }, REST_POSE_ARMS[i]))
         }) as [boolean, boolean]
         // The release ends at the steadying hand, or once the clips hold the
-        // arm whole and the pose has moved it since (a new gesture, or rest).
+        // arm whole and the pose has moved it since (a new gesture) or hangs it.
         for (const i of [0, 1] as const) {
           const v = arms.current[i]
           const at = releasedAt.current[i]
           const moved = !v || !at || Math.max(Math.abs(v.rotation.x - at.pitch), Math.abs(v.rotation.y - at.yaw), Math.abs(v.rotation.z - at.roll)) > 1e-3
-          if (i === steadyArm || (clips.arms[i] >= 1 && moved)) releasing.current[i] = null
+          const hangs = !!v && armAtRest({ pitch: v.rotation.x, yaw: v.rotation.y, roll: v.rotation.z }, REST_POSE_ARMS[i])
+          if (i === steadyArm || (clips.arms[i] >= 1 && (moved || hangs))) {
+            // given back whole: a hanging arm is no contact from this frame on
+            if (hangs && releasing.current[i] !== null && reachOfPose(i) === undefined) contactArm[i] = false
+            releasing.current[i] = null
+          }
         }
         // An arm the pose stands at its contact from the first frame (a touch,
         // FigurePose.arrive) is the code's at once: eased over the transition
@@ -804,7 +820,8 @@ export function SkinnedFigure({
       // given way to the dig, whose head follows the blade by its clip.
       if (gltf && clips) {
         const g = gaze.current
-        const reaching = [0, 1].filter((i) => contactArm[i] && virtualHands.current[i])
+        // (a reach already given back is nothing to look at)
+        const reaching = [0, 1].filter((i) => contactArm[i] && virtualHands.current[i] && !(releasing.current[i] !== null && reachOfPose(i) === undefined))
         const wanted = extras?.gaze
         if (point?.target && wanted) {
           const a = gazeAngles(body.worldToLocal(_gazeAt.fromArray(point.target)).sub(loc(b.head, _t)))
@@ -828,7 +845,9 @@ export function SkinnedFigure({
           g.wantYaw = vTrunk.rotation.y + leadYaw.current
           g.wantPitch = 0
         }
-        gazeTight.current = loadShown ? VILLAGER_POSE.gaze.headLoad : 1
+        // (tightened with a load's way up, never at once: a head turned to the
+        // hand would snap to the narrower limits)
+        gazeTight.current = loadShown ? 1 + (VILLAGER_POSE.gaze.headLoad - 1) * liftNow : 1
         b.hips.updateWorldMatrix(false, true)
         gazeHead(gb, g.yaw, g.pitch, 1 - clips.dig)
       }

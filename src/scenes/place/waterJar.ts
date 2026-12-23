@@ -21,9 +21,12 @@ export interface JarHandOver {
   /** Where it stood in the holder's frame at that moment. */
   position: THREE.Vector3
   quaternion: THREE.Quaternion
+  /** Where the hand held it as it left the crown (the jar's own frame); null
+   *  where no hand was on it. */
+  grip: THREE.Vector3 | null
 }
 
-export const newJarHandOver = (): JarHandOver => ({ seconds: 0, position: new THREE.Vector3(), quaternion: new THREE.Quaternion() })
+export const newJarHandOver = (): JarHandOver => ({ seconds: 0, position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), grip: null })
 
 const smooth = (v: number) => {
   const t = Math.min(1, Math.max(0, v))
@@ -97,7 +100,12 @@ export function stepWaterJar(prop: JarProp, state: JarHandOver, bearer: JarBeare
     return 'stand'
   }
   if (bearer.placing !== null) {
-    handJarTo(jar, home, state)
+    if (handJarTo(jar, home, state)) {
+      const hand = bearer.handMount?.parent
+      hand?.updateWorldMatrix(true, false)
+      const grip = hand ? jar.worldToLocal(hand.getWorldPosition(new THREE.Vector3())) : null
+      state.grip = grip && grip.length() < JAR_HOLD ? grip : null
+    }
     placeSetDownJar(jar, state, _edge.set(...SPARE_JAR_LOCAL), _slot.set(...standJarLocal(bearer.slot)), _upright, bearer.placing)
     return 'down'
   }
@@ -150,9 +158,11 @@ export function placeSetDownJar(
   jar.quaternion.slerpQuaternions(from.quaternion, upright, down)
 }
 /** How far out toward the plank's edge the path swings before it falls. */
-const SET_DOWN_OUT = 0.75
+const SET_DOWN_OUT = 0.5
 
 const JAR_RIM = 0.155
+/** How far from its centre a hand still holds the jar (m). */
+const JAR_HOLD = 0.3
 
 /** Where the hand takes the standing jar up (world): the grip it then hangs
  *  from, so the grasp itself moves nothing. `yaw` is the carrier's. */
@@ -168,3 +178,13 @@ export function jarRimPoint(jar: { x: number; y: number; z: number }, person: { 
   const d = Math.max(1e-6, Math.hypot(dx, dz))
   return [jar.x + (dx / d) * JAR_RIM, jar.y + JAR_HEIGHT / 2, jar.z + (dz / d) * JAR_RIM]
 }
+
+/** Where the hand is on a jar on its way down (world): where it steadied it on
+ *  the crown at first, on the rim (`jarRimPoint`) once it stands. */
+export function setDownPoint(jar: THREE.Object3D, state: Pick<JarHandOver, 'grip'>, person: { x: number; z: number; yaw: number }, progress: number): Vec3 {
+  jar.updateWorldMatrix(true, false)
+  const rim = _at.fromArray(jarRimPoint(jar.getWorldPosition(_at), person))
+  if (!state.grip) return rim.toArray()
+  return jar.localToWorld(_held.copy(state.grip)).lerp(rim, smooth(progress / PLACE_DOWN)).toArray()
+}
+const _held = new THREE.Vector3()

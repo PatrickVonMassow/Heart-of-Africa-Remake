@@ -6,6 +6,7 @@
 import { balance } from '../../config/balance'
 import {
   armAim,
+  ELBOW_DEFAULT,
   FILL_CARRY_SIDE,
   REST_POSE,
   WORK_LEAN_MAX,
@@ -155,8 +156,17 @@ export function takePose(progress: number, aim: { bearing: number; elevation: nu
  *  arm of a body without a hand to put there eases out along the aim. */
 export function placePose(progress: number, aim: { bearing: number; elevation: number }, at: readonly [number, number, number]): FigurePose {
   const hold = placeEnvelope(progress)
-  return reachPose(hold * smoothstep(progress / PLACE_ARM_OUT), aim, at, hold)
+  const pose = reachPose(hold * smoothstep(progress / PLACE_ARM_OUT), aim, at, hold)
+  // the elbow out to the side, as it is while the hand steadies the load, then
+  // down and back like any reaching arm's
+  const down = smoothstep(progress / PLACE_DOWN)
+  const elbow = PLACE_ELBOW.map((v, k) => v + (ELBOW_DEFAULT[k] - v) * down) as Vec3
+  pose.elbow = FILL_CARRY_SIDE === 'left' ? { left: elbow } : { right: [-elbow[0], elbow[1], elbow[2]] }
+  return pose
 }
+/** Where the elbow points as the hand leaves the crown (the chest's frame, the
+ *  left arm's): the steadying hand's own. */
+const PLACE_ELBOW: Vec3 = [1, -0.3, 0.2]
 /** The share of the set-down over which the arm comes out from the head carry. */
 const PLACE_ARM_OUT = 0.2
 

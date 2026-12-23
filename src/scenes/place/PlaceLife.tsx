@@ -97,7 +97,7 @@ import {
   PLACE_DOWN, PLACE_RELEASE, SPARE_JAR_LOCAL, TAKE_REACHED, TAKE_RETURN,
   aimFromShoulder, fromFigureFrame, placePose, standJarLocal, toFigureFrame, standToWorld, standYaw, takePose,
 } from './waterStand'
-import { jarGripPoint, jarRimPoint, newJarHandOver, stepWaterJar } from './waterJar'
+import { jarGripPoint, jarRimPoint, newJarHandOver, setDownPoint, stepWaterJar } from './waterJar'
 import { pickPhase } from '../../render/pickUp'
 import { workSpan, workStop, type StopMode } from './taskWalkerStop'
 import {
@@ -3862,8 +3862,7 @@ function ErrandVillagers({
       let rimAt: [number, number, number] | null = null
       if (jarAt === 'hand') figureWork.grip = 1
       if (jarAt === 'down' && jar) {
-        jar.updateWorldMatrix(true, false)
-        rimAt = jarRimPoint(jar.getWorldPosition(_jarAt), { x: me.x, z: me.z, yaw: yaws.current[i] })
+        rimAt = setDownPoint(jar, jarHandOver.current, { x: me.x, z: me.z, yaw: yaws.current[i] }, placing ?? 0)
       } else if (placing !== null && stand) {
         // let go: the hand comes away from the jar in its place in the row
         const at = standToWorld(stand, standFacing, standJarLocal(Math.min(standJars.current.length, work.standJars) - 1))
@@ -3971,8 +3970,6 @@ function ErrandVillagers({
         }
       }
       if (pose) applyFigurePose(limbs.current[i]?.current ?? null, pose)
-      // the full jar where the hand, posed just now, has brought it
-      if (onCrown && jar && handMount && jar.parent === headMount) placeLiftedJar(jar, handMount, liftShare.current, HEAD_JAR_REST, steadyingBody ? LIFT_SETTLE : 0)
 
       const g = refs.current[i]
       if (g) {
@@ -4253,6 +4250,7 @@ function ErrandVillagers({
                 pending: task.pendingWord?.concept ?? null, childrenHear: view.childrenHear(p.x, p.z),
                 // The take at the stand and where he stands for it (work-order 1405).
                 taking: task.arrived && task.phase === 'take' ? Math.min(1, task.dug / balance.waterJarTakeSeconds) : null,
+                placing: task.arrived && task.phase === 'place' ? Math.min(1, task.dug / balance.waterJarPlaceSeconds) : null,
                 tableSpot: task.tableSpot ?? null, dwellRemaining: dwellOf(task) }
             : null,
           gesture: gestures.current[i] ? { ...gestures.current[i].current } : null,
@@ -4302,6 +4300,14 @@ function ErrandVillagers({
       delete w.__placeClearStand
     }
   }, [work, people, geography, view, groundHeight])
+  // The full jar on its way up, where the hand has brought it: after the
+  // figures' own frames, which move the hand and the crown once more.
+  const liftedJarFrame = () => {
+    const jar = waterJar.current
+    const who = headMounts.current.findIndex((m) => !!m && m === jar?.parent)
+    const hand = handMounts.current[who]
+    if (jar && hand) placeLiftedJar(jar, hand, liftShares.current[who]?.current ?? 1, HEAD_JAR_REST, steadyingBody ? LIFT_SETTLE : 0)
+  }
 
   return (
     <>
@@ -4341,6 +4347,7 @@ function ErrandVillagers({
               <>
                 <group
                   name="hand-jar-mount"
+                  userData={{ villager: i }}
                   ref={(el) => {
                     handMounts.current[i] = el
                   }}
@@ -4360,6 +4367,7 @@ function ErrandVillagers({
           />
         </group>
       ))}
+      <FrameFirst frame={liftedJarFrame} />
       {geography.waterStand && (
         <WaterStand
           x={geography.waterStand.x}
@@ -4441,7 +4449,6 @@ const HEAD_JAR_REST: JarRest = {
   quaternion: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16, 0, 0.1)),
 }
 const JAR_WAIST_R = 0.16
-const _jarAt = new THREE.Vector3()
 const JAR_BASE_R = 0.13
 /** The fill ring's band width as a fraction of its radius, its lift over the
  *  surface against z-fighting (m), and its colour: the river's own foam. */

@@ -23,7 +23,7 @@ import { steadiedLoad } from './headLoads'
 import { jarLiftShare, LIFT_SETTLE, placeLiftedJar, stepJarLift, type JarRest } from './jarLift'
 import { Figure } from './placeFigure'
 import { FigureLookContext, HEAD_CARRY_POSE, type FigureLook, type FigureWork } from './placeFigureContext'
-import { handJarTo, jarGripPoint, jarRimPoint, newJarHandOver, stepWaterJar, type JarPlace } from './waterJar'
+import { handJarTo, jarGripPoint, jarRimPoint, newJarHandOver, setDownPoint, stepWaterJar, type JarPlace } from './waterJar'
 import {
   aimFromShoulder, PLACE_DOWN, PLACE_RELEASE, placePose, SPARE_JAR_LOCAL, standJarLocal, standToWorld, TAKE_GRAB, TAKE_REACHED, TAKE_RETURN,
   takePose, toFigureFrame,
@@ -95,6 +95,8 @@ interface Trace {
   mouth: THREE.Vector3[]
   hips: THREE.Vector3[]
   ankles: THREE.Vector3[][]
+  /** The left elbow. */
+  elbow: THREE.Vector3[]
   /** Every limb segment's length. */
   segments: number[][]
   /** How many jars the scene shows. */
@@ -161,7 +163,7 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity): Promise<Tra
         shown = takePose(taking, aim(grip), grip)
         w.pickUp = { kind: 'table', phase: pickPhase(taking, TAKE_REACHED, TAKE_RETURN) }
       } else if (placing !== null) {
-        const q = jarRimPoint(place === 'down' ? jar.getWorldPosition(new THREE.Vector3()) : standToWorld(at, home.rotation.y, standJarLocal(0)), me)
+        const q = place === 'down' ? setDownPoint(jar, state, me, placing) : jarRimPoint(standToWorld(at, home.rotation.y, standJarLocal(0)), me)
         shown = placePose(placing, aim(q), q)
         w.pickUp = { kind: 'table', phase: pickPhase(placing, PLACE_DOWN, PLACE_RELEASE) }
       } else if (filling !== null) {
@@ -179,9 +181,11 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity): Promise<Tra
       Object.assign(into, { left: { ...shown.left }, right: { ...shown.right }, lean: shown.lean, turn: shown.turn })
       copyPoseExtras(into, shown)
       applyFigurePose(limbs.current, into)
-      if (place === 'crown' && mounts.hand) placeLiftedJar(jar, mounts.hand, share.current, REST, gltf ? LIFT_SETTLE : 0)
-      if (process.env.JAR && act === 'full' && p < 0.03) console.log('J owner', jar.getWorldPosition(new THREE.Vector3()).toArray().map((v) => v.toFixed(2)), mounts.hand!.getWorldPosition(new THREE.Vector3()).toArray().map((v) => v.toFixed(2)), new THREE.Euler().setFromQuaternion(mounts.head!.getWorldQuaternion(new THREE.Quaternion()), 'YXZ').toArray().slice(0, 3).map((v) => (v as number).toFixed(2)))
       group.current?.scale.set(1, filling === null || gltf ? 1 : fillSquat(filling), 1)
+    }
+    // after the figure's own frame, as PlaceLife has it
+    const lifted = () => {
+      if (place === 'crown' && mounts.hand) placeLiftedJar(jar, mounts.hand, share.current, REST, gltf ? LIFT_SETTLE : 0)
     }
     return (
       <primitive object={scene}>
@@ -195,6 +199,7 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity): Promise<Tra
               handProp={<group ref={(el) => { mounts.hand = el }} />} />
           </group>
         </FigureLookContext.Provider>
+        <FrameFirst frame={lifted} />
       </primitive>
     )
   }
@@ -202,11 +207,12 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity): Promise<Tra
   const gl = { render() {}, setSize() {}, setPixelRatio() {}, domElement: {} }
   await root.configure({ gl: gl as never, frameloop: 'never', size: { width: 1, height: 1, top: 0, left: 0 } })
   await act(async () => root.render(<Stage />))
-  const out: Trace = { act: [], p: [], place: [], jar: [], jarTurn: [], hand: [], goal: [], mouth: [], hips: [], ankles: [], segments: [], jars: [], head: [] }
+  const out: Trace = { act: [], p: [], place: [], jar: [], jarTurn: [], hand: [], goal: [], mouth: [], hips: [], ankles: [], elbow: [], segments: [], jars: [], head: [] }
   const frames = Math.round(TOTAL * FPS)
   const here = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3())
   for (let f = 0; f < frames; f++) {
     t = f / FPS
+    if (process.env.JAR) console.log('F', actAt(t).act, actAt(t).p.toFixed(3))
     act(() => advance((f + 1) / FPS))
     scene.updateMatrixWorld(true)
     const a = actAt(t)
@@ -225,6 +231,7 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity): Promise<Tra
     const bone = (n: string) => scene.getObjectByName(`bone-${n}`)
     if (bone('hips')) {
       out.hips.push(here(bone('hips')!))
+      out.elbow.push(here(bone('forearm.L')!))
       out.ankles.push(['L', 'R'].map((s) => here(bone(`foot.${s}`)!)))
       out.segments.push(['L', 'R'].flatMap((s) => [['upperArm', 'forearm'], ['forearm', 'hand'], ['thigh', 'shin'], ['shin', 'foot']].map(([x, y]) => here(bone(`${x}.${s}`)!).distanceTo(here(bone(`${y}.${s}`)!)))))
     }
@@ -253,7 +260,7 @@ describe.each(['gltf', 'primitive'] as const)('one jar round the errand (%s)', (
     }
     if (process.env.JAR) for (let f = 1; f < r.jar.length; f++) {
       const d = r.jar[f].distanceTo(r.jar[f - 1]), a = r.jarTurn[f].angleTo(r.jarTurn[f - 1]), g = r.goal[f] ? r.goal[f]!.distanceTo(r.hand[f]) : 0
-      if (d > 0.03 || a > 0.08 || g > 0.01 || f % 12 === 0) console.log(`J ${body} ${r.act[f]} ${r.p[f].toFixed(2)} ${r.place[f]} d${d.toFixed(3)} a${a.toFixed(3)} g${g.toFixed(3)} jar ${r.jar[f].toArray().map((v) => v.toFixed(2))} hand ${r.hand[f].toArray().map((v) => v.toFixed(2))} hips ${r.hips[f]?.y.toFixed(3)} head ${r.head[f]}`)
+      if (d > 0.03 || a > 0.08 || g > 0.01 || f % 12 === 0) console.log(`J ${body} ${r.act[f]} ${r.p[f].toFixed(2)} ${r.place[f]} d${d.toFixed(3)} a${a.toFixed(3)} g${g.toFixed(3)} jar ${r.jar[f].toArray().map((v) => v.toFixed(2))} hand ${r.hand[f].toArray().map((v) => v.toFixed(2))} hips ${r.hips[f]?.y.toFixed(3)} head ${r.head[f]} goal ${r.goal[f]?.toArray().map((v) => v.toFixed(2))}`)
     }
     expect(step.by, step.at).toBeLessThan(STEP_BAR)
     expect(turn.by, turn.at).toBeLessThan(TURN_BAR)
@@ -282,6 +289,14 @@ describe('the glTF body picks up by its joints', () => {
       r.segments[f].forEach((len, k) => expect(Math.abs(len - r.segments[from][k]), `segment ${k}, ${r.act[f]} ${r.p[f].toFixed(2)}`).toBeLessThan(1e-4))
       r.ankles[f].forEach((a, k) => expect(a.distanceTo(r.ankles[f - 1][k]), `foot ${k}, ${r.act[f]} ${r.p[f].toFixed(2)}`).toBeLessThan(0.004))
     }
+    // and the carrying arm never flips under the solves that hand it on
+    let elbow = { by: 0, at: '' }
+    for (let f = 1; f < r.elbow.length; f++) {
+      const by = r.elbow[f].distanceTo(r.elbow[f - 1])
+      if (process.env.JAR && by > 0.03) console.log('E', r.act[f], r.p[f].toFixed(2), by.toFixed(3))
+      if (by > elbow.by) elbow = { by, at: `${r.act[f]} ${r.p[f].toFixed(2)}` }
+    }
+    expect(elbow.by, elbow.at).toBeLessThan(STEP_BAR)
     // he goes down for the water by his joints, and stands up again
     const stood = r.hips[from].y
     const low = Math.min(...r.hips.filter((_, f) => r.act[f] === 'fill').map((h) => h.y))

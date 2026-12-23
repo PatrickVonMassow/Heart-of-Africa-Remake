@@ -198,7 +198,7 @@ if (section('water-jar-carried')) {
       who = at.who
       const skinned = await page.evaluate((w) => {
         let s = false
-        window.__placeScene.traverse((o) => { if (o.name === 'carried-jar-empty' && o.userData.villager === w) {
+        window.__placeScene.traverse((o) => { if (o.name === 'hand-jar-mount' && o.userData.villager === w) {
           for (let p = o; p; p = p.parent) if (p.name === 'inhabitant') p.traverse((q) => { if (q.isSkinnedMesh) s = true })
         } })
         return s
@@ -385,13 +385,14 @@ if (section('water-stand-table')) {
     const stand = await standView()
     const recorded = await page.evaluate(() => new Promise((resolve) => {
       const scene = window.__placeScene
-      const spare = scene.getObjectByName('stand-jar-empty')
+      // the errand's one travelling jar: on the stand, or some carrier's
+      const jars = []
+      scene.traverse((o) => { if (/^(stand-jar-empty|carried-jar-(empty|full))$/.test(o.name)) jars.push(o) })
       const rows = []
       scene.traverse((o) => { if (o.name === 'stand-jar') rows.push(o) })
       const wp = (o) => { o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements; return { x: e[12], y: e[13], z: e[14] } }
       const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true }
       const rec = { who: null, samples: [], started: performance.now(), castAt: 0 }
-      let hand = null
       let inh = null
       const tick = () => {
         const now = performance.now()
@@ -409,8 +410,7 @@ if (section('water-stand-table')) {
             rec.whoAt = now
             // One older jar stays, so the report must find the NEW jar, not slot 0.
             window.__placeClearStand(1)
-            scene.traverse((o) => { if (o.name === 'carried-jar-empty' && o.userData.villager === k) hand = o })
-            for (let p = hand; p && !inh; p = p.parent) if (p.name === 'inhabitant') inh = p
+            scene.traverse((o) => { if (o.name === 'hand-jar-mount' && o.userData.villager === k) for (let p = o; p && !inh; p = p.parent) if (p.name === 'inhabitant') inh = p })
           } else if (!vs.some((v) => v.work?.situation?.startsWith('water')) && now - rec.castAt > 2000) {
             rec.castAt = now
             window.__placeCastErrand('water-out')
@@ -424,11 +424,13 @@ if (section('water-stand-table')) {
           return up && tip ? { shoulder: wp(up), hand: wp(tip) } : null
         }
         const newest = e.standJars > 0 ? rows[Math.min(rows.length, e.standJars) - 1] : null
+        const spare = jars.find((o) => o.name === 'stand-jar-empty' && shown(o))
+        const hand = jars.find((o) => o.name === 'carried-jar-empty' && o.userData.villager === rec.who && shown(o))
         rec.samples.push({
           t: now, x: v.x, z: v.z, yaw: v.yaw, phase: v.work?.phase ?? null, situation: rec.endAt ? 'ended' : v.work?.situation ?? null,
           arrived: v.work?.arrived ?? null, taking: v.work?.taking ?? null, carry: v.carry, jars: e.standJars,
-          spare: spare && shown(spare) ? wp(spare) : null,
-          hand: hand && shown(hand) ? wp(hand) : null,
+          spare: spare ? wp(spare) : null,
+          hand: hand ? wp(hand) : null,
           gesture: v.gesture, arms: v.gesture?.kind || v.work?.taking != null ? { left: arm('left'), right: arm('right') } : null,
           water: newest ? (() => { const p = wp(newest); return { x: p.x, y: p.y + 0.16, z: p.z } })() : null,
         })
@@ -494,11 +496,15 @@ if (section('water-stand-table')) {
       }
       prev = { ...at, t: s.t, hand: !!s.hand }
     }
+    // Until his hand has closed on it the jar stands where it stood; it comes
+    // off the plank in the hand (step 17).
     const taking = S.filter((s) => s.taking != null)
-    const lifted = taking.reduce((m, s) => (s.spare && S[order].spare ? Math.max(m, Math.hypot(s.spare.x - S[order].spare.x, s.spare.y - S[order].spare.y, s.spare.z - S[order].spare.z)) : m), 0)
+    const moved = (key) => taking.reduce((m, s) => (s[key] && S[order].spare ? Math.max(m, Math.hypot(s[key].x - S[order].spare.x, s[key].y - S[order].spare.y, s[key].z - S[order].spare.z)) : m), 0)
+    const slid = moved('spare')
+    const lifted = moved('hand')
     check('water stand table: the empty jar is taken up from the plank, never appearing from nothing',
-      order >= 0 && off > order && taking.length > 5 && both === 0 && none === 0 && swap !== null && swap <= 0.05 && worst.speed <= 4 && walkWorst.speed <= 6 && lifted > 0.1 && !!S[order].spare,
-      `order at frame ${order}, off the stand at ${off}, walking checked to ${walkEnd}; ${taking.length} take frames; jar lifted ${lifted.toFixed(2)} m off the plank before it is in his hand; ` +
+      order >= 0 && off > order && taking.length > 5 && both === 0 && none === 0 && swap !== null && swap <= 0.05 && worst.speed <= 4 && walkWorst.speed <= 6 && lifted > 0.1 && slid <= 0.005 && !!S[order].spare,
+      `order at frame ${order}, off the stand at ${off}, walking checked to ${walkEnd}; ${taking.length} take frames; jar moved ${slid.toFixed(3)} m before his hand had it, then ${lifted.toFixed(2)} m off the plank in his hand; ` +
         `plank-to-hand gap ${swap == null ? 'never' : `${swap.toFixed(3)} m`}; fastest take move ${worst.speed.toFixed(2)} m/s (frame ${worst.k}, ${worst.from ?? '-'}, ${worst.jump?.toFixed(3) ?? '-'} m in ${worst.dt?.toFixed(0) ?? '-'} ms, body turned ${worst.turn?.toFixed(3) ?? '-'} rad and moved ${worst.walk?.toFixed(3) ?? '-'} m, phase ${worst.phase ?? '-'}, gesture ${worst.gesture ?? 'none'}); fastest in his first steps ${walkWorst.speed.toFixed(2)} m/s (frame ${walkWorst.k}, ${walkWorst.jump?.toFixed(3) ?? '-'} m in ${walkWorst.dt?.toFixed(0) ?? '-'} ms, body turned ${walkWorst.turn?.toFixed(3) ?? '-'} rad); ${both} frames with two jars, ${none} with none`)
     // (b) The report's pointing arm, held: its drawn line from the shoulder
     // through the hand against the water in the jar he set down.
@@ -519,13 +525,15 @@ if (section('water-stand-table')) {
       misses.length > 5 && worstMiss.off <= 0.1 && misses.every((m) => m.along > 0),
       `${misses.length} held frames; the arm's line passes the jar's water at most ${worstMiss.off.toFixed(3)} m off (${worstMiss.reach?.toFixed(2) ?? '?'} m out)`)
     // THE PICTURES: a second errand held at the take, with the empty jar between
-    // plank and hand, and at the report, with his arm out at the jar set down.
+    // plank and hand, at the set-down, and at the report, with his arm out at the
+    // jar set down.
     // Life is frozen in the frame the moment is seen, so the shot is that moment.
     const holdAt = (moment) => page.waitForFunction((moment) => {
       const e = window.__placeErrands()
       const vs = e.villagers
       const k = vs.findIndex((v) => moment === 'take'
         ? v.work?.taking != null && v.work.taking > 0.42 && v.work.taking < 0.58
+        : moment === 'set-down' ? v.work?.placing != null && v.work.placing > 0.36 && v.work.placing < 0.5
         : v.work?.situation === 'water-back' && v.carry === 'none' && v.gesture?.kind === 'indicate' && v.gesture.t > 1.7 && v.gesture.t < 2.1)
       if (k >= 0) {
         window.__placeFreezeLife(true)
@@ -542,6 +550,7 @@ if (section('water-stand-table')) {
     }, moment, { timeout: 240000, polling: 'raf' }).then((h) => h.jsonValue()).catch(() => null)
     for (const [moment, label] of [
       ['take', 'the water carrier at the stand taking the empty jar up from the plank into his hand'],
+      ['set-down', 'the water carrier at the stand setting the full jar down on the plank, his hand still on its rim'],
       ['report', 'the water carrier at the stand pointing at the water in the jar he has just set down'],
     ]) {
       await standView()
@@ -556,8 +565,8 @@ if (section('water-stand-table')) {
       const target = (kind) => page.evaluate(([kind, who]) => {
         const scene = window.__placeScene
         let o = null
-        if (kind === 'jar') o = scene.getObjectByName('stand-jar-empty')
-        else scene.traverse((q) => { if (!o && q.name === 'carried-jar-empty' && q.userData.villager === who) o = q })
+        if (kind === 'jar') scene.traverse((q) => { if (!o && /^(stand-jar-empty|carried-jar-(empty|full))$/.test(q.name)) o = q })
+        else scene.traverse((q) => { if (!o && q.name === 'hand-jar-mount' && q.userData.villager === who) o = q })
         if (kind === 'man') while (o && o.name !== 'inhabitant') o = o.parent
         return !!o
       }, [kind, at.who])
@@ -565,8 +574,8 @@ if (section('water-stand-table')) {
         const scene = window.__placeScene
         const cam = window.__placeCamera
         let o = null
-        if (kind === 'jar') o = scene.getObjectByName('stand-jar-empty')
-        else scene.traverse((q) => { if (!o && q.name === 'carried-jar-empty' && q.userData.villager === who) o = q })
+        if (kind === 'jar') scene.traverse((q) => { if (!o && /^(stand-jar-empty|carried-jar-(empty|full))$/.test(q.name)) o = q })
+        else scene.traverse((q) => { if (!o && q.name === 'hand-jar-mount' && q.userData.villager === who) o = q })
         if (kind === 'man') while (o && o.name !== 'inhabitant') o = o.parent
         if (!o || !cam) return null
         scene.updateMatrixWorld(true)
@@ -592,8 +601,8 @@ if (section('water-stand-table')) {
       const showOf = (kind, on) => page.evaluate(([kind, who, on]) => {
         const scene = window.__placeScene
         let o = null
-        if (kind === 'jar') o = scene.getObjectByName('stand-jar-empty')
-        else scene.traverse((q) => { if (!o && q.name === 'carried-jar-empty' && q.userData.villager === who) o = q })
+        if (kind === 'jar') scene.traverse((q) => { if (!o && /^(stand-jar-empty|carried-jar-(empty|full))$/.test(q.name)) o = q })
+        else scene.traverse((q) => { if (!o && q.name === 'hand-jar-mount' && q.userData.villager === who) o = q })
         if (kind === 'man') while (o && o.name !== 'inhabitant') o = o.parent
         if (o) o.visible = on
       }, [kind, at.who, on])
@@ -633,13 +642,13 @@ if (section('water-stand-table')) {
         await nextFrames(4)
         await awaitPlaceDrawn(`water stand ${moment}`)
         const man = await share('man')
-        const jar = moment === 'take' && await target('jar') ? await share('jar') : 1
+        const jar = moment !== 'report' && await target('jar') ? await share('jar') : 1
         tries.push(`${dist}/${side}: man ${(man * 100).toFixed(0)} %, jar ${(jar * 100).toFixed(0)} %`)
         // His box is loose about a leaning, reaching body (12 % measured unobstructed
         // from every side at the take); a body in front of him leaves next to none.
         if (man >= 0.08 && jar >= 0.3) seen = { dist, side, man, jar }
       }
-      check(`water stand table: the ${moment} is photographed with him${moment === 'take' ? ' and the jar' : ''} in plain view`,
+      check(`water stand table: the ${moment} is photographed with him${moment === 'report' ? '' : ' and the jar'} in plain view`,
         !!seen, seen ? `lens ${seen.dist} m off, side ${seen.side}: ${(seen.man * 100).toFixed(0)} % of his box and ${(seen.jar * 100).toFixed(0)} % of the jar's are his own pixels` : `no lens sees him unobstructed (${tries.join('; ')})`)
       if (seen) await frame(shotName(`1405-water-carrier-${moment}`), { local: subject, label })
       await page.evaluate(() => window.__placeFreezeLife(false))
