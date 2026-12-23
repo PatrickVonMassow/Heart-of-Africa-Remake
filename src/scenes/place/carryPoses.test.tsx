@@ -39,6 +39,8 @@ interface Drawn {
   crown: THREE.Vector3
   crownTurn: THREE.Quaternion
   load: THREE.Vector3
+  /** The shovel's shaft: where the hand holds it, and its direction. */
+  shaft: { at: THREE.Vector3; along: THREE.Vector3 }
 }
 
 interface Run {
@@ -129,6 +131,7 @@ async function walk(run: Run): Promise<Drawn[]> {
       crown: at(find('figure-crown')),
       crownTurn: turnOf(find('figure-crown')),
       load: at(find('test-load')),
+      shaft: { at: at(find('shovel')), along: new THREE.Vector3(0, 1, 0).applyQuaternion(turnOf(find('shovel'))) },
     })
   }
   await act(async () => r3f.unmount())
@@ -232,6 +235,19 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
     })
     for (const out of hold) expect(Math.abs(out - JAR.bottom)).toBeLessThan(0.03)
   })
+
+  it('the shovel stays in the hand and on the shoulder through strides, turns and changes of pace', async () => {
+    const f = await steady('shovel', { seconds: 7, speed: (t) => (t < 3 ? 1.0 : t < 4 ? 1.4 : t < 5.5 ? 0.6 : 0), turn: (t) => (t > 2 && t < 5 ? 0.9 * Math.sin(t * 3) : 0) })
+    /** How far a place lies off the shaft's line. */
+    const off = (x: Drawn, p: THREE.Vector3) => p.clone().sub(x.shaft.at).cross(x.shaft.along).length()
+    const [grip, shoulder, head] = [f.map((x) => off(x, x.hands[1])), f.map((x) => off(x, x.at['upperArm.R'])), f.map((x) => off(x, x.at.head))]
+// the grip and the shoulder's rest are rigid: neither the turns nor the pace move them
+    for (const v of [grip, shoulder]) expect(range(v)).toBeLessThan(0.002)
+    expect(Math.max(...grip)).toBeLessThan(0.05)
+    expect(Math.max(...shoulder)).toBeLessThan(0.08)
+    // the shaft passes beside the head, never through it
+    expect(Math.min(...head)).toBeGreaterThan(0.12)
+  }, 60000)
 
   it('no limb changes its length and nothing snaps as a load is taken, borne and put down again, walking or standing', async () => {
     const bare = await steady('none', { seconds: 6 })
