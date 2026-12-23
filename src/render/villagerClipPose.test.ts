@@ -143,7 +143,7 @@ describe('the clip gait on the ground', () => {
    *  sub-frame instants from a copy of the frame's gait state (nothing drawn, the state
    *  carried on unchanged) and measures every contact down at the frame
    *  against itself at those sub-frame instants. */
-  function walkStraight(person: GltfPerson, speed: number, hold = true, seconds = 4, dt = 1 / 60, probes = 1) {
+  function walkStraight(person: GltfPerson, speed: number, hold = true, seconds = 4, dt = 1 / 60, probes = 1, stride: (t: number) => number = () => 1) {
     const n = asset.bones.length
     const g = newClipGait()
     const pose = newPose(n)
@@ -180,6 +180,7 @@ describe('the clip gait on the ground', () => {
     for (let t = 0; t < seconds; t += dt) {
       const walked = speed * dt
       z += walked
+      g.loadStride = stride(t)
       const now = downAt(g, walked, z)
       const keys = Object.keys(now)
       if (t > 1) {
@@ -204,6 +205,25 @@ describe('the clip gait on the ground', () => {
     }
     return { slide, lowest, downs, pairs, probed }
   }
+
+  it('under every load\'s stride, and while it eases in and out, a planted foot does not slide across the whole ramp', () => {
+    const G = VILLAGER_GLTF
+    const ramp = [0.4, 1.0, G.jogThreshold - G.jogBand, G.jogThreshold, G.jogThreshold + G.jogBand, 3.5, 5.5, G.sprintThreshold, 8.6]
+    for (const [load, { stride }] of Object.entries(VILLAGER_POSE.carry)) {
+      if (stride === 1) continue
+      // borne throughout, and taken up and put down over the transition
+      const eased = (t: number) => 1 + (stride - 1) * Math.min(1, Math.max(0, Math.min((t - 1.2) / G.transitionSeconds, (2.4 - t) / G.transitionSeconds)))
+      for (const person of [gltfPerson(asset, 'male', 'adult', 0), gltfPerson(asset, 'female', 'child', 0)]) {
+        const per = person.frame.legScale * person.frame.scale
+        for (const hz of [30, 60, 120]) for (const v of ramp) for (const [how, at] of [['borne', () => stride], ['eased', eased]] as const) {
+          const r = walkStraight(person, v * per, true, 3, 1 / hz, hz === 30 ? 2 : 1, at)
+          const where = `${load} ${how}, ${v} per leg at ${hz} Hz, leg ${person.frame.legScale.toFixed(2)}`
+          expect(r.slide, where).toBeLessThan(0.004)
+          expect(r.lowest, where).toBeGreaterThan(-0.005)
+        }
+      }
+    }
+  }, 60000)
 
   it('with the hold, a planted foot does not slide across the whole speed ramp: every body, both cross-fades, 30/60/120 Hz', () => {
     // natural-villager-motion step 5: the walk ↔ jog ↔ sprint bands are no

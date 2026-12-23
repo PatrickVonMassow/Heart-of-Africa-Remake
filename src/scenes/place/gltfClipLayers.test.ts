@@ -520,6 +520,8 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     place?: { at: number; by: number; x: number }
     /** Every frame posed twice, as a second retarget of one frame does. */
     twice?: boolean
+    /** What is carried, by time (none by default). */
+    load?: (t: number) => keyof typeof VILLAGER_POSE.carry | null
   }
   /** Walk at `v`, stop (or start) with the walk weight easing as the code
    *  walk eases it, the skeleton in a figure group placed and turned as the
@@ -576,10 +578,11 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       const moving = Math.abs(speed) > VILLAGER_MOTION.moveSpeed && !(r.stopAt !== undefined && t >= r.stopAt && !(r.start && resumed)) && !(r.stopAgainAt !== undefined && t >= r.stopAgainAt)
       w = r.jump ? (moving ? 1 : 0) : moving ? Math.min(1, w + VILLAGER_MOTION.walkFadeRate * dt) : Math.max(0, w - VILLAGER_MOTION.walkFadeRate * dt)
       const kneel = r.kneel?.(t, w) ?? 0
+      const load = r.load?.(t) ?? null
       group.position.set(x, 0, z)
       group.rotation.y = yaw
       group.updateMatrixWorld(true)
-      stepClipLayers(asset, person, c, walked, speed, { x, z, yaw, unit: 1 }, null, dt)
+      stepClipLayers(asset, person, c, walked, speed, { x, z, yaw, unit: 1 }, load ? { dig: false, tool: load === 'shovel', grip: load === 'handJar' ? 1 : 0 } : null, dt, load === 'headLoad' ? 1 : 0)
       for (let pass = 0; pass < (r.twice ? 2 : 1); pass++) {
         // the code-built stand: every bone at rest
         for (const b of Object.values(bones)) b.quaternion.identity()
@@ -923,6 +926,22 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     for (const [rate, inner] of [[1.2, 0], [-1.2, 1]]) {
       const s = strides(settle({ cut: 7, tail: 0, turn: () => rate }))
       expect(s[inner] / s[1 - inner], `${rate} rad/s`).toBeLessThan(0.93)
+    }
+  })
+
+  it('under every load, borne or taken and put down on the way, starting, stopping and turning slide no foot and snap no knee', () => {
+    for (const load of ['handJar', 'headLoad', 'shovel'] as const) {
+      for (const run of [{ cut: 1.2 }, { cut: 0.8, start: true, tail: 2 }, { cut: 1.2, tail: 2.5, spin: spun(1.3, Math.PI) }, { cut: 0.4, start: true, tail: 3, aim: (t: number) => 0.8 * Math.sin(2 * t) }]) {
+        const bare = footwork(settle(run))
+        for (const [how, at] of [['borne', () => load], ['taken and put down', (t: number) => ((t > 0.9 && t < 1.1) || (t > 1.3 && t < 1.9) ? load : null)]] as const) {
+          const f = footwork(settle({ ...run, load: at }))
+          const where = `${load} ${how}, ${JSON.stringify(run)}`
+          // (walking, `soleOf` holds the rolling foot rigid: its slide is the bare walk's own)
+          expect(f.slid, where).toBeLessThan(Math.max(0.004, bare.slid + 0.0005))
+          expect(f.low, where).toBeGreaterThan(Math.min(-0.002, bare.low * 1.2))
+          expect(f.knee, where).toBeLessThan(Math.max(0.3, bare.knee * 1.1))
+        }
+      }
     }
   })
 

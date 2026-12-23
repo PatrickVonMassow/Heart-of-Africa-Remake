@@ -12,6 +12,9 @@
 //   dig    the authored dig on the whole body
 //   pick   a pick-up (step 17): trunk, pelvis and the free arm from the clip,
 //          the legs bent onto the feet they stand on, the hand the contact's
+//   loads  the bearing under a hand jar, a head load or the shovel (step 18):
+//          stride, pelvis and chest here, shoulders, lean and the loaded arm
+//          after the trunk (skinnedFigure.tsx)
 //
 // Under them all the idle is the standing base of the trunk, neck, head and
 // the free arms with their clavicles (natural-villager-motion step 8: one pose pipeline).
@@ -55,6 +58,12 @@ export interface ClipLayers {
   pickKind: PickKind
   pickPhase: number
   grip: number
+  /** How far the body bears a jar in the hand and a load on the head
+   *  (VILLAGER_POSE.carry; the shovel's share is `carry`). */
+  handJar: number
+  headLoad: number
+  /** The lowest place of the pelvis the walk drew lately (figure units; `steadyPelvis`). */
+  pelvisLow: number
   /** Per arm (left, right), how far the clips own it: eased toward `free`
    *  as the last applyClipLayers found it, so a hand taken for a gesture or a
    *  contact (or given back) blends between the clip and the code. */
@@ -220,6 +229,9 @@ export function clipLayers(asset: VillagerAsset): ClipLayers {
     pickKind: 'table',
     pickPhase: 0,
     grip: 0,
+    handJar: 0,
+    headLoad: 0,
+    pelvisLow: Infinity,
     carry: 0,
     arms: [1, 1],
     free: [true, true],
@@ -291,6 +303,19 @@ const ease = (v: number, to: number, dt: number) => {
   return to > v ? Math.min(to, v + step) : Math.max(to, v - step)
 }
 
+type Load = keyof typeof VILLAGER_POSE.carry
+type LoadValue = keyof (typeof VILLAGER_POSE.carry)[Load]
+const LOADS = Object.keys(VILLAGER_POSE.carry) as Load[]
+
+/** How far the body bears `load`: a dig or a pick-up poses the body itself. */
+export function loadShare(c: ClipLayers, load: Load): number {
+  return (load === 'shovel' ? c.carry : c[load]) * (1 - c.dig) * (1 - c.pick)
+}
+/** An angle of the carrying poses, summed over the loads borne (0 without one). */
+export const loadAngle = (c: ClipLayers, value: LoadValue): number => LOADS.reduce((sum, l) => sum + loadShare(c, l) * VILLAGER_POSE.carry[l][value], 0)
+/** A share of the walk kept under the loads borne (1 without one). */
+const loadFactor = (c: ClipLayers, value: LoadValue): number => LOADS.reduce((k, l) => k * (1 + loadShare(c, l) * (VILLAGER_POSE.carry[l][value] - 1)), 1)
+
 /** One frame: the gait's phase by the ground walked, the layers' weights
  *  toward the hands' work, the clips' clocks. */
 export function stepClipLayers(
@@ -302,8 +327,11 @@ export function stepClipLayers(
   ground: GroundBody,
   work: FigureWork | null,
   dt: number,
+  /** How far a load on the head weighs on it (0 … 1, a lifted one's way up). */
+  headLoad = 0,
 ): void {
   c.poses = 0
+  c.gait.loadStride = loadFactor(c, 'stride')
   stepClipGait(c.gait, asset, person.frame, walked, speed)
   c.walked = walked
   c.lastGround = c.ground
@@ -318,6 +346,8 @@ export function stepClipLayers(
   }
   c.pick = ease(c.pick, pickUp ? 1 : 0, dt)
   c.grip = ease(c.grip, work?.grip ?? 0, dt)
+  c.handJar = ease(c.handJar, pickUp ? 0 : work?.grip ?? 0, dt)
+  c.headLoad = ease(c.headLoad, headLoad, dt)
   // the stroke on the work's clock where the caller keeps one (it stops, and the
   // pose freezes, while the bout holds or fades); else it starts from its top
   // when the dig begins and runs on while it fades
@@ -572,7 +602,12 @@ export function applyClipLayers(
     blendHips(bones, c.hips, hw)
     if (c.starting && c.legs >= 1) c.startRoll = Math.min(1, c.startRoll + dt / Math.max(1e-6, G.startRollSeconds))
     if (settle > 0) settleFeet(asset, bones, c, w, settle, f.legScale)
+    steadyPelvis(bones, c, w, person.rest[h * 3], dt)
+    const chestSwing = loadFactor(c, 'trunkSwing')
+    // (the stand's pelvis is square to the body)
+    if (chestSwing < 1) spineTurn(bones, _chestStand.identity())
     blendInto(asset, bones, TRUNK, c.local, walking)
+    if (chestSwing < 1) steadyChest(bones, 1 - chestSwing)
     blendInto(asset, bones, ARM('L'), c.local, walking * c.arms[0])
     // under a carry too, so a carry partly overriding the arm stays continuous
     blendInto(asset, bones, ARM('R'), c.local, walking * c.arms[1])
@@ -1429,6 +1464,65 @@ export function shiftWeight(bones: Record<string, THREE.Bone>, stance: { shift: 
   _held[0].copy(hips.quaternion).invert().multiply(_q2.invert()).multiply(hips.quaternion)
   bones.spine?.quaternion.premultiply(_held[0])
   keepStand(bones, long)
+}
+
+/**
+ * The pelvis under a load: its rise over the lowest place the walk draws it
+ * at (`pelvisLow`, followed down at once and let up over
+ * VILLAGER_POSE.carryLowSeconds) and its way from side to side cut to the
+ * load's shares, by the walk's weight `w`. Only ever lowered, the legs bent
+ * onto the feet as they stand: no foot moves and no leg reaches further.
+ */
+function steadyPelvis(bones: Record<string, THREE.Bone>, c: ClipLayers, w: number, restX: number, dt: number): void {
+  const at = bones.hips.position
+  c.pelvisLow = Math.min(at.y, c.pelvisLow)
+  c.pelvisLow += (at.y - c.pelvisLow) * (1 - Math.exp(-dt / VILLAGER_POSE.carryLowSeconds))
+  const bob = 1 - loadFactor(c, 'bob')
+  const sway = 1 - loadFactor(c, 'sway')
+  if (bob <= 0 && sway <= 0) return
+  const long = takeStand(bones)
+  at.y -= (at.y - c.pelvisLow) * bob * w
+  at.x -= (at.x - restX) * sway * w
+  keepStand(bones, long, 0)
+}
+
+const _chestStand = new THREE.Quaternion()
+const _chestNow = new THREE.Quaternion()
+
+/** `out`, carried on up the spine: from the pelvis' turn to the chest's. */
+function spineTurn(bones: Record<string, THREE.Bone>, out: THREE.Quaternion): THREE.Quaternion {
+  for (const n of LEAN_BONES) out.multiply(bones[n].quaternion)
+  return out
+}
+
+/** The chest brought back by `share` to its stand under the walk (`_chestStand`),
+ *  a third of the way at each spine segment. */
+function steadyChest(bones: Record<string, THREE.Bone>, share: number): void {
+  spineTurn(bones, _chestNow.copy(bones.hips.quaternion))
+  // the miss in the chest's own frame, carried down to each segment's
+  _chestNow.invert().multiply(_chestStand)
+  _q.identity().slerp(_chestNow, share / LEAN_BONES.length)
+  for (const n of LEAN_BONES) bones[n].quaternion.multiply(_q)
+}
+
+const _plumb = new THREE.Quaternion()
+const _hangE = new THREE.Euler()
+
+/**
+ * The arm a hand jar hangs from, on the final trunk: near plumb whatever the
+ * shoulder does over it, slightly bent, the walk's swing kept by
+ * VILLAGER_POSE.carryArm.swing.
+ */
+export function hangLoadedArm(bones: Record<string, THREE.Bone>, c: ClipLayers): void {
+  const { swing: kept, elbow, out } = VILLAGER_POSE.carryArm
+  const w = loadShare(c, 'handJar') * c.arms[0] * (1 - kept)
+  if (w <= 0) return
+  spineTurn(bones, _q.copy(bones.hips.quaternion)).multiply(bones['shoulder.L'].quaternion)
+  // the elbow bent forward, the hand back under the shoulder
+  _plumb.setFromEuler(_hangE.set(elbow / 2, 0, out)).premultiply(_q.invert())
+  bones['upperArm.L'].quaternion.slerp(_plumb, w)
+  bones['forearm.L'].quaternion.slerp(_plumb.setFromEuler(_hangE.set(-elbow, 0, 0)), w)
+  bones['hand.L'].quaternion.slerp(_plumb.identity(), w)
 }
 
 /** Turn bone `b` by `by` (rad) about `axis` (body frame) through its joint. */

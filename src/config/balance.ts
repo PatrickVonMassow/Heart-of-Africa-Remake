@@ -4861,6 +4861,28 @@ export const VILLAGER_POSE = {
    *  back does. Calibratable, read off the runtime sheet: a table's height
    *  asks for soft knees, the ground for a squat. */
   pickUp: { sink: { table: 0.05, ground: 0.12 } },
+  /** The carrying poses (step 18), one entry per load, added over the walk and
+   *  the stand by the load's eased weight; 1 or 0 leaves the unloaded walk.
+   *  Every value a CALIBRATABLE estimate, read off the runtime strip.
+   *  `stride`: the step's length as a share of the unloaded one (the cadence
+   *  makes up the rest). `bob`, `sway`: the share kept of the pelvis' rise over
+   *  its lowest place, and of its way from side to side.
+   *  `trunkSwing`: the share kept of the chest's turning and tilting against
+   *  the stand. `lean` (rad, + forward) and `roll` (rad, + to the right): the
+   *  trunk against the load. `shoulderLeft`, `shoulderRight` (rad, + up): the
+   *  clavicles under it. */
+  carry: {
+    handJar: { stride: 0.97, bob: 1, sway: 1, trunkSwing: 1, lean: 0, roll: 0.09, shoulderLeft: -0.1, shoulderRight: 0.04 },
+    headLoad: { stride: 0.9, bob: 0.4, sway: 0.6, trunkSwing: 0.4, lean: -0.08, roll: 0, shoulderLeft: 0, shoulderRight: 0 },
+    shovel: { stride: 1, bob: 1, sway: 1, trunkSwing: 1, lean: 0.05, roll: -0.06, shoulderLeft: -0.04, shoulderRight: 0.1 },
+  },
+  /** The arm a hand jar hangs from: `swing` the share of the walk's swing it
+   *  keeps, `elbow` its bend (rad), `out` how far it hangs out from plumb so
+   *  the jar clears the thigh (rad). Calibratable. */
+  carryArm: { swing: 0.2, elbow: 0.16, out: 0.1 },
+  /** Time constant (s) the lowest place of the pelvis under a load is let up
+   *  over, several strides: `carry.bob` damps the rise over it. Calibratable. */
+  carryLowSeconds: 4,
   /** The corrective leg solve (step 10): it runs only where the leg's target
    *  misses the clip's own ankle by more than this (person units per unit of
    *  leg). The concept's ~2 mm would leave a held foot up to 2 mm off its hold

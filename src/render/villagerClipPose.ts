@@ -99,6 +99,8 @@ export interface ClipGait {
    *  (VILLAGER_GLTF.plantDragLetGo): no contact takes hold again until the
    *  clip lifts them all. */
   dragged: [boolean, boolean]
+  /** The walk's stride under a carried load, as a share of the unloaded one. */
+  loadStride: number
 }
 
 /** thigh, shin, foot, toe: a quaternion (x, y, z, w) each, plain data */
@@ -154,7 +156,7 @@ export interface HeelBraking {
 
 const freeLift = (): LiftOff => ({ on: null, to: null, left: 0, toes: 0, last: legTurns(), from: legTurns() })
 
-export const newClipGait = (): ClipGait => ({ phase: 0, held: [freeFoot(), freeFoot()], slip: [{ x: 0, z: 0 }, { x: 0, z: 0 }], slipPhase: 0, flatYaw: [null, null], planted: [false, false], headingKeep: [0, 0], lift: [freeLift(), freeLift()], brake: [null, null], brakeArmed: [false, false], turn: { yaw: null, rate: 0 }, inside: [1, 1], walkedLast: 0, heelFrame: null, dragged: [false, false] })
+export const newClipGait = (): ClipGait => ({ phase: 0, held: [freeFoot(), freeFoot()], slip: [{ x: 0, z: 0 }, { x: 0, z: 0 }], slipPhase: 0, flatYaw: [null, null], planted: [false, false], headingKeep: [0, 0], lift: [freeLift(), freeLift()], brake: [null, null], brakeArmed: [false, false], turn: { yaw: null, rate: 0 }, inside: [1, 1], walkedLast: 0, heelFrame: null, dragged: [false, false], loadStride: 1 })
 
 /** Let both feet go (standing: nothing is held for the next walk). */
 export function releaseClipGait(g: ClipGait): void {
@@ -185,7 +187,7 @@ export function stepClipGait(g: ClipGait, asset: VillagerAsset, frame: PersonFra
   // figure units → person units of the clips (the drawn body is scaled by frame.scale)
   const legs = frame.legScale
   const v = speed / frame.scale
-  const gait = gaitAt(asset.clips as unknown as GaitClips, v, legs)
+  const gait = gaitAt(asset.clips as unknown as GaitClips, v, legs, g.loadStride)
   const p = g.phase + (walked / frame.scale) * gait.phasePerUnit
   g.phase = ((p % 1) + 1) % 1
 }
@@ -975,7 +977,7 @@ export function clipGaitPose(
   ensure(out, n)
   const world = ensureWorld(_w, n)
   const v = speed / frame.scale
-  const gait = gaitAt(asset.clips as unknown as GaitClips, v, frame.legScale)
+  const gait = gaitAt(asset.clips as unknown as GaitClips, v, frame.legScale, g.loadStride)
   // each foot's stance height over the ground in this blend: the hips drop by
   // the higher one and the lower foot is lifted by the rest, so no leg is
   // asked to reach further than its clips do

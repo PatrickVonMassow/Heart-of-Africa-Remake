@@ -61,7 +61,7 @@ import { figureIdentity, type FigureIdentity } from './figureIdentity'
 import type { FigureWork } from './placeFigureContext'
 import { Shovel } from './shovel'
 import { takeHeading } from './headingIntent'
-import { applyClipLayers, applyHandShapes, clipLayers, gazeHead, gripShaft, handShapes, leanTrunk, newTrunkBase, placeShovel, poseShoulders, shiftWeight, stepClipLayers, takeTrunkBase } from './gltfClipLayers'
+import { applyClipLayers, applyHandShapes, clipLayers, gazeHead, gripShaft, handShapes, hangLoadedArm, leanTrunk, loadAngle, newTrunkBase, placeShovel, poseShoulders, shiftWeight, stepClipLayers, takeTrunkBase } from './gltfClipLayers'
 
 /** The figure's whole scene graph, built once per identity and look. */
 interface Rig {
@@ -149,6 +149,9 @@ function buildRig(cache: FigureCache, id: FigureIdentity, look: FigureLook, clot
     driver: asset && person && carriesColumnWeight(asset, geo) ? new ColumnDriver(columnRig(asset, person)) : null,
   }
 }
+
+/** Whether a load is carried on the crown: headgear is worn, not carried. */
+const carriesHeadLoad = (crown: THREE.Object3D) => crown.children.some((c) => c.visible && !c.userData.headwear)
 
 /** Hips → neck, in order: the glTF body's three-segment spine carries a
  *  `spine1` between `spine` and `chest` the code-built body does not have. */
@@ -497,6 +500,8 @@ export function SkinnedFigure({
       // (`trunkBase`, taken once the clips are on; at rest until then).
       for (const n of LEAN_BONES) trunkBase[n].identity()
       let digShare = 0
+      // the trunk against a carried load (step 18), once the layers are on
+      const load = { lean: 0, roll: 0 }
       // the pick-up clips fold the trunk themselves: the pose's own lean goes
       // with their share, what a contact still lacks is leaned on top
       const pickShare = gltf && clips ? clips.pick : 0
@@ -510,7 +515,7 @@ export function SkinnedFigure({
           const own = vTrunk.rotation.y - gazeTurn
           const turn = own + VILLAGER_POSE.gaze.chestYaw * (gaze.current.yaw - own)
           // (a curve's roll by half under a head load)
-          leanTrunk(gb, trunkBase, (vTrunk.rotation.x * (1 - pickShare) + p.stoop + extra) * k, turn * k, (clips?.curve ?? 0) * k * (loadShown ? VILLAGER_POSE.gaze.headLoad : 1))
+          leanTrunk(gb, trunkBase, (vTrunk.rotation.x * (1 - pickShare) + p.stoop + extra) * k + load.lean, turn * k, (clips?.curve ?? 0) * k * (loadShown ? VILLAGER_POSE.gaze.headLoad : 1) + load.roll)
         } else {
           b.spine.rotation.set(vTrunk.rotation.x + extra, vTrunk.rotation.y - hipYaw, 0)
           b.chest.rotation.set(p.stoop, chestYaw, 0)
@@ -688,6 +693,10 @@ export function SkinnedFigure({
         if (steadyArm >= 0 && steadyingArm.current >= 0) {
           handOver(steadyingArm.current)
           handOver(steadyArm)
+        } else if (steadyArm < 0 && !contactArm[steadyingArm.current]) {
+          // the load put down or dropped: the hand comes down from it, a
+          // contact or a point taking the arm its own way
+          if (steadyingArm.current !== pointArm) handOver(steadyingArm.current)
         }
         steadyingArm.current = steadyArm
       }
@@ -763,15 +772,19 @@ export function SkinnedFigure({
         }
         takeTrunkBase(gb, trunkBase)
         digShare = clips.dig
-        if (point || drawn.arms[0].pointProtraction || drawn.arms[1].pointProtraction) {
+        load.lean = loadAngle(clips, 'lean')
+        load.roll = loadAngle(clips, 'roll')
+        const bearing = [loadAngle(clips, 'shoulderLeft'), loadAngle(clips, 'shoulderRight')]
+        if (point || bearing[0] || bearing[1] || drawn.arms[0].pointProtraction || drawn.arms[1].pointProtraction) {
           const shoulder = (i: 0 | 1) => {
             const posed = i === 0 ? shoulders?.left : shoulders?.right
             const protraction = i === pointSide ? 0 : posed?.protraction ?? 0
-            return { protraction: protraction + drawn.arms[i].pointProtraction, elevation: posed?.elevation ?? 0 }
+            return { protraction: protraction + drawn.arms[i].pointProtraction, elevation: (posed?.elevation ?? 0) + bearing[i] }
           }
           poseShoulders(gb, { left: shoulder(0), right: shoulder(1) })
         } else poseShoulders(gb, shoulders)
         writeTrunk(0, 0, 0)
+        hangLoadedArm(gb, clips)
       }
       ;(['L', 'R'] as const).forEach((s, i) => {
         armBase[i][0].copy(b[`upperArm.${s}`].quaternion)
@@ -1109,7 +1122,7 @@ export function SkinnedFigure({
       leadYaw.current = Math.max(-VILLAGER_POSE.gaze.headLead, Math.min(VILLAGER_POSE.gaze.headLead, lead))
       const stepsTurn = !!rig.gltf && (m.weight <= 0 || bound?.walking === false)
       const walked = stepWalk(m, body, dt, dims, id.age, kneel || !!kneeling?.current, joints, stepsTurn ? 0 : undefined)
-      if (rig.gltf && clips) stepClipLayers(rig.gltf.asset, rig.gltf.person, clips, walked, m.speed, body, work?.current ?? null, dt)
+      if (rig.gltf && clips) stepClipLayers(rig.gltf.asset, rig.gltf.person, clips, walked, m.speed, body, work?.current ?? null, dt, carriesHeadLoad(rig.crown) ? Math.min(1, Math.max(0, headLift?.current ?? 1)) : 0)
       // Dev: the walk the village-walk verification reads beside the bones,
       // and the glTF body's gait shares at that speed (walk/jog/sprint), so
       // it can pick a figure that really walks.
