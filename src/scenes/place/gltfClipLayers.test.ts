@@ -807,15 +807,18 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       if (k < 0 || once[k].legs >= once[k - 1].legs) continue
       cut++
       // how far each ankle travels on the frame the start is cut short
-      const [a, b] = [moved(once, k), moved(twice, k)]
-      for (const i of [0, 1]) expect(Math.abs(a[i] - b[i]), `cut short at ${at.toFixed(2)} s: foot ${i}`).toBeLessThan(0.005)
+      const [a, b] = [once, twice].map((run) => [0, 1].map((i) => run[k].feet[i][0].clone().sub(run[k - 1].feet[i][0])))
+      for (const i of [0, 1]) expect(a[i].distanceTo(b[i]), `cut short at ${at.toFixed(2)} s: foot ${i}`).toBeLessThan(0.005)
     }
     expect(cut).toBeGreaterThan(3)
     let held = 0
     for (let at = 1.42; at < 1.8; at += 0.03) {
       const [once, twice] = [false, true].map((again) => settle({ cut: 1, resumeAt: 1.4, tail: 2, place: { at, by: 1.2, x: 3 }, twice: again }))
       const k = once.findIndex((f, n) => n > 0 && Math.abs(f.x - once[n - 1].x) > 1)
-      if (once[k - 1].resumed && once[k].resumed && once[k - 1].hold > 0) held++
+      if (once[k - 1].resumed && once[k].resumed && once[k - 1].hold > 0) {
+        held++
+        for (const run of [once, twice]) expect(run[k].hold, `placed at ${at.toFixed(2)} s: the hold let go`).toBe(0)
+      }
       for (const n of [k, k + 1, k + 2]) expect(twice[n].hold, `placed at ${at.toFixed(2)} s, frame ${n - k}`).toBeCloseTo(once[n].hold, 6)
     }
     expect(held).toBeGreaterThan(3)
