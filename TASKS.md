@@ -88,16 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1688. Natural villager motion e: turning, and the caught child's softened knee
-  Queue position: directly after point 1383.
-  Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
-  Spec: docs/natural-villager-motion-concept.md step 12, and step 16's open item (one knee softened, weight shifted).
-  Final state: villagers turn on the spot in real steps and lean into curves as step 12 specifies; the caught child stands with one knee softened and the weight shifted, a per-leg pose on the standing legs that closes step 16's `// OPEN`.
-  Verifiable: step 12's *Verified* list; a Vitest that the caught child's feet do not drift; before/after strip of the turn and the caught child; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
-  State 23.12.2026, 07:44: built on feat/1688-villager-turning (3e76ee1e7, pushed, main merged in); the ankle-travel finding and a placement posed twice are repaired, two later findings answered by reading and measurement, PlaceLife.tsx's review found (rev5.log). Foot tests and typecheck green there, build and lint on its game code (77b0b26c8); the whole unit suite not run to its end. All WebGL 2 turn frames judged good; polish-children `children-bank-game` red only on the check charged to point 1119. Owed: the whole unit suite, one review pass over the last test change, the recorded reviews, landing. Notes: `local/handover-1688/NOTES.md`.
-  Bundle: Dorfleben.
-  Criticality: high - every villager that turns, both backends.
-
 - [ ] 1689. Natural villager motion f: pick-up and the jar fill
   Queue position: directly after point 1688.
   Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
