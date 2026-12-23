@@ -474,7 +474,7 @@ b, all of c, any re-cut after step 5 — the full-ramp test is the gate.
 
 - *Rejected (point 1689):* the kneel clips do not replace `kneelBlend` on the glTF
   body. Step 17 needs no kneel: both of its sources stoop and squat over two planted
-  feet. The kneeling figures are seated workers and the fish carrier, who hold the
+  feet. The kneeling figures (cook, weaver, fire tender, griller, net man) hold the
   kneel for as long as their work runs with their own hands' poses on top; `kneelBlend`
   gives them the held leg pose at any weight, both feet and knees on the ground.
   `kneelDown`/`kneelUp` are cut from a repair man's one-knee kneel, a different
