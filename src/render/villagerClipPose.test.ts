@@ -2157,7 +2157,7 @@ describe('the clips themselves', () => {
           // thigh swings at up to ~17 (the sprint's knee snapped at ~30 before the softening)
           // the ground pick-up's carrying arm pulls up at ~10.6 over five frames, a smooth bell; the
           // fill holds that arm by its own reach (waterJar.test.tsx bounds the drawn elbow and hand)
-          const pull = name === 'pickGround' && /^(upperArm|forearm|hand)\.L$/.test(asset.bones[i])
+          const pull = name === 'pickGround' && k >= 38 && k <= 42 && /^(upperArm|forearm|hand)\.L$/.test(asset.bones[i])
           expect(a.angleTo(b) / step, `${name} ${asset.bones[i]} frame ${k}`).toBeLessThan(name === 'sprint' || name === 'jog' ? 18 : pull ? 12 : 9)
         }
       })

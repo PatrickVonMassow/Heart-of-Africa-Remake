@@ -302,12 +302,18 @@ describe('the glTF body picks up by its joints', () => {
     const from = Math.floor(stop * FPS) - 5
     for (let f = from; f < from + 60; f++) {
       expect(r.hips[f].distanceTo(r.hips[f - 1])).toBeLessThan(0.02)
-      expect(r.jar[f].distanceTo(r.jar[f - 1]), `jar, frame ${f - from}`).toBeLessThan(STEP_BAR)
       r.ankles[f].forEach((a, k) => expect(a.distanceTo(r.ankles[f - 1][k])).toBeLessThan(0.004))
       r.knees[f].forEach((a, k) => expect(a.distanceTo(r.knees[f - 1][k]), `knee, frame ${f - from}`).toBeLessThan(0.02))
     }
+    // the jar through its whole return, turn and place, to the end of the trace
+    for (let f = from; f < r.jar.length; f++) {
+      expect(r.jar[f].distanceTo(r.jar[f - 1]), `jar, frame ${f - from}`).toBeLessThan(STEP_BAR)
+      expect(r.jarTurn[f].angleTo(r.jarTurn[f - 1]), `jar's turn, frame ${f - from}`).toBeLessThan(TURN_BAR)
+    }
     expect(r.place[r.place.length - 1]).toBe('stand')
     expect(r.jar[r.jar.length - 1].distanceTo(r.jar[0])).toBeLessThan(1e-9)
+    expect(r.jarTurn[r.jarTurn.length - 1].angleTo(r.jarTurn[0])).toBeLessThan(1e-6)
+    expect(r.hips[r.hips.length - 1].y).toBeCloseTo(r.hips[0].y, 2)
   }, 60_000)
 })
 

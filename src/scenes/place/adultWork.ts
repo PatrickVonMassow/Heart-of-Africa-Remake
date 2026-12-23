@@ -625,6 +625,10 @@ function stallRemaining(t: AdultTask | null, cfg: AdultWorkConfig): number {
   return cfg.stallSeconds - p.stalled
 }
 
+function isReporting(t: AdultTask | null): boolean {
+  return !!t && t.situation === 'water-back' && t.carry === 'none' && t.holdFor !== undefined
+}
+
 export function stepAdultWork(
   state: AdultWorkState,
   view: AdultWorkView,
@@ -654,8 +658,8 @@ export function stepAdultWork(
     const t = state.tasks[i]
     if (!t) continue
     const me = view.villagers[i]
-    // the report of a jar delivered in time is heard out: its hold, bounded, outlasts the deadline
-    const reporting = t.situation === 'water-back' && t.carry === 'none' && t.holdFor !== undefined
+    // the report of a jar delivered in time is heard out by both: its hold, bounded, outlasts the deadline
+    const reporting = isReporting(t) || (t.partner !== null && isReporting(state.tasks[t.partner]))
     if (!me || (t.age >= cfg.errandSeconds && !reporting)) {
       // Neither hush nor a floor reservation excuses an unpaid word.
       assertNoOwedWord(t, i)

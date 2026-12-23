@@ -780,6 +780,12 @@ describe('the runtime-pose exporter', () => {
     // the walkers travel, the turn turns
     const by = (id: string) => out.find((s) => s.id === id)!
     expect(by('pickup').frames.every((f) => f.root.s[1] === 1)).toBe(true)
+    // (nor squashed by any group between it and the skinned mesh)
+    const chainScales = by('pickup').frames.map((f) => f.chain.map((c) => c.s))
+    for (const scales of chainScales) {
+      expect(scales).toEqual(chainScales[0])
+      for (const s of scales) expect(s[1] / s[0]).toBeCloseTo(1, 6)
+    }
     const hipsY = by('pickup').frames.map((f) => f.world[asset.bones.indexOf('hips')][13])
     expect(Math.min(...hipsY)).toBeLessThan(0.85 * Math.max(...hipsY))
     // the free arm hangs from the folded trunk, never thrown up behind it

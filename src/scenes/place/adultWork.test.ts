@@ -297,14 +297,39 @@ describe('RIVER is ordered and reported at the village water stand', () => {
     for (const t of state.tasks) if (t) t.age = CFG.errandSeconds - dt / 2
     const said: Array<string | undefined> = []
     let heard = 0
-    for (let k = 0; k < (balance.waterJarPlaceSeconds + 1) / dt; k++) {
+    for (let k = 0; k < (balance.waterJarPlaceSeconds + 4) / dt; k++) {
       said.push(stepAdultWork(state, v, dt, CFG, () => 0.5)?.id)
       if (state.tasks[0]?.holdFor !== undefined) heard += dt
     }
     expect(state.standJars).toBe(1)
     expect(said).toContain('water-back')
-    // heard out: the hold runs on although the errand's time is up
+    // heard out: the hold runs on although the errand's time is up, and then ends
     expect(heard).toBeGreaterThan(0.5)
+    expect(taskOf(state, 0)).toBeNull()
+  })
+
+  it.each([[0, 1], [1, 0]])('hears the report out past the deadline with the carrier at %i and the sender at %i', (carrier, sender) => {
+    const { state, v } = threeWordsDue('none')
+    const back = state.tasks[0]!
+    state.tasks = [null, null]
+    v.villagers = [{ ...STAND }, { ...STAND }]
+    state.tasks[carrier] = { ...back, partner: sender, orderedBy: sender, arrived: true }
+    state.tasks[sender] = { ...back, situation: 'water-out', phase: 'send', role: 'initiator', partner: carrier, orderedBy: null, arrived: true, owes: false, say: null }
+    const dt = 1 / 60
+    // the word falls in the pair's last eligible step
+    for (const t of state.tasks) t!.age = CFG.errandSeconds - dt / 2
+    expect(stepAdultWork(state, v, dt, CFG, () => 0.5)?.id).toBe('water-back')
+    const hold = taskOf(state, carrier)!.holdFor!
+    expect(hold).toBeGreaterThan(0.5)
+    let heard = 0
+    while (state.tasks[carrier] && heard < hold + 1) {
+      expect(state.tasks[sender], `the sender listens at ${heard.toFixed(2)} s`).not.toBeNull()
+      stepAdultWork(state, v, dt, CFG, () => 0.5)
+      heard += dt
+    }
+    expect(heard).toBeGreaterThan(hold - 2 * dt)
+    expect(heard).toBeLessThan(hold + 2 * dt)
+    expect(state.tasks).toEqual([null, null])
   })
 
   it('a full stand gets its jar back when the carrier who was to replace it is cancelled', () => {
@@ -317,6 +342,8 @@ describe('RIVER is ordered and reported at the village water stand', () => {
       if (!cancel) {
         Object.assign(state.tasks[0]!, { phase: 'place', arrived: true, dug: balance.waterJarPlaceSeconds * PLACE_RELEASE })
         stepAdultWork(state, v, 1 / 60, CFG, () => 0.5)
+        expect(state.standJars).toBe(balance.waterStandCapacity)
+        expect(taskOf(state, 0)!.carry).toBe('none')
       }
       clearTask(state, 0)
       expect(state.standJars).toBe(balance.waterStandCapacity)
