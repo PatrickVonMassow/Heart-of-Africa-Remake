@@ -728,6 +728,26 @@ describe('the runtime-pose exporter', () => {
     expect(aside[0]).toBeGreaterThan(0.005)
   }, 60_000)
 
+  it('keeps the standing foot of a turn where it is as a low contact arrives in mid-turn', async () => {
+    const turn = SUBJECTS.find((x) => x.id === 'turn')!
+    const { frames } = await play({
+      ...turn, id: 'arriving-in-turn', seconds: 1.4, from: 0.2, to: 1.4, frames: 73,
+      drive: (c, dt) => {
+        if (c.t > 0.3) c.root.rotation.y = yawStep(c.root.rotation.y, Math.PI, VILLAGER_MOTION.spotTurnRate * dt, 1)
+        c.pose = c.t < 0.7 ? REST_POSE : { ...REST_POSE, left: { pitch: -0.5, yaw: 0, roll: 0 }, lean: TOUCH_LEAN, arrive: { left: true } }
+      },
+    })
+    const first = frames.findIndex((f) => f.t >= 0.7)
+    expect(drawnAt(frames[first - 1], 'hips').y - Math.min(...frames.slice(first).map((f) => drawnAt(f, 'hips').y))).toBeGreaterThan(0.005)
+    // in every frame one foot stands: the same spot as the frame before (the caller turns the body after
+    // the figure's own frame, so a frame that begins or ends the turn carries both feet by that one frame's turn)
+    const spun = frames.map((f, k) => (k > 0 ? Math.atan2(Math.sin(rootYaw(f) - rootYaw(frames[k - 1])), Math.cos(rootYaw(f) - rootYaw(frames[k - 1]))) : 0))
+    for (let k = 1; k < frames.length; k++) {
+      const still = ['foot.L', 'foot.R'].map((foot) => drawnAt(frames[k], foot).distanceTo(drawnAt(frames[k - 1], foot)))
+      expect(Math.min(...still), `t=${frames[k].t.toFixed(2)}`).toBeLessThan(Math.abs(spun[k] - spun[k - 1]) > 1e-3 ? 0.005 : 0.002)
+    }
+  }, 60_000)
+
   it('records all eleven subjects through the game\'s own figure, and the export is complete', async () => {
     const out: Awaited<ReturnType<typeof play>>[] = []
     for (const s of SUBJECTS) out.push(await play(s))

@@ -714,12 +714,16 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
   })
 
   it('a second retarget of a frame changes nothing: stopping into a turn, its feet stand the same', () => {
+    const apart = (a: Sole[], b: Sole[]) => Math.max(...b.flatMap((f, n) => f.feet.flatMap((pts, i) => pts.map((p, q) => p.distanceTo(a[n].feet[i][q])))))
+    const plain = apart(settle({ cut: 1.2, tail: 2.5 }), settle({ cut: 1.2, tail: 2.5, twice: true }))
     for (const by of [Math.PI, -Math.PI]) {
       for (const at of [1.2, 1.3, 1.4]) {
         const [once, twice] = [false, true].map((again) => settle({ cut: 1.2, tail: 2.5, spin: spun(at, by), twice: again }))
         expect(footwork(twice).slid, `turned from ${at} s`).toBeLessThan(0.004)
         expect(twice[twice.length - 1].steps).toBe(once[once.length - 1].steps)
         expect(Math.abs(footwork(twice).flying - footwork(once).flying), `turned from ${at} s`).toBeLessThanOrEqual(1)
+        // (the walk itself is drawn up to 5 cm apart when posed twice: the turn adds nothing to that)
+        expect(apart(once, twice), `turned from ${at} s: a sole point`).toBeLessThan(plain + 0.001)
       }
     }
   })
