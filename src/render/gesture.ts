@@ -685,7 +685,7 @@ const FILL_REACH_ELEVATION = -1.28
 export const FILL_CARRY_SIDE: ArmSide = 'left'
 
 /** Where in the fill the dip is all the way down, and where he comes up again. */
-export const FILL_DOWN = 0.24
+export const FILL_DOWN = 0.255
 export const FILL_UP = 0.76
 
 /**

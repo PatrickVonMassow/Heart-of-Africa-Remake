@@ -46,20 +46,6 @@ let asset: VillagerAsset
 beforeAll(async () => {
   const buf = readFileSync(resolve(__dirname, '../../../public/models/villager.glb'))
   asset = await parseVillager(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
-  // TEMP until the asset is rebuilt
-  const idle = asset.clips.idle
-  for (const [name, drop, bend] of [['pickTable', 0.02, 0.25], ['pickGround', 0.17, 0.5]] as const) {
-    if (asset.clips[name]) continue
-    const n = 21
-    const times = Float32Array.from({ length: n }, (_, k) => (k / (n - 1)) * 2)
-    const e = (k: number) => pickDepth((k / (n - 1)) * 3)
-    const rot = asset.bones.map((b, i) => {
-      const q0 = new THREE.Quaternion().fromArray(idle.rot[i])
-      return Float32Array.from({ length: n * 4 }, (_, j) => q0.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), b.startsWith('spine') || b === 'chest' ? (bend * e(Math.floor(j / 4))) : 0)).toArray()[j % 4])
-    })
-    const hips = Float32Array.from({ length: n * 3 }, (_, j) => idle.hips[j % 3] - (j % 3 === 1 ? drop * e(Math.floor(j / 3)) : 0))
-    asset.clips[name] = { ...idle, name, kind: 'once' as never, duration: 2, times, rot, hips, phases: { hold: 0.8, up: 1.2 } }
-  }
 })
 
 /** The round's acts, back to back (s). */

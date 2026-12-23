@@ -31,7 +31,8 @@ import {
   advanceGesture,
   digPose,
   fillPose,
-  fillSquat,
+  FILL_DOWN,
+  FILL_UP,
   gestureEnvelope,
   gesturePose,
   REST_POSE,
@@ -42,6 +43,7 @@ import {
   type FigurePose,
   type GestureState,
 } from './gesture'
+import { pickPhase } from './pickUp'
 import { parseVillager, type VillagerAsset } from './villagerAsset'
 import { ROUND_TRIP_SEQUENCES, runSequence } from './villagerSkirtDriverSequences'
 import { garmentMeshName, gltfLayerGeometry, gltfPerson, gltfShellParts, isShellLayer } from './villagerFigureBody'
@@ -183,7 +185,8 @@ const SUBJECTS: Subject[] = [
     },
   },
   {
-    // the jar fill at the water (adultWork 'fill', PlaceLife: fillPose + the group's y-squash)
+    // the jar fill at the water (adultWork 'fill', PlaceLife: fillPose + the ground pick-up
+    // clip; the hand's world point is PlaceLife's own and waterJar.test.tsx's to judge)
     id: 'pickup',
     title: 'pick-up: adult woman, jar fill',
     sex: 'female',
@@ -199,9 +202,7 @@ const SUBJECTS: Subject[] = [
       const p = c.t < 0.2 ? null : Math.min(1, (c.t - 0.2) / balance.bankFillSeconds)
       c.work.tool = false
       c.pose = p === null ? REST_POSE : fillPose(p)
-      const squash = p === null ? 1 : fillSquat(p)
-      c.root.scale.set(1, squash, 1)
-      c.squat.current = squash
+      c.work.pickUp = p === null ? null : { kind: 'ground', phase: pickPhase(p, FILL_DOWN, FILL_UP) }
     },
   },
   {
@@ -775,10 +776,12 @@ describe('the runtime-pose exporter', () => {
         })
       }
     }
-    // the subjects are what they say: the pick-up squashes its group, the dig shows the shovel,
+    // the subjects are what they say: the pick-up sinks at the hips under an unsquashed group, the dig shows the shovel,
     // the walkers travel, the turn turns
     const by = (id: string) => out.find((s) => s.id === id)!
-    expect(Math.min(...by('pickup').frames.map((f) => f.root.s[1]))).toBeLessThan(0.95)
+    expect(by('pickup').frames.every((f) => f.root.s[1] === 1)).toBe(true)
+    const hipsY = by('pickup').frames.map((f) => f.world[asset.bones.indexOf('hips')][13])
+    expect(Math.min(...hipsY)).toBeLessThan(0.85 * Math.max(...hipsY))
     expect(by('dig').frames.some((f) => f.tool?.visible)).toBe(true)
     const yaw = (q: number[]) => 2 * Math.atan2(q[1], q[3])
     expect(yaw(by('turn').frames.at(-1)!.root.q)).toBeGreaterThan(1.5)
