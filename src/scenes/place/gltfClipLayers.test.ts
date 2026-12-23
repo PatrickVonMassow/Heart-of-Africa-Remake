@@ -969,6 +969,18 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       return (clip * hz) / 60
     })
 
+  /** `read` with a curve's inner foot striding as long as the outer one. */
+  const straightStride = <T,>(read: () => T): T => {
+    const curve = VILLAGER_POSE.curve as { insideStride: number }
+    const was = curve.insideStride
+    curve.insideStride = 0
+    try {
+      return read()
+    } finally {
+      curve.insideStride = was
+    }
+  }
+
   /** Whether a catch without the heel, `frames` frames and `seconds` after
    *  the foot's last contact let go, its heel `moved` per unit of leg since,
    *  is a toe caught again where it rose (no landing): its tip alone within
@@ -1636,10 +1648,14 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       // it passes the clip's range at landing walking into that corner without
       // any start (0.266 against 0.245, read without the heel strike's brake:
       // measured 25.11.2026); the run past the handoff adds nothing over that
-      let after = clip
+      // (the foot set down off the stand left the ground before the turn, at the
+      // straight stride: its landing is read against the corner walked at that
+      // stride, not the inner foot's shortened one; at +1.5 rad/s 0.218 drawn,
+      // 0.223 against 0.216: measured 23.12.2026)
+      let after = Math.max(clip, straightStride(() => clipKneeStep(turn)))
       if (turn === 2.8) {
         after = unbraked(() => {
-          let worst = clip
+          let worst = after
           for (let cut = 1; cut < 1.6; cut += 0.05) {
             const walk = settle({ cut: 3, turn: (t) => (t > cut ? turn : 0) })
             for (let k = 1; k < 170; k++) worst = Math.max(worst, kneeStep(walk, k))
