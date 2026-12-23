@@ -19,12 +19,12 @@ function useHeadScale(): number {
   return useContext(FigureLookContext) ? 1 : PRIMITIVE_HEAD_RADIUS / SKINNED_HEAD_HALF_W
 }
 
-/** The pith helmet: a high dome over the head and a wide sloping brim. The
- *  crown frame's origin is the top of the head. `children` ride the helmet
- *  (the traveller's wound strap). */
 /** Marks a head prop as worn, not carried: it asks for no carrying pose. */
 const HEADWEAR = { headwear: true }
 
+/** The pith helmet: a high dome over the head and a wide sloping brim. The
+ *  crown frame's origin is the top of the head. `children` ride the helmet
+ *  (the traveller's wound strap). */
 export function SunHelmet({ colour, children }: { colour: string; children?: ReactNode }) {
   const s = useHeadScale()
   return (
