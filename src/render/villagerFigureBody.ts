@@ -13,7 +13,7 @@
 // bones; the tests read it directly.
 
 import * as THREE from 'three/webgpu'
-import { VILLAGER_ASSET, VILLAGER_GLTF } from '../config/balance'
+import { VILLAGER_ASSET, VILLAGER_LINING, VILLAGER_GLTF } from '../config/balance'
 import type { AgeGroup, Sex } from '../systems/appearance'
 import { bodyProportions, mixHex, paint as paintSurface, PLAIN_SURFACE, SECOND_COLOUR_ATTRIBUTE, SURFACE_ATTRIBUTE, tidy, type BodyProportions } from './figureBody'
 import { fibreOf, INFANT_SKIN, surfaceOf } from './figureDress'
@@ -746,6 +746,8 @@ const FLAT_CLOTH = new Set<DressLayer['form']>(['loinFlap', 'apron', 'girdleTail
 const PELVIS_BONES = ['hips', 'spine', 'thigh.L', 'thigh.R']
 /** The trunk's bones: the projected lining never reaches a hand, arm or head. */
 const TRUNK_BONES = ['hips', 'spine', 'spine1', 'chest', 'thigh.L', 'thigh.R']
+/** The trunk over the pelvis: all a chest garment's hem margin may line. */
+const CHEST_BONES = ['spine', 'spine1', 'chest']
 
 /**
  * Per vertex of the body positions `pos` (from vertex 0): whether it lies
@@ -849,12 +851,17 @@ export function lineCoveredSkin(
   // what lies behind a garment's panels on the trunk, and for a flat cloth the
   // pelvis band, where no outer garment lines it
   const trunk = onBones(person, asset.bones, TRUNK_BONES)
+  const chest = onBones(person, asset.bones, CHEST_BONES)
   const minY = person.p.hipY - VILLAGER_ASSET.liningFlapBelowHips * person.p.stature
   const slack = VILLAGER_ASSET.liningProjectSlack * person.frame.scale
   lined.forEach(({ l, g }, j) => {
     const behind = behindCloth(pos, g, minY, slack, trunk)
+    // a hem ending under the bust stands off the body: the skin just below it is in its shade
+    const hem = l.wear === 'chest' && l.slot !== 'hip'
+      ? behindCloth(pos, g.clone().translate(0, -VILLAGER_LINING.chestHem * person.p.stature, 0), minY, slack, chest)
+      : null
     const band = FLAT_CLOTH.has(l.form) ? pelvisBand(person, asset.bones) : null
-    for (let i = 0; i < owner.length; i++) if ((behind[i] || band?.[i]) && owner[i] < j) owner[i] = j
+    for (let i = 0; i < owner.length; i++) if ((behind[i] || hem?.[i] || band?.[i]) && owner[i] < j) owner[i] = j
   })
   const col = body.getAttribute('color') as THREE.BufferAttribute
   const col2 = body.getAttribute(SECOND_COLOUR_ATTRIBUTE) as THREE.BufferAttribute

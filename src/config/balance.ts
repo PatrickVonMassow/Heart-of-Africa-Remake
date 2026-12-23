@@ -4738,6 +4738,13 @@ export interface ChaserBodyConfig {
   reachMax: number
 }
 
+/** The lining under a chest garment's hem (render/villagerFigureBody.ts
+ *  lineCoveredSkin): the front of the trunk this far (fraction of the stature)
+ *  below the cloth's own edge is lined too, as the hem stands well off the
+ *  body there. Kept out of VILLAGER_ASSET, which keys the pipeline's garment
+ *  fit. Calibratable. */
+export const VILLAGER_LINING = { chestHem: 0.012 }
+
 /**
  * The glTF villager's runtime pose on top of its clips (natural-villager-motion
  * steps 9–11). Calibratable, read off the runtime sheets.
