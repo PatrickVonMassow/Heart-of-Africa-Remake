@@ -782,6 +782,9 @@ describe('the runtime-pose exporter', () => {
     expect(by('pickup').frames.every((f) => f.root.s[1] === 1)).toBe(true)
     const hipsY = by('pickup').frames.map((f) => f.world[asset.bones.indexOf('hips')][13])
     expect(Math.min(...hipsY)).toBeLessThan(0.85 * Math.max(...hipsY))
+    // the free arm hangs from the folded trunk, never thrown up behind it
+    const heightOf = (f: (typeof out)[number]['frames'][number], bone: string) => f.world[asset.bones.indexOf(bone)][13]
+    for (const f of by('pickup').frames) expect(heightOf(f, 'hand.R')).toBeLessThan(heightOf(f, 'upperArm.R'))
     expect(by('dig').frames.some((f) => f.tool?.visible)).toBe(true)
     const yaw = (q: number[]) => 2 * Math.atan2(q[1], q[3])
     expect(yaw(by('turn').frames.at(-1)!.root.q)).toBeGreaterThan(1.5)

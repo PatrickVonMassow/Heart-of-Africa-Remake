@@ -725,6 +725,8 @@ export function SkinnedFigure({
           const v = arms.current[i]
           // a releasing arm is the clips' again while its solve fades out
           if (releasing.current[i] !== null && reachOfPose(i) === undefined) return i !== steadyArm
+          // the arm a pick-up leaves free is its clip's, whatever the pose hangs it at
+          if (clips.pick && work?.current?.pickUp && reachFor(i) === undefined) return i !== steadyArm
           return !contactArm[i] && i !== steadyArm && (!v || armAtRest({ pitch: v.rotation.x, yaw: v.rotation.y, roll: v.rotation.z }, REST_POSE_ARMS[i]))
         }) as [boolean, boolean]
         // The release ends at the steadying hand, or once the clips hold the
