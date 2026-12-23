@@ -39,7 +39,7 @@
     "g-loinFlap-waist"
    ],
    "hidden": 0,
-   "covered": 92,
+   "covered": 182,
    "drawnTriangles": 26130,
    "coveredIds": [
     1047,
@@ -49,15 +49,15 @@
     2527,
     3452,
     3998,
-    3999,
-    4007,
     4544,
+    4545,
+    4547,
     4573,
     4596,
-    5067,
-    5086,
-    5087,
-    5088
+    4597,
+    4598,
+    5041,
+    5042
    ]
   },
   {
@@ -65,37 +65,10 @@
     "g-girdleTails-waist"
    ],
    "hidden": 0,
-   "covered": 296,
+   "covered": 389,
    "drawnTriangles": 26130,
    "coveredIds": [
     1047,
-    1049,
-    1054,
-    1060,
-    2516,
-    2518,
-    2522,
-    2527,
-    3355,
-    3436,
-    3452,
-    3930,
-    3983,
-    3984,
-    3998,
-    3999
-   ]
-  },
-  {
-   "worn": [
-    "g-apron-waist"
-   ],
-   "hidden": 0,
-   "covered": 449,
-   "drawnTriangles": 26130,
-   "coveredIds": [
-    1047,
-    1048,
     1049,
     1054,
     1060,
@@ -103,22 +76,49 @@
     2516,
     2518,
     2522,
+    2527,
+    3355,
+    3435,
+    3436,
+    3452,
+    3453,
+    3460,
+    3462
+   ]
+  },
+  {
+   "worn": [
+    "g-apron-waist"
+   ],
+   "hidden": 0,
+   "covered": 439,
+   "drawnTriangles": 26130,
+   "coveredIds": [
+    1047,
+    1049,
+    1054,
+    1060,
+    1061,
+    2516,
+    2518,
     2529,
     3355,
     3435,
     3436,
     3437,
     3438,
-    3452
+    3452,
+    3453,
+    3464
    ]
   },
   {
    "worn": [
     "g-skirtShort-waist"
    ],
-   "hidden": 773,
-   "covered": 2276,
-   "drawnTriangles": 24778,
+   "hidden": 774,
+   "covered": 2275,
+   "drawnTriangles": 24775,
    "coveredIds": [
     1047,
     1048,
@@ -220,11 +220,10 @@
    "worn": [
     "g-breastCloth-chest"
    ],
-   "hidden": 782,
-   "covered": 2734,
-   "drawnTriangles": 24775,
+   "hidden": 726,
+   "covered": 2572,
+   "drawnTriangles": 24896,
    "coveredIds": [
-    545,
     546,
     561,
     586,
@@ -239,7 +238,8 @@
     626,
     627,
     628,
-    629
+    629,
+    630
    ]
   },
   {
@@ -298,9 +298,9 @@
    "worn": [
     "g-toga-leftShoulder"
    ],
-   "hidden": 3624,
-   "covered": 5214,
-   "drawnTriangles": 19130,
+   "hidden": 3600,
+   "covered": 5206,
+   "drawnTriangles": 19148,
    "coveredIds": [
     533,
     534,
@@ -312,22 +312,23 @@
     570,
     571,
     574,
-    576,
     577,
     578,
     579,
     587,
-    589
+    589,
+    632
    ]
   },
   {
    "worn": [
     "g-toga-rightShoulder"
    ],
-   "hidden": 3460,
+   "hidden": 3579,
    "covered": 5175,
-   "drawnTriangles": 19426,
+   "drawnTriangles": 19230,
    "coveredIds": [
+    383,
     509,
     510,
     511,
@@ -342,25 +343,21 @@
     520,
     521,
     522,
-    523,
-    524
+    523
    ]
   },
   {
    "worn": [
     "g-cloak-bothShoulders"
    ],
-   "hidden": 6005,
-   "covered": 8201,
-   "drawnTriangles": 14546,
+   "hidden": 5869,
+   "covered": 8198,
+   "drawnTriangles": 14805,
    "coveredIds": [
-    316,
     318,
     319,
-    321,
     335,
     336,
-    382,
     383,
     508,
     509,
@@ -369,24 +366,24 @@
     512,
     513,
     514,
-    515
+    515,
+    516,
+    517,
+    518
    ]
   },
   {
    "worn": [
     "g-cloak-chest"
    ],
-   "hidden": 6349,
-   "covered": 8176,
-   "drawnTriangles": 13837,
+   "hidden": 6283,
+   "covered": 8158,
+   "drawnTriangles": 13953,
    "coveredIds": [
-    316,
     318,
     319,
-    321,
     335,
     336,
-    382,
     383,
     508,
     509,
@@ -395,16 +392,19 @@
     512,
     513,
     514,
-    515
+    515,
+    516,
+    517,
+    518
    ]
   },
   {
    "worn": [
     "g-cape-chest"
    ],
-   "hidden": 2569,
-   "covered": 5226,
-   "drawnTriangles": 21429,
+   "hidden": 2506,
+   "covered": 5158,
+   "drawnTriangles": 21551,
    "coveredIds": [
     318,
     319,
@@ -428,9 +428,9 @@
    "worn": [
     "g-cape-leftShoulder"
    ],
-   "hidden": 1218,
-   "covered": 3878,
-   "drawnTriangles": 23949,
+   "hidden": 1203,
+   "covered": 3869,
+   "drawnTriangles": 23975,
    "coveredIds": [
     335,
     522,
@@ -454,9 +454,9 @@
    "worn": [
     "g-cape-rightShoulder"
    ],
-   "hidden": 1273,
-   "covered": 3898,
-   "drawnTriangles": 23796,
+   "hidden": 1246,
+   "covered": 3866,
+   "drawnTriangles": 23849,
    "coveredIds": [
     335,
     383,
@@ -489,17 +489,17 @@
    "worn": [
     "g-hood-overHead"
    ],
-   "hidden": 2266,
-   "covered": 5182,
-   "drawnTriangles": 21970,
+   "hidden": 2280,
+   "covered": 5253,
+   "drawnTriangles": 21906,
    "coveredIds": [
-    4,
+    2,
     5,
     7,
     8,
-    10,
     11,
     12,
+    14,
     16,
     17,
     18,
@@ -558,14 +558,13 @@
     "g-headband-aroundHead"
    ],
    "hidden": 0,
-   "covered": 99,
+   "covered": 98,
    "drawnTriangles": 26130,
    "coveredIds": [
     63,
     75,
     76,
     77,
-    79,
     80,
     81,
     82,
@@ -576,16 +575,17 @@
     87,
     88,
     391,
-    392
+    392,
+    393
    ]
   },
   {
    "worn": [
     "g-veil-face"
    ],
-   "hidden": 132,
-   "covered": 1765,
-   "drawnTriangles": 26032,
+   "hidden": 117,
+   "covered": 1749,
+   "drawnTriangles": 26058,
    "coveredIds": [
     0,
     1,
@@ -645,9 +645,9 @@
    "worn": [
     "g-coat-chest"
    ],
-   "hidden": 6755,
-   "covered": 8017,
-   "drawnTriangles": 13180,
+   "hidden": 5019,
+   "covered": 8067,
+   "drawnTriangles": 16761,
    "coveredIds": [
     318,
     335,
@@ -671,9 +671,9 @@
    "worn": [
     "g-gown-chest"
    ],
-   "hidden": 6833,
-   "covered": 8108,
-   "drawnTriangles": 12961,
+   "hidden": 6817,
+   "covered": 8039,
+   "drawnTriangles": 12989,
    "coveredIds": [
     318,
     335,
@@ -698,16 +698,12 @@
     "g-tarboosh-crown"
    ],
    "hidden": 0,
-   "covered": 131,
+   "covered": 121,
    "drawnTriangles": 26130,
    "coveredIds": [
     63,
     75,
     76,
-    77,
-    79,
-    80,
-    81,
     82,
     83,
     84,
@@ -715,8 +711,12 @@
     86,
     87,
     88,
-    278,
-    348
+    348,
+    349,
+    350,
+    351,
+    387,
+    388
    ]
   },
   {
@@ -752,14 +752,13 @@
     "g-headband-aroundHead"
    ],
    "hidden": 3564,
-   "covered": 4619,
+   "covered": 4618,
    "drawnTriangles": 19135,
    "coveredIds": [
     63,
     75,
     76,
     77,
-    79,
     80,
     81,
     82,
@@ -770,7 +769,8 @@
     87,
     88,
     391,
-    392
+    392,
+    393
    ]
   },
   {
@@ -778,17 +778,14 @@
     "g-shirt-chest",
     "g-cloak-chest"
    ],
-   "hidden": 7090,
-   "covered": 8314,
-   "drawnTriangles": 12239,
+   "hidden": 7040,
+   "covered": 8247,
+   "drawnTriangles": 12326,
    "coveredIds": [
-    316,
     318,
     319,
-    321,
     335,
     336,
-    382,
     383,
     508,
     509,
@@ -797,7 +794,10 @@
     512,
     513,
     514,
-    515
+    515,
+    516,
+    517,
+    518
    ]
   },
   {
@@ -806,9 +806,9 @@
     "g-cape-chest",
     "g-limbRings-limbs"
    ],
-   "hidden": 3345,
-   "covered": 7383,
-   "drawnTriangles": 20039,
+   "hidden": 3282,
+   "covered": 7315,
+   "drawnTriangles": 20161,
    "coveredIds": [
     318,
     319,
