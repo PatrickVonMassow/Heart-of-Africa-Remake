@@ -685,11 +685,11 @@ const FILL_REACH_ELEVATION = -1.28
 export const FILL_CARRY_SIDE: ArmSide = 'left'
 
 /** Where in the fill the dip is all the way down, and where he comes up again. */
-export const FILL_DOWN = 0.2
+export const FILL_DOWN = 0.24
 export const FILL_UP = 0.76
 
 /**
- * The dip's envelope: down over the first fifth, HELD through the middle, up
+ * The dip's envelope: down over the first quarter, HELD through the middle, up
  * over the last quarter. The hold is what makes the fill an act rather than a
  * dab — the readable moment the jar is filling — and it is the only part of the
  * motion a screenshot can be expected to catch.

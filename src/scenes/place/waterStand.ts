@@ -23,11 +23,11 @@ type Vec3 = [number, number, number]
 
 /** Height of the plank's top the jars stand on (m). */
 export const STAND_PLANK_TOP = 0.385
-/** Spacing of the full jars in their row across the plank (m). */
-const ROW_SPREAD = 0.28
-/** The full jars stand in the plank's BACK half, so the empty jar has the
- *  front edge, the side the carrier works from (local +Z, toward the water). */
-const ROW_Z = [-0.17, -0.25] as const
+/** Width of the plank along its front (m): three jars side by side. */
+export const STAND_PLANK_WIDTH = 0.98
+/** The full jars' places (plank frame, m): along the front, either side of the
+ *  empty one; the plank's back half lies out of the carrier's arm. */
+const FULL_JAR_PLACES = [[-0.32, 0.3], [0.32, 0.3]] as const
 /** The empty jar waiting at the plank's front edge. */
 export const SPARE_JAR_LOCAL: Vec3 = [0, STAND_PLANK_TOP + JAR_HEIGHT / 2, 0.3]
 
@@ -47,8 +47,9 @@ export function standToWorld(stand: StandPoint, yaw: number, local: readonly num
 }
 
 /** Where full jar `i` of the row stands, in the stand's frame (its centre). */
-export function standJarLocal(i: number, capacity = balance.waterStandCapacity): Vec3 {
-  return [(i - (capacity - 1) / 2) * ROW_SPREAD, STAND_PLANK_TOP + JAR_HEIGHT / 2, ROW_Z[i % 2]]
+export function standJarLocal(i: number): Vec3 {
+  const [x, z] = FULL_JAR_PLACES[i % FULL_JAR_PLACES.length]
+  return [x, STAND_PLANK_TOP + JAR_HEIGHT / 2, z]
 }
 
 /** The water in the newest jar standing on the stand: the mouth of the last
@@ -90,9 +91,8 @@ export const TAKE_RETURN = 0.58
 
 /** Where in the set-down the jar stands at the plank's front edge … */
 export const PLACE_DOWN = 0.45
-/** … where the pushing hand starts to let it go … */
-const PLACE_LET_GO = 0.6
-/** … and where it stands in its place in the row, released: the stand's now. */
+/** … and where it stands in its place beside the empty one, released: only now
+ *  does the hand come away, so the jar never slides on by itself. */
 export const PLACE_RELEASE = 0.72
 
 function smoothstep(x: number): number {
@@ -110,7 +110,7 @@ export function takeEnvelope(progress: number): number {
 
 /** How far the hand is given to the jar he sets down (1 until the push ends). */
 export function placeEnvelope(progress: number): number {
-  return 1 - smoothstep((progress - PLACE_LET_GO) / (1 - PLACE_LET_GO))
+  return 1 - smoothstep((progress - PLACE_RELEASE) / (1 - PLACE_RELEASE))
 }
 
 /**

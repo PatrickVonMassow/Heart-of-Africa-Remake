@@ -105,7 +105,7 @@ interface Trace {
 }
 
 /** `stopAt`: the errand is dropped at this second, whatever the act. */
-async function round(body: 'gltf' | 'primitive', stopAt = Infinity): Promise<Trace> {
+async function round(body: 'gltf' | 'primitive', stopAt = Infinity, slot = 0): Promise<Trace> {
   const gltf = body === 'gltf'
   const look: FigureLook | null = gltf ? { peopleId: 'bambara', drivers: { coldness: 0, harmattan: 0, karif: 0 }, year: 1890, palette: PALETTE, radial: 16, villager: asset } : null
   const stand = new THREE.Group()
@@ -149,7 +149,7 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity): Promise<Tra
       lift.carry = carry
       share.current = jarLiftShare(lift.seconds)
       const held = carry !== 'none'
-      place = stepWaterJar({ jar, home, hollow: null, water: null }, state, held ? { villager: 0, handMount: mounts.hand, headMount: mounts.head, carry, filling, placing, slot: 0 } : null, dt)
+      place = stepWaterJar({ jar, home, hollow: null, water: null }, state, held ? { villager: 0, handMount: mounts.hand, headMount: mounts.head, carry, filling, placing, slot } : null, dt)
       if (mounts.head) mounts.head.visible = place === 'crown'
       const w = work.current
       w.pickUp = null
@@ -163,7 +163,7 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity): Promise<Tra
         shown = takePose(taking, aim(grip), grip)
         w.pickUp = { kind: 'table', phase: pickPhase(taking, TAKE_REACHED, TAKE_RETURN) }
       } else if (placing !== null) {
-        const q = place === 'down' ? setDownPoint(jar, state, me, placing) : jarRimPoint(standToWorld(at, home.rotation.y, standJarLocal(0)), me)
+        const q = place === 'down' ? setDownPoint(jar, state, me, placing) : jarRimPoint(standToWorld(at, home.rotation.y, standJarLocal(slot)), me)
         shown = placePose(placing, aim(q), q)
         w.pickUp = { kind: 'table', phase: pickPhase(placing, PLACE_DOWN, PLACE_RELEASE) }
       } else if (filling !== null) {
@@ -271,8 +271,8 @@ describe.each(['gltf', 'primitive'] as const)('one jar round the errand (%s)', (
 })
 
 describe('the glTF body picks up by its joints', () => {
-  it('has the hand on the jar at the grasp, in the dip and through the set-down', async () => {
-    const r = await round('gltf')
+  it.each([0, 1])('has the hand on the jar at the grasp, in the dip and through the set-down (place %i)', async (slot) => {
+    const r = await round('gltf', Infinity, slot)
     let worst = { by: 0, at: '' }
     r.goal.forEach((g, f) => {
       if (!g || (r.act[f] === 'place' && r.p[f] < 0.02)) return

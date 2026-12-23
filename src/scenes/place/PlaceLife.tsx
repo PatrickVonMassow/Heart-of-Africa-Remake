@@ -95,7 +95,7 @@ import { JAR_HEIGHT, fillHandReach, fillRings, wadeRing } from './fillJar'
 import { LIFT_SETTLE, jarLiftShare, placeLiftedJar, stepJarLift, type JarRest } from './jarLift'
 import {
   PLACE_DOWN, PLACE_RELEASE, SPARE_JAR_LOCAL, TAKE_REACHED, TAKE_RETURN,
-  aimFromShoulder, fromFigureFrame, placePose, standJarLocal, toFigureFrame, standToWorld, standYaw, takePose,
+  aimFromShoulder, fromFigureFrame, placePose, standJarLocal, STAND_PLANK_WIDTH, toFigureFrame, standToWorld, standYaw, takePose,
 } from './waterStand'
 import { jarGripPoint, jarRimPoint, newJarHandOver, setDownPoint, stepWaterJar } from './waterJar'
 import { pickPhase } from '../../render/pickUp'
@@ -4597,13 +4597,13 @@ function WaterStand({
         </mesh>
       ))}
       <mesh position={[0, 0.35, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.92, 0.07, 0.92]} />
+        <boxGeometry args={[STAND_PLANK_WIDTH, 0.07, 0.92]} />
         <meshStandardMaterial color="#6b5433" roughness={0.92} />
       </mesh>
       {Array.from({ length: balance.waterStandCapacity }, (_, i) => (
-        // Set down in a row across the plank's back half, so three read as
-        // three. All of them are mounted once and the frame loop shows as many
-        // as stand there.
+        // Set down along the plank's front, either side of the empty one. All
+        // of them are mounted once and the frame loop shows as many as stand
+        // there.
         <group
           key={i}
           ref={(el) => {

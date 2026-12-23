@@ -1966,7 +1966,7 @@ export const balance: BalanceConfig = {
   // rather than wading. Solved on the profile, it lands the carrier a few
   // centimetres past the drawn waterline.
   bankFillDepth: 0.12,
-  // Calibratable: 0.6 s down, 1.7 s under the surface, 0.7 s up. A grown man
+  // Calibratable: 0.7 s down, 1.6 s under the surface, 0.7 s up. A grown man
   // squats to the water and stands up again at that pace (at 1.4 s for the
   // whole act he dropped in 0.28 s), and the errand's own timing backstops
   // are untouched.
@@ -1988,9 +1988,10 @@ export const balance: BalanceConfig = {
   // begins 5-29 m past the drawn waterline along the visible bank; 40 m covers
   // that gap with room, and a map river further off is left alone.
   backdropRiverFillReach: 40,
-  // Calibratable: three standing jars. The fourth delivery replaces the oldest,
+  // Calibratable: two standing jars, as many as the carrier's arm reaches beside
+  // the empty one (waterStand.ts). The third delivery replaces the oldest,
   // which is what lets the stand need no consumer.
-  waterStandCapacity: 3,
+  waterStandCapacity: 2,
   // Calibratable: stop within 0.3 m of the assigned spot. The generic 1.1 m
   // tolerance let a waiting carrier occupy the sender's approach lane.
   waterStandArrivalRadius: 0.3,
