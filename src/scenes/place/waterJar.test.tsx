@@ -26,7 +26,7 @@ import { FigureLookContext, HEAD_CARRY_POSE, type FigureLook, type FigureWork } 
 import { handJarTo, jarGripPoint, jarRimPoint, newJarHandOver, setDownPoint, stepWaterJar, type JarPlace } from './waterJar'
 import {
   aimFromShoulder, PLACE_DOWN, PLACE_RELEASE, placePose, SPARE_JAR_LOCAL, standJarLocal, standToWorld, TAKE_GRAB, TAKE_REACHED, TAKE_RETURN,
-  takePose, toFigureFrame,
+  takePose, takeRise, toFigureFrame,
 } from './waterStand'
 
 extend(THREE as unknown as Parameters<typeof extend>[0])
@@ -158,7 +158,7 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity, slot = 0): P
       let shown: FigurePose = carry === 'fullJar' ? HEAD_CARRY_POSE.current : REST_POSE
       if (taking !== null) {
         const grip = jarGripPoint(spare, me.yaw)
-        shown = takePose(taking, aim(grip), grip)
+        shown = takePose(taking, aim(grip), [grip[0], grip[1] + takeRise(taking), grip[2]])
         w.pickUp = { kind: 'table', phase: pickPhase(taking, TAKE_REACHED, TAKE_RETURN) }
       } else if (placing !== null) {
         const q = place === 'down' ? setDownPoint(jar, state, me, placing) : jarRimPoint(standToWorld(at, home.rotation.y, standJarLocal(slot)), me)
@@ -286,6 +286,15 @@ describe('the glTF body picks up by its joints', () => {
     expect(worst.by, worst.at).toBeLessThan(0.02)
   }, 60_000)
 
+  it('raises the jar clear of the plank before drawing it in', async () => {
+    const r = await round('gltf')
+    const from = r.jar[0]
+    const take = r.jar.filter((_, f) => r.act[f] === 'take' && r.place[f] === 'hand')
+    expect(Math.max(...take.map((j) => j.y - from.y))).toBeGreaterThan(0.1)
+    // never into the plank while its base is still over where it stood
+    const over = take.filter((j) => Math.hypot(j.x - from.x, j.z - from.z) < 0.13)
+    expect(Math.min(...over.map((j) => j.y - from.y))).toBeGreaterThan(-0.005)
+  }, 30000)
   it('keeps every limb segment its length and the feet where they stand', async () => {
     const r = await round('gltf')
     const from = r.act.indexOf('take')

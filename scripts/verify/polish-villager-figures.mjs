@@ -616,18 +616,21 @@ if (section('water-stand-table')) {
         if (kind === 'man') while (o && o.name !== 'inhabitant') o = o.parent
         if (o) o.visible = on
       }, [kind, at.who, on])
+      const crops = {}
       const share = async (kind) => {
         const rect = await rectOf(kind)
         if (!rect) return 0
-        const raw = async () => {
-          const { data, info } = await sharp(await capturePixels(page, `${kind} ${moment}`, { clip: rect })).raw().toBuffer({ resolveWithObject: true })
+        const raw = async (state) => {
+          const png = await capturePixels(page, `${kind} ${moment}`, { clip: rect })
+          crops[`${kind}-${state}`] = png
+          const { data, info } = await sharp(png).raw().toBuffer({ resolveWithObject: true })
           return { data, channels: info.channels }
         }
         await nextFrames(3)
-        const shown = await raw()
+        const shown = await raw('shown')
         await showOf(kind, false)
         await nextFrames(3)
-        const hidden = await raw()
+        const hidden = await raw('hidden')
         await showOf(kind, true)
         await nextFrames(2)
         return countChangedPixels(shown.data, hidden.data, shown.channels) / (rect.width * rect.height)
@@ -660,6 +663,8 @@ if (section('water-stand-table')) {
       }
       check(`water stand table: the ${moment} is photographed with him${moment === 'report' ? '' : ' and the jar'} in plain view`,
         !!seen, seen ? `lens ${seen.dist} m off, side ${seen.side}: ${(seen.man * 100).toFixed(0)} % of his box and ${(seen.jar * 100).toFixed(0)} % of the jar's are his own pixels` : `no lens sees him unobstructed (${tries.join('; ')})`)
+      // the last compared crops, so a red names what hid him without a second run
+      if (!seen) for (const [name, png] of Object.entries(crops)) await sharp(png).toFile(`local/water-stand-${moment}-${VERIFY_GL}-${name}.png`)
       if (seen) await frame(shotName(`1405-water-carrier-${moment}`), { local: subject, label })
       await page.evaluate(() => window.__placeFreezeLife(false))
     }

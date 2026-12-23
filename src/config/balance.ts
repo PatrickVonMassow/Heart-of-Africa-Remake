@@ -116,6 +116,8 @@ interface BalanceConfig {
   /** Seconds the carrier takes to reach for the empty jar on the stand, lift
    *  it into his hand and straighten up again. */
   waterJarTakeSeconds: number
+  /** How far the hand raises the empty jar off the plank before drawing it in (m). */
+  waterJarRise: number
   /** Seconds the carrier takes to lift the filled jar from his hand at the
    *  hip onto his head, the steadying hand rising with it (never a pop
    *  between the two carry poses). */
@@ -2003,6 +2005,8 @@ export const balance: BalanceConfig = {
   waterStandTableArrivalRadius: 0.1,
   // Calibratable: long enough to read as reaching, lifting and straightening.
   waterJarTakeSeconds: 1.6,
+  // Estimated, calibratable: clear of the plank and the jars beside it.
+  waterJarRise: 0.18,
   // Calibratable: a lift from the hip to the head reads as one deliberate
   // movement at about a second; 0.35 s (the clips' arm hand-over) read as a pop.
   waterJarLiftSeconds: 1.1,

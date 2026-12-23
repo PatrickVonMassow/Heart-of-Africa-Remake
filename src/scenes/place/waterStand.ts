@@ -108,6 +108,14 @@ export function takeEnvelope(progress: number): number {
   return 1
 }
 
+/** How far the hand has raised the jar (m) at this take progress: up off the
+ *  plank from the grasp on, while the arm only begins to draw it in. */
+export function takeRise(progress: number): number {
+  return balance.waterJarRise * smoothstep((progress - TAKE_GRAB) / TAKE_RISE)
+}
+/** The share of the take the rise lasts. */
+const TAKE_RISE = 0.15
+
 /** How far the hand is given to the jar he sets down (1 until the push ends). */
 export function placeEnvelope(progress: number): number {
   return 1 - smoothstep((progress - PLACE_RELEASE) / (1 - PLACE_RELEASE))
