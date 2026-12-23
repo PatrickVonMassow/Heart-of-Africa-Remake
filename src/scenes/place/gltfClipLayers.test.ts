@@ -477,7 +477,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
   /** Per frame: the legs' share of the gait, each foot's world points, the
    *  shins' turns, and the start's state per foot (`ClipLayers.startState`,
    *  -1 when no start runs) with whether the walk clip swings that foot. */
-  type Sole = { x: number; z: number; steps: number; yaw: number; pelvis: number; toes: number[]; air: number; roll: number; curve: number; w: number; feet: THREE.Vector3[][]; knee: THREE.Quaternion[]; start: number[]; stance: boolean[]; swing: boolean[]; step: number; hold: number; resumed: boolean; brake: (number | null)[]; held: boolean[]; heel: boolean[]; ball: boolean[]; tip: boolean[]; starting: boolean; legs: number; anchor: number; travel: number[] }
+  type Sole = { x: number; z: number; steps: number; yaw: number; pelvis: number; toes: number[]; air: number; roll: number; curve: number; w: number; feet: THREE.Vector3[][]; knee: THREE.Quaternion[]; start: number[]; stance: boolean[]; swing: boolean[]; step: number; hold: number; resumed: boolean; brake: (number | null)[]; held: boolean[]; heel: boolean[]; ball: boolean[]; tip: boolean[]; starting: boolean; legs: number; anchor: number; travel: THREE.Vector3[] }
   /** The world points of each foot (ankle, heel, ball, toe tip), rigid on the foot bone. */
   function soleOf(bones: Record<string, THREE.Bone>) {
     const f = person.frame
@@ -599,7 +599,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         const [land, lift] = gaitStance(i)
         return lift - land > 1e-6 && ((((c.gait.phase - land) % 1) + 1) % 1) >= lift - land
       })
-      frames.push({ x, z, steps: c.turn.steps, yaw, pelvis, toes, air: c.turn.swing?.foot ?? -1, roll, curve: c.curve, w: c.legs * (1 - kneel), feet: sole(), knee: (['L', 'R'] as const).map((s) => bones[`shin.${s}`].quaternion.clone()), start: c.starting ? [...c.startState] : [-1, -1], stance: [...c.startStance], swing, step, hold: c.stop, resumed: c.resumed, brake: c.gait.brake.map((b) => b?.share ?? null), held: c.gait.held.map((h) => !!(h.heel || h.ball || h.tip)), heel: c.gait.held.map((h) => !!h.heel), ball: c.gait.held.map((h) => !!h.ball), tip: c.gait.held.map((h) => !!h.tip), starting: c.starting, legs: c.legs, anchor: c.anchor, travel: c.lastMove.map((m) => m.length()) })
+      frames.push({ x, z, steps: c.turn.steps, yaw, pelvis, toes, air: c.turn.swing?.foot ?? -1, roll, curve: c.curve, w: c.legs * (1 - kneel), feet: sole(), knee: (['L', 'R'] as const).map((s) => bones[`shin.${s}`].quaternion.clone()), start: c.starting ? [...c.startState] : [-1, -1], stance: [...c.startStance], swing, step, hold: c.stop, resumed: c.resumed, brake: c.gait.brake.map((b) => b?.share ?? null), held: c.gait.held.map((h) => !!(h.heel || h.ball || h.tip)), heel: c.gait.held.map((h) => !!h.heel), ball: c.gait.held.map((h) => !!h.ball), tip: c.gait.held.map((h) => !!h.tip), starting: c.starting, legs: c.legs, anchor: c.anchor, travel: c.lastMove.map((m) => m.clone()) })
     }
     return frames
   }
@@ -810,9 +810,9 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       const [a, b] = [once, twice].map((run) => [0, 1].map((i) => run[k].feet[i][0].clone().sub(run[k - 1].feet[i][0])))
       for (const i of [0, 1]) expect(a[i].distanceTo(b[i]), `cut short at ${at.toFixed(2)} s: foot ${i}`).toBeLessThan(0.005)
       // the travel handed on is the one drawn: from the frame before to this frame's last pose
-      const way = [0, 1].map((i) => twice[k - 1].feet[i][0].distanceTo(twice[k - 2].feet[i][0]))
-      expect(Math.max(...way), `cut short at ${at.toFixed(2)} s: a foot on its way`).toBeGreaterThan(0.001)
-      for (const i of [0, 1]) expect(twice[k - 1].travel[i], `cut short at ${at.toFixed(2)} s: foot ${i}'s travel`).toBeCloseTo(way[i], 6)
+      const way = [0, 1].map((i) => twice[k - 1].feet[i][0].clone().sub(twice[k - 2].feet[i][0]))
+      expect(Math.max(...way.map((m) => m.length())), `cut short at ${at.toFixed(2)} s: a foot on its way`).toBeGreaterThan(0.001)
+      for (const i of [0, 1]) expect(twice[k - 1].travel[i].distanceTo(way[i]), `cut short at ${at.toFixed(2)} s: foot ${i}'s travel`).toBeLessThan(1e-6)
     }
     expect(cut).toBeGreaterThan(3)
     let held = 0
@@ -837,10 +837,17 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         const what = `placed at ${at.toFixed(2)} s, posed ${twice ? 'twice' : 'once'}`
         if (!frames[k].starting) continue
         placed++
-        for (const i of [0, 1]) expect(frames[k].travel[i], `${what}: foot ${i}`).toBe(0)
+        for (const i of [0, 1]) expect(frames[k].travel[i].length(), `${what}: foot ${i}`).toBe(0)
       }
     }
     expect(placed).toBeGreaterThan(7)
+    // set down while it stands, it starts from there: the way there is not in its first step
+    for (const twice of [false, true]) {
+      const frames = settle({ cut: 0.5, start: true, tail: 1, place: { at: 0.3, by: 1.2, x: 3 }, twice })
+      const k = frames.findIndex((f) => f.starting)
+      expect(k).toBeGreaterThan(frameAt(0.3))
+      for (const i of [0, 1]) expect(frames[k].travel[i].length(), `set down standing: foot ${i}`).toBeLessThan(0.05)
+    }
   })
 
   it('a second retarget of a frame keeps a landed foot in the air through its last re-step', () => {
