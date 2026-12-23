@@ -773,7 +773,11 @@ describe('the runtime-pose exporter', () => {
       expect(face(f.world[bone('head')]).y).toBeLessThan(-Math.sin(0.2))
     }
     // its weight over the left leg, the right knee softened
-    const knee = (f: (typeof settled)[number], side: 'L' | 'R') => 2 * Math.acos(Math.min(1, Math.abs(f.bones[bone(`shin.${side}`)].q[3])))
+    const knee = (f: (typeof settled)[number], side: 'L' | 'R') => {
+      // the bend between the drawn thigh and shin
+      const [h, k, a] = ['thigh', 'shin', 'foot'].map((n) => at(f.world[bone(`${n}.${side}`)]))
+      return k.clone().sub(h).angleTo(a.sub(k))
+    }
     expect(knee(settled[0], 'R')).toBeGreaterThan(knee(settled[0], 'L') + 0.2)
     const before = by('caught').frames.find((f) => f.t < 0.4)!
     expect(face(before.world[bone('head')]).y).toBeGreaterThan(-Math.sin(0.15))

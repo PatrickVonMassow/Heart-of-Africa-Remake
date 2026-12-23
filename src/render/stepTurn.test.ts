@@ -162,6 +162,25 @@ describe('the step turn', () => {
     s.feet.forEach((f) => expect(Math.abs(wrapTurn(yaw - f.yaw))).toBeLessThanOrEqual(CFG.settle))
   })
 
+  it('a goal carried past 180° off the lift-off in mid-step leaves the foot its way round', () => {
+    for (const way of [1, -1]) {
+      const s = newStepTurn()
+      plantFeet(s, [{ ...STAND[0], yaw: 0 }, { ...STAND[1], yaw: 0 }])
+      let yaw = way * 2.9
+      let crossed = false
+      for (let k = 0; k < 14; k++) {
+        if (k > 2) yaw += way * 0.12
+        trackTurn(s, yaw, 1 / 120, CFG)
+        const was = s.swing && { foot: s.swing.foot, yaw: s.feet[s.swing.foot].yaw }
+        stepFeet(s, { x: 0, z: 0, yaw, unit: 1 }, STAND, BALL, 1 / 120, CFG)
+        if (!was || s.swing?.foot !== was.foot) continue
+        if (Math.abs(s.swing.goal - s.swing.from.yaw) > Math.PI) crossed = true
+        expect(way * (s.feet[was.foot].yaw - was.yaw), `frame ${k}`).toBeGreaterThanOrEqual(-1e-9)
+      }
+      expect(crossed).toBe(true)
+    }
+  })
+
   it('the foot is off the ground through the step, its toes hanging as it leaves and level as it lands', () => {
     expect(stepShape(0)).toEqual({ lift: 0, toes: 0 })
     expect(stepShape(0.5).lift).toBeCloseTo(1, 9)

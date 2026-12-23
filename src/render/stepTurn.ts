@@ -157,7 +157,7 @@ export function stepFeet(s: StepTurn, body: TurnBody, stand: readonly [Spot, Spo
       const inner = by[0] + by[1] >= 0 ? 0 : 1
       const behind = Math.abs(by[0]) - Math.abs(by[1])
       const foot = (due[0] !== due[1] ? (due[0] ? 0 : 1) : Math.abs(behind) < 1e-3 ? inner : behind > 0 ? 0 : 1) as 0 | 1
-      s.swing = { foot, u: 0, from: { ...s.feet[foot] }, goal, cover: 0 }
+      s.swing = { foot, u: 0, from: { ...s.feet[foot] }, goal: s.feet[foot].yaw + by[foot], cover: 0 }
     }
     const w = s.swing
     const step = Math.min(left, ((fresh ? 0.5 : 1) - w.u) * seconds)
@@ -168,7 +168,8 @@ export function stepFeet(s: StepTurn, body: TurnBody, stand: readonly [Spot, Spo
     // about to land keeps its spot (the next step makes up what is left)
     const by = wrapTurn(body.yaw + rate * Math.max(0, rest - left) + lead - w.goal)
     if (w.u < 1 - 2 * cfg.setDown) w.goal += by * (1 - Math.exp(-step / Math.max(1e-6, cfg.rateSmoothing)))
-    const turn = Math.max(-cfg.footMax, Math.min(cfg.footMax, wrapTurn(w.goal - w.from.yaw)))
+    // (the goal runs on unwrapped: past 180° off the lift-off the foot keeps its way round)
+    const turn = Math.max(-cfg.footMax, Math.min(cfg.footMax, w.goal - w.from.yaw))
     const yaw = w.from.yaw + turn
     const at = spotAt(body, yaw, stand[w.foot])
     const p = stepPath(w.u, cfg)

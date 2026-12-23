@@ -357,8 +357,8 @@ as the primitive's slump (its 0.20 roll is infeasible there; the `// OPEN`
 is closed). The softened knee (point 1688): `FigurePose.stance` moves the
 pelvis over the left foot (`weightShift`) and tilts it down to the right
 (`pelvisTilt`); `shiftWeight` solves both legs back onto the ankles they stood
-on after every other layer, so the feet cannot drift at any weight of the
-blend, and turns the spine back upright.
+on, the feet at the turn they had, so ankle, heel and ball all hold at any
+weight of the blend, and turns the spine back upright.
 
 **Step 17 (U17) — Pick-up and the jar fill.** Retarget `PickUp_Table` (table height) and
 `Farm_Harvest` (ground), cut down/hold/up; a `pickUp` work layer beside the dig (eased

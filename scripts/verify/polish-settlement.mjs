@@ -2416,8 +2416,8 @@ if (section('inhabitants-glance')) {
               const feet = [null, null]
               window.__placeTalkerFigures()[w].traverse((o) => {
                 if (o.userData.stepTurn) turn = o.userData.stepTurn
-                if (o.isBone && o.name === 'foot.L') feet[0] = o
-                if (o.isBone && o.name === 'foot.R') feet[1] = o
+                if (o.isBone && o.name === 'bone-foot.L') feet[0] = o
+                if (o.isBone && o.name === 'bone-foot.R') feet[1] = o
               })
               if (!turn || !feet[0] || !feet[1]) return
               seen.ticks++

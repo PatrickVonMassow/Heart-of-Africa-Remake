@@ -716,14 +716,17 @@ export function SkinnedFigure({
         // its hand swung in from the clips' arm while the word was falling.
         for (const i of [0, 1] as const) if (arrives[i]) clips.arms[i] = 0
         applyClipLayers(gltf.asset, gltf.person, gb, clips, m, free)
-        const unshiftedX = gb.hips.position.x
         const unshiftedSpine = gb.spine.quaternion.clone()
         shiftWeight(gb, extras?.stance, dims.thigh + dims.shin)
         // the legs posed anew lose the weight shift: taken off whole, then put on again
         reshift = () => {
-          gb.hips.position.x = unshiftedX
           gb.spine.quaternion.copy(unshiftedSpine)
+          // the clip layers solve the feet onto their plants again; what
+          // else they write stays as it was posed
+          const kept = Object.entries(gb).filter(([n]) => !/^(hips|thigh|shin|foot|toe)/.test(n)).map(([, bone]) => [bone, bone.quaternion.clone()] as const)
           poseLegs()
+          applyClipLayers(gltf.asset, gltf.person, gb, clips, m, free)
+          for (const [bone, q] of kept) bone.quaternion.copy(q)
           shiftWeight(gb, extras?.stance, dims.thigh + dims.shin)
           trunkBase.spine.copy(gb.spine.quaternion)
         }
@@ -772,7 +775,7 @@ export function SkinnedFigure({
         // crouched for at once too, not over the crouch rate
         if (arriving && m.crouch !== m.crouchTarget) {
           m.crouch = m.crouchTarget
-          if (extras?.stance && reshift) reshift()
+          if (reshift) reshift()
           else poseLegs()
         }
         writeTrunk(0, hipYaw, chestYaw)

@@ -373,6 +373,11 @@ export function applyClipLayers(
   const went = !!g0 && !!g1 && Math.hypot(g0.x - g1.x, g0.z - g1.z) > 1e-9
   const turnBy = g0 && g1 ? wrapTurn(g0.yaw - g1.yaw) : 0
   const placed = (went && c.walked === 0) || Math.abs(turnBy) > VILLAGER_POSE.stepTurn.placedTurn
+  // (a placement begins every hold and settle afresh, where the body now stands)
+  if (placed && g0) {
+    c.settleFirst = -1
+    c.lastGround = { ...g0 }
+  }
   if (g0) {
     if (placed) Object.assign(c.turn, { yaw: g0.yaw, rate: 0 })
     trackTurn(c.turn, g0.yaw, dt, VILLAGER_POSE.stepTurn)
@@ -406,7 +411,7 @@ export function applyClipLayers(
     c.anchor = 0
     c.resumed = false
     // (a foot the step turn has in the air swings on into the walk)
-    c.gait.phase = startPhase(asset, c.gait.phase, c.holding ? c.turn.swing?.foot : undefined)
+    c.gait.phase = startPhase(asset, c.gait.phase, c.holding && !placed ? c.turn.swing?.foot : undefined)
   } else if (!c.starting && c.stop > 0 && c.settleFirst >= 0 && !c.handoff && c.anchor <= 0 && before < 1 && c.legs > before && m.kneel <= 0 && c.dig < 1) {
     // A WALK TAKEN UP FROM A BEGUN STOP (point 1583): a start from where the
     // stop drew the feet, the gait set back to the phase the held legs were
