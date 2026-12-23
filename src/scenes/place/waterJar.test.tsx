@@ -324,6 +324,7 @@ describe('the glTF body picks up by its joints', () => {
       r.ankles[f].forEach((a, k) => expect(a.distanceTo(r.ankles[f - 1][k])).toBeLessThan(0.004))
       r.knees[f].forEach((a, k) => expect(a.distanceTo(r.knees[f - 1][k]), `knee, frame ${f - from}`).toBeLessThan(0.02))
     }
+    expect(Math.max(...r.jarSize.map((v) => v.distanceTo(r.jarSize[0])))).toBeLessThan(1e-6)
     // the jar through its whole return, turn and place, to the end of the trace
     for (let f = from; f < r.jar.length; f++) {
       expect(r.jar[f].distanceTo(r.jar[f - 1]), `jar, frame ${f - from}`).toBeLessThan(STEP_BAR)
