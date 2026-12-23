@@ -651,6 +651,13 @@ describe('the runtime-pose exporter', () => {
       const during = frames.filter((f) => Math.abs(rootYaw(f)) > 0.2 && Math.abs(rootYaw(f)) < 1.2)
       expect(during.length).toBeGreaterThan(3)
       for (const f of during) expect(lead(f), `t=${f.t.toFixed(2)}`).toBeGreaterThan(0.1)
+      // stepped, on the drawn feet: each foot rises while the other stays where it stands
+      for (const [foot, other] of [['foot.L', 'foot.R'], ['foot.R', 'foot.L']]) {
+        const ground = drawnAt(frames[0], foot).y
+        const up = frames.flatMap((f, k) => (k > 0 && drawnAt(f, foot).y > ground + 0.01 && drawnAt(frames[k - 1], foot).y > ground + 0.01 ? [k] : []))
+        expect(up.length, `${foot} in the air`).toBeGreaterThan(2)
+        for (const k of up) expect(drawnAt(frames[k], other).distanceTo(drawnAt(frames[k - 1], other)), `${other} t=${frames[k].t.toFixed(2)}`).toBeLessThan(0.002)
+      }
       const end = frames.at(-1)!
       expect(Math.abs(rootYaw(end))).toBeCloseTo(Math.PI / 2, 3)
       expect(Math.abs(lead(end))).toBeLessThan(0.05)
@@ -708,6 +715,11 @@ describe('the runtime-pose exporter', () => {
     const hipsY = (f: Recorded) => drawnAt(f, 'hips').y
     // the contact does crouch the body, else this proves nothing
     expect(hipsY(even.frames[0]) - Math.min(...even.frames.map(hipsY))).toBeGreaterThan(0.005)
+    // and at once: lower in the contact's first frame already, in either stand
+    for (const { frames } of [shifted, even]) {
+      const first = frames.findIndex((f) => f.t >= 0.5)
+      expect(hipsY(frames[first - 1]) - hipsY(frames[first])).toBeGreaterThan(0.005)
+    }
     const aside = shifted.frames.map((f, k) => drawnAt(f, 'hips').x - drawnAt(even.frames[k], 'hips').x)
     for (const [k, f] of shifted.frames.entries()) {
       expect(Math.abs(aside[k] - aside[0]), `hips t=${f.t.toFixed(2)}`).toBeLessThan(0.002)
