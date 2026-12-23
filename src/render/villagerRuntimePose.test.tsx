@@ -97,12 +97,14 @@ interface Subject {
   /** Hand the caller's gesture to the figure's own `gesture` prop (no pose):
    *  the conversation pairs' path. Only for checks outside the export. */
   selfGesture?: boolean
+  /** What it carries (natural-villager-motion step 18). */
+  load?: 'handJar' | 'headLoad' | 'shovel'
   drive: (c: Caller, dt: number) => void
 }
 
 const yawStep = (from: number, to: number, rate: number, dt: number) => from + Math.max(-rate * dt, Math.min(rate * dt, to - from))
 
-/** The eleven subjects. Paces and timings: see each `drive`. */
+/** The fourteen subjects. Paces and timings: see each `drive`. */
 const SUBJECTS: Subject[] = [
   {
     // a villager walking straight ahead at 1.0 units/s (~1.3 m/s)
@@ -347,7 +349,67 @@ const SUBJECTS: Subject[] = [
       c.pose = REST_POSE
     },
   },
+  {
+    // a jar hanging from the left hand (the jar itself is not drawn)
+    id: 'carryjar',
+    title: 'carry: adult man, jar in the left hand, 1.0 u/s',
+    sex: 'male',
+    age: 'adult',
+    scale: 1,
+    peopleId: 'swahili',
+    load: 'handJar',
+    seconds: 2.7,
+    from: 1.5,
+    to: 2.6,
+    frames: 8,
+    views: ['side', 'front'],
+    drive: (c, dt) => {
+      c.root.position.z += 1.0 * dt
+      c.pose = REST_POSE
+    },
+  },
+  {
+    // a jar on the crown, steadied by the left hand (the jar itself is not drawn)
+    id: 'carryhead',
+    title: 'carry: adult woman, steadied head load, 1.0 u/s',
+    sex: 'female',
+    age: 'adult',
+    scale: 1,
+    peopleId: 'swahili',
+    load: 'headLoad',
+    seconds: 2.7,
+    from: 1.5,
+    to: 2.6,
+    frames: 8,
+    views: ['side', 'front'],
+    drive: (c, dt) => {
+      c.root.position.z += 1.0 * dt
+      c.pose = REST_POSE
+    },
+  },
+  {
+    // the shovel over the right shoulder
+    id: 'carryshovel',
+    title: 'carry: adult man, shovel on the shoulder, 1.0 u/s',
+    sex: 'male',
+    age: 'adult',
+    scale: 1,
+    peopleId: 'swahili',
+    load: 'shovel',
+    seconds: 2.7,
+    from: 1.5,
+    to: 2.6,
+    frames: 8,
+    views: ['side', 'front'],
+    drive: (c, dt) => {
+      c.root.position.z += 1.0 * dt
+      c.pose = REST_POSE
+    },
+  },
 ]
+
+/** The jar a head load is steadied by (m). */
+const HEAD_JAR = { bottom: 0.16, top: 0.155, height: 0.32 }
 
 let asset: VillagerAsset
 
@@ -389,7 +451,7 @@ async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void) {
     root: new THREE.Group(),
     pose: REST_POSE,
     gesture: restGesture(),
-    work: { dig: false, tool: false },
+    work: { dig: false, tool: s.load === 'shovel', grip: s.load === 'handJar' ? 1 : 0 },
     squat: { current: 1 },
     t: 0,
     mem: {},
@@ -417,7 +479,7 @@ async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void) {
     })
     return (
       <primitive object={caller.root}>
-        <SkinnedFigure look={look} cloth={PALETTE[0]} scale={s.scale} sex={s.sex} age={s.age} identityKey={s.id} pose={s.selfGesture ? undefined : pose} limbs={s.selfGesture ? undefined : limbs} gesture={s.selfGesture ? gesture : undefined} squat={caller.squat} work={work} />
+        <SkinnedFigure headSteady={s.load === 'headLoad' ? HEAD_JAR : undefined} headProp={s.load === 'headLoad' ? <mesh /> : undefined} look={look} cloth={PALETTE[0]} scale={s.scale} sex={s.sex} age={s.age} identityKey={s.id} pose={s.selfGesture ? undefined : pose} limbs={s.selfGesture ? undefined : limbs} gesture={s.selfGesture ? gesture : undefined} squat={caller.squat} work={work} />
       </primitive>
     )
   }
@@ -750,12 +812,12 @@ describe('the runtime-pose exporter', () => {
     }
   }, 60_000)
 
-  it('records all eleven subjects through the game\'s own figure, and the export is complete', async () => {
+  it('records all fourteen subjects through the game\'s own figure, and the export is complete', async () => {
     const out: Awaited<ReturnType<typeof play>>[] = []
     // the pick-up's scales on every simulated step, not only the exported ones
     const chainScales: number[][][] = []
     for (const s of SUBJECTS) out.push(await play(s, s.id === 'pickup' ? (chain) => chainScales.push(chain.map((o) => o.scale.toArray())) : undefined))
-    expect(out.map((s) => s.id)).toEqual(['walk', 'turn', 'run', 'dig', 'pickup', 'point', 'chaser', 'caught', 'suit', 'gown', 'drill'])
+    expect(out.map((s) => s.id)).toEqual(['walk', 'turn', 'run', 'dig', 'pickup', 'point', 'chaser', 'caught', 'suit', 'gown', 'drill', 'carryjar', 'carryhead', 'carryshovel'])
     for (const s of out) {
       const spec = SUBJECTS.find((x) => x.id === s.id)!
       expect(s.frames.length, s.id).toBe(spec.frames)
@@ -795,6 +857,10 @@ describe('the runtime-pose exporter', () => {
     const heightOf = (f: (typeof out)[number]['frames'][number], bone: string) => f.world[asset.bones.indexOf(bone)][13]
     for (const f of by('pickup').frames) expect(heightOf(f, 'hand.R')).toBeLessThan(heightOf(f, 'upperArm.R'))
     expect(by('dig').frames.some((f) => f.tool?.visible)).toBe(true)
+    // each carrier bears its load: the steadying hand up at it, the shovel shown, the jar's hand hanging
+    for (const f of by('carryhead').frames) expect(heightOf(f, 'hand.L')).toBeGreaterThan(heightOf(f, 'head'))
+    for (const f of by('carryjar').frames) expect(heightOf(f, 'hand.L')).toBeLessThan(heightOf(f, 'hips'))
+    expect(by('carryshovel').frames.every((f) => f.tool?.visible)).toBe(true)
     const yaw = (q: number[]) => 2 * Math.atan2(q[1], q[3])
     expect(yaw(by('turn').frames.at(-1)!.root.q)).toBeGreaterThan(1.5)
     // the Western subjects wear their shells, so the runtime report measures them
