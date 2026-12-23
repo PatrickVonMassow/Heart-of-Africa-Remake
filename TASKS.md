@@ -88,15 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1689. Natural villager motion f: pick-up and the jar fill
-  Queue position: directly after point 1688.
-  Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
-  Spec: docs/natural-villager-motion-concept.md step 17, with the kneel-clip item of the concept's §7.
-  Final state: picking up and filling a jar plays as reach, grasp, lift and place with one continuous prop transform, as step 17 specifies; the kneel-clip item is built or its rejection is recorded in the concept.
-  Verifiable: step 17's *Verified* list; before/after strip of the pick-up; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
-  Bundle: Dorfleben.
-  Criticality: high - the bank errands, both backends.
-
 - [ ] 1690. Natural villager motion g: carry
   Queue position: directly after point 1689.
   Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).

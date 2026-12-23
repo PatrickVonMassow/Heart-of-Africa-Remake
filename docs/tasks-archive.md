@@ -52341,3 +52341,12 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
   State 23.12.2026, 07:44: built on feat/1688-villager-turning (3e76ee1e7, pushed, main merged in); the ankle-travel finding and a placement posed twice are repaired, two later findings answered by reading and measurement, PlaceLife.tsx's review found (rev5.log). Foot tests and typecheck green there, build and lint on its game code (77b0b26c8); the whole unit suite not run to its end. All WebGL 2 turn frames judged good; polish-children `children-bank-game` red only on the check charged to point 1119. Owed: the whole unit suite, one review pass over the last test change, the recorded reviews, landing. Notes: `local/handover-1688/NOTES.md`.
   Bundle: Dorfleben.
   Criticality: high - every villager that turns, both backends.
+
+- [x] 1689. Natural villager motion f: pick-up and the jar fill
+  Queue position: directly after point 1688.
+  Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
+  Spec: docs/natural-villager-motion-concept.md step 17, with the kneel-clip item of the concept's §7.
+  Final state: picking up and filling a jar plays as reach, grasp, lift and place with one continuous prop transform, as step 17 specifies; the kneel-clip item is built or its rejection is recorded in the concept.
+  Verifiable: step 17's *Verified* list; before/after strip of the pick-up; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
+  Bundle: Dorfleben.
+  Criticality: high - the bank errands, both backends.
