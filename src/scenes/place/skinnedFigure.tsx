@@ -693,10 +693,13 @@ export function SkinnedFigure({
         if (steadyArm >= 0 && steadyingArm.current >= 0) {
           handOver(steadyingArm.current)
           handOver(steadyArm)
-        } else if (steadyArm < 0 && !contactArm[steadyingArm.current]) {
-          // the load put down or dropped: the hand comes down from it, a
-          // contact or a point taking the arm its own way
-          if (steadyingArm.current !== pointArm) handOver(steadyingArm.current)
+        } else if (steadyArm >= 0) {
+          // taken up again while the hand still comes down: from where it is
+          if (liftHandOver.current[steadyArm]) handOver(steadyArm)
+        } else if (!contactArm[steadyingArm.current] && steadyingArm.current !== pointArm) {
+          // the load put down or dropped: the hand comes down from it (a
+          // contact or a point takes the arm its own way)
+          handOver(steadyingArm.current)
         }
         steadyingArm.current = steadyArm
       }

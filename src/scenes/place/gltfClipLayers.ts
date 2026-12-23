@@ -1402,13 +1402,15 @@ function takeStand(bones: Record<string, THREE.Bone>): number[] {
 
 /** Both legs back onto the feet `takeStand` took, under a pelvis moved since:
  *  that down until neither leg is asked to be longer than it stood (`long`).
- *  `toeward`: how far the knees are drawn over the toes, faded with its layer. */
-function keepStand(bones: Record<string, THREE.Bone>, long: number[], toeward = 1): void {
+ *  `toeward`: how far the knees are drawn over the toes, faded with its layer.
+ *  `bears`: which feet the pelvis goes down for (a swinging one does not). */
+function keepStand(bones: Record<string, THREE.Bone>, long: number[], toeward = 1, bears: readonly boolean[] = [true, true]): void {
   const hips = bones.hips
   const [H] = _ik
   hips.updateMatrixWorld(true)
   let drop = 0
   LEG_SIDES.forEach((s, i) => {
+    if (!bears[i]) return
     inBody(bones[`thigh.${s}`], H, _q)
     const flat = (_ankles[i].x - H.x) ** 2 + (_ankles[i].z - H.z) ** 2
     drop = Math.max(drop, H.y - _ankles[i].y - Math.sqrt(Math.max(0, long[i] ** 2 - flat)))
@@ -1483,7 +1485,7 @@ function steadyPelvis(bones: Record<string, THREE.Bone>, c: ClipLayers, w: numbe
   const long = takeStand(bones)
   at.y -= (at.y - c.pelvisLow) * bob * w
   at.x -= (at.x - restX) * sway * w
-  keepStand(bones, long, 0)
+  keepStand(bones, long, 0, c.gait.held.map((h) => !!(h.heel || h.ball || h.tip)))
 }
 
 const _chestStand = new THREE.Quaternion()

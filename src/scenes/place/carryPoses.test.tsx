@@ -246,7 +246,8 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
       for (const s of ['L', 'R']) for (const [a, b] of [['upperArm', 'forearm'], ['forearm', 'hand'], ['thigh', 'shin'], ['shin', 'foot']])
         expect(range(f.map((x) => x.at[`${a}.${s}`].distanceTo(x.at[`${b}.${s}`]))), `${where}, ${a}.${s}`).toBeLessThan(1e-5)
       // put down for good, the body walks as if it had carried nothing
-      expect(Math.abs(tip(f[f.length - 1].turn.chest).right - (pace ? tip(bare[bare.length - 1].turn.chest).right : 0)), where).toBeLessThan(0.05)
+      const last = (x: Drawn[]) => mean(x.slice(-60).map((y) => tip(y.turn.chest).right))
+      expect(Math.abs(last(f) - (pace ? last(bare) : 0)), where).toBeLessThan(0.02)
     }
   }, 60000)
 })

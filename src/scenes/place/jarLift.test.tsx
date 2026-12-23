@@ -123,7 +123,10 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
         const wrist = group.getObjectByName('bone-hand.L')
         const objects = wrist ? [wrist, mount, jars.head] : [mount, jars.head]
         const turnOf = (o: THREE.Object3D) => o.getWorldQuaternion(new THREE.Quaternion()).normalize()
-        const positionOf = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3())
+        // from the pelvis: the walk's own settle draws it up to 0.2 mm off when
+        // posed again, at some paces (unloaded too), the whole body with it
+        const pelvis = group.getObjectByName('bone-hips') ?? group
+        const positionOf = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3()).sub(pelvis.getWorldPosition(new THREE.Vector3()))
         const turns = objects.map(turnOf)
         const positions = objects.map(positionOf)
         let mostTurn = 0
