@@ -1945,3 +1945,10 @@ Measured 22.12.2026 with `handTrace('touch', { bearing: 0.9, caughtAt: REST_FRAM
 catch, with the slump blended over 30 frames, the drawn elbow moves 0.213 in one frame; with main's
 `skinnedFigure.tsx` it is 0.198, so it is older than that work. The harness blends over 0.5 s, the
 game over 0.25 s. Cause not examined, not yet seen in play.
+
+## The context boundary names a deferred point as the successor's next
+
+Seen 22.12.2026: `batch-boundary --prepare --context` drafted a board card saying the successor takes
+1660, which is deferred for the user, while SessionStart named 1688 as the first ready point. Copied
+verbatim the board would state something false. Infrastructure, no player impact. Fix: the draft reads
+the next point from the same ready list SessionStart uses.
