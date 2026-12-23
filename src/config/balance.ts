@@ -4785,8 +4785,9 @@ export const VILLAGER_POSE = {
    *  it, `perRate` rad per (rad/s turned · figure unit/s walked), at most `max`
    *  (rad), eased over `seconds`. The inner foot's stride is shortened by
    *  `insideStride` of what its smaller circle asks, to no less than
-   *  `insideStrideMin` of the straight one. Calibratable estimates. */
-  curve: { perRate: 0.05, max: 0.105, seconds: 0.15, insideStride: 1, insideStrideMin: 0.6 },
+   *  `insideStrideMin` of the straight one, eased over `strideCycle` of the
+   *  cycle walked while that foot swings. Calibratable estimates. */
+  curve: { perRate: 0.05, max: 0.105, seconds: 0.15, insideStride: 1, insideStrideMin: 0.6, strideCycle: 0.25 },
   // Natural-villager-motion step 15, calibratable estimates. The run's own
   // lean, capped (rad); inside `prepareDistance` (m, beyond the commit
   // distance, so the pre-aim never delays a grab) one arm blends into a
