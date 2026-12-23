@@ -107,9 +107,8 @@ UAL1 = {
     'thigh.R': 'DEF-thigh.R', 'shin.R': 'DEF-shin.R', 'foot.R': 'DEF-foot.R', 'toe.R': 'DEF-toe.R',
 }
 # Quaternius Universal Animation Library 2 (UE-style mannequin names): the same
-# one-to-one trunk (spine_01/02/03). Pinned for the clip library; no game clip
-# reads it yet. OPEN: its bones lie along their local x (the UE convention), not
-# y as clips.reference assumes for the limbs — check before the first UAL2 clip.
+# one-to-one trunk (spine_01/02/03). Its limb bones lie along their local y in
+# the glb (each child sits on its parent's +y), as clips.reference assumes.
 UAL2 = {
     'hips': 'pelvis', 'spine': 'spine_01', 'spine1': 'spine_02', 'chest': 'spine_03', 'neck': 'neck_01', 'head': 'Head',
     'shoulder.L': 'clavicle_l', 'upperArm.L': 'upperarm_l', 'forearm.L': 'lowerarm_l', 'hand.L': 'hand_l',

@@ -140,7 +140,7 @@ def sheets(out, mh, body, clips, garments, cfg, only=''):
     if clips:
         for name in clips['clips']:
             if not want or name in want or 'clips' in want:
-                wide = name in ('dig', 'carry', 'carryIdle', 'kneelDown', 'kneelUp')
+                wide = name in ('dig', 'carry', 'carryIdle', 'kneelDown', 'kneelUp', 'pickTable', 'pickGround')
                 clip_sheet(out, body, clips, name, frames=8 if wide else 10, spacing=0.95 if wide else None)
                 if wide:
                     clip_sheet(out, body, clips, name, frames=8, view=35, spacing=1.0, fname=f'clip-{name}-quarter.png')
@@ -230,7 +230,7 @@ def shovel_mesh(body, tool, wr, wp, sh):
     return origin + v @ rot.T, t
 
 
-DRESS_CLIPS = ('walk', 'sprint', 'kneelDown', 'kneel', 'kneelUp', 'dig')
+DRESS_CLIPS = ('walk', 'sprint', 'kneelDown', 'kneel', 'kneelUp', 'dig', 'pickTable', 'pickGround')
 OUTFITS = [
     ('male', 'adult', ('g-robe-chest', 'g-turban-aroundHead')),
     ('female', 'adult', ('g-wrapLong-chest', 'g-neckBeads-neck', 'g-headband-aroundHead')),
