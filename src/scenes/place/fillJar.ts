@@ -4,7 +4,7 @@
 // without a scene graph; PlaceLife draws exactly what this returns.
 
 import { balance } from '../../config/balance'
-import { REST_POSE, fillDip, fillHandPoint } from '../../render/gesture'
+import { REST_POSE, fillDip, fillHandPoint, fillSquat } from '../../render/gesture'
 
 /** The open jar's height (m); its mouth is at +half, its base at -half. */
 export const JAR_HEIGHT = 0.32
@@ -50,6 +50,16 @@ export function fillJarPoint(progress: number, along: number): Vec3 {
   const { position, rotation } = fillJarPlacement(progress)
   const r = rotX(rotZ([0, along, 0], rotation[2]), rotation[0])
   return fillHandPoint(progress, [position[0] + r[0], position[1] + r[1], position[2] + r[2]])
+}
+
+/** Where the dipping hand goes (the filling figure's frame, metres above its
+ *  feet) on a body that sinks by its joints instead of a y-squash: the jar is
+ *  as tall as ever there, so the hand stands where its MOUTH meets the water
+ *  exactly as `fillJarPoint` has it. */
+export function fillHandReach(progress: number): Vec3 {
+  const mouth = fillJarPoint(progress, JAR_HEIGHT / 2)
+  const hand = fillHandPoint(progress, [0, 0, 0])
+  return [hand[0], mouth[1] - (mouth[1] - hand[1]) / fillSquat(progress), hand[2]]
 }
 
 /** How far the jar's mouth axis stands off the vertical (rad), in the figure's

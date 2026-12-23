@@ -38,10 +38,13 @@ import {
   advanceGesture,
   aimAt,
   digPose,
+  fillDip,
   fillPose,
   fillSquat,
   copyPoseExtras,
   FILL_CARRY_SIDE,
+  FILL_DOWN,
+  FILL_UP,
   gestureArm,
   INDICATE_LEAN,
   WORK_LEAN_MAX,
@@ -56,6 +59,7 @@ import {
   type FigurePose,
   type GestureKind,
   type GestureState,
+  type ReachPoint,
 } from '../../render/gesture'
 import { effectiveFaunaBodySegments, effectiveFigureLimbSegments, useUi } from '../../state/ui'
 import { useFigureLook } from './useFigureLook'
@@ -87,11 +91,14 @@ import { utteranceOf } from '../../communication/lexicon'
 import { insidePlace, type ObservedGround } from './boundary'
 import { playRockFlank } from './playRockSurface'
 import { BANK_WATER_DROP, bankFillExit, standsOnGroundPlate, type PlaceRiverBank } from './riverBank'
-import { JAR_HEIGHT, fillJarPlacement, fillRings, wadeRing } from './fillJar'
+import { JAR_HEIGHT, fillHandReach, fillRings, wadeRing } from './fillJar'
 import { LIFT_SETTLE, jarLiftShare, placeLiftedJar, stepJarLift, type JarRest } from './jarLift'
 import {
-  SPARE_JAR_LOCAL, aimFromShoulder, standJarLocal, toFigureFrame, standToWorld, standYaw, takeJarTravel, takePose,
+  PLACE_DOWN, PLACE_RELEASE, SPARE_JAR_LOCAL, TAKE_REACHED, TAKE_RETURN,
+  aimFromShoulder, fromFigureFrame, placePose, standJarLocal, toFigureFrame, standToWorld, standYaw, takePose,
 } from './waterStand'
+import { jarGripPoint, jarRimPoint, newJarHandOver, stepWaterJar } from './waterJar'
+import { pickPhase } from '../../render/pickUp'
 import { workSpan, workStop, type StopMode } from './taskWalkerStop'
 import {
   correctAim, gripPoints, handlingPose, LOAD_GROUND, loadHandling, loadPlacement,
@@ -3309,15 +3316,18 @@ function ErrandVillagers({
   const refs = useRef<Array<THREE.Group | null>>([])
   /** The jars STANDING at the village water stand (work-order 1087). */
   const standJars = useRef<Array<THREE.Object3D | null>>([])
-  /** The EMPTY jar waiting on the stand for the next carrier (work-order 1405). */
-  const spareJar = useRef<THREE.Object3D | null>(null)
-  // The jar each carrier holds: on the head when it is FULL, in the hand when it
-  // is empty. Both are mounted once and shown by the frame loop, like every other
-  // per-frame visibility in this scene.
-  const headJars = useRef<Array<THREE.Object3D | null>>([])
-  const handJars = useRef<Array<THREE.Object3D | null>>([])
-  /** Each hand jar's mouth, where the fill's ring is centred (work-order 1117). */
-  const jarMouths = useRef<Array<THREE.Object3D | null>>([])
+  /** The errand's ONE travelling jar (waterJar.ts), its home at the stand, and
+   *  each villager's mounts for it: in the hand, and on the crown. */
+  const waterJar = useRef<THREE.Object3D | null>(null)
+  const jarHome = useRef<THREE.Object3D | null>(null)
+  const headMounts = useRef<Array<THREE.Object3D | null>>([])
+  const handMounts = useRef<Array<THREE.Object3D | null>>([])
+  const jarHandOver = useRef(newJarHandOver())
+  /** The jar's insides: what is shown of it empty, and full. */
+  const jarHollow = useRef<THREE.Object3D | null>(null)
+  const jarWater = useRef<THREE.Object3D | null>(null)
+  /** Its mouth, where the fill's ring is centred (work-order 1117). */
+  const jarMouth = useRef<THREE.Object3D | null>(null)
   /** The fill's rings on the water, and whether they are up (read by the probe). */
   const fillRingMeshes = useRef<Array<THREE.Mesh | null>>([])
   const fillRingShown = useRef(false)
@@ -3565,6 +3575,15 @@ function ErrandVillagers({
     [colliders, standable],
   )
 
+  /** Villager `i`'s carrying-arm aim at a world point, from the shoulder he
+   *  drew last, through the trunk's lean at full reach. */
+  const armAimAt = (i: number, me: { x: number; z: number }, at: readonly [number, number, number]) =>
+    aimFromShoulder(
+      drawnShoulder(refs.current[i], limbs.current[i]?.current, FILL_CARRY_SIDE),
+      toFigureFrame({ x: me.x, z: me.z, yaw: yaws.current[i] }, { x: at[0], y: at[1] - groundHeight(me.x, me.z), z: at[2] }),
+      WORK_LEAN_MAX,
+    )
+
   // Run as this component's first child (FrameFirst): after the children's
   // frame, so the step's hearing guard reads where they stand this frame, and
   // before the figures', so they draw this frame's work clock and step.
@@ -3577,22 +3596,27 @@ function ErrandVillagers({
     // the strike shown.
     stepAdultWork(work, view, dt, cfg, rand)
     onDigProgress(digProgressOf(work, geography.digSites.length))
+    // THE TRAVELLING JAR's holder this frame: the pinned man, else whoever
+    // carries it, else the stand (one water errand runs at a time).
+    const jar = waterJar.current
+    const home = jarHome.current
+    const jarWho = forcedFill.current?.who ?? people.findIndex((_, k) => ['emptyJar', 'fullJar'].includes(carryOf(work, k)))
+    const jarCarry = jarWho < 0 ? 'none' : carryOf(work, jarWho)
     // The jars standing at the village water stand: as many as the errand
-    // state says have been set down, capped at the stand's capacity.
+    // state says have been set down, capped at the stand's capacity. At a full
+    // stand the last place is cleared while the jar that takes it is out full.
+    const slot = Math.min(standJars.current.length, work.standJars + 1) - 1
     for (let k = 0; k < standJars.current.length; k++) {
-      const jar = standJars.current[k]
-      if (jar) jar.visible = k < work.standJars
+      const standing = standJars.current[k]
+      if (standing) standing.visible = k < work.standJars && !(k === slot && jarCarry === 'fullJar')
     }
     // The empty jar stands on the plank's front edge until a carrier takes it
     // up (work-order 1405); it is back there once he has set his full one down.
     const stand = geography.waterStand
-    const yawOfStand = standFacing
-    const spareAt = stand ? standToWorld(stand, yawOfStand, SPARE_JAR_LOCAL) : null
-    const spare = spareJar.current
-    if (spare) {
-      spare.visible = true
-      spare.position.set(...SPARE_JAR_LOCAL)
-    }
+    const spareAt = stand ? standToWorld(stand, standFacing, SPARE_JAR_LOCAL) : null
+    if (home) home.visible = !!stand || jarWho >= 0
+    const jarProp = jar && home ? { jar, home, hollow: jarHollow.current, water: jarWater.current } : null
+    if (jarProp && jarWho < 0) stepWaterJar(jarProp, jarHandOver.current, null, dt)
 
     // The first filling carrier's ring: its fill progress and the mouth's spot.
     let ringFill: number | null = null
@@ -3797,6 +3821,10 @@ function ErrandVillagers({
       const taking = task && task.arrived && task.phase === 'take'
         ? Math.min(1, task.dug / balance.waterJarTakeSeconds)
         : null
+      // THE SET-DOWN: from his head onto the stand.
+      const placing = task && task.arrived && task.phase === 'place'
+        ? Math.min(1, task.dug / balance.waterJarPlaceSeconds)
+        : null
 
       // WHAT HE IS CARRYING, and what that does to his body: jars keep their
       // established positions; the digging tool lives in the hand pivot so the
@@ -3811,39 +3839,37 @@ function ErrandVillagers({
       lift.carry = carry
       const liftShare = (liftShares.current[i] ??= { current: 1 })
       liftShare.current = jarLiftShare(lift.seconds)
-      const headJar = headJars.current[i]
-      const handJar = handJars.current[i]
+      const headMount = headMounts.current[i] ?? null
+      const handMount = handMounts.current[i] ?? null
+      const holdsJar = jarWho === i
       const digTool = digTools.current[i]
       const figureWork = (works.current[i] ??= { current: { dig: false, tool: false } }).current
       figureWork.tool = carry === 'digTool'
       figureWork.dig = false
+      figureWork.pickUp = null
+      figureWork.grip = 0
       if (digTool) digTool.rotation.x = PRIMITIVE_CARRY_TILT
-      if (headJar) headJar.visible = carry === 'fullJar'
-      if (handJar) handJar.visible = carry === 'emptyJar'
       if (digTool) digTool.visible = carry === 'digTool' && !gltfBody
       const filling = pinned ? pinned.progress : dipping
-      if (handJar) {
-        // The dip TIPS the jar so its mouth goes into the water, never the
-        // vessel (work-order 1117); off the fill it hangs.
-        const placed = fillJarPlacement(filling)
-        handJar.position.set(...placed.position)
-        handJar.rotation.set(...placed.rotation)
+      // THE JAR CHANGES HANDS (waterJar.ts): the plank's until his hand has
+      // closed on it, the hand's down to the river, the crown's on the way
+      // back, the stand's again as he sets it down.
+      const jarAt = holdsJar && jarProp
+        ? stepWaterJar(jarProp, jarHandOver.current, { villager: i, handMount, headMount, carry, filling, placing, slot }, dt)
+        : null
+      const onCrown = jarAt === 'crown'
+      if (headMount) headMount.visible = onCrown
+      let rimAt: [number, number, number] | null = null
+      if (jarAt === 'hand') figureWork.grip = 1
+      if (jarAt === 'down' && jar) {
+        jar.updateWorldMatrix(true, false)
+        rimAt = jarRimPoint(jar.getWorldPosition(_jarAt), { x: me.x, z: me.z, yaw: yaws.current[i] })
+      } else if (placing !== null && stand) {
+        // let go: the hand comes away from the jar in its place in the row
+        const at = standToWorld(stand, standFacing, standJarLocal(Math.min(standJars.current.length, work.standJars) - 1))
+        rimAt = jarRimPoint(at, { x: me.x, z: me.z, yaw: yaws.current[i] })
       }
-      // The empty jar is out with this carrier from the moment it is in his
-      // hand until his full one stands on the plank; during the take it travels
-      // from the plank into the hand that reaches for it.
-      if (spare && task?.role === 'partner' && task.situation === 'water-out') {
-        if (carry !== 'none') spare.visible = false
-        else if (taking !== null && handJar && spare.parent) {
-          const travel = takeJarTravel(taking)
-          if (travel > 0) {
-            handJar.updateWorldMatrix(true, false)
-            const inHand = handJar.getWorldPosition(new THREE.Vector3())
-            const from = spare.parent.localToWorld(new THREE.Vector3(...SPARE_JAR_LOCAL))
-            spare.position.copy(spare.parent.worldToLocal(from.lerp(inHand, travel)))
-          }
-        }
-      }
+      if (placing !== null && stand) faceTo.current[i] = Math.atan2(stand.x - me.x, stand.z - me.z)
       if (taking !== null && spareAt) faceTo.current[i] = Math.atan2(spareAt.x - me.x, spareAt.z - me.z)
 
       // The pose: a take from the stand wins over everything, then a fill, then
@@ -3858,12 +3884,10 @@ function ErrandVillagers({
         figureWork.tool = false
         // The carrying arm reaches for the jar's rim from its own drawn
         // shoulder, through the trunk's lean at full reach.
-        const ground = groundHeight(me.x, me.z)
-        const reach = takePose(taking, aimFromShoulder(
-          drawnShoulder(refs.current[i], limbs.current[i]?.current, FILL_CARRY_SIDE),
-          toFigureFrame({ x: me.x, z: me.z, yaw: yaws.current[i] }, { x: spareAt.x, y: spareAt.y + JAR_HEIGHT / 2 - ground, z: spareAt.z }),
-          WORK_LEAN_MAX,
-        ))
+        const grip = jarGripPoint(spareAt, yaws.current[i])
+        const reach = takePose(taking, armAimAt(i, me, grip), grip)
+        figureWork.pickUp = { kind: 'table', phase: pickPhase(taking, TAKE_REACHED, TAKE_RETURN) }
+        if (taking >= TAKE_REACHED) figureWork.grip = 1
         if (pose) {
           pose.left = reach.left
           pose.right = reach.right
@@ -3871,17 +3895,35 @@ function ErrandVillagers({
           pose.turn = reach.turn
           copyPoseExtras(pose, reach)
         }
+      } else if (placing !== null && rimAt) {
+        state.dug = 0
+        state.digK = 0
+        const set = placePose(placing, armAimAt(i, me, rimAt), rimAt)
+        figureWork.pickUp = { kind: 'table', phase: pickPhase(placing, PLACE_DOWN, PLACE_RELEASE) }
+        if (pose) {
+          pose.left = set.left
+          pose.right = set.right
+          pose.lean = set.lean
+          pose.turn = set.turn
+          copyPoseExtras(pose, set)
+        }
       } else if (filling !== null) {
         state.dug = 0
         state.digK = 0
         // The jar rides the dipping hand of its own accord — it hangs inside the
-        // arm pivot — so the fill needs no prop of its own, only the empty jar
-        // shown and the body that takes it down (design.md §13.4).
-        if (headJar) headJar.visible = false
-        if (handJar) handJar.visible = true
+        // arm pivot — so the fill needs only the body that takes it down
+        // (design.md §13.4): the glTF body's own bend at the water, the
+        // others' y-squash below.
+        figureWork.pickUp = { kind: 'ground', phase: pickPhase(filling, FILL_DOWN, FILL_UP) }
         if (digTool) digTool.visible = false
         figureWork.tool = false
         const dip = fillPose(filling)
+        if (gltfBody) {
+          const down = fillDip(filling)
+          const [x, y, z] = fromFigureFrame({ x: me.x, z: me.z, yaw: yaws.current[i] }, fillHandReach(filling))
+          const hand: ReachPoint = { point: [x, y + groundHeight(me.x, me.z), z], weight: down }
+          dip.reach = { left: 1, lunge: down, at: { left: hand } }
+        }
         if (pose) {
           pose.left = dip.left
           pose.right = dip.right
@@ -3930,7 +3972,7 @@ function ErrandVillagers({
       }
       if (pose) applyFigurePose(limbs.current[i]?.current ?? null, pose)
       // the full jar where the hand, posed just now, has brought it
-      if (headJar && handJar) placeLiftedJar(headJar, handJar, liftShare.current, HEAD_JAR_REST, steadyingBody ? LIFT_SETTLE : 0)
+      if (onCrown && jar && handMount && jar.parent === headMount) placeLiftedJar(jar, handMount, liftShare.current, HEAD_JAR_REST, steadyingBody ? LIFT_SETTLE : 0)
 
       const g = refs.current[i]
       if (g) {
@@ -3940,7 +3982,7 @@ function ErrandVillagers({
         const aim = faceTo.current[i]
         // The glance (design.md §19.10): only a figure with no aim of its own
         // this frame — a fill, a take, a dig or a word aims it and is exempt.
-        const busy = facing !== null || (aim !== null && aim !== undefined) || filling !== null || taking !== null || figureWork.dig
+        const busy = facing !== null || (aim !== null && aim !== undefined) || filling !== null || taking !== null || placing !== null || figureWork.dig
         const notice = noticeStep(placeNoticeBoard, `errand:${i}`, me, placePlayerPosition, { exempt: busy }, balance.villageLife.notice, dt)
         if (facing !== null) yaws.current[i] = facing
         else if (!busy && glanceActive(notice)) {
@@ -3965,13 +4007,14 @@ function ErrandVillagers({
         }
         g.rotation.y = yaws.current[i]
         // THE SINK, which is half of what makes a fill read as fetching rather
-        // than as falling: a y-squash on the figure's own group (work-order 1085).
-        const squash = filling === null ? 1 : fillSquat(filling)
+        // than as falling: a y-squash on the figure's own group (work-order
+        // 1085); the glTF body bends its joints instead (its pick-up clip).
+        const squash = filling === null || gltfBody ? 1 : fillSquat(filling)
         g.scale.set(1, squash, 1)
         const squatRef = squats.current[i]
         if (squatRef) squatRef.current = squash
       }
-      const mouth = jarMouths.current[i]
+      const mouth = holdsJar ? jarMouth.current : null
       if (filling !== null && ringFill === null && mouth) {
         mouth.updateWorldMatrix(true, false)
         const at = mouth.getWorldPosition(new THREE.Vector3())
@@ -4052,8 +4095,9 @@ function ErrandVillagers({
     standJars.current.forEach((jar, k) => {
       if (jar && shownInScene(jar)) objects.push(objectSnapshot(jar, { id: `errands/stand-jar/${k}`, kind: 'jar-full', holder: 'water-stand' }))
     })
-    if (spareJar.current && shownInScene(spareJar.current)) {
-      objects.push(objectSnapshot(spareJar.current, { id: 'errands/stand-jar/spare', kind: 'jar-empty', holder: 'water-stand' }))
+    const spare = waterJar.current
+    if (spare && spare.parent === jarHome.current && shownInScene(spare)) {
+      objects.push(objectSnapshot(spare, { id: 'errands/stand-jar/spare', kind: 'jar-empty', holder: 'water-stand' }))
     }
     const dug = digProgressOf(work, geography.digSites.length)
     return {
@@ -4286,39 +4330,21 @@ function ErrandVillagers({
             headLift={(liftShares.current[i] ??= { current: 1 })}
             headProp={
               <group
-                ref={(el) => {
-                  headJars.current[i] = el
-                }}
-                name="carried-jar-full"
-                userData={{ villager: i }}
+                name="head-jar-mount"
                 visible={false}
-                position={HEAD_JAR_REST.position}
-                quaternion={HEAD_JAR_REST.quaternion}
-              >
-                <Jar full />
-              </group>
+                ref={(el) => {
+                  headMounts.current[i] = el
+                }}
+              />
             }
             handProp={
               <>
                 <group
+                  name="hand-jar-mount"
                   ref={(el) => {
-                    handJars.current[i] = el
+                    handMounts.current[i] = el
                   }}
-                  name="carried-jar-empty"
-                  userData={{ villager: i }}
-                  visible={false}
-                  position={[0, -0.12, 0.04]}
-                  rotation={[0, 0, 0.12]}
-                >
-                  <Jar full={false} />
-                  <object3D
-                    name="jar-mouth"
-                    position={[0, JAR_HEIGHT / 2, 0]}
-                    ref={(el) => {
-                      jarMouths.current[i] = el
-                    }}
-                  />
-                </group>
+                />
                 <group
                   name="digging-tool"
                   ref={(el) => {
@@ -4340,9 +4366,22 @@ function ErrandVillagers({
           z={geography.waterStand.z}
           yaw={standFacing}
           jarRefs={standJars}
-          spareRef={spareJar}
         />
       )}
+      {/* The errand's one travelling jar, open and empty or full; the frame
+          loop hands it from the stand to the hand, the crown and back. */}
+      <group ref={jarHome} position={[geography.waterStand?.x ?? 0, 0, geography.waterStand?.z ?? 0]} rotation={[0, standFacing, 0]}>
+        <group ref={waterJar} name="stand-jar-empty">
+          <JarBody />
+          <group ref={jarHollow}>
+            <JarHollow />
+          </group>
+          <group ref={jarWater} visible={false}>
+            <JarWater />
+          </group>
+          <object3D name="jar-mouth" position={[0, JAR_HEIGHT / 2, 0]} ref={jarMouth} />
+        </group>
+      </group>
       {Array.from({ length: balance.bankFillRing.count }, (_, k) => (
         <mesh
           key={`fill-ring-${k}`}
@@ -4402,6 +4441,7 @@ const HEAD_JAR_REST: JarRest = {
   quaternion: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16, 0, 0.1)),
 }
 const JAR_WAIST_R = 0.16
+const _jarAt = new THREE.Vector3()
 const JAR_BASE_R = 0.13
 /** The fill ring's band width as a fraction of its radius, its lift over the
  *  surface against z-fighting (m), and its colour: the river's own foam. */
@@ -4424,7 +4464,8 @@ const JAR_MENISCUS_FLATTEN = 0.65
 /** How far below the rim the dark hollow of an EMPTY jar sits: a shadow well down. */
 const JAR_HOLLOW_DROP = 0.13
 
-function Jar({ full }: { full: boolean }) {
+/** The open vessel, without what is in it. */
+function JarBody() {
   return (
     <>
       <mesh castShadow>
@@ -4437,44 +4478,53 @@ function Jar({ full }: { full: boolean }) {
         <circleGeometry args={[JAR_BASE_R, 14]} />
         <meshStandardMaterial color="#6b4423" roughness={1} side={THREE.DoubleSide} />
       </mesh>
-      {/* What is IN it. The full jar's water is a shallow DOME standing slightly
-          proud of the rim, not a flat disc in it: a head-carried jar's mouth
-          sits at about 1.66 m and the player's eye at about 1.6 m, so a disc
-          inside the rim is nearly edge-on from a standing eye (the small lean
-          helps only a little) and reads as nothing. A meniscus breaks the rim
-          line and shows as a bright cap. */}
-      {full ? (
-        <mesh position={[0, JAR_HEIGHT / 2 - JAR_WATER_DROP, 0]} scale={[1, JAR_MENISCUS_FLATTEN, 1]}>
-          <sphereGeometry args={[JAR_RIM_R - 0.008, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          <meshStandardMaterial
-            color={RIVER_WATER_TONES.sheen}
-            roughness={0.14}
-            metalness={WATER_METALNESS}
-            emissive={RIVER_WATER_TONES.deep}
-            emissiveIntensity={0.35}
-          />
-        </mesh>
-      ) : null}
-      <mesh
-        position={[0, JAR_HEIGHT / 2 - (full ? JAR_WATER_DROP : JAR_HOLLOW_DROP), 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-      >
-        <circleGeometry args={[full ? JAR_RIM_R - 0.012 : JAR_WAIST_R - 0.02, 14]} />
-        {full ? (
-          // The river's own sheen, glossy like the water it came from, with a
-          // little light of its own so the disc still reads in the shade of the
-          // carrier's own head.
-          <meshStandardMaterial
-            color={RIVER_WATER_TONES.sheen}
-            roughness={0.14}
-            metalness={WATER_METALNESS}
-            emissive={RIVER_WATER_TONES.deep}
-            emissiveIntensity={0.35}
-            side={THREE.DoubleSide}
-          />
-        ) : (
-          <meshStandardMaterial color="#241a12" roughness={1} side={THREE.DoubleSide} />
-        )}
+    </>
+  )
+}
+
+/** The dark inside of an empty jar. */
+function JarHollow() {
+  return (
+    <mesh position={[0, JAR_HEIGHT / 2 - JAR_HOLLOW_DROP, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <circleGeometry args={[JAR_WAIST_R - 0.02, 14]} />
+      <meshStandardMaterial color="#241a12" roughness={1} side={THREE.DoubleSide} />
+    </mesh>
+  )
+}
+
+/**
+ * The water in a full jar: a shallow DOME standing slightly proud of the rim,
+ * not a flat disc in it. A head-carried jar's mouth sits at about 1.66 m and
+ * the player's eye at about 1.6 m, so a disc inside the rim is nearly edge-on
+ * from a standing eye (the small lean helps only a little) and reads as
+ * nothing. A meniscus breaks the rim line and shows as a bright cap.
+ */
+function JarWater() {
+  return (
+    <>
+      <mesh position={[0, JAR_HEIGHT / 2 - JAR_WATER_DROP, 0]} scale={[1, JAR_MENISCUS_FLATTEN, 1]}>
+        <sphereGeometry args={[JAR_RIM_R - 0.008, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <meshStandardMaterial
+          color={RIVER_WATER_TONES.sheen}
+          roughness={0.14}
+          metalness={WATER_METALNESS}
+          emissive={RIVER_WATER_TONES.deep}
+          emissiveIntensity={0.35}
+        />
+      </mesh>
+      {/* The river's own sheen, glossy like the water it came from, with a
+          little light of its own so the disc still reads in the shade of the
+          carrier's own head. */}
+      <mesh position={[0, JAR_HEIGHT / 2 - JAR_WATER_DROP, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[JAR_RIM_R - 0.012, 14]} />
+        <meshStandardMaterial
+          color={RIVER_WATER_TONES.sheen}
+          roughness={0.14}
+          metalness={WATER_METALNESS}
+          emissive={RIVER_WATER_TONES.deep}
+          emissiveIntensity={0.35}
+          side={THREE.DoubleSide}
+        />
       </mesh>
     </>
   )
@@ -4517,14 +4567,12 @@ function WaterStand({
   z,
   yaw,
   jarRefs,
-  spareRef,
 }: {
   x: number
   z: number
   /** Its front, where the empty jar waits, toward the water path (waterStand.ts). */
   yaw: number
   jarRefs: RefObject<Array<THREE.Object3D | null>>
-  spareRef: RefObject<THREE.Object3D | null>
 }) {
   return (
     <group position={[x, 0, z]} rotation={[0, yaw, 0]}>
@@ -4558,14 +4606,10 @@ function WaterStand({
           visible={false}
           position={standJarLocal(i)}
         >
-          <Jar full />
+          <JarBody />
+          <JarWater />
         </group>
       ))}
-      {/* The empty jar the next carrier takes up, at the front edge (work-order
-          1405). The frame loop moves it into his hand and hides it there. */}
-      <group ref={spareRef} name="stand-jar-empty" position={SPARE_JAR_LOCAL}>
-        <Jar full={false} />
-      </group>
     </group>
   )
 }

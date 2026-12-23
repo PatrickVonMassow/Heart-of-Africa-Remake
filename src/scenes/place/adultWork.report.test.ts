@@ -139,7 +139,7 @@ it.each([0.1, 1 / 30, 1 / 60, 1 / 107])('completes the first reported village wa
     expect(worstTurn).toBeGreaterThan(0)
     expect(worstTurn).toBeLessThanOrEqual(turnBound)
     expect(words, 'the first pair must order, fetch, and report before its 300-second expiry').toEqual(['water-out', 'water-back'])
-    expect(phases).toEqual(new Set(['wait:none', 'take:none', 'take:emptyJar', 'fetch:emptyJar', 'fill:emptyJar', 'walk:fullJar', 'walk:none']))
+    expect(phases).toEqual(new Set(['wait:none', 'take:none', 'take:emptyJar', 'fetch:emptyJar', 'fill:emptyJar', 'walk:fullJar', 'place:fullJar', 'place:none', 'walk:none']))
     expect(work.standJars).toBe(1)
     expect(carriesAtWord.length).toBeGreaterThanOrEqual(2)
     expect(carriesAtWord).not.toContain('emptyJar')

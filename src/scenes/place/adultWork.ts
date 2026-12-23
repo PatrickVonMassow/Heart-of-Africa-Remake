@@ -29,7 +29,7 @@ import { instructionDelay } from '../../communication/speaking'
 import type { ConceptId } from '../../communication/lexicon'
 import { DIG_CYCLE_SECONDS } from '../../render/gesture'
 import { devAssert } from '../../systems/devAssert'
-import { newestJarWater, TAKE_GRAB, tableSpot } from './waterStand'
+import { newestJarWater, PLACE_RELEASE, TAKE_GRAB, tableSpot } from './waterStand'
 
 export type AdultSituationId = 'water-out' | 'water-back' | 'dig-first' | 'dig-second'
 
@@ -41,7 +41,7 @@ export const ADULT_SITUATIONS: readonly AdultSituationId[] = [
 ] as const
 
 export type AdultCarry = 'none' | 'emptyJar' | 'fullJar' | 'digTool'
-type AdultPhase = 'walk' | 'take' | 'fetch' | 'fill' | 'send' | 'wait' | 'invite' | 'site' | 'dig'
+type AdultPhase = 'walk' | 'take' | 'fetch' | 'fill' | 'place' | 'send' | 'wait' | 'invite' | 'site' | 'dig'
 type DigUtterance = 'invitation' | 'site'
 
 export interface ErrandPoint { x: number; z: number }
@@ -145,8 +145,8 @@ export interface AdultTask extends ErrandPoint {
    *  and comes back here to set the full one down. */
   tableSpot?: ErrandPoint
   arrived: boolean
-  /** Seconds into the current bout: the dig's, and the clock of the take
-   *  and the fill too. */
+  /** Seconds into the current bout: the dig's, and the clock of the take,
+   *  the fill and the set-down too. */
   dug: number
   /** The utterance belonging to the current phase is still owed. */
   owes: boolean
@@ -523,11 +523,9 @@ function readyWord(state: AdultWorkState, view: AdultWorkView, t: AdultTask, i: 
     return { id: t.situation, concept: 'RIVER', speaker: i, aim: { ...t.say.aim, y: 0.2 } }
   }
   if (t.situation === 'water-back' && t.say && Math.hypot(me.x - t.say.at.x, me.z - t.say.at.z) <= workArrivalRadius(t)) {
-    // Delivery is physical work, independent of permission to make the report.
-    if (t.carry === 'fullJar') {
-      t.carry = 'none'
-      state.standJars = Math.min(balance.waterStandCapacity, state.standJars + 1)
-    }
+    // Delivery is physical work, independent of permission to make the report:
+    // he sets the jar down first (phase 'place', stepAdultWork), then speaks.
+    if (t.carry === 'fullJar' || t.phase === 'place') return null
     const sender = t.orderedBy === null ? null : view.villagers[t.orderedBy]
     // Said TO the sender, POINTED AT the water just set down (work-order 1405):
     // the hand names what was fetched, and the sender stands across the table.
@@ -785,6 +783,22 @@ export function stepAdultWork(
       // has run its configured hold.
       t.phase = 'fill'
       t.dug = 0
+    } else if (t.situation === 'water-back' && t.arrived && t.phase === 'walk' && t.carry === 'fullJar') {
+      t.phase = 'place'
+      t.dug = 0
+    } else if (t.phase === 'place') {
+      // THE SET-DOWN: the jar is the carrier's until it stands released in its
+      // place, the stand's from there on; then his arm comes back.
+      t.dug += dt
+      const seconds = balance.waterJarPlaceSeconds
+      if (t.carry === 'fullJar' && t.dug >= seconds * PLACE_RELEASE) {
+        t.carry = 'none'
+        state.standJars = Math.min(balance.waterStandCapacity, state.standJars + 1)
+      }
+      if (t.dug >= seconds) {
+        t.phase = 'walk'
+        t.dug = 0
+      }
     } else if (t.arrived && t.phase === 'fill') {
       t.dug += dt
       const geo = view.geography

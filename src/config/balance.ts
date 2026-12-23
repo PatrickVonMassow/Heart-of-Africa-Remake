@@ -120,6 +120,12 @@ interface BalanceConfig {
    *  hip onto his head, the steadying hand rising with it (never a pop
    *  between the two carry poses). */
   waterJarLiftSeconds: number
+  /** Seconds the carrier takes to set the full jar down on the stand: from his
+   *  head to the plank's front edge, pushed back into the row, his arm back. */
+  waterJarPlaceSeconds: number
+  /** Seconds a jar just taken in the hand takes to swing from how it was
+   *  grasped to how it hangs there. */
+  waterJarSettleSeconds: number
   /** Arrival tolerance at the fill spot in the river (work-order 1117), so the
    *  carrier dips ankle-deep rather than from the dry edge. */
   bankFillArrivalRadius: number
@@ -1998,6 +2004,11 @@ export const balance: BalanceConfig = {
   // Calibratable: a lift from the hip to the head reads as one deliberate
   // movement at about a second; 0.35 s (the clips' arm hand-over) read as a pop.
   waterJarLiftSeconds: 1.1,
+  // Calibratable (natural-villager-motion step 17): ~1.1 s from the head to
+  // the plank, ~0.6 s of push, ~0.7 s to straighten up.
+  waterJarPlaceSeconds: 2.4,
+  // Calibratable: the straightening half of the take.
+  waterJarSettleSeconds: 0.6,
   // Calibratable: keep the entire radius deep enough to dip the mouth and shallow
   // enough to leave the jar's centre above water (riverBank.test.ts).
   bankFillArrivalRadius: 0.05,
@@ -4832,6 +4843,11 @@ export const VILLAGER_POSE = {
    *  a hand given back from the crown to a raised gesture never jumps
    *  (~0.5 m), short enough that the lift still starts at once. */
   headLiftHandOver: 0.7,
+  /** The pick-ups (step 17): how much further than its clip the pelvis sinks
+   *  at the object (share of the leg), so the knees take the bend before the
+   *  back does. Calibratable, read off the runtime sheet: a table's height
+   *  asks for soft knees, the ground for a squat. */
+  pickUp: { sink: { table: 0.05, ground: 0.12 } },
   /** The corrective leg solve (step 10): it runs only where the leg's target
    *  misses the clip's own ankle by more than this (person units per unit of
    *  leg). The concept's ~2 mm would leave a held foot up to 2 mm off its hold

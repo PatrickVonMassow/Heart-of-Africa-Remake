@@ -80,12 +80,19 @@ export function tableSpot(
   return standable(spot.x, spot.z) ? spot : null
 }
 
-/** Where in the take the arm is out at the jar (0..1 of the take). */
-export const TAKE_REACHED = 0.3
-/** Where in the take the jar is in his hand: from here he carries it. */
-export const TAKE_GRAB = 0.6
+/** Where in the take the hand is on the jar (0..1 of the take). */
+export const TAKE_REACHED = 0.42
+/** Where in the take the hand has closed on the jar: from here he carries it. */
+export const TAKE_GRAB = 0.55
 /** Where in the take he starts to straighten up again. */
-const TAKE_RETURN = 0.7
+export const TAKE_RETURN = 0.58
+
+/** Where in the set-down the jar stands at the plank's front edge … */
+export const PLACE_DOWN = 0.45
+/** … where the pushing hand starts to let it go … */
+const PLACE_LET_GO = 0.6
+/** … and where it stands in its place in the row, released: the stand's now. */
+export const PLACE_RELEASE = 0.72
 
 function smoothstep(x: number): number {
   const c = Math.max(0, Math.min(1, x))
@@ -100,21 +107,18 @@ export function takeEnvelope(progress: number): number {
   return 1
 }
 
-/** How far the empty jar has travelled from the plank to his hand (0..1): it
- *  lifts only while the hand is out at it, and is in the hand at TAKE_GRAB. */
-export function takeJarTravel(progress: number): number {
-  return smoothstep((progress - TAKE_REACHED) / (TAKE_GRAB - TAKE_REACHED))
+/** How far the hand is given to the jar he sets down (1 until the push ends). */
+export function placeEnvelope(progress: number): number {
+  return 1 - smoothstep((progress - PLACE_LET_GO) / (1 - PLACE_LET_GO))
 }
 
 /**
- * The carrier TAKING THE EMPTY JAR UP (work-order 1405): the carrying arm —
- * the one the empty jar then hangs from — reaches out along `aim` (in the
- * figure's own frame, as `aimAt` gives it) while the trunk leans in, no deeper
- * than a digging strike, and comes back with the jar. A pose, like `fillPose`:
- * driven by progress through the take, no clock of its own.
+ * The carrying arm out along `aim` (in the figure's own frame, as `aimAt`
+ * gives it) by `e`, the trunk leaning in no deeper than a digging strike. The
+ * glTF body puts the hand itself on `at` (world) by `hold`, leaning as
+ * far as that takes, and folds by its pick-up clip instead of the lean.
  */
-export function takePose(progress: number, aim: { bearing: number; elevation: number }): FigurePose {
-  const e = takeEnvelope(progress)
+export function reachPose(e: number, aim: { bearing: number; elevation: number }, at?: readonly [number, number, number], hold = e): FigurePose {
   const rest = REST_POSE[FILL_CARRY_SIDE]
   const target = armAim(aim.bearing, aim.elevation)
   const carrying: ArmPose = {
@@ -125,16 +129,36 @@ export function takePose(progress: number, aim: { bearing: number; elevation: nu
     roll: rest.roll * (1 - 0.9 * e),
   }
   const free = { ...REST_POSE[FILL_CARRY_SIDE === 'left' ? 'right' : 'left'] }
+  const left = FILL_CARRY_SIDE === 'left'
   return {
-    left: FILL_CARRY_SIDE === 'left' ? carrying : free,
-    right: FILL_CARRY_SIDE === 'left' ? free : carrying,
+    left: left ? carrying : free,
+    right: left ? free : carrying,
     lean: WORK_LEAN_MAX * e,
     turn: 0,
-    // The glTF body holds the reaching arm along the aim from its own drawn
-    // shoulder, rather than reaching it to the primitive's hand.
-    reach: FILL_CARRY_SIDE === 'left' ? { left: 1 } : { right: 1 },
+    // Without a point to touch, the glTF body holds the arm along the aim from
+    // its own drawn shoulder rather than reaching it to the primitive's hand.
+    reach: {
+      ...(left ? { left: 1 } : { right: 1 }),
+      ...(at ? { lunge: e, at: left ? { left: { point: at, weight: hold } } : { right: { point: at, weight: hold } } } : {}),
+    },
   }
 }
+
+/** The carrier TAKING THE EMPTY JAR UP (work-order 1405): out to the jar,
+ *  closed on it, and back with it. Driven by progress through the take. */
+export function takePose(progress: number, aim: { bearing: number; elevation: number }, at?: readonly [number, number, number]): FigurePose {
+  return reachPose(takeEnvelope(progress), aim, at)
+}
+
+/** The carrier SETTING THE FULL JAR DOWN: the hand that steadied it stays on
+ *  its rim (`at`) from the crown to its place in the row, then comes away. The
+ *  arm of a body without a hand to put there eases out along the aim. */
+export function placePose(progress: number, aim: { bearing: number; elevation: number }, at: readonly [number, number, number]): FigurePose {
+  const hold = placeEnvelope(progress)
+  return reachPose(hold * smoothstep(progress / PLACE_ARM_OUT), aim, at, hold)
+}
+/** The share of the set-down over which the arm comes out from the head carry. */
+const PLACE_ARM_OUT = 0.2
 
 /** A world point in a figure's own frame (local +Z ahead, +X to its left,
  *  y kept as given), under the codebase's yaw convention. */
@@ -147,6 +171,13 @@ export function toFigureFrame(
   const c = Math.cos(figure.yaw)
   const s = Math.sin(figure.yaw)
   return [dx * c - dz * s, p.y, dx * s + dz * c]
+}
+
+/** A point in a figure's own frame, in the world: `toFigureFrame` undone. */
+export function fromFigureFrame(figure: { x: number; z: number; yaw: number }, p: readonly [number, number, number]): Vec3 {
+  const c = Math.cos(figure.yaw)
+  const s = Math.sin(figure.yaw)
+  return [figure.x + p[0] * c + p[2] * s, p[1], figure.z - p[0] * s + p[2] * c]
 }
 
 /**

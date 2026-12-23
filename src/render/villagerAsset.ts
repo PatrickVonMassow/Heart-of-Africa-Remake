@@ -47,6 +47,9 @@ export interface VillagerClip {
   /** A work stroke's blade contact (s from the clip's start): where the dig
    *  counts its strike (scenes/place/adultWork.ts digStrikeCrossed). */
   strike?: number
+  /** A pick-up's parts (s from the clip's start): the hand at the object from
+   *  `hold`, rising from `up` on (render/pickUp.ts). */
+  phases?: { hold: number; up: number }
 }
 
 export interface ClipContacts {
@@ -134,7 +137,7 @@ interface Meta {
   jointDeltas: Record<string, Record<string, number[]>>
   tails: Record<string, number[]>
   contactPoints: Record<'L' | 'R', Record<'heel' | 'ball' | 'tip' | 'knee', number[]>>
-  clips: Record<string, { duration: number; kind: VillagerClipKind; speed?: number; tool?: ToolGrip; grip?: { L?: number; R?: number }; contacts?: ClipContacts; strike?: number }>
+  clips: Record<string, { duration: number; kind: VillagerClipKind; speed?: number; tool?: ToolGrip; grip?: { L?: number; R?: number }; contacts?: ClipContacts; strike?: number; phases?: Record<string, number> }>
   toolHold: Record<'L' | 'R', { rotation: number[]; offset: number[] }>
   stature: number
   garmentMask?: { garments: string[] }
@@ -209,7 +212,7 @@ export function villagerFromGltf(gltf: { scene: THREE.Object3D; animations: THRE
       if (prop === 'quaternion') rot[i] = t.values as Float32Array
       else if (prop === 'position' && i === 0) hips = t.values as Float32Array
     }
-    clips[a.name] = { name: a.name, kind: m.kind, duration: m.duration, speed: m.speed ?? 0, times, rot, hips, tool: m.tool, grip: m.grip, contacts: m.contacts, strike: m.strike }
+    clips[a.name] = { name: a.name, kind: m.kind, duration: m.duration, speed: m.speed ?? 0, times, rot, hips, tool: m.tool, grip: m.grip, contacts: m.contacts, strike: m.strike, phases: m.phases && 'hold' in m.phases ? { hold: m.phases.hold, up: m.phases.up } : undefined }
     const keep = VILLAGER_GLTF.clipShoulderKeep[a.name]
     if (keep !== undefined) restClipShoulders(clips[a.name], bones, parents, keep)
   }
