@@ -1078,6 +1078,7 @@ export function SkinnedFigure({
       // it can pick a figure that really walks.
       if (import.meta.env.DEV) {
         g.userData.walk = m
+        g.userData.stepTurn = rig.gltf && clips ? clips.turn : null
         const f = rig.gltf?.person.frame
         g.userData.gait = f ? gaitWeights(m.speed / f.scale, f.legScale) : null
         // the clips' clocks, for the dress lineup's frozen clip time

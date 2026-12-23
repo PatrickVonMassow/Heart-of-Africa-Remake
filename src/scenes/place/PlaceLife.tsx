@@ -2200,8 +2200,11 @@ function Talkers({ x, z, cloth }: { x: number; z: number; cloth: string[] }) {
     }
     w.__placeTalkers = stances
     w.__placeTalkerYaws = () => [...pairYaws.current]
+    // the pair's drawn groups: their feet and step turns, read by the turn check
+    w.__placeTalkerFigures = () => pairRefs.current
     return () => {
       delete w.__placeTalkerYaws
+      delete w.__placeTalkerFigures
       delete w.__placeGestures
       delete w.__placeForceGesture
       delete w.__placeTalkers

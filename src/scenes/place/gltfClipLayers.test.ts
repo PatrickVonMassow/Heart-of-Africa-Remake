@@ -715,12 +715,18 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
   it('a body set down elsewhere in the middle of a step stands there with both feet on the ground', () => {
     const rest = settle({ cut: 0.5, start: true })[0].feet[0].map((p) => p.y)
     let caught = 0
-    // (left standing, or walking off at once: a lift left over would hang under the start's first foot)
-    for (const off of [9, 0]) for (let at = 0.55; at < 1.4; at += 0.05) {
-      const frames = settle({ cut: off || at, start: true, tail: off ? -6 : 1, spin: (t) => (t < at ? spun(0.5, Math.PI)(t) : 0), place: { at, by: 1.2, x: 3 } })
-      const k = frames.findIndex((f, n) => n > 0 && Math.abs(f.feet[0][0].x - frames[n - 1].feet[0][0].x) > 1)
-      if (frames[k - 1].air >= 0) caught++
-      for (const f of frames.slice(k, k + 3)) f.feet.forEach((pts) => pts.slice(0, 3).forEach((p, j) => expect(p.y - rest[j], `placed at ${at.toFixed(2)} s`).toBeLessThan(0.001)))
+    // (left standing, or walking off as it is set down or just before: a lift left over would hang under the start's first foot)
+    for (const off of [9, 0, 0.02, 0.05, 0.08]) for (let at = 0.55; at < 1.4; at += 0.05) {
+      const run = (turned: boolean) => {
+        const frames = settle({ cut: off === 9 ? 9 : at - off, start: true, tail: off === 9 ? -6 : 1, spin: (t) => (turned && t < at ? spun(0.5, Math.PI)(t) : 0), place: { at, by: 1.2, x: 3 } })
+        const k = frames.findIndex((f, n) => n > 0 && Math.abs(f.feet[0][0].x - frames[n - 1].feet[0][0].x) > 1)
+        // the highest any sole point stands over the ground, frame by frame from the placement
+        return { before: frames[k - 1], up: frames.slice(k, k + 3).map((f) => Math.max(...f.feet.flatMap((pts) => pts.slice(0, 3).map((p, j) => p.y - rest[j])))) }
+      }
+      const [turned, still] = [run(true), run(false)]
+      if (turned.before.air >= 0) caught++
+      // (walking off, the start's own first foot rises: no higher than the same start without a turn)
+      turned.up.forEach((y, n) => expect(y, `placed at ${at.toFixed(2)} s, walking ${off} s before, frame ${n}`).toBeLessThan(Math.max(0, still.up[n]) + 0.0005))
     }
     expect(caught).toBeGreaterThan(5)
   })

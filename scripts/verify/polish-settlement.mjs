@@ -2384,6 +2384,8 @@ if (section('inhabitants-glance')) {
       p.pitch = -0.42
     }, [stand.x, stand.z, pair[who].x, pair[who].z])
     const turnedAt = []
+    // what the drawn feet do through the turn, over all six let-ons
+    await page.evaluate(() => { window.__turnFeet = { steps: 0, drift: 0, down: [null, null], ticks: 0, timedOut: false } })
     for (let k = 0; k < 6; k++) {
       // let on until the body has turned another half radian (or stands turned)
       const at = await page.evaluate(
@@ -2394,13 +2396,47 @@ if (section('inhabitants-glance')) {
             let n = 0
             let still = 0
             let last = null
+            let done = false
+            const seen = window.__turnFeet
+            const finish = (v) => {
+              if (done) return
+              done = true
+              clearTimeout(deadline)
+              window.__placeFreezeLife(true)
+              res(v)
+            }
+            // (outside the frame loop: a loop that stands still must not hang the check)
+            const deadline = setTimeout(() => {
+              seen.timedOut = true
+              finish(last ?? 0)
+            }, 30000)
+            // a foot on the ground stays where it was set down (ankle joint, world)
+            const readFeet = () => {
+              let turn = null
+              const feet = [null, null]
+              window.__placeTalkerFigures()[w].traverse((o) => {
+                if (o.userData.stepTurn) turn = o.userData.stepTurn
+                if (o.isBone && o.name === 'foot.L') feet[0] = o
+                if (o.isBone && o.name === 'foot.R') feet[1] = o
+              })
+              if (!turn || !feet[0] || !feet[1]) return
+              seen.ticks++
+              seen.steps = Math.max(seen.steps, turn.steps)
+              feet.forEach((b, i) => {
+                const [x, z] = [b.matrixWorld.elements[12], b.matrixWorld.elements[14]]
+                if (turn.swing?.foot === i) seen.down[i] = null
+                else if (!seen.down[i]) seen.down[i] = [x, z]
+                else seen.drift = Math.max(seen.drift, Math.hypot(x - seen.down[i][0], z - seen.down[i][1]))
+              })
+            }
             const tick = () => {
+              if (done) return
+              readFeet()
               const turned = Math.abs(wrapA(window.__placeTalkerYaws()[w] - rest))
               still = last !== null && Math.abs(turned - last) < 1e-4 && turned > 0.5 ? still + 1 : 0
               last = turned
               if (turned >= want || still > 12 || ++n > 1200) {
-                window.__placeFreezeLife(true)
-                res(turned)
+                finish(turned)
               } else requestAnimationFrame(tick)
             }
             requestAnimationFrame(tick)
@@ -2415,6 +2451,17 @@ if (section('inhabitants-glance')) {
         settle: false,
       })
     }
+    const feet = await page.evaluate(([w, x, z]) => {
+      const { steps, drift, ticks, timedOut } = window.__turnFeet
+      delete window.__turnFeet
+      const yaw = window.__placeTalkerYaws()[w]
+      const p = window.__placePlayer
+      const want = Math.atan2(p.x - x, p.z - z)
+      return { steps, drift, ticks, timedOut, miss: Math.abs(Math.atan2(Math.sin(yaw - want), Math.cos(yaw - want))) }
+    }, [who, pair[who].x, pair[who].z])
+    // (a body pivoting on its planted feet takes no step, or drags them)
+    check('the turn is stepped round: feet lifted and set down, each planted where it landed', !feet.timedOut && feet.ticks > 20 && feet.steps >= 3 && feet.drift < 0.03, JSON.stringify(feet))
+    check('the turn ends facing the traveller', feet.miss < 0.1, `${feet.miss.toFixed(3)} rad off`)
     await page.evaluate(() => window.__placeFreezeLife(false))
     check('a standing inhabitant turned about to face the traveller, photographed through its turn', turnedAt[5] > 1.5 && turnedAt.every((v, k) => k === 0 || v >= turnedAt[k - 1]), turnedAt.map((v) => v.toFixed(2)).join(', '))
   }
