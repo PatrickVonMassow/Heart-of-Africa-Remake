@@ -94,6 +94,7 @@ put it is the mistake this line exists to stop.
   Spec: docs/natural-villager-motion-concept.md step 12, and step 16's open item (one knee softened, weight shifted).
   Final state: villagers turn on the spot in real steps and lean into curves as step 12 specifies; the caught child stands with one knee softened and the weight shifted, a per-leg pose on the standing legs that closes step 16's `// OPEN`.
   Verifiable: step 12's *Verified* list; a Vitest that the caught child's feet do not drift; before/after strip of the turn and the caught child; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
+  State 23.12.2026: built on feat/1688-villager-turning (70489bb2f, pushed). The findings of review passes 1, 3, 5 and 6 are fixed, and pass 4's for `gltfClipLayers.test.ts`. NOT landable: open are pass 4's rest (head lead and curve on the composed body, `villagerRuntimePose.test.tsx`), pass 2 (settlement check in `polish-settlement.mjs`, needs a DEV read-back) and discriminating tests for two of pass 5's three fixes; details in `local/handover-1688/NOTES.md`. Then owed: build, lint and the whole unit gate, confirming review of changed files, the WebGPU turn pictures again and the WebGL 2 pictures (`VERIFY_GL=webgl`, polish-settlement `inhabitants-glance`, polish-children `children-bank-game`).
   Bundle: Dorfleben.
   Criticality: high - every villager that turns, both backends.
 
