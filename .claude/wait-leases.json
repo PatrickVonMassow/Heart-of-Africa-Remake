@@ -1,4 +1,20 @@
 {
   "v": 1,
-  "leases": []
+  "leases": [
+    {
+      "sessionId": "pid-1685332",
+      "runId": "2026-12-23T19-40-21-234-polish-villagers",
+      "pid": 1685333,
+      "pidStartedAt": 1798055057003,
+      "subject": "verify polish-villagers --section=adult-errands",
+      "ownerGeneration": null,
+      "startedAt": 1798055057073,
+      "deadlineAt": 1798055357073,
+      "hungAt": 1798058057073,
+      "recordPath": "/workspace/hoa/local/verify-logs/2026-12-23T19-40-21-234-polish-villagers.log.run.json",
+      "logPath": "/workspace/hoa/local/verify-logs/2026-12-23T19-40-21-234-polish-villagers.log",
+      "timeoutReportedAt": null,
+      "hungReportedAt": null
+    }
+  ]
 }
