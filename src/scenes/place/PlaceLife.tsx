@@ -4200,12 +4200,21 @@ function ErrandVillagers({
         let handY = null
         let headAspect = null
         let mouthY = null
+        let hipsShare: number | null = null
         let gait: { walk: number; jog: number; sprint: number } | null = null
         let speed: number | null = null
         if (g) {
           g.updateWorldMatrix(true, true)
           g.traverse((o) => {
             if (o.name === 'hand-left') handY = o.getWorldPosition(new THREE.Vector3()).y
+            // the pelvis over the feet, as a share of its height in the bind pose
+            if (o instanceof THREE.SkinnedMesh && hipsShare === null) {
+              const k = o.skeleton.bones.findIndex((b) => b.name === 'hips')
+              if (k >= 0) {
+                const bind = o.skeleton.boneInverses[k].clone().invert().elements[13] * o.getWorldScale(new THREE.Vector3()).y
+                hipsShare = (o.skeleton.bones[k].getWorldPosition(new THREE.Vector3()).y - g.position.y) / bind
+              }
+            }
             if (o.name === 'jar-mouth') mouthY = o.getWorldPosition(new THREE.Vector3()).y
             // the gait the body is drawn in, at its own measured ground speed
             if (o.userData.gait && !gait) gait = o.userData.gait
@@ -4240,7 +4249,7 @@ function ErrandVillagers({
               ? Math.min(1, task.dug / balance.bankFillSeconds)
               : null,
           yaw: yaws.current[i] ?? 0,
-          drawn: { squatY: g ? g.scale.y : null, handY, headAspect, mouthY, feetY: g ? g.position.y : null, groundY: groundHeight(p.x, p.z), wadeRing: wadeRingMeshes.current[i]?.visible ?? null, gait, speed },
+          drawn: { squatY: g ? g.scale.y : null, hipsShare, handY, headAspect, mouthY, feetY: g ? g.position.y : null, groundY: groundHeight(p.x, p.z), wadeRing: wadeRingMeshes.current[i]?.visible ?? null, gait, speed },
           carry: carryOf(work, i),
           // how far a full jar has come up from his hand onto his head (jarLift.ts)
           lift: liftShares.current[i]?.current ?? 1,

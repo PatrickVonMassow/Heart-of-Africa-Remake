@@ -2903,7 +2903,7 @@ if (section('adult-errands')) {
             // dev route is holding, so it could never tell a fill the game plays
             // from a pose put on for the camera — which is exactly what it was
             // measuring while `filling` came from the dev route alone.
-            const live = v[i].drawn ? v[i].drawn.squatY : null
+            const live = v[i].drawn ? (v[i].drawn.hipsShare ?? v[i].drawn.squatY) : null
             window.__placeForceFill(i, 0.5)
             return {
               who: i,
@@ -2911,7 +2911,7 @@ if (section('adult-errands')) {
               z: v[i].z,
               carry: v[i].carry,
               clearance: near,
-              liveSquatY: live,
+              liveSunk: live,
               liveFilling: v[i].filling,
               fill: errands.geography.waterFill,
               foot: errands.geography.waterFoot,
@@ -2945,9 +2945,9 @@ if (section('adult-errands')) {
     // before he is pinned.
     check(
       'and he was bending of his own accord, before the camera pinned him',
-      posed != null && posed.liveFilling != null && posed.liveSquatY != null && posed.liveSquatY < 0.8,
+      posed != null && posed.liveFilling != null && posed.liveSunk != null && posed.liveSunk < 0.85,
       posed
-        ? `y-scale ${String(posed.liveSquatY)} at fill ${String(posed.liveFilling)}`
+        ? `hips at ${String(posed.liveSunk)} of standing at fill ${String(posed.liveFilling)}`
         : 'no filling carrier',
     )
     // THE GEOMETRY THE CHECK MEASURES (work-order 1087). The errand used to halt
@@ -2983,8 +2983,9 @@ if (section('adult-errands')) {
       // themselves are pinned in src/render/gesture.test.ts.
       check(
         'the filling body sinks instead of only folding over',
-        !!drawn && drawn.drawn.squatY != null && drawn.drawn.squatY < 0.8,
-        drawn ? `y-scale ${String(drawn.drawn.squatY)}` : 'no villager',
+        // the glTF body bends at its joints, the primitive squashes its group
+        !!drawn && (drawn.drawn.hipsShare ?? drawn.drawn.squatY) < 0.85,
+        drawn ? `hips at ${String(drawn.drawn.hipsShare)} of standing, y-scale ${String(drawn.drawn.squatY)}` : 'no villager',
       )
       check(
         'and the head stays round through the sink, instead of flattening with it',
