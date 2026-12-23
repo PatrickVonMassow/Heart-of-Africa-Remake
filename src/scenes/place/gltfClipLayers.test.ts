@@ -809,6 +809,10 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       // how far each ankle travels on the frame the start is cut short
       const [a, b] = [once, twice].map((run) => [0, 1].map((i) => run[k].feet[i][0].clone().sub(run[k - 1].feet[i][0])))
       for (const i of [0, 1]) expect(a[i].distanceTo(b[i]), `cut short at ${at.toFixed(2)} s: foot ${i}`).toBeLessThan(0.005)
+      // the travel handed on is the one drawn: from the frame before to this frame's last pose
+      const way = [0, 1].map((i) => twice[k - 1].feet[i][0].distanceTo(twice[k - 2].feet[i][0]))
+      expect(Math.max(...way), `cut short at ${at.toFixed(2)} s: a foot on its way`).toBeGreaterThan(0.001)
+      for (const i of [0, 1]) expect(twice[k - 1].travel[i], `cut short at ${at.toFixed(2)} s: foot ${i}'s travel`).toBeCloseTo(way[i], 6)
     }
     expect(cut).toBeGreaterThan(3)
     let held = 0
