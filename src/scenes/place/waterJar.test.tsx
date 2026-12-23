@@ -90,7 +90,7 @@ interface Trace {
   jars: number[]
   head: string[]
   /** The jar's own displacement in the very call that changed its parent. */
-  swaps: Array<{ act: Act; place: JarPlace; by: number; turn: number }>
+  swaps: Array<{ act: Act; place: JarPlace; by: number; turn: number; scale: number }>
   /** The place in the row it is to be set down on. */
   slotAt: THREE.Vector3
 }
@@ -144,8 +144,9 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity, slot = 0): P
       const holder = jar.parent
       const was = jar.getWorldPosition(new THREE.Vector3())
       const wasTurned = jar.getWorldQuaternion(new THREE.Quaternion()).normalize()
+      const wasSized = jar.getWorldScale(new THREE.Vector3())
       place = stepWaterJar({ jar, home, hollow: null, water: null }, state, held ? { villager: 0, handMount: mounts.hand, headMount: mounts.head, carry, filling, placing, slot } : null, dt, !dropped && act === 'place')
-      if (jar.parent !== holder) swaps.push({ act, place, by: jar.getWorldPosition(new THREE.Vector3()).distanceTo(was), turn: jar.getWorldQuaternion(new THREE.Quaternion()).normalize().angleTo(wasTurned) })
+      if (jar.parent !== holder) swaps.push({ act, place, by: jar.getWorldPosition(new THREE.Vector3()).distanceTo(was), turn: jar.getWorldQuaternion(new THREE.Quaternion()).normalize().angleTo(wasTurned), scale: jar.getWorldScale(new THREE.Vector3()).distanceTo(wasSized) })
       if (mounts.head) mounts.head.visible = place === 'crown'
       const w = work.current
       w.pickUp = null
@@ -249,6 +250,7 @@ describe.each(['gltf', 'primitive'] as const)('one jar round the errand (%s)', (
     expect(grasp).toMatchObject({ act: 'take', place: 'hand' })
     expect(grasp.by).toBeLessThan(1e-6)
     expect(grasp.turn).toBeLessThan(1e-5)
+    expect(grasp.scale).toBeLessThan(1e-6)
     let step = { by: 0, at: '' }
     let turn = { by: 0, at: '' }
     for (let f = 1; f < r.jar.length; f++) {

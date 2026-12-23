@@ -436,7 +436,7 @@ async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void) {
   for (let k = 1; k <= steps; k++) {
     caller.t = k * DT
     act(() => advance(k * DT))
-    everyStep?.(chainNodes)
+    everyStep?.([caller.root, ...chainNodes])
     const due = want.findIndex((w) => Math.abs(w - caller.t) < DT / 2 + 1e-9 && !frames.some((f) => f.t === w))
     if (due < 0 || frames.length > due) continue
     caller.root.updateMatrixWorld(true)
