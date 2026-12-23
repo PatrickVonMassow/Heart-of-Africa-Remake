@@ -768,6 +768,34 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     }
   })
 
+  it('a body set down elsewhere in a start or a walk that goes on: its feet stay under it, the one still standing turned with it', () => {
+    const reach = (frames: Sole[]) => Math.max(...frames.flatMap((f) => f.feet.map((pts) => Math.hypot(pts[0].x - f.x, pts[0].z - f.z))))
+    for (const [name, run, from, to] of [
+      ['a start', { cut: 0.5, start: true, tail: 2 }, 0.65, 1.3],
+      ['a resumed start', { cut: 1, resumeAt: 1.4, tail: 2 }, 1.5, 2.2],
+      ['a walk', { cut: 3, tail: 0 }, 1, 2],
+    ] as [string, Run, number, number][]) {
+      const alone = reach(settle(run))
+      let going = 0
+      let stood = 0
+      for (let at = from; at < to; at += 0.05) {
+        const frames = settle({ ...run, place: { at, by: 1.2, x: 3 } })
+        const k = frames.findIndex((f, n) => n > 0 && Math.abs(f.x - frames[n - 1].x) > 1)
+        if (name === 'a walk' ? frames[k].w >= 1 : frames[k - 1].starting && frames[k].starting) going++
+        expect(reach(frames.slice(k)), `${name} placed at ${at.toFixed(2)} s: ankle off the body`).toBeLessThan(alone + 0.02)
+        for (const f of frames.slice(k)) for (const i of [0, 1]) {
+          if (f.start[i] !== 0) continue
+          stood++
+          // how far the foot, from ankle to ball, points sideways of the body (1: square to it)
+          const way = f.feet[i][2].clone().sub(f.feet[i][0]).normalize()
+          expect(Math.abs(way.x * Math.cos(f.yaw) - way.z * Math.sin(f.yaw)), `${name} placed at ${at.toFixed(2)} s: foot ${i} turned off the body`).toBeLessThan(0.2)
+        }
+      }
+      expect(going, name).toBeGreaterThan(5)
+      if (name !== 'a walk') expect(stood, name).toBeGreaterThan(50)
+    }
+  })
+
   it('a second retarget of a frame keeps a landed foot in the air through its last re-step', () => {
     // the most a foot is drawn lower, posed twice, than posed once in the same frame
     for (const cut of [1.1, 1.2, 1.3, 1.4]) {

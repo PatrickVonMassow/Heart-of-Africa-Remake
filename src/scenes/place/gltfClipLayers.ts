@@ -389,6 +389,8 @@ export function applyClipLayers(
     // (the gait's contacts too: they are held where the body was)
     releaseClipGait(c.gait)
     c.heelDown = [true, true]
+    // (a start that goes on keeps its feet's turn against the body)
+    if (c.starting) for (const q of c.startFlat) q.premultiply(_yawQ.setFromAxisAngle(_yAxis, turnBy))
   }
   if (g0) {
     if (placed) Object.assign(c.turn, { yaw: g0.yaw, rate: 0 })
