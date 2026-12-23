@@ -763,6 +763,8 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         if (!frames[k - 1 + early].starting || frames[k + early].starting) continue
         cut++
         for (const f of frames.slice(k)) for (const pts of f.feet) expect(Math.hypot(pts[0].x - f.x, pts[0].z - f.z), `placed at ${at.toFixed(2)} s, ${early} frames early: ankle off the body`).toBeLessThan(0.45)
+        // and comes to stand, heel and ball on the ground
+        for (const pts of frames[frames.length - 1].feet) for (const j of [1, 2]) expect(Math.abs(pts[j].y - frames[0].feet[0][j].y), `placed at ${at.toFixed(2)} s, ${early} frames early: point ${j} at the end`).toBeLessThan(0.002)
       }
       expect(cut, `${early} frames early`).toBeGreaterThan(5)
     }
@@ -781,7 +783,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       for (let at = from; at < to; at += 0.05) {
         const frames = settle({ ...run, place: { at, by: 1.2, x: 3 } })
         const k = frames.findIndex((f, n) => n > 0 && Math.abs(f.x - frames[n - 1].x) > 1)
-        if (name === 'a walk' ? frames[k].w >= 1 : frames[k - 1].starting && frames[k].starting) going++
+        if (name === 'a walk' ? frames[k].w >= 1 : frames[k - 1].starting && frames[k].starting && frames[k - 1].resumed === (name === 'a resumed start')) going++
         expect(reach(frames.slice(k)), `${name} placed at ${at.toFixed(2)} s: ankle off the body`).toBeLessThan(alone + 0.02)
         for (const f of frames.slice(k)) for (const i of [0, 1]) {
           if (f.start[i] !== 0) continue
@@ -789,11 +791,34 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
           // how far the foot, from ankle to ball, points sideways of the body (1: square to it)
           const way = f.feet[i][2].clone().sub(f.feet[i][0]).normalize()
           expect(Math.abs(way.x * Math.cos(f.yaw) - way.z * Math.sin(f.yaw)), `${name} placed at ${at.toFixed(2)} s: foot ${i} turned off the body`).toBeLessThan(0.2)
+          expect(way.x * Math.sin(f.yaw) + way.z * Math.cos(f.yaw), `${name} placed at ${at.toFixed(2)} s: foot ${i} points ahead`).toBeGreaterThan(0)
         }
       }
       expect(going, name).toBeGreaterThan(5)
       if (name !== 'a walk') expect(stood, name).toBeGreaterThan(50)
     }
+  })
+
+  it('a second retarget of a frame leaves a start cut short its feet\'s travel, and a resumed start set down elsewhere its legs', () => {
+    let cut = 0
+    for (let at = 0.55; at < 0.9; at += 0.05) {
+      const [once, twice] = [false, true].map((again) => settle({ cut: 0.5, start: true, stopAt: at, tail: 1, twice: again }))
+      const k = once.findIndex((f, n) => n > 0 && once[n - 1].starting && !f.starting)
+      if (k < 0 || once[k].legs >= once[k - 1].legs) continue
+      cut++
+      // how far each ankle travels on the frame the start is cut short
+      const [a, b] = [moved(once, k), moved(twice, k)]
+      for (const i of [0, 1]) expect(Math.abs(a[i] - b[i]), `cut short at ${at.toFixed(2)} s: foot ${i}`).toBeLessThan(0.005)
+    }
+    expect(cut).toBeGreaterThan(3)
+    let held = 0
+    for (let at = 1.42; at < 1.8; at += 0.03) {
+      const [once, twice] = [false, true].map((again) => settle({ cut: 1, resumeAt: 1.4, tail: 2, place: { at, by: 1.2, x: 3 }, twice: again }))
+      const k = once.findIndex((f, n) => n > 0 && Math.abs(f.x - once[n - 1].x) > 1)
+      if (once[k - 1].resumed && once[k].resumed && once[k - 1].hold > 0) held++
+      for (const n of [k, k + 1, k + 2]) expect(twice[n].hold, `placed at ${at.toFixed(2)} s, frame ${n - k}`).toBeCloseTo(once[n].hold, 6)
+    }
+    expect(held).toBeGreaterThan(3)
   })
 
   it('a second retarget of a frame keeps a landed foot in the air through its last re-step', () => {

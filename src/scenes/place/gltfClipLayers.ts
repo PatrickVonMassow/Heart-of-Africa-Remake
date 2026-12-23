@@ -136,6 +136,8 @@ export interface ClipLayers {
   lastMove: [THREE.Vector3, THREE.Vector3]
   /** Set down elsewhere this frame: the way there is no motion of the feet. */
   setDown: boolean
+  /** The frame is posed again, no time gone by: its feet's motion stands. */
+  again: boolean
   /** A start cut short by a stop, its feet still to be handed on (`handFeet`). */
   handoff: boolean
   /** After that handoff, how far the stop's gait spots stay where the start
@@ -241,6 +243,7 @@ export function clipLayers(asset: VillagerAsset): ClipLayers {
     lastTurn: [new THREE.Quaternion(), new THREE.Quaternion()],
     lastMove: [new THREE.Vector3(), new THREE.Vector3()],
     setDown: false,
+    again: false,
     handoff: false,
     anchor: 0,
     handP: [0, 0],
@@ -380,12 +383,15 @@ export function applyClipLayers(
   const turnBy = g0 && g1 ? wrapTurn(g0.yaw - g1.yaw) : 0
   const placed = (went && c.walked === 0) || Math.abs(turnBy) > VILLAGER_POSE.stepTurn.placedTurn
   c.setDown = placed
+  c.again = dt <= 0
   // (a placement begins every hold and settle afresh, where the body now stands)
   if (placed && g0) {
     c.settleFirst = -1
     c.lastGround = { ...g0 }
     c.handoff = false
     c.anchor = 0
+    c.resumeHold = 0
+    c.resumeHoldT = 1
     // (the gait's contacts too: they are held where the body was)
     releaseClipGait(c.gait)
     c.heelDown = [true, true]
@@ -1061,7 +1067,7 @@ function settleFeet(asset: VillagerAsset, bones: Record<string, THREE.Bone>, c: 
     chain[0].updateMatrixWorld(true)
     // where and as this foot was drawn, for a start cut short next frame
     const at = c.lastAt[i]
-    c.lastMove[i].copy(at)
+    _p[1].copy(at)
     inBody(chain[2], at, c.lastTurn[i])
     if (body) {
       bodyToWorld(body, at, _liveW)
@@ -1069,7 +1075,7 @@ function settleFeet(asset: VillagerAsset, bones: Record<string, THREE.Bone>, c: 
       c.lastTurn[i].premultiply(_yawQ.setFromAxisAngle(_yAxis, body.yaw))
     }
     if (c.setDown) c.lastMove[i].set(0, 0, 0)
-    else c.lastMove[i].subVectors(at, c.lastMove[i])
+    else if (!c.again) c.lastMove[i].subVectors(at, _p[1])
   })
   return miss
 }
