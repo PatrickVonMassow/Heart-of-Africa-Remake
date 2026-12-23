@@ -134,6 +134,8 @@ export interface ClipLayers {
   lastTurn: [THREE.Quaternion, THREE.Quaternion]
   /** Per foot, how far the ankle moved in that last frame (as `lastAt`). */
   lastMove: [THREE.Vector3, THREE.Vector3]
+  /** Set down elsewhere this frame: the way there is no motion of the feet. */
+  setDown: boolean
   /** A start cut short by a stop, its feet still to be handed on (`handFeet`). */
   handoff: boolean
   /** After that handoff, how far the stop's gait spots stay where the start
@@ -238,6 +240,7 @@ export function clipLayers(asset: VillagerAsset): ClipLayers {
     lastAt: [new THREE.Vector3(), new THREE.Vector3()],
     lastTurn: [new THREE.Quaternion(), new THREE.Quaternion()],
     lastMove: [new THREE.Vector3(), new THREE.Vector3()],
+    setDown: false,
     handoff: false,
     anchor: 0,
     handP: [0, 0],
@@ -376,12 +379,16 @@ export function applyClipLayers(
   const went = !!g0 && !!g1 && Math.hypot(g0.x - g1.x, g0.z - g1.z) > 1e-9
   const turnBy = g0 && g1 ? wrapTurn(g0.yaw - g1.yaw) : 0
   const placed = (went && c.walked === 0) || Math.abs(turnBy) > VILLAGER_POSE.stepTurn.placedTurn
+  c.setDown = placed
   // (a placement begins every hold and settle afresh, where the body now stands)
   if (placed && g0) {
     c.settleFirst = -1
     c.lastGround = { ...g0 }
     c.handoff = false
     c.anchor = 0
+    // (the gait's contacts too: they are held where the body was)
+    releaseClipGait(c.gait)
+    c.heelDown = [true, true]
   }
   if (g0) {
     if (placed) Object.assign(c.turn, { yaw: g0.yaw, rate: 0 })
@@ -1059,7 +1066,8 @@ function settleFeet(asset: VillagerAsset, bones: Record<string, THREE.Bone>, c: 
       at.set(_liveW.x, at.y, _liveW.z)
       c.lastTurn[i].premultiply(_yawQ.setFromAxisAngle(_yAxis, body.yaw))
     }
-    c.lastMove[i].subVectors(at, c.lastMove[i])
+    if (c.setDown) c.lastMove[i].set(0, 0, 0)
+    else c.lastMove[i].subVectors(at, c.lastMove[i])
   })
   return miss
 }

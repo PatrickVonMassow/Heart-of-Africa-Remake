@@ -754,16 +754,18 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     expect(caught).toBeGreaterThan(5)
   })
 
-  it('a body set down elsewhere on the frame its start is cut short stands there: no foot reaches back to where it was', () => {
-    let cut = 0
-    for (let at = 0.55; at < 1.4; at += 0.05) {
-      const frames = settle({ cut: 0.5, start: true, stopAt: at, tail: 1, place: { at, by: 1.2, x: 3 } })
-      const k = frames.findIndex((f, n) => n > 0 && Math.abs(f.x - frames[n - 1].x) > 1)
-      if (!frames[k - 1].starting || frames[k].starting) continue
-      cut++
-      for (const f of frames.slice(k)) for (const pts of f.feet) expect(Math.hypot(pts[0].x - f.x, pts[0].z - f.z), `placed at ${at.toFixed(2)} s: ankle off the body`).toBeLessThan(0.45)
+  it('a body set down elsewhere on the frame its start is cut short, or the one before, stands there: no foot reaches back to where it was', () => {
+    for (const early of [0, 1]) {
+      let cut = 0
+      for (let at = 0.55; at < 1.4; at += 0.05) {
+        const frames = settle({ cut: 0.5, start: true, stopAt: at + early / 60, tail: 1, place: { at, by: 1.2, x: 3 } })
+        const k = frames.findIndex((f, n) => n > 0 && Math.abs(f.x - frames[n - 1].x) > 1)
+        if (!frames[k - 1 + early].starting || frames[k + early].starting) continue
+        cut++
+        for (const f of frames.slice(k)) for (const pts of f.feet) expect(Math.hypot(pts[0].x - f.x, pts[0].z - f.z), `placed at ${at.toFixed(2)} s, ${early} frames early: ankle off the body`).toBeLessThan(0.45)
+      }
+      expect(cut, `${early} frames early`).toBeGreaterThan(5)
     }
-    expect(cut).toBeGreaterThan(5)
   })
 
   it('a second retarget of a frame keeps a landed foot in the air through its last re-step', () => {
@@ -772,6 +774,9 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       const [once, twice] = [false, true].map((again) => settle({ cut, tail: 2, drift: (t) => (t > cut ? JOSTLE : 0), twice: again }))
       const steps = once.map((f, n) => ({ f, g: twice[n] })).filter(({ f }) => f.w > 0 && f.w < VILLAGER_GLTF.settleRestep)
       const dip = Math.max(...steps.flatMap(({ f, g }) => f.feet.map((pts, i) => pts[0].y - g.feet[i][0].y)))
+      // (both feet are seen to lift there)
+      const low = once[once.length - 1].feet.map((pts) => pts[0].y)
+      for (const i of [0, 1]) expect(Math.max(...steps.map(({ f }) => f.feet[i][0].y - low[i])), `stopped at ${cut} s: foot ${i} lifts`).toBeGreaterThan(0.003)
       expect(dip, `stopped at ${cut} s`).toBeLessThan(0.002)
     }
   })
