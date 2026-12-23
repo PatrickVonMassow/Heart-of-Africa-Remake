@@ -160,6 +160,8 @@ export interface ClipLayers {
   turn: StepTurn
   turnOn: boolean
   turnLift: [number, number]
+  /** How far (m) the frame's re-step lifts each landed foot, kept for a second retarget of the frame. */
+  stepLift: [number, number]
   /** A stop into a turn: the foot landed first keeps its spot to the end of
    *  the settle and the step turn takes both feet on from there. */
   turnHold: boolean
@@ -247,6 +249,7 @@ export function clipLayers(asset: VillagerAsset): ClipLayers {
     turn: newStepTurn(),
     turnOn: false,
     turnLift: [0, 0],
+    stepLift: [0, 0],
     turnHold: false,
     curve: 0,
     resumed: false,
@@ -377,6 +380,8 @@ export function applyClipLayers(
   if (placed && g0) {
     c.settleFirst = -1
     c.lastGround = { ...g0 }
+    c.handoff = false
+    c.anchor = 0
   }
   if (g0) {
     if (placed) Object.assign(c.turn, { yaw: g0.yaw, rate: 0 })
@@ -428,8 +433,9 @@ export function applyClipLayers(
     c.gait.phase = c.heldPhase
   } else if (c.starting && (c.legs < before || m.kneel > 0)) {
     // cut short: the stop takes the feet on from where the start drew them
+    // (set down elsewhere on that frame, they stand anew there)
     c.starting = false
-    c.handoff = true
+    c.handoff = !placed
   }
   // a resumed start ends only once its hold is released (ended on the feet, it
   // dropped the rest of the held pose by a jump)
@@ -824,6 +830,7 @@ function settleFeet(asset: VillagerAsset, bones: Record<string, THREE.Bone>, c: 
       c.settleTurn[i].copy(_standQ[i]).premultiply(_yawQ.setFromAxisAngle(_yAxis, was?.yaw ?? 0))
     })
     c.turnHold = false
+    c.stepLift = [0, 0]
     c.settleW = w
     LEG_SIDES.forEach((_, i) => {
       if (was) bodyToWorld(was, _gait[i], c.settleGait[i])
@@ -909,7 +916,8 @@ function settleFeet(asset: VillagerAsset, bones: Record<string, THREE.Bone>, c: 
   LEG_SIDES.forEach((_, i) => {
     const yaw = body?.yaw ?? 0
     const k = shares[i] >= 1 ? (c.turnHold ? 1 : restep) : keep
-    _lift[i] = 0
+    // (a second retarget of the frame, the weight unchanged, keeps the foot as high)
+    _lift[i] = w === c.settleW && !c.holding ? c.stepLift[i] : 0
     if (body && k < 1) {
       bodyToWorld(body, _stand[i], _liveW)
       const dx = c.settleStand[i].x - _liveW.x
@@ -923,6 +931,7 @@ function settleFeet(asset: VillagerAsset, bones: Record<string, THREE.Bone>, c: 
       c.settleStand[i].x = _liveW.x + dx * k
       c.settleStand[i].z = _liveW.z + dz * k
     }
+    c.stepLift[i] = _lift[i]
     if (k < 1) c.settleTurn[i].slerp(_liveQ.copy(_standQ[i]).premultiply(_yawQ.setFromAxisAngle(_yAxis, yaw)), 1 - k)
     if (body) worldToBody(body, c.settleStand[i], _stand[i])
     // (a foot the step turn had in the air as the walk took over sets out from there)
