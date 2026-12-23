@@ -148,6 +148,8 @@ export interface AdultTask extends ErrandPoint {
   /** Seconds into the current bout: the dig's, and the clock of the take,
    *  the fill and the set-down too. */
   dug: number
+  /** A full stand's oldest jar was cleared for the one he brings: put back if he never delivers. */
+  clearedJar?: boolean
   /** The utterance belonging to the current phase is still owed. */
   owes: boolean
   say: { at: ErrandPoint; aim: ErrandPoint } | null
@@ -309,6 +311,9 @@ function clearPair(state: AdultWorkState, index: number, reason: ReleaseReason =
     // The request names the hold as `actAfter`, so the floor's reservation
     // covers it at any calibration, not only at shipped balance.
     state.floor?.release(task.speechOwner ?? task)
+  }
+  for (const gone of [task, task?.partner == null ? null : state.tasks[task.partner]]) {
+    if (gone?.clearedJar) state.standJars = Math.min(balance.waterStandCapacity, state.standJars + 1)
   }
   state.tasks[index] = null
   if (task?.partner !== null && task?.partner !== undefined) state.tasks[task.partner] = null
@@ -649,7 +654,9 @@ export function stepAdultWork(
     const t = state.tasks[i]
     if (!t) continue
     const me = view.villagers[i]
-    if (!me || t.age >= cfg.errandSeconds) {
+    // the report of a jar delivered in time is heard out: its hold, bounded, outlasts the deadline
+    const reporting = t.situation === 'water-back' && t.carry === 'none' && t.holdFor !== undefined
+    if (!me || (t.age >= cfg.errandSeconds && !reporting)) {
       // Neither hush nor a floor reservation excuses an unpaid word.
       assertNoOwedWord(t, i)
       if (t.partner !== null) {
@@ -803,6 +810,7 @@ export function stepAdultWork(
       const seconds = balance.waterJarPlaceSeconds
       if (t.carry === 'fullJar' && t.dug >= seconds * PLACE_RELEASE) {
         t.carry = 'none'
+        delete t.clearedJar
         state.standJars = Math.min(balance.waterStandCapacity, state.standJars + 1)
       }
       if (t.dug >= seconds) {
@@ -820,7 +828,10 @@ export function stepAdultWork(
         // counters unchanged.
         t.carry = 'fullJar'
         // At a full stand the oldest jar has been used up while he was away.
-        state.standJars = Math.min(state.standJars, balance.waterStandCapacity - 1)
+        if (state.standJars >= balance.waterStandCapacity) {
+          state.standJars = balance.waterStandCapacity - 1
+          t.clearedJar = true
+        }
         t.situation = 'water-back'
         t.phase = 'walk'
         // Back to the TABLE, not to the waiting ring 2.4 m off it (work-order

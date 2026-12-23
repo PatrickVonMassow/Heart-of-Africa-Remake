@@ -296,9 +296,31 @@ describe('RIVER is ordered and reported at the village water stand', () => {
     const dt = 1 / 60
     for (const t of state.tasks) if (t) t.age = CFG.errandSeconds - dt / 2
     const said: Array<string | undefined> = []
-    for (let k = 0; k < (balance.waterJarPlaceSeconds + 1) / dt; k++) said.push(stepAdultWork(state, v, dt, CFG, () => 0.5)?.id)
+    let heard = 0
+    for (let k = 0; k < (balance.waterJarPlaceSeconds + 1) / dt; k++) {
+      said.push(stepAdultWork(state, v, dt, CFG, () => 0.5)?.id)
+      if (state.tasks[0]?.holdFor !== undefined) heard += dt
+    }
     expect(state.standJars).toBe(1)
     expect(said).toContain('water-back')
+    // heard out: the hold runs on although the errand's time is up
+    expect(heard).toBeGreaterThan(0.5)
+  })
+
+  it('a full stand gets its jar back when the carrier who was to replace it is cancelled', () => {
+    for (const cancel of [true, false]) {
+      const { state, v } = threeWordsDue('fullJar')
+      state.standJars = balance.waterStandCapacity
+      Object.assign(state.tasks[0]!, { situation: 'water-out', phase: 'fill', carry: 'emptyJar', dug: balance.bankFillSeconds, arrived: true, owes: false })
+      stepAdultWork(state, v, 1 / 60, CFG, () => 0.5)
+      expect(state.standJars).toBe(balance.waterStandCapacity - 1)
+      if (!cancel) {
+        Object.assign(state.tasks[0]!, { phase: 'place', arrived: true, dug: balance.waterJarPlaceSeconds * PLACE_RELEASE })
+        stepAdultWork(state, v, 1 / 60, CFG, () => 0.5)
+      }
+      clearTask(state, 0)
+      expect(state.standJars).toBe(balance.waterStandCapacity)
+    }
   })
 
   it('cancelled before the grasp, after it and before the release leaves no jar in two places', () => {

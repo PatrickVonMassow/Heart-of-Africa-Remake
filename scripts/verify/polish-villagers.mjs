@@ -2984,7 +2984,7 @@ if (section('adult-errands')) {
       check(
         'the filling body sinks instead of only folding over',
         // the glTF body bends at its joints, the primitive squashes its group
-        !!drawn && (drawn.drawn.hipsShare ?? drawn.drawn.squatY) < 0.85,
+        (drawn?.drawn.hipsShare ?? drawn?.drawn.squatY ?? Infinity) < 0.85,
         drawn ? `hips at ${String(drawn.drawn.hipsShare)} of standing, y-scale ${String(drawn.drawn.squatY)}` : 'no villager',
       )
       check(

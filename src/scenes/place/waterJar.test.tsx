@@ -94,6 +94,7 @@ interface Trace {
   goal: Array<THREE.Vector3 | null>
   mouth: THREE.Vector3[]
   hips: THREE.Vector3[]
+  knees: THREE.Vector3[][]
   ankles: THREE.Vector3[][]
   /** The left elbow. */
   elbow: THREE.Vector3[]
@@ -209,12 +210,11 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity, slot = 0): P
   const gl = { render() {}, setSize() {}, setPixelRatio() {}, domElement: {} }
   await root.configure({ gl: gl as never, frameloop: 'never', size: { width: 1, height: 1, top: 0, left: 0 } })
   await act(async () => root.render(<Stage />))
-  const out: Trace = { act: [], p: [], place: [], jar: [], jarTurn: [], hand: [], goal: [], mouth: [], hips: [], ankles: [], elbow: [], segments: [], jars: [], head: [], slotAt: new THREE.Vector3().copy(standToWorld(at, home.rotation.y, standJarLocal(slot))) }
+  const out: Trace = { act: [], p: [], place: [], jar: [], jarTurn: [], hand: [], goal: [], mouth: [], hips: [], knees: [], ankles: [], elbow: [], segments: [], jars: [], head: [], slotAt: new THREE.Vector3().copy(standToWorld(at, home.rotation.y, standJarLocal(slot))) }
   const frames = Math.round(TOTAL * FPS)
   const here = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3())
   for (let f = 0; f < frames; f++) {
     t = f / FPS
-    if (process.env.JAR) console.log('F', actAt(t).act, actAt(t).p.toFixed(3))
     act(() => advance((f + 1) / FPS))
     scene.updateMatrixWorld(true)
     const a = actAt(t)
@@ -234,6 +234,7 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity, slot = 0): P
     if (bone('hips')) {
       out.hips.push(here(bone('hips')!))
       out.elbow.push(here(bone('forearm.L')!))
+      out.knees.push(['L', 'R'].map((s) => here(bone(`shin.${s}`)!)))
       out.ankles.push(['L', 'R'].map((s) => here(bone(`foot.${s}`)!)))
       out.segments.push(['L', 'R'].flatMap((s) => [['upperArm', 'forearm'], ['forearm', 'hand'], ['thigh', 'shin'], ['shin', 'foot']].map(([x, y]) => here(bone(`${x}.${s}`)!).distanceTo(here(bone(`${y}.${s}`)!)))))
     }
