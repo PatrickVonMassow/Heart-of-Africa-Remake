@@ -104,24 +104,8 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
     const pose = useRef<FigurePose | null>({ left: { ...REST_POSE.left }, right: { ...REST_POSE.right }, lean: 0.02, turn: 0 })
     const limbs = useRef<FigureLimbs | null>(null)
     const work = useRef<FigureWork>({ dig: false, tool: false, grip: 1 })
-    // The clock, prop visibility, pose and jar transform are set by the owner.
-    const step = (dt: number) => {
-      group.position.z += 1.1 * dt
-      const carry: AdultCarry = frame >= FULL_AT ? 'fullJar' : 'emptyJar'
-      clock.seconds = stepJarLift(clock.seconds, carry, clock.carry, dt)
-      clock.carry = carry
-      work.current.grip = carry === 'emptyJar' ? 1 : 0
-      share.current = jarLiftShare(clock.seconds)
-      if (jars.head) jars.head.visible = carry === 'fullJar'
-      if (jars.hand) jars.hand.visible = carry === 'emptyJar'
-      const p = pose.current!
-      const busy = leftBusy && frame >= busyFrom && frame < busyUntil
-      p.left = busy ? { ...BUSY_LEFT } : { ...REST_POSE.left }
-      // a pose's own reach holds the hand where the contact solve puts it
-      // (a bent arm), not where the arm's direction alone would
-      p.reach = busy && busyReach !== undefined ? { left: busyReach } : undefined
-      applyFigurePose(limbs.current, p)
-      const settle = body === 'gltf' ? LIFT_SETTLE : 0
+    const settle = body === 'gltf' ? LIFT_SETTLE : 0
+    const place = () => {
       if (jars.head && jars.hand) placeLiftedJar(jars.head, jars.hand, share.current, REST, settle)
       // the same frame retargeted again: nothing moves (review r3-1 and r3-4)
       if (jars.head && jars.hand && extraRetargets > 0) {
@@ -154,6 +138,25 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
         repeatDrift.push(mostDrift)
       }
     }
+    // The clock, prop visibility, pose and jar transform are set by the owner.
+    const step = (dt: number) => {
+      group.position.z += 1.1 * dt
+      const carry: AdultCarry = frame >= FULL_AT ? 'fullJar' : 'emptyJar'
+      clock.seconds = stepJarLift(clock.seconds, carry, clock.carry, dt)
+      clock.carry = carry
+      work.current.grip = carry === 'emptyJar' ? 1 : 0
+      share.current = jarLiftShare(clock.seconds)
+      if (jars.head) jars.head.visible = carry === 'fullJar'
+      if (jars.hand) jars.hand.visible = carry === 'emptyJar'
+      const p = pose.current!
+      const busy = leftBusy && frame >= busyFrom && frame < busyUntil
+      p.left = busy ? { ...BUSY_LEFT } : { ...REST_POSE.left }
+      // a pose's own reach holds the hand where the contact solve puts it
+      // (a bent arm), not where the arm's direction alone would
+      p.reach = busy && busyReach !== undefined ? { left: busyReach } : undefined
+      applyFigurePose(limbs.current, p)
+      if (!ownerFirst) place()
+    }
     useFrame((_, dt) => {
       if (!ownerFirst) step(dt)
     })
@@ -169,6 +172,8 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
         <FigureLookContext.Provider value={look}>
           {ownerFirst && <FrameFirst frame={step} />}
           {figure}
+          {/* after the figure's own frame, as PlaceLife has it */}
+          {ownerFirst && <FrameFirst frame={place} />}
         </FigureLookContext.Provider>
       </primitive>
     )
@@ -451,8 +456,8 @@ describe('the carried jar through the change of carry, owned as PlaceLife owns i
     for (const fore of [t.foreTurn, t.foreTurnR]) expect(Math.max(...turns(fore, switchBack))).toBeLessThan(TURN_BAR)
   }, 120_000)
 
-  it('hangs from the posed hand by the same grip through the first half of the lift', async () => {
-    const t = await trace({ body: 'gltf' })
+  it.each([{}, { leftBusy: true, ownerFirst: true }])('hangs from the posed hand by the same grip through the first half of the lift (%o)', async (reach) => {
+    const t = await trace({ body: 'gltf', ...reach })
     // the grip as the jar itself sees it: the same point of the jar in the hand, however the arm turns
     const grip = t.jar.map((p, k) => t.mount[k].clone().sub(p).applyQuaternion(t.jarTurn[k].clone().invert()))
     const half = FULL_AT + Math.floor((balance.waterJarLiftSeconds * FPS) / 2) - 1
