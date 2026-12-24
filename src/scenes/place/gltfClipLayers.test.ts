@@ -664,6 +664,19 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     }
     return worst
   }
+  /** The farthest a walking foot's ball gets from where its hold took it, while held. */
+  const crept = (frames: Sole[]) => {
+    let worst = 0
+    for (const i of [0, 1]) {
+      let from: THREE.Vector3 | null = null
+      for (const f of frames) {
+        if (f.w < 1 || !f.ball[i]) from = null
+        else if (!from) from = f.feet[i][2]
+        else worst = Math.max(worst, Math.hypot(f.feet[i][2].x - from.x, f.feet[i][2].z - from.z))
+      }
+    }
+    return worst
+  }
   const turnOf = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
   const SPOT = VILLAGER_MOTION.spotTurnRate
   /** A turn of `by` rad at the game's spot rate from `at` seconds on. */
@@ -932,14 +945,20 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
   it('under every load, borne or taken and put down on the way, starting, stopping and turning slide no foot and snap no knee', () => {
     for (const load of ['handJar', 'headLoad', 'shovel'] as const) {
       for (const run of [{ cut: 1.2 }, { cut: 0.8, start: true, tail: 2 }, { cut: 1.2, tail: 2.5, spin: spun(1.3, Math.PI) }, { cut: 0.4, start: true, tail: 3, aim: (t: number) => 0.8 * Math.sin(2 * t) }]) {
-        const bare = footwork(settle(run))
+        const unloaded = settle(run)
+        const bare = footwork(unloaded)
         for (const [how, at] of [['borne', () => load], ['taken and put down', (t: number) => ((t > 0.9 && t < 1.1) || (t > 1.3 && t < 1.9) ? load : null)]] as const) {
-          const f = footwork(settle({ ...run, load: at }))
+          const frames = settle({ ...run, load: at })
+          const f = footwork(frames)
           const where = `${load} ${how}, ${JSON.stringify(run)}`
           // (walking, `soleOf` holds the rolling foot rigid: its slide is the bare walk's own)
           expect(f.slid, where).toBeLessThan(Math.max(0.004, bare.slid + 0.0005))
           expect(f.low, where).toBeGreaterThan(Math.min(-0.002, bare.low * 1.2))
           expect(f.knee, where).toBeLessThan(Math.max(0.3, bare.knee * 1.1))
+          // (a stance's drift adds up: no farther than the bare walk's own roll carries the ball)
+          expect(crept(frames), where).toBeLessThan(crept(unloaded) + 0.003)
+          // (the shorter stride takes more steps over the run, so a few more such frames)
+          expect(f.flying, where).toBeLessThanOrEqual(1.25 * bare.flying + 1)
         }
       }
     }

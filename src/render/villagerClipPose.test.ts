@@ -159,6 +159,7 @@ describe('the clip gait on the ground', () => {
     const downs = { L: 0, R: 0 }
     const pairs = { L: 0, R: 0 }
     const probed = { L: 0, R: 0 }
+    let cycles = 0
     /** The contacts down after stepping `gait` by `walked` to the body at `z` (world x, z). */
     const downAt = (gait: ClipGait, walked: number, z: number) => {
       stepClipGait(gait, asset, f, walked, speed)
@@ -181,7 +182,9 @@ describe('the clip gait on the ground', () => {
       const walked = speed * dt
       z += walked
       g.loadStride = stride(t)
+      const from = g.phase
       const now = downAt(g, walked, z)
+      if (t > 1) cycles += (g.phase - from + 1) % 1
       const keys = Object.keys(now)
       if (t > 1) {
         for (const key of keys) {
@@ -203,7 +206,7 @@ describe('the clip gait on the ground', () => {
       }
       last = now
     }
-    return { slide, lowest, downs, pairs, probed }
+    return { slide, lowest, downs, pairs, probed, cycles }
   }
 
   it('under every load\'s stride, and while it eases in and out, a planted foot does not slide across the whole ramp', () => {
@@ -219,8 +222,17 @@ describe('the clip gait on the ground', () => {
           const r = walkStraight(person, v * per, true, 3, 1 / hz, hz === 30 ? 2 : 1, at)
           const where = `${load} ${how}, ${v} per leg at ${hz} Hz, leg ${person.frame.legScale.toFixed(2)}`
           expect(r.slide, where).toBeLessThan(0.004)
+          // (measured on feet that came down and were followed there, as below)
+          expect(Math.min(r.downs.L, r.downs.R), where).toBeGreaterThan(0)
+          const followed = hz >= 60 ? r.pairs : r.probed
+          expect(Math.min(followed.L, followed.R), where).toBeGreaterThan(0)
           expect(r.lowest, where).toBeGreaterThan(-0.005)
         }
+        // the shorter stride is walked: over the same ground at a walk, more cycles by its share
+        const bare = walkStraight(person, per, true, 3)
+        const borne = walkStraight(person, per, true, 3, 1 / 60, 1, () => stride)
+        expect(bare.cycles, load).toBeGreaterThan(1)
+        expect((borne.cycles * stride) / bare.cycles, load).toBeCloseTo(1, 3)
       }
     }
   }, 60000)

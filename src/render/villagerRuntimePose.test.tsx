@@ -861,6 +861,21 @@ describe('the runtime-pose exporter', () => {
     for (const f of by('carryhead').frames) expect(heightOf(f, 'hand.L')).toBeGreaterThan(heightOf(f, 'head'))
     for (const f of by('carryjar').frames) expect(heightOf(f, 'hand.L')).toBeLessThan(heightOf(f, 'hips'))
     expect(by('carryshovel').frames.every((f) => f.tool?.visible)).toBe(true)
+    const placeOf = (f: (typeof out)[number]['frames'][number], bone: string) => new THREE.Vector3().fromArray(f.world[asset.bones.indexOf(bone)], 12)
+    // the steadying wrist beside the load, neither in it nor off it
+    for (const f of by('carryhead').frames) {
+      const beside = placeOf(f, 'hand.L').sub(placeOf(f, 'head'))
+      expect(Math.hypot(beside.x, beside.z)).toBeGreaterThan(0.155)
+      expect(Math.hypot(beside.x, beside.z)).toBeLessThan(0.25)
+    }
+    // the shaft (the tool's own +y) in the right hand and over the right shoulder, the hand before it
+    for (const f of by('carryshovel').frames) {
+      const inTool = new THREE.Matrix4().fromArray(f.tool!.matrix).invert()
+      const [hand, shoulder] = ['hand.R', 'upperArm.R'].map((n) => placeOf(f, n).applyMatrix4(inTool))
+      expect(Math.hypot(hand.x, hand.z)).toBeLessThan(0.09)
+      expect(Math.hypot(shoulder.x, shoulder.z)).toBeLessThan(0.08)
+      expect(placeOf(f, 'hand.R').z).toBeGreaterThan(placeOf(f, 'upperArm.R').z)
+    }
     const yaw = (q: number[]) => 2 * Math.atan2(q[1], q[3])
     expect(yaw(by('turn').frames.at(-1)!.root.q)).toBeGreaterThan(1.5)
     // the Western subjects wear their shells, so the runtime report measures them
