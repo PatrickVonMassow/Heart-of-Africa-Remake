@@ -4708,6 +4708,10 @@ export const VILLAGER_GLTF = {
   standHoldSettle: 0.15,
   /** Seconds a change of activity (walk ↔ dig ↔ carry ↔ kneel) blends over. */
   transitionSeconds: 0.35,
+  /** The dig's share from which the left hand is drawn onto the shovel's shaft,
+   *  wholly there at 1: below it the hold lies about half a turn from the hand
+   *  (3 rad at 0.3, 2.2 at 0.5). Calibratable. */
+  shaftTakeFrom: 0.3,
   /** Where the hair is painted on the glTF head, as shares of chin → crown
    *  (brow, and the nape behind the ears) and of the head's depth back → front
    *  (what counts as behind). The body carries no hair mesh. Calibratable. */

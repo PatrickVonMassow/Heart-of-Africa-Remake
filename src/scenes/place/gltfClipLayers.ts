@@ -1545,11 +1545,15 @@ function turnAbout(b: THREE.Object3D, axis: THREE.Vector3, by: number): void {
  * (measured 14.10.2026). After the layers and the shovel: the left arm solved
  * so the left hand holds the shaft at the dig's upper grip with the hold the
  * pipeline authors (asset.toolHold.L), the elbow kept in the clip's own plane,
- * by the dig's share of the body.
+ * by the dig's share of the body, from VILLAGER_GLTF.shaftTakeFrom of it on.
  */
 export function gripShaft(asset: VillagerAsset, person: GltfPerson, bones: Record<string, THREE.Bone>, c: ClipLayers, tool: THREE.Object3D | null): void {
   const other = asset.clips.dig.tool?.other
-  if (!tool || c.dig <= 0 || other === undefined) return
+  // no sooner than the clip has brought the arm round to the shaft: before that
+  // the hold lies half a turn from the hand, whose way there changed side at once
+  const from = G.shaftTakeFrom
+  const take = THREE.MathUtils.smoothstep(c.dig, from, 1)
+  if (!tool || take <= 0 || other === undefined) return
   const chain = [bones['upperArm.L'], bones['forearm.L'], bones['hand.L']]
   chain.forEach((b, i) => _held[i].copy(b.quaternion))
   bones.hips.updateMatrixWorld(true)
@@ -1578,7 +1582,7 @@ export function gripShaft(asset: VillagerAsset, person: GltfPerson, bones: Recor
   inBody(chain[1], _s, _q)
   chain[2].quaternion.copy(_q.invert().multiply(want))
   // eased in and out with the dig, from what the layers below left
-  if (c.dig < 1) chain.forEach((bn, i) => bn.quaternion.copy(_held[i].clone().slerp(bn.quaternion, c.dig)))
+  if (c.dig < 1) chain.forEach((bn, i) => bn.quaternion.copy(_held[i].clone().slerp(bn.quaternion, take)))
   chain[0].updateMatrixWorld(true)
 }
 

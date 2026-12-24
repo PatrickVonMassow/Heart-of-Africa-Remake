@@ -96,4 +96,4 @@ export function placeLiftedJar(jar: THREE.Object3D, hand: THREE.Object3D, share:
 /** The share of the lift by which the jar stands upright in the hand. */
 const LIFT_UPRIGHT = 0.3
 /** The share of the lift after which the jar settles from the lifting hand onto the crown. */
-export const LIFT_SETTLE = 0.6
+export const LIFT_SETTLE = 0.5
