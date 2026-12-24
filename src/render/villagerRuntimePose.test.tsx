@@ -26,6 +26,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { balance } from '../config/balance'
 import { appearanceFor, type AgeGroup, type Sex } from '../systems/appearance'
 import { applyFigurePose, type FigureLimbs } from './figurePose'
+import { palmNormal } from './figureRig'
 import { CHILD_FIGURE_SCALE } from './figures'
 import {
   advanceGesture,
@@ -874,6 +875,14 @@ describe('the runtime-pose exporter', () => {
       // (the hand reaches up from the wrist, onto the wall)
       expect(wrist.y).toBeGreaterThan(-0.08)
       expect(wrist.y).toBeLessThan(0)
+      // the palm to the wall and the fingers up along it: the hand bone runs along its own −y
+      const inCrown = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().fromArray(f.crown).invert().multiply(new THREE.Matrix4().fromArray(f.world[asset.bones.indexOf('hand.L')])))
+      const facing = palmNormal('gltf', 1).applyQuaternion(inCrown)
+      const fingers = new THREE.Vector3(0, -0.08, 0).applyQuaternion(inCrown).add(wrist)
+      expect(facing.x).toBeLessThan(-0.8)
+      expect(Math.hypot(fingers.x, fingers.z)).toBeGreaterThan(HEAD_JAR.bottom)
+      expect(Math.hypot(fingers.x, fingers.z)).toBeLessThan(HEAD_JAR.bottom + 0.03)
+      expect(fingers.y).toBeGreaterThan(wrist.y + 0.05)
     }
     // the shaft (the tool's own +y) in the right hand and over the right shoulder, the hand before it
     for (const f of by('carryshovel').frames) {

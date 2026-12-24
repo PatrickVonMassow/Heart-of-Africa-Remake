@@ -316,6 +316,11 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
       const bare = await steady('none', still)
       const alone = jump(bare)
       const lowest = (x: Drawn[]) => Math.min(...x.flatMap((y) => y.hands.map((h) => h.y)))
+      /** Each hand's farthest way, during the work, from where it hung as the work began. */
+      const reached = (x: Drawn[]) => {
+        const [a, b] = [2, 3.5].map((s) => Math.round((s - 1.5) / DT))
+        return [0, 1].map((i) => Math.max(...x.slice(a, b).map((y) => y.hands[i].distanceTo(x[a].hands[i]))))
+      }
       const folded = (x: Drawn[]) => Math.max(...x.map((y) => tip(y.turn.chest).fore)) - tip(x[0].turn.chest).fore
       for (const l of LOADS) {
         // (an errand adult bears one thing: the jar on the head or the shovel)
@@ -323,6 +328,12 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
         const f = await steady(l, still)
         const now = jump(f)
         // the work is done, not suppressed by the load
+        // (the left hand works; under a head load it stays at the load, and the right one is free)
+        const working = l === 'headLoad' ? 1 : 0
+        const share = reached(f)[working] / reached(bare)[working]
+        expect(share, `${what} under ${l}: the working hand's way`).toBeGreaterThan(0.85)
+        expect(share, `${what} under ${l}: the working hand's way`).toBeLessThan(1.15)
+        if (l === 'headLoad') expect(range(f.map((x) => x.hands[0].distanceTo(x.load))), `${what}: the steadying hand at the load`).toBeLessThan(0.02)
         expect(Math.abs(lowest(f) - lowest(bare)), `${what} under ${l}`).toBeLessThan(0.08)
         expect(folded(f), `${what} under ${l}`).toBeGreaterThan(0.8 * folded(bare))
         expect(folded(f), `${what} under ${l}`).toBeLessThan(1.3 * folded(bare))
@@ -345,10 +356,11 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
     const fOther = await walk({ ...other, load: (t) => (t > 2.5 && t < 3.5 ? 'headLoad' : 'none') })
     const roll = (x: Drawn[], y: Drawn[], from: number, to: number) => {
       const [a, b] = [from, to].map((t) => Math.round((t - 1.5) / DT))
-      return Math.abs(mean(x.slice(a, b).map((d, k) => (tip(d.turn.chest).right - tip(y[a + k].turn.chest).right) / 2)))
+      return mean(x.slice(a, b).map((d, k) => (tip(d.turn.chest).right - tip(y[a + k].turn.chest).right) / 2))
     }
     const share = ([[1.9, 2.4], [2.9, 3.5], [4.2, 5]] as const).map(([a, b]) => roll(f, fOther, a, b) / roll(bare, bareOther, a, b))
-    expect(roll(bare, bareOther, 1.9, 5)).toBeGreaterThan(0.04)
+    // (yaw rising is a left turn: into it, the trunk rolls to the left)
+    expect(roll(bare, bareOther, 1.9, 5)).toBeLessThan(-0.04)
     expect(share[0]).toBeCloseTo(1, 2)
     expect(share[1]).toBeGreaterThan(0.4)
     expect(share[1]).toBeLessThan(0.6)

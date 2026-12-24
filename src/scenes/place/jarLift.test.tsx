@@ -457,8 +457,11 @@ describe('the carried jar through the change of carry, owned as PlaceLife owns i
     parent.add(jar, hand)
     hand.position.set(0.3, -0.2, 0.1)
     parent.updateMatrixWorld(true)
+    // where the hand holds the jar once it stands upright
+    const inHand = hand.position.clone().applyQuaternion(REST.quaternion)
     const off = [0, 0.4, 0.5, 0.55, 0.6, 0.8, 1].map((share) => {
       placeLiftedJar(jar, hand, share, REST, LIFT_SETTLE)
+      if (share <= 0.5 && share > 0) expect(jar.position.distanceTo(inHand), `share ${share}`).toBeLessThan(1e-6)
       return jar.position.distanceTo(REST.position)
     })
     // with the hand until half way (its own turn upright is over by then)

@@ -681,7 +681,7 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     }
     return { worst, held }
   }
-  /** The farthest a ball gets from where it came down, through the start and stop blends too, and the blend's frames so measured. */
+  /** The farthest a ball gets from where it came down, in the frames of the start and stop blends, and how many those are. */
   const blendCrept = (frames: Sole[]) => {
     const rest = settle({ cut: 0.5, start: true })[0].feet[0][2].y
     let worst = 0
@@ -693,7 +693,8 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
         if (ball.y > rest + 0.004) from = null
         else if (!from) from = ball
         else {
-          if (f.w > 0 && f.w < 1) held++
+          if (f.w <= 0 || f.w >= 1) continue
+          held++
           worst = Math.max(worst, Math.hypot(ball.x - from.x, ball.z - from.z))
         }
       }

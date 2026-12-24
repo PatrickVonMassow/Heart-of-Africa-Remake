@@ -163,6 +163,8 @@ describe('the clip gait on the ground', () => {
     /** Per foot, the longest it stays off the ground (s), and when that ended. */
     const aloft = { L: 0, R: 0 }
     const off = { L: 0, R: 0 }
+    /** Frames with neither foot down. */
+    let unborne = 0
     /** The contacts down after stepping `gait` by `walked` to the body at `z` (world x, z). */
     const downAt = (gait: ClipGait, walked: number, z: number) => {
       stepClipGait(gait, asset, f, walked, speed)
@@ -193,6 +195,7 @@ describe('the clip gait on the ground', () => {
         off[s] = keys.some((k) => k[0] === s) ? 0 : off[s] + dt
         if (t > 1) aloft[s] = Math.max(aloft[s], off[s])
       }
+      if (t > 1 && !keys.length) unborne++
       if (t > 1) {
         for (const key of keys) {
           const s = key[0] as 'L' | 'R'
@@ -213,7 +216,7 @@ describe('the clip gait on the ground', () => {
       }
       last = now
     }
-    return { slide, lowest, downs, pairs, probed, cycles, aloft }
+    return { slide, lowest, downs, pairs, probed, cycles, aloft, unborne }
   }
 
   it('under every load\'s stride, and while it eases in and out, a planted foot does not slide across the whole ramp', () => {
@@ -236,6 +239,8 @@ describe('the clip gait on the ground', () => {
           expect(r.lowest, where).toBeGreaterThan(-0.005)
           // and each foot keeps coming down while the stride changes: never longer aloft than borne or bare throughout
             // (those two walked longer: a slow stroll's swing takes most of a second)
+          // and at a walk one foot bears the body in every frame, while the stride changes too
+          if (v <= 1) expect(r.unborne, `${where}: frames with no foot down`).toBe(0)
           if (how === 'eased') {
             const [bare, borne] = [() => 1, () => stride].map((s) => walkStraight(person, v * per, true, 5, 1 / hz, 1, s))
             for (const s of ['L', 'R'] as const) expect(r.aloft[s], `${where}, ${s} aloft`).toBeLessThanOrEqual(Math.max(bare.aloft[s], borne.aloft[s]) + 2.5 / hz)
