@@ -240,7 +240,7 @@ describe('the clip gait on the ground', () => {
           // and each foot keeps coming down while the stride changes: never longer aloft than borne or bare throughout
             // (those two walked longer: a slow stroll's swing takes most of a second)
           // and at a walk one foot bears the body in every frame, while the stride changes too
-          if (v <= 1) expect(r.unborne, `${where}: frames with no foot down`).toBe(0)
+          if (v <= G.jogThreshold - G.jogBand) expect(r.unborne, `${where}: frames with no foot down`).toBe(0)
           if (how === 'eased') {
             const [bare, borne] = [() => 1, () => stride].map((s) => walkStraight(person, v * per, true, 5, 1 / hz, 1, s))
             for (const s of ['L', 'R'] as const) expect(r.aloft[s], `${where}, ${s} aloft`).toBeLessThanOrEqual(Math.max(bare.aloft[s], borne.aloft[s]) + 2.5 / hz)

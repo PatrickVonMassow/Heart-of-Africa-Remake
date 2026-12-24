@@ -882,7 +882,9 @@ describe('the runtime-pose exporter', () => {
       expect(facing.x).toBeLessThan(-0.8)
       expect(Math.hypot(fingers.x, fingers.z)).toBeGreaterThan(HEAD_JAR.bottom)
       expect(Math.hypot(fingers.x, fingers.z)).toBeLessThan(HEAD_JAR.bottom + 0.03)
-      expect(fingers.y).toBeGreaterThan(wrist.y + 0.05)
+      // (on the wall itself: the jar stands on the crown, the fingers over its foot, the heel of the hand under it)
+      expect(fingers.y).toBeGreaterThan(0.01)
+      expect(fingers.y).toBeLessThan(HEAD_JAR.height)
     }
     // the shaft (the tool's own +y) in the right hand and over the right shoulder, the hand before it
     for (const f of by('carryshovel').frames) {
