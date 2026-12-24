@@ -367,6 +367,14 @@ describe('the daemon lifecycle in the sandbox', () => {
       try { process.kill(workerPid, 0) } catch { break }
       await sleep(100)
     }
+    // A push the worker had already started outlives its SIGKILL and may still
+    // land: wait until the branch has stood still for a second.
+    let tip = null
+    for (let still = 0; still < 10 && Date.now() < dead; await sleep(100)) {
+      const now = git(['rev-parse', 'feat/stub'], originDir)
+      still = now === tip ? still + 1 : 0
+      tip = now
+    }
     const planted = git(['rev-parse', 'feat/stub~1'], originDir)
     writeFileSync(statusPath, `${JSON.stringify({ sha: planted })}\n`)
     const cancelled = await request('cancel-attempt', { attemptId: 'a1', requestId: 'cx-1', reason: 'drill over' })
