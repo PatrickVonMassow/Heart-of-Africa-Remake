@@ -39,6 +39,8 @@ interface Drawn {
   crown: THREE.Vector3
   crownTurn: THREE.Quaternion
   load: THREE.Vector3
+  /** The balls of the feet, in the world. */
+  balls: THREE.Vector3[]
   /** The shovel's shaft: where the hand holds it, and its direction. */
   shaft: { at: THREE.Vector3; along: THREE.Vector3 }
 }
@@ -51,6 +53,8 @@ interface Run {
   speed?: (t: number) => number
   /** The head load balanced, no hand steadying it. */
   balanced?: boolean
+  /** What the hands do besides. */
+  work?: (t: number) => Partial<FigureWork>
   /** Turn rate (rad/s). */
   turn?: (t: number) => number
   sex?: 'male' | 'female'
@@ -76,6 +80,7 @@ async function walk(run: Run): Promise<Drawn[]> {
       root.position.z += Math.cos(root.rotation.y) * v
       work.current.tool = now === 'shovel'
       work.current.grip = now === 'handJar' ? 1 : 0
+      Object.assign(work.current, { dig: false, pickUp: null }, run.work?.(t))
       if (jar.current) jar.current.visible = now === 'headLoad' || now === 'basket'
       if (hat.current) hat.current.visible = now === 'hat'
       applyFigurePose(limbs.current, poseRef.current!)
@@ -128,6 +133,7 @@ async function walk(run: Run): Promise<Drawn[]> {
       turn: Object.fromEntries(bones.map((b) => [name(b), turnOf(b)])),
       local: Object.fromEntries(bones.map((b) => [name(b), b.quaternion.clone()])),
       hands: [at(find('hand-left')), at(find('hand-right'))],
+      balls: ['L', 'R'].map((s) => find(`bone-toe.${s}`).getWorldPosition(new THREE.Vector3())),
       crown: at(find('figure-crown')),
       crownTurn: turnOf(find('figure-crown')),
       load: at(find('test-load')),
@@ -148,6 +154,26 @@ const tip = (q: THREE.Quaternion) => {
 /** The hand's way fore and aft of its own shoulder. */
 const swing = (frames: Drawn[], i: 0 | 1) => range(frames.map((f) => f.hands[i].z - f.at[`upperArm.${i === 0 ? 'L' : 'R'}`].z))
 
+/** How far (rad) the chest turns and tips to and fro. */
+const chestSwing = (frames: Drawn[]) => {
+  const e = frames.map((f) => new THREE.Euler().setFromQuaternion(f.turn.chest, 'YXZ'))
+  return Math.hypot(range(e.map((x) => x.x)), range(e.map((x) => x.y)), range(e.map((x) => x.z)))
+}
+/** The farthest the ball of a foot gets over the ground from where it came down. */
+const creep = (frames: Drawn[]) => {
+  let [worst, stood] = [0, 0]
+  for (const i of [0, 1]) {
+    const low = Math.min(...frames.map((f) => f.balls[i].y)) + 0.003
+    let from: THREE.Vector3 | null = null
+    for (const { balls } of frames) {
+      if (balls[i].y > low) { from = null; continue }
+      from ??= balls[i]
+      stood++
+      worst = Math.max(worst, Math.hypot(balls[i].x - from.x, balls[i].z - from.z))
+    }
+  }
+  return { worst, stood }
+}
 /** The biggest turn (rad) any joint takes, and way (figure units) the pelvis goes, in one frame. */
 const jump = (frames: Drawn[]) => {
   let turn = 0
@@ -171,7 +197,7 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
     const [none, hat, jar, head, shovel] = await each(['none', 'hat', 'handJar', 'headLoad', 'shovel'])
     none.forEach((f, k) => {
       expect(f.crown.distanceTo(hat[k].crown)).toBeLessThan(0.002)
-      expect(f.hands[0].distanceTo(hat[k].hands[0])).toBeLessThan(0.002)
+      for (const n of Object.keys(f.at)) expect(f.at[n].distanceTo(hat[k].at[n]), n).toBeLessThan(0.002)
     })
     const lean = (f: Drawn[]) => ({ fore: mean(f.map((x) => tip(x.turn.chest).fore)), right: mean(f.map((x) => tip(x.turn.chest).right)) })
     const [n, j, h, s] = [none, jar, head, shovel].map(lean)
@@ -209,6 +235,9 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
         const where = `${JSON.stringify(who)} at ${pace}`
         const [bare, head] = await each(['none', 'headLoad'], { ...who, speed: () => pace })
         for (const axis of ['x', 'y'] as const) expect(range(head.map((f) => f.crown[axis])), `${where}, ${axis}`).toBeLessThan(0.75 * range(bare.map((f) => f.crown[axis])))
+        // the pelvis and the chest themselves, not the head making up for them
+        for (const axis of ['x', 'y'] as const) expect(range(head.map((f) => f.at.hips[axis])), `${where}, pelvis ${axis}`).toBeLessThan(0.85 * range(bare.map((f) => f.at.hips[axis])))
+        expect(chestSwing(head), `${where}, chest`).toBeLessThan(0.7 * chestSwing(bare))
         for (const f of head) {
           expect(f.load.distanceTo(f.crown), where).toBeLessThan(1e-6)
           expect(new THREE.Vector3(0, 1, 0).applyQuaternion(f.crownTurn).angleTo(new THREE.Vector3(0, 1, 0)), where).toBeLessThan(0.1)
@@ -241,9 +270,11 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
     /** How far a place lies off the shaft's line. */
     const off = (x: Drawn, p: THREE.Vector3) => p.clone().sub(x.shaft.at).cross(x.shaft.along).length()
     const [grip, shoulder, head] = [f.map((x) => off(x, x.hands[1])), f.map((x) => off(x, x.at['upperArm.R'])), f.map((x) => off(x, x.at.head))]
-// the grip and the shoulder's rest are rigid: neither the turns nor the pace move them
+    // the grip and the shoulder's rest are rigid: neither the turns nor the pace move them
     for (const v of [grip, shoulder]) expect(range(v)).toBeLessThan(0.002)
     expect(Math.max(...grip)).toBeLessThan(0.05)
+    // and along the shaft: the hand at its own place on it, not beyond an end
+    for (const x of f) expect(Math.abs(x.hands[1].clone().sub(x.shaft.at).dot(x.shaft.along))).toBeLessThan(0.05)
     expect(Math.max(...shoulder)).toBeLessThan(0.08)
     // the shaft passes beside the head, never through it
     expect(Math.min(...head)).toBeGreaterThan(0.12)
@@ -259,11 +290,38 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
       const [now, was] = [jump(f), jump(bare)]
       expect(now.turn, where).toBeLessThan(Math.max(0.25, was.turn * 1.25))
       expect(now.pelvis, where).toBeLessThan(was.pelvis * 1.25 + 0.002)
+      expect(creep(f).stood, where).toBeGreaterThan(60)
+      expect(creep(f).worst, where).toBeLessThan(creep(bare).worst + 0.002)
       for (const s of ['L', 'R']) for (const [a, b] of [['upperArm', 'forearm'], ['forearm', 'hand'], ['thigh', 'shin'], ['shin', 'foot']])
         expect(range(f.map((x) => x.at[`${a}.${s}`].distanceTo(x.at[`${b}.${s}`]))), `${where}, ${a}.${s}`).toBeLessThan(1e-5)
       // put down for good, the body walks as if it had carried nothing
       const last = (x: Drawn[]) => mean(x.slice(-60).map((y) => tip(y.turn.chest).right))
       expect(Math.abs(last(f) - (pace ? last(bare) : 0)), where).toBeLessThan(0.02)
     }
+  }, 60000)
+
+  it('a dig or a pick-up begun and ended under a load snaps nothing', async () => {
+    const during = (t: number) => t > 2 && t < 3.5
+    const works: Record<string, (t: number) => Partial<FigureWork>> = {
+      dig: (t) => ({ dig: during(t) }),
+      pickUp: (t) => (during(t) ? { pickUp: { kind: 'table', phase: (t - 2) / 1.5 } } : {}),
+    }
+    for (const [what, work] of Object.entries(works)) {
+      const still = { seconds: 6, speed: () => 0, work }
+      const alone = jump(await steady('none', still))
+      for (const l of LOADS) {
+        const now = jump(await steady(l, still))
+        expect(now.turn, `${what} under ${l}`).toBeLessThan(Math.max(0.25, alone.turn * 1.25))
+        expect(now.pelvis, `${what} under ${l}`).toBeLessThan(alone.pelvis * 1.25 + 0.002)
+      }
+    }
+  }, 60000)
+
+  it('a head load taken or dropped in mid-curve rolls the trunk over by degrees', async () => {
+    const curve = { seconds: 5, turn: (t: number) => (t > 1 ? 1.2 : 0) }
+    const step = (f: Drawn[]) => Math.max(...f.slice(1).map((x, k) => Math.abs(tip(x.turn.chest).right - tip(f[k].turn.chest).right)))
+    const bare = step(await steady('none', curve))
+    const f = await walk({ ...curve, load: (t) => (t > 2.5 && t < 3.5 ? 'headLoad' : 'none') })
+    expect(step(f)).toBeLessThan(bare + 0.01)
   }, 60000)
 })

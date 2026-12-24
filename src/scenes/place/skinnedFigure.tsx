@@ -61,7 +61,7 @@ import { figureIdentity, type FigureIdentity } from './figureIdentity'
 import type { FigureWork } from './placeFigureContext'
 import { Shovel } from './shovel'
 import { takeHeading } from './headingIntent'
-import { applyClipLayers, applyHandShapes, clipLayers, gazeHead, gripShaft, handShapes, hangLoadedArm, leanTrunk, loadAngle, newTrunkBase, placeShovel, poseShoulders, shiftWeight, stepClipLayers, takeTrunkBase } from './gltfClipLayers'
+import { applyClipLayers, applyHandShapes, clipLayers, gazeHead, gripShaft, handShapes, hangLoadedArm, leanTrunk, loadAngle, loadShare, newTrunkBase, placeShovel, poseShoulders, shiftWeight, stepClipLayers, takeTrunkBase } from './gltfClipLayers'
 
 /** The figure's whole scene graph, built once per identity and look. */
 interface Rig {
@@ -502,6 +502,8 @@ export function SkinnedFigure({
       let digShare = 0
       // the trunk against a carried load (step 18), once the layers are on
       const load = { lean: 0, roll: 0 }
+      // the share of the gaze's reach and a curve's roll kept under a head load
+      const headLoadKeep = () => 1 + (VILLAGER_POSE.gaze.headLoad - 1) * (clips ? loadShare(clips, 'headLoad') : 0)
       // the pick-up clips fold the trunk themselves: the pose's own lean goes
       // with their share, what a contact still lacks is leaned on top
       const pickShare = gltf && clips ? clips.pick : 0
@@ -514,8 +516,8 @@ export function SkinnedFigure({
           const k = 1 - digShare
           const own = vTrunk.rotation.y - gazeTurn
           const turn = own + VILLAGER_POSE.gaze.chestYaw * (gaze.current.yaw - own)
-          // (a curve's roll by half under a head load)
-          leanTrunk(gb, trunkBase, (vTrunk.rotation.x * (1 - pickShare) + p.stoop + extra) * k + load.lean, turn * k, (clips?.curve ?? 0) * k * (loadShown ? VILLAGER_POSE.gaze.headLoad : 1) + load.roll)
+          // (a curve's roll by half under a head load, by its eased weight)
+          leanTrunk(gb, trunkBase, (vTrunk.rotation.x * (1 - pickShare) + p.stoop + extra) * k + load.lean, turn * k, (clips?.curve ?? 0) * k * headLoadKeep() + load.roll)
         } else {
           b.spine.rotation.set(vTrunk.rotation.x + extra, vTrunk.rotation.y - hipYaw, 0)
           b.chest.rotation.set(p.stoop, chestYaw, 0)
@@ -865,7 +867,7 @@ export function SkinnedFigure({
         }
         // (tightened with a load's way up, never at once: a head turned to the
         // hand would snap to the narrower limits)
-        gazeTight.current = loadShown ? 1 + (VILLAGER_POSE.gaze.headLoad - 1) * liftNow : 1
+        gazeTight.current = headLoadKeep()
         b.hips.updateWorldMatrix(false, true)
         gazeHead(gb, g.yaw, g.pitch, 1 - clips.dig)
       }

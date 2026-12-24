@@ -1,3 +1,4 @@
+import type { FigureWork } from './placeFigureContext'
 // @vitest-environment node
 // The filled jar is LIFTED from the hand onto the head (jarLift.ts): the
 // moving capture of 22.10.2026 showed the carrier's jar go from hanging low at
@@ -77,6 +78,8 @@ interface Trace {
    * owner's retarget and the extra ones in the same frame. */
   repeatTurn: number[]
   repeatStep: number[]
+  /** The same displacement in the world, the pelvis' own included. */
+  repeatDrift: number[]
   /** The steadying hand as the skinned body reports it (dev userData). */
   steady: Array<{ arm: string | null; weight: number } | null>
   crown: THREE.Vector3
@@ -91,6 +94,7 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
     body === 'primitive' ? null : { peopleId: 'bambara', drivers: { coldness: 0, harmattan: 0, karif: 0 }, year: 1890, palette: PALETTE, radial: 16, villager: body === 'gltf' ? asset : null }
   const repeatTurn: number[] = []
   const repeatStep: number[] = []
+  const repeatDrift: number[] = []
   const group = new THREE.Group()
   let frame = 0
   const jars: { head: THREE.Object3D | null; hand: THREE.Object3D | null } = { head: null, hand: null }
@@ -99,12 +103,14 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
   function Stage() {
     const pose = useRef<FigurePose | null>({ left: { ...REST_POSE.left }, right: { ...REST_POSE.right }, lean: 0.02, turn: 0 })
     const limbs = useRef<FigureLimbs | null>(null)
+    const work = useRef<FigureWork>({ dig: false, tool: false, grip: 1 })
     // The clock, prop visibility, pose and jar transform are set by the owner.
     const step = (dt: number) => {
       group.position.z += 1.1 * dt
       const carry: AdultCarry = frame >= FULL_AT ? 'fullJar' : 'emptyJar'
       clock.seconds = stepJarLift(clock.seconds, carry, clock.carry, dt)
       clock.carry = carry
+      work.current.grip = carry === 'emptyJar' ? 1 : 0
       share.current = jarLiftShare(clock.seconds)
       if (jars.head) jars.head.visible = carry === 'fullJar'
       if (jars.hand) jars.hand.visible = carry === 'emptyJar'
@@ -127,7 +133,10 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
         // posed again, at some paces (unloaded too), the whole body with it
         const pelvis = group.getObjectByName('bone-hips') ?? group
         const positionOf = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3()).sub(pelvis.getWorldPosition(new THREE.Vector3()))
+        const worldOf = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3())
+        const places = objects.map(worldOf)
         const turns = objects.map(turnOf)
+        let mostDrift = 0
         const positions = objects.map(positionOf)
         let mostTurn = 0
         let mostStep = 0
@@ -137,17 +146,19 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
           objects.forEach((o, n) => {
             mostTurn = Math.max(mostTurn, turnOf(o).angleTo(turns[n]))
             mostStep = Math.max(mostStep, positionOf(o).distanceTo(positions[n]))
+            mostDrift = Math.max(mostDrift, worldOf(o).distanceTo(places[n]))
           })
         }
         repeatTurn.push(mostTurn)
         repeatStep.push(mostStep)
+        repeatDrift.push(mostDrift)
       }
     }
     useFrame((_, dt) => {
       if (!ownerFirst) step(dt)
     })
     const figure: ReactNode = (
-      <Figure cloth={PALETTE[0]} sex="male" age="adult" pose={pose} limbs={limbs} legs
+      <Figure cloth={PALETTE[0]} sex="male" age="adult" pose={pose} limbs={limbs} work={work} legs
         headSteady={steadiedLoad('jar', { bottom: 0.16, top: 0.155, height: JAR_H })}
         headLift={lift ? share : undefined}
         headProp={<group ref={(el) => { jars.head = el }} visible={false} position={REST.position} quaternion={REST.quaternion}><mesh><cylinderGeometry args={[0.155, 0.16, JAR_H, 8]} /></mesh></group>}
@@ -167,7 +178,7 @@ async function trace(opts: { body: 'gltf' | 'code' | 'primitive'; leftBusy?: boo
   await root.configure({ gl: gl as never, frameloop: 'never', size: { width: 1, height: 1, top: 0, left: 0 } })
   await act(async () => root.render(<Stage />))
   const out: Trace = {
-    jar: [], jarTurn: [], mount: [], wrist: [], elbow: [], wristTurn: [], foreTurn: [], foreTurnR: [], wristR: [], elbowR: [], handOver: [], repeatTurn, repeatStep, steady: [], crown: new THREE.Vector3(),
+    jar: [], jarTurn: [], mount: [], wrist: [], elbow: [], wristTurn: [], foreTurn: [], foreTurnR: [], wristR: [], elbowR: [], handOver: [], repeatTurn, repeatStep, repeatDrift, steady: [], crown: new THREE.Vector3(),
   }
   const bodyTurn = new THREE.Quaternion()
   const local = (o: THREE.Object3D) => group.worldToLocal(o.getWorldPosition(new THREE.Vector3()))
@@ -400,6 +411,7 @@ describe('the carried jar through the change of carry, owned as PlaceLife owns i
     // the same share drawn again leaves the mount and the jar where they were
     expect(Math.max(...t.repeatTurn.slice(FULL_AT - 5))).toBeLessThan(1e-6)
     expect(Math.max(...t.repeatStep.slice(FULL_AT - 5))).toBeLessThan(1e-6)
+    expect(Math.max(...t.repeatDrift.slice(FULL_AT - 5))).toBeLessThan(5e-4)
     expect(Math.max(...turns(t.jarTurn, FULL_AT))).toBeLessThan(TURN_BAR)
   }, 120_000)
 
@@ -448,6 +460,7 @@ describe('the carried jar through the change of carry, owned as PlaceLife owns i
     expect(Math.max(...turns(t.foreTurn))).toBeLessThan(TURN_BAR)
     expect(Math.max(...t.repeatTurn.slice(FULL_AT - 5))).toBeLessThan(1e-6)
     expect(Math.max(...t.repeatStep.slice(FULL_AT - 5))).toBeLessThan(1e-6)
+    expect(Math.max(...t.repeatDrift.slice(FULL_AT - 5))).toBeLessThan(5e-4)
   }, 120_000)
 
   it('glTF body without the lift input: the steadying hand comes in over the clips\' hand-over as before', async () => {
