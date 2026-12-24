@@ -332,8 +332,18 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
         const working = l === 'headLoad' ? 1 : 0
         const [way, bareWay] = [reached(f)[working], reached(bare)[working]]
         const share = way.length() / bareWay.length()
-        // (the same way, from a hand that hangs a little elsewhere under a load: 0.54 rad at most, the dig under the hand jar)
-        expect(way.angleTo(bareWay), `${what} under ${l}: the working hand's direction`).toBeLessThan(0.6)
+        // (the same way in every frame the bare hand is well on it, from a hand that hangs a little
+        // elsewhere under a load: 0.57 rad at most, the dig under the hand jar)
+        const [a, b] = [2, 3.5].map((s) => Math.round((s - 1.5) / DT))
+        let [most, held] = [0, 0]
+        for (let k = a; k < b; k++) {
+          const [w, bw] = [f, bare].map((x) => x[k].hands[working].clone().sub(x[a].hands[working]))
+          if (bw.length() < bareWay.length() / 2) continue
+          held++
+          most = Math.max(most, w.angleTo(bw))
+        }
+        expect(held, `${what} under ${l}: frames compared`).toBeGreaterThan(20)
+        expect(most, `${what} under ${l}: the working hand's direction on the way`).toBeLessThan(0.65)
         expect(share, `${what} under ${l}: the working hand's way`).toBeGreaterThan(0.85)
         expect(share, `${what} under ${l}: the working hand's way`).toBeLessThan(1.15)
         if (l === 'headLoad') expect(range(f.map((x) => x.hands[0].distanceTo(x.load))), `${what}: the steadying hand at the load`).toBeLessThan(0.02)

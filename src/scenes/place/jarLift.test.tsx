@@ -451,6 +451,16 @@ describe('the carried jar through the change of carry, owned as PlaceLife owns i
     for (const fore of [t.foreTurn, t.foreTurnR]) expect(Math.max(...turns(fore, switchBack))).toBeLessThan(TURN_BAR)
   }, 120_000)
 
+  it('hangs from the posed hand by the same grip through the first half of the lift', async () => {
+    const t = await trace({ body: 'gltf' })
+    // the grip as the jar itself sees it: the same point of the jar in the hand, however the arm turns
+    const grip = t.jar.map((p, k) => t.mount[k].clone().sub(p).applyQuaternion(t.jarTurn[k].clone().invert()))
+    const half = FULL_AT + Math.floor((balance.waterJarLiftSeconds * FPS) / 2) - 1
+    expect(half - FULL_AT).toBeGreaterThan(10)
+    const off = grip.slice(FULL_AT, half).map((g) => g.distanceTo(grip[FULL_AT - 1]))
+    expect(Math.max(...off)).toBeLessThan(0.002)
+  }, 120_000)
+
   it('leaves the lifting hand halfway up and nears its rest on the crown from there on', () => {
     const [jar, hand] = [new THREE.Object3D(), new THREE.Object3D()]
     const parent = new THREE.Group()
