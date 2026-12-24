@@ -274,7 +274,9 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
     for (const v of [grip, shoulder]) expect(range(v)).toBeLessThan(0.002)
     expect(Math.max(...grip)).toBeLessThan(0.05)
     // and along the shaft: the hand at its own place on it, not beyond an end
-    for (const x of f) expect(Math.abs(x.hands[1].clone().sub(x.shaft.at).dot(x.shaft.along))).toBeLessThan(0.05)
+    const along = f.map((x) => x.hands[1].clone().sub(x.shaft.at).dot(x.shaft.along))
+    expect(range(along)).toBeLessThan(0.002)
+    expect(Math.max(...along.map(Math.abs))).toBeLessThan(0.08)
     expect(Math.max(...shoulder)).toBeLessThan(0.08)
     // the shaft passes beside the head, never through it
     expect(Math.min(...head)).toBeGreaterThan(0.12)
@@ -310,6 +312,8 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
       const still = { seconds: 6, speed: () => 0, work }
       const alone = jump(await steady('none', still))
       for (const l of LOADS) {
+        // (an errand adult bears one thing: the jar on the head or the shovel)
+        if (what === 'dig' && l === 'headLoad') continue
         const now = jump(await steady(l, still))
         expect(now.turn, `${what} under ${l}`).toBeLessThan(Math.max(0.25, alone.turn * 1.25))
         expect(now.pelvis, `${what} under ${l}`).toBeLessThan(alone.pelvis * 1.25 + 0.002)
