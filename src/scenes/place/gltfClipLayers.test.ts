@@ -667,15 +667,38 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
   /** The farthest a walking foot's ball gets from where its hold took it, while held. */
   const crept = (frames: Sole[]) => {
     let worst = 0
+    let held = 0
     for (const i of [0, 1]) {
       let from: THREE.Vector3 | null = null
       for (const f of frames) {
         if (f.w < 1 || !f.ball[i]) from = null
         else if (!from) from = f.feet[i][2]
-        else worst = Math.max(worst, Math.hypot(f.feet[i][2].x - from.x, f.feet[i][2].z - from.z))
+        else {
+          held++
+          worst = Math.max(worst, Math.hypot(f.feet[i][2].x - from.x, f.feet[i][2].z - from.z))
+        }
       }
     }
-    return worst
+    return { worst, held }
+  }
+  /** The farthest a ball gets from where it came down, through the start and stop blends too, and the blend's frames so measured. */
+  const blendCrept = (frames: Sole[]) => {
+    const rest = settle({ cut: 0.5, start: true })[0].feet[0][2].y
+    let worst = 0
+    let held = 0
+    for (const i of [0, 1]) {
+      let from: THREE.Vector3 | null = null
+      for (const f of frames) {
+        const ball = f.feet[i][2]
+        if (ball.y > rest + 0.004) from = null
+        else if (!from) from = ball
+        else {
+          if (f.w > 0 && f.w < 1) held++
+          worst = Math.max(worst, Math.hypot(ball.x - from.x, ball.z - from.z))
+        }
+      }
+    }
+    return { worst, held }
   }
   const turnOf = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
   const SPOT = VILLAGER_MOTION.spotTurnRate
@@ -956,7 +979,13 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
           expect(f.low, where).toBeGreaterThan(Math.min(-0.002, bare.low * 1.2))
           expect(f.knee, where).toBeLessThan(Math.max(0.3, bare.knee * 1.1))
           // (a stance's drift adds up: no farther than the bare walk's own roll carries the ball)
-          expect(crept(frames), where).toBeLessThan(crept(unloaded) + 0.003)
+          const [walked, blended] = [crept(frames), blendCrept(frames)]
+          expect(walked.held, where).toBeGreaterThan(0.6 * crept(unloaded).held)
+          expect(walked.worst, where).toBeLessThan(crept(unloaded).worst + 0.003)
+          // nor through the start and stop blends
+          expect(blended.held, where).toBeGreaterThanOrEqual(0.5 * blendCrept(unloaded).held)
+          expect(blendCrept(unloaded).held, where).toBeGreaterThan(5)
+          expect(blended.worst, where).toBeLessThan(blendCrept(unloaded).worst + 0.003)
           // (the shorter stride takes more steps over the run, so a few more such frames)
           expect(f.flying, where).toBeLessThanOrEqual(1.25 * bare.flying + 1)
         }

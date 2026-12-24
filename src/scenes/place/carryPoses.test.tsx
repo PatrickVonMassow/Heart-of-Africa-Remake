@@ -283,13 +283,16 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
   }, 60000)
 
   it('no limb changes its length and nothing snaps as a load is taken, borne and put down again, walking or standing', async () => {
-    const bare = await steady('none', { seconds: 6 })
+    const walking = await steady('none', { seconds: 6 })
+    const standing = await steady('none', { seconds: 6, speed: () => 0 })
     for (const pace of [1.0, 0]) for (const l of LOADS) {
+      // (a joint's quickest turn is judged by the walk's; the feet by the same pace unloaded)
+      const bare = pace ? walking : standing
       // taken, put down before it is wholly borne, taken again, carried, put down
       const on = (t: number) => (t > 2 && t < 2.15) || (t > 2.6 && t < 4.2)
       const f = await walk({ load: (t) => (on(t) ? l : 'none'), seconds: 6, speed: () => pace })
       const where = `${l} at ${pace}`
-      const [now, was] = [jump(f), jump(bare)]
+      const [now, was] = [jump(f), jump(walking)]
       expect(now.turn, where).toBeLessThan(Math.max(0.25, was.turn * 1.25))
       expect(now.pelvis, where).toBeLessThan(was.pelvis * 1.25 + 0.002)
       expect(creep(f).stood, where).toBeGreaterThan(60)
@@ -310,11 +313,19 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
     }
     for (const [what, work] of Object.entries(works)) {
       const still = { seconds: 6, speed: () => 0, work }
-      const alone = jump(await steady('none', still))
+      const bare = await steady('none', still)
+      const alone = jump(bare)
+      const lowest = (x: Drawn[]) => Math.min(...x.flatMap((y) => y.hands.map((h) => h.y)))
+      const folded = (x: Drawn[]) => Math.max(...x.map((y) => tip(y.turn.chest).fore)) - tip(x[0].turn.chest).fore
       for (const l of LOADS) {
         // (an errand adult bears one thing: the jar on the head or the shovel)
         if (what === 'dig' && l === 'headLoad') continue
-        const now = jump(await steady(l, still))
+        const f = await steady(l, still)
+        const now = jump(f)
+        // the work is done, not suppressed by the load
+        expect(Math.abs(lowest(f) - lowest(bare)), `${what} under ${l}`).toBeLessThan(0.08)
+        expect(folded(f), `${what} under ${l}`).toBeGreaterThan(0.8 * folded(bare))
+        expect(folded(f), `${what} under ${l}`).toBeLessThan(1.3 * folded(bare))
         expect(now.turn, `${what} under ${l}`).toBeLessThan(Math.max(0.25, alone.turn * 1.25))
         expect(now.pelvis, `${what} under ${l}`).toBeLessThan(alone.pelvis * 1.25 + 0.002)
       }
@@ -324,8 +335,23 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
   it('a head load taken or dropped in mid-curve rolls the trunk over by degrees', async () => {
     const curve = { seconds: 5, turn: (t: number) => (t > 1 ? 1.2 : 0) }
     const step = (f: Drawn[]) => Math.max(...f.slice(1).map((x, k) => Math.abs(tip(x.turn.chest).right - tip(f[k].turn.chest).right)))
-    const bare = step(await steady('none', curve))
+    const bare = await steady('none', curve)
     const f = await walk({ ...curve, load: (t) => (t > 2.5 && t < 3.5 ? 'headLoad' : 'none') })
-    expect(step(f)).toBeLessThan(bare + 0.01)
+    expect(step(f)).toBeLessThan(step(bare) + 0.01)
+    // the load does take from the roll, and gives it back
+    // (the curve's own share of the roll: half the difference to the same walk curving the other way)
+    const other = { ...curve, turn: (t: number) => -curve.turn(t) }
+    const bareOther = await steady('none', other)
+    const fOther = await walk({ ...other, load: (t) => (t > 2.5 && t < 3.5 ? 'headLoad' : 'none') })
+    const roll = (x: Drawn[], y: Drawn[], from: number, to: number) => {
+      const [a, b] = [from, to].map((t) => Math.round((t - 1.5) / DT))
+      return Math.abs(mean(x.slice(a, b).map((d, k) => (tip(d.turn.chest).right - tip(y[a + k].turn.chest).right) / 2)))
+    }
+    const share = ([[1.9, 2.4], [2.9, 3.5], [4.2, 5]] as const).map(([a, b]) => roll(f, fOther, a, b) / roll(bare, bareOther, a, b))
+    expect(roll(bare, bareOther, 1.9, 5)).toBeGreaterThan(0.04)
+    expect(share[0]).toBeCloseTo(1, 2)
+    expect(share[1]).toBeGreaterThan(0.4)
+    expect(share[1]).toBeLessThan(0.6)
+    expect(share[2]).toBeCloseTo(1, 2)
   }, 60000)
 })

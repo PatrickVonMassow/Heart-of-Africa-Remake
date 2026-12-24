@@ -56,7 +56,7 @@ import { easeDigWeight, mixDigPose } from '../scenes/place/shovelHold'
 import { intendHeading } from '../scenes/place/headingIntent'
 import { SkinnedFigure } from '../scenes/place/skinnedFigure'
 import { bankFigurePose, easeWeight, grabAim, newTagBodyWeights, steerGrab, tagFigurePose, type GrabAim, type TagBodyWeights } from '../scenes/place/tagGame'
-import { VILLAGER_MOTION, VILLAGER_POSE } from '../config/balance'
+import { VILLAGER_ASSET, VILLAGER_MOTION, VILLAGER_POSE } from '../config/balance'
 
 extend(THREE as unknown as Parameters<typeof extend>[0])
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -430,6 +430,8 @@ interface Recorded {
   /** The person's baked morphs, and the live (hand) morphs the mesh draws, by name. */
   morph: { influences: Record<string, number>; mesh: Record<string, number> }
   tool: { visible: boolean; matrix: number[] } | null
+  /** The crown a head load rides on. */
+  crown: number[]
 }
 
 /** Mount one subject's figure through the game's reconciler and run it, recording its window. */
@@ -513,6 +515,7 @@ async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void) {
         mesh: Object.fromEntries(Object.entries(mesh.morphTargetDictionary ?? {}).map(([n, i]) => [n, mesh.morphTargetInfluences?.[i] ?? 0])),
       },
       tool: tool ? { visible: tool.visible, matrix: tool.matrixWorld.toArray() } : null,
+      crown: caller.root.getObjectByName('figure-crown')!.matrixWorld.toArray(),
     })
   }
   await act(async () => root.unmount())
@@ -862,11 +865,15 @@ describe('the runtime-pose exporter', () => {
     for (const f of by('carryjar').frames) expect(heightOf(f, 'hand.L')).toBeLessThan(heightOf(f, 'hips'))
     expect(by('carryshovel').frames.every((f) => f.tool?.visible)).toBe(true)
     const placeOf = (f: (typeof out)[number]['frames'][number], bone: string) => new THREE.Vector3().fromArray(f.world[asset.bones.indexOf(bone)], 12)
-    // the steadying wrist beside the load, neither in it nor off it
+    // the steadying wrist at the jar's own left wall, below its rim: neither behind it, in it nor off it
     for (const f of by('carryhead').frames) {
-      const beside = placeOf(f, 'hand.L').sub(placeOf(f, 'head'))
-      expect(Math.hypot(beside.x, beside.z)).toBeGreaterThan(0.155)
-      expect(Math.hypot(beside.x, beside.z)).toBeLessThan(0.25)
+      const wrist = placeOf(f, 'hand.L').applyMatrix4(new THREE.Matrix4().fromArray(f.crown).invert())
+      expect(wrist.x).toBeGreaterThan(HEAD_JAR.bottom + 0.01)
+      expect(wrist.x).toBeLessThan(HEAD_JAR.bottom + 0.055)
+      expect(Math.abs(wrist.z)).toBeLessThan(0.03)
+      // (the hand reaches up from the wrist, onto the wall)
+      expect(wrist.y).toBeGreaterThan(-0.08)
+      expect(wrist.y).toBeLessThan(0)
     }
     // the shaft (the tool's own +y) in the right hand and over the right shoulder, the hand before it
     for (const f of by('carryshovel').frames) {
@@ -874,6 +881,11 @@ describe('the runtime-pose exporter', () => {
       const [hand, shoulder] = ['hand.R', 'upperArm.R'].map((n) => placeOf(f, n).applyMatrix4(inTool))
       expect(Math.hypot(hand.x, hand.z)).toBeLessThan(0.09)
       expect(Math.hypot(shoulder.x, shoulder.z)).toBeLessThan(0.08)
+      // both between the ends of the shaft as it is drawn
+      for (const p of [hand, shoulder]) {
+        expect(p.y).toBeLessThan(VILLAGER_ASSET.shovel.top)
+        expect(p.y).toBeGreaterThan(VILLAGER_ASSET.shovel.shaftBottom)
+      }
       expect(placeOf(f, 'hand.R').z).toBeGreaterThan(placeOf(f, 'upperArm.R').z)
     }
     const yaw = (q: number[]) => 2 * Math.atan2(q[1], q[3])

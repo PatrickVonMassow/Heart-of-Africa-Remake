@@ -451,6 +451,25 @@ describe('the carried jar through the change of carry, owned as PlaceLife owns i
     for (const fore of [t.foreTurn, t.foreTurnR]) expect(Math.max(...turns(fore, switchBack))).toBeLessThan(TURN_BAR)
   }, 120_000)
 
+  it('leaves the lifting hand halfway up and nears its rest on the crown from there on', () => {
+    const [jar, hand] = [new THREE.Object3D(), new THREE.Object3D()]
+    const parent = new THREE.Group()
+    parent.add(jar, hand)
+    hand.position.set(0.3, -0.2, 0.1)
+    parent.updateMatrixWorld(true)
+    const off = [0, 0.4, 0.5, 0.55, 0.6, 0.8, 1].map((share) => {
+      placeLiftedJar(jar, hand, share, REST, LIFT_SETTLE)
+      return jar.position.distanceTo(REST.position)
+    })
+    // with the hand until half way (its own turn upright is over by then)
+    expect(off[2]).toBeCloseTo(off[1], 6)
+    // then away from it at once: a settling put off to 0.6 leaves these where the hand is
+    expect(off[3]).toBeLessThan(off[2] - 1e-3)
+    expect(off[4]).toBeLessThan(0.95 * off[2])
+    for (let k = 3; k < off.length; k++) expect(off[k]).toBeLessThan(off[k - 1])
+    expect(off[6]).toBeLessThan(1e-6)
+  })
+
   it('keeps the lift continuous when the errand frame runs before the figure, as in PlaceLife', async () => {
     const t = await trace({ body: 'gltf', ownerFirst: true, extraRetargets: 2 })
     expect(t.handOver[FULL_AT][0]).toBe(0)

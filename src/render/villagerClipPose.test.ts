@@ -160,6 +160,9 @@ describe('the clip gait on the ground', () => {
     const pairs = { L: 0, R: 0 }
     const probed = { L: 0, R: 0 }
     let cycles = 0
+    /** Per foot, the longest it stays off the ground (s), and when that ended. */
+    const aloft = { L: 0, R: 0 }
+    const off = { L: 0, R: 0 }
     /** The contacts down after stepping `gait` by `walked` to the body at `z` (world x, z). */
     const downAt = (gait: ClipGait, walked: number, z: number) => {
       stepClipGait(gait, asset, f, walked, speed)
@@ -186,6 +189,10 @@ describe('the clip gait on the ground', () => {
       const now = downAt(g, walked, z)
       if (t > 1) cycles += (g.phase - from + 1) % 1
       const keys = Object.keys(now)
+      for (const s of ['L', 'R'] as const) {
+        off[s] = keys.some((k) => k[0] === s) ? 0 : off[s] + dt
+        if (t > 1) aloft[s] = Math.max(aloft[s], off[s])
+      }
       if (t > 1) {
         for (const key of keys) {
           const s = key[0] as 'L' | 'R'
@@ -206,7 +213,7 @@ describe('the clip gait on the ground', () => {
       }
       last = now
     }
-    return { slide, lowest, downs, pairs, probed, cycles }
+    return { slide, lowest, downs, pairs, probed, cycles, aloft }
   }
 
   it('under every load\'s stride, and while it eases in and out, a planted foot does not slide across the whole ramp', () => {
@@ -227,6 +234,12 @@ describe('the clip gait on the ground', () => {
           const followed = hz >= 60 ? r.pairs : r.probed
           expect(Math.min(followed.L, followed.R), where).toBeGreaterThan(0)
           expect(r.lowest, where).toBeGreaterThan(-0.005)
+          // and each foot keeps coming down while the stride changes: never longer aloft than borne or bare throughout
+            // (those two walked longer: a slow stroll's swing takes most of a second)
+          if (how === 'eased') {
+            const [bare, borne] = [() => 1, () => stride].map((s) => walkStraight(person, v * per, true, 5, 1 / hz, 1, s))
+            for (const s of ['L', 'R'] as const) expect(r.aloft[s], `${where}, ${s} aloft`).toBeLessThanOrEqual(Math.max(bare.aloft[s], borne.aloft[s]) + 2.5 / hz)
+          }
         }
         // the shorter stride is walked: over the same ground at a walk, more cycles by its share
         const bare = walkStraight(person, per, true, 3)
