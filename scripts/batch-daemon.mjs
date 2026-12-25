@@ -791,7 +791,7 @@ async function serve(args) {
    */
   function pushedShaOf(worker, statusSha) {
     const inWorktree = (args, timeout = 10000) => execFileSync('git', ['-c', 'core.hooksPath=', ...args], {
-      cwd: worker.worktree, encoding: 'utf8', windowsHide: true, timeout,
+      cwd: worker.worktree, encoding: 'utf8', windowsHide: true, timeout, killSignal: 'SIGKILL',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim()
     try {
