@@ -4,7 +4,7 @@ import { balance } from '../../config/balance'
 import { instructionDelay } from '../../communication/speaking'
 import { resetDevAsserts } from '../../systems/devAssert'
 import {
-  clearTask, createAdultWork, goalOf, stepAdultWork,
+  clearTask, createAdultWork, goalOf, stepAdultWork, workArrivalRadius,
   type AdultWorkView, type AdultWorkConfig,
 } from './adultWork'
 
@@ -190,6 +190,33 @@ describe('adult errand progress release', () => {
     for (let elapsed = 0; elapsed < cfg.stallSeconds * 2; elapsed += 0.25) f.walk()
     expect(f.state.tasks).toEqual(f.pair)
     expect(f.state.tasks[f.sender]!.owes).toBe(true)
+    expect(f.state.floor!.forcedCount).toBe(0)
+    expect(errors).not.toHaveBeenCalled()
+  })
+
+  it('lets a carrier nudged off his table spot still make the report (work-order 1698)', () => {
+    // Measured: 0.19 m off a 0.1 m spot, the report refused once and then held
+    // for the floor's full 240 s while both men stood idle at the stand.
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const f = fixture()
+    const report = () => f.state.tasks[f.carrier]
+    for (let elapsed = 0; elapsed < cfg.errandSeconds && !(report()?.situation === 'water-back' && report()!.phase === 'place'); elapsed += 0.25) f.walk()
+    expect(report()).toMatchObject({ situation: 'water-back', phase: 'place', owes: true })
+    // One refused turn, as the run had it, then the push.
+    f.view.childrenHear = () => true
+    for (let elapsed = 0; elapsed < balance.waterJarPlaceSeconds + 0.5; elapsed += 0.25) f.walk()
+    expect(report()).toMatchObject({ phase: 'walk', carry: 'none', withheld: true, owes: true })
+    const table = goalOf(report()!)
+    f.view.villagers[f.carrier].x = table.x + 0.193
+    f.view.villagers[f.carrier].z = table.z
+    expect(report()!.arrived).toBe(true)
+    expect(0.193).toBeGreaterThan(workArrivalRadius(report()!))
+    f.view.childrenHear = () => false
+    let waited = 0
+    while (report()?.owes && waited < 30) { f.walk(); waited += 0.25 }
+    expect(report()?.owes, `still silent after ${waited} s`).toBe(false)
+    expect(waited).toBeLessThanOrEqual(1)
+    expect(f.state.last).toMatchObject({ id: 'water-back', concept: 'RIVER', speaker: f.carrier })
     expect(f.state.floor!.forcedCount).toBe(0)
     expect(errors).not.toHaveBeenCalled()
   })
