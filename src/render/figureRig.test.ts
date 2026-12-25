@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 import { armAim, REST_POSE } from './gesture'
 import {
+  aimHead,
   contactCrouch,
   CROUCH_GAIN_MIN,
   CROUCH_MAX,
@@ -268,5 +269,33 @@ describe('the contact crouch', () => {
     // a gain below CROUCH_GAIN_MIN keeps the shallower flex
     expect(contactCrouch((c) => 0.5 - CROUCH_GAIN_MIN * 0.5 * c)).toBe(0)
     expect(contactCrouch((c) => (c >= CROUCH_MAX - 1e-9 ? 0.1 : 0.5))).toBe(CROUCH_MAX)
+  })
+})
+
+describe('the head aimed over neck and head', () => {
+  const FACE = v(0, 0, 1)
+  /** A chest, neck and head rolled by `roll` in all, aimed ahead; the head's world turn. */
+  const aimed = (roll: number, neckShare: number, weight: number, level: number, yaw = 0) => {
+    const turn = (x: number, y: number, z: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'))
+    const [chest, neck, head] = [turn(0, 0, roll / 2), turn(0, 0, roll / 4), turn(0, 0, roll / 4)]
+    aimHead(chest, neck, head, v(Math.sin(yaw), 0, Math.cos(yaw)), neckShare, weight, level)
+    return chest.multiply(neck).multiply(head)
+  }
+  const rollOf = (q: THREE.Quaternion) => new THREE.Euler().setFromQuaternion(q, 'YXZ').z
+
+  it('takes out exactly its share of the roll, however neck and head split it', () => {
+    for (const neckShare of [0, 0.3, 0.5, 1]) {
+      expect(rollOf(aimed(0.4, neckShare, 1, 0))).toBeCloseTo(0.4, 6)
+      expect(rollOf(aimed(0.4, neckShare, 1, 0.5))).toBeCloseTo(0.2, 6)
+      expect(rollOf(aimed(0.4, neckShare, 1, 1))).toBeCloseTo(0, 6)
+      expect(rollOf(aimed(0.4, neckShare, 0.5, 0.5))).toBeCloseTo(0.3, 6)
+    }
+  })
+
+  it('turns the face onto the wanted direction, level or not', () => {
+    for (const level of [0, 1]) {
+      const face = FACE.clone().applyQuaternion(aimed(0.2, 0.4, 1, level, 0.6))
+      expect(face.distanceTo(v(Math.sin(0.6), 0, Math.cos(0.6)))).toBeLessThan(1e-6)
+    }
   })
 })

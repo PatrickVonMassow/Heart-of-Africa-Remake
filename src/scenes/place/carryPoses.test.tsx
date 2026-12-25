@@ -166,14 +166,20 @@ const chestSwing = (frames: Drawn[]) => {
   const e = frames.map((f) => new THREE.Euler().setFromQuaternion(f.turn.chest, 'YXZ'))
   return Math.hypot(range(e.map((x) => x.x)), range(e.map((x) => x.y)), range(e.map((x) => x.z)))
 }
+/** Whether the ball of foot `i` rests on the ground, at its lowest over `frames`. */
+const onGround = (frames: Drawn[], i: number) => {
+  const low = Math.min(...frames.map((f) => f.balls[i].y)) + 0.003
+  return (f: Drawn) => f.balls[i].y <= low
+}
 /** The farthest the ball of a foot gets over the ground from where it came down. */
 const creep = (frames: Drawn[]) => {
   let [worst, stood] = [0, 0]
   for (const i of [0, 1]) {
-    const low = Math.min(...frames.map((f) => f.balls[i].y)) + 0.003
+    const stands = onGround(frames, i)
     let from: THREE.Vector3 | null = null
-    for (const { balls } of frames) {
-      if (balls[i].y > low) { from = null; continue }
+    for (const f of frames) {
+      if (!stands(f)) { from = null; continue }
+      const { balls } = f
       from ??= balls[i]
       stood++
       worst = Math.max(worst, Math.hypot(balls[i].x - from.x, balls[i].z - from.z))
@@ -269,12 +275,20 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
     for (const who of [{}, { sex: 'female' }, { age: 'elder' }] as Partial<Run>[]) {
       for (const pace of [0.7, 1.0, 1.4]) {
         const [bare, head] = await each(['none', 'headLoad'], { ...who, speed: () => pace })
-        /** The straighter knee's bend (rad), its median over the walk. */
-        const bend = (f: Drawn[]) => f.map((x) => Math.min(...['L', 'R'].map((s) => {
-          const k = x.at[`shin.${s}`]
-          return Math.PI - x.at[`thigh.${s}`].clone().sub(k).angleTo(x.at[`foot.${s}`].clone().sub(k))
-        }))).sort((a, b) => a - b)[f.length >> 1]
-        expect(bend(head) - bend(bare), `${JSON.stringify(who)} at ${pace}: ${bend(head).toFixed(3)} against ${bend(bare).toFixed(3)}`).toBeLessThan(0.2)
+        /** The bend (rad) of the knee over a foot on the ground, its median over the walk. */
+        const bend = (f: Drawn[]) => {
+          const bends = [0, 1].flatMap((i) => {
+            const s = i === 0 ? 'L' : 'R'
+            return f.filter(onGround(f, i)).map((x) => {
+              const k = x.at[`shin.${s}`]
+              return Math.PI - x.at[`thigh.${s}`].clone().sub(k).angleTo(x.at[`foot.${s}`].clone().sub(k))
+            })
+          }).sort((a, b) => a - b)
+          expect(bends.length).toBeGreaterThan(f.length / 2)
+          return bends[bends.length >> 1]
+        }
+        // measured: 0.18 to 0.28 as built, 0.34 to 0.51 with the crouching rise of 0.4
+        expect(bend(head) - bend(bare), `${JSON.stringify(who)} at ${pace}: ${bend(head).toFixed(3)} against ${bend(bare).toFixed(3)}`).toBeLessThan(0.3)
       }
     }
   }, 60000)

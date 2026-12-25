@@ -424,7 +424,7 @@ const _al = new THREE.Quaternion()
 const _ae = new THREE.Euler()
 const _af = new THREE.Vector3()
 const _ap = new THREE.Quaternion()
-const _id = new THREE.Quaternion()
+const _ar = new THREE.Quaternion()
 
 /**
  * Aim the head (+z its face) along `dir` (unit, body frame) over neck and
@@ -437,28 +437,22 @@ const _id = new THREE.Quaternion()
  */
 export function aimHead(chestWorld: THREE.Quaternion, neck: THREE.Quaternion, head: THREE.Quaternion, dir: THREE.Vector3, neckShare: number, weight = 1, level = 0): void {
   if (weight <= 0) return
-  // the turn of `_aw` onto the wanted face, its roll out by `level`
-  const onto = () => {
-    _ad.setFromUnitVectors(_af.set(0, 0, 1).applyQuaternion(_aw), dir)
-    if (level <= 0) return _ad
+  // the head's world turn, and the shortest turn of its face onto the wanted one
+  _aw.copy(chestWorld).multiply(neck).multiply(head)
+  _ad.setFromUnitVectors(_af.set(0, 0, 1).applyQuaternion(_aw), dir)
+  if (level > 0) {
     _al.setFromEuler(_ae.set(-Math.asin(Math.min(1, Math.max(-1, dir.y))), Math.atan2(dir.x, dir.z), 0, 'YXZ'))
-    return _ad.slerp(_al.multiply(_ap.copy(_aw).invert()), Math.min(1, level))
+    _ad.slerp(_al.multiply(_aw.invert()), Math.min(1, level))
   }
-  // the head's world turn and face, the shortest turn onto the wanted one
-  _aw.copy(chestWorld).multiply(neck).multiply(head)
-  onto()
-  // the neck's share, as a world turn of the neck: local' = P⁻¹ · r · P · local
-  const r = _id.identity().slerp(_ad, Math.min(1, neckShare * weight))
-  _ap.copy(chestWorld)
-  neck.premultiply(_ap).premultiply(r).premultiply(_ap.invert())
-  // the head takes the rest
-  _aw.copy(chestWorld).multiply(neck).multiply(head)
-  const rest = onto()
+  // both shares turn about that one axis, so they add up to `weight` of it
   const total = Math.min(1, weight)
-  const neckW = Math.min(1, neckShare * weight)
-  // of what is left, the share that brings the whole turn to `weight`
-  const k = neckW >= 1 ? 1 : Math.max(0, (total - neckW) / (1 - neckW))
-  const r2 = new THREE.Quaternion().slerp(rest, k)
+  const neckW = Math.min(total, neckShare * weight)
+  // the neck's share, as a world turn of the neck: local' = P⁻¹ · r · P · local
+  _ar.identity().slerp(_ad, neckW)
+  _ap.copy(chestWorld)
+  neck.premultiply(_ap).premultiply(_ar).premultiply(_ap.invert())
+  // the head takes the rest
+  _ar.identity().slerp(_ad, total - neckW)
   _ap.copy(chestWorld).multiply(neck)
-  head.premultiply(_ap).premultiply(r2).premultiply(_ap.invert())
+  head.premultiply(_ap).premultiply(_ar).premultiply(_ap.invert())
 }
