@@ -63,13 +63,16 @@ if (section('water-jar-carried')) {
     await nextFrames(4)
     return countChangedPixels(shown.data, hidden.data, shown.channels)
   }
-  // Every stand jar shown against the errand's own count: none appears unless
-  // one was set down.
-  const standReading = () => page.evaluate(() => {
-    let shown = 0
-    window.__placeScene.traverse((o) => { if (o.name === 'stand-jar' && o.visible) shown++ })
-    const e = window.__placeErrands()
-    return { shown, count: e.standJars }
+  // The village's ONE water jar (work-order 1695): how many are drawn, and
+  // whether it is at the stand or with somebody.
+  const jarReading = () => page.evaluate(() => {
+    const shown = []
+    window.__placeScene.traverse((o) => {
+      if (!/^(stand-jar|stand-jar-empty|carried-jar-(empty|full))$/.test(o.name)) return
+      for (let p = o; p; p = p.parent) if (!p.visible) return
+      shown.push(o.name)
+    })
+    return shown
   })
   // A lens beside the jar, on the first bearing the ground accepts and from
   // which the jar's pixels are really there.
@@ -206,9 +209,9 @@ if (section('water-jar-carried')) {
       const wantSkinned = body !== 'primitive'
       check(`water jar (${body} body, ${phase}): the carrier wears the ${wantSkinned ? 'skinned' : 'primitive'} body`,
         skinned === wantSkinned, `villager ${who}: ${skinned ? 'skinned' : 'primitive'} body`)
-      const stand = await standReading()
-      check(`water jar (${body} body, ${phase}): the stand shows exactly the jars set down on it`,
-        stand.shown === stand.count, `${stand.shown} shown, ${stand.count} set down`)
+      const drawnJars = await jarReading()
+      check(`water jar (${body} body, ${phase}): the village shows one water jar, the one he carries (work-order 1695)`,
+        drawnJars.length === 1 && drawnJars[0] === name, drawnJars.join(', ') || 'none shown')
       const got = await photographJar(who, name, phase, body, label)
       const p = got.probe
       check(
@@ -220,34 +223,29 @@ if (section('water-jar-carried')) {
             ` feet ${p.feet ? `(${p.feet.x.toFixed(2)}, ${p.feet.y.toFixed(2)}, ${p.feet.z.toFixed(2)})` : '?'}, ${got.tried} placements` : ''),
       )
       if (phase === 'walk-back') {
-        // The set-down: the stand, emptied first so the cap cannot hide it,
-        // gains exactly his jar, and only once he has reached it.
-        await page.evaluate(() => window.__placeClearStand())
-        await nextFrames(2)
-        const before = (await standReading()).count
+        // The pour and the set-down (work-order 1695): his jar runs empty at the
+        // table, water falling, and is the stand's again only once he lets go.
         await freezeLife(false)
-        const flip = await page.waitForFunction((w) => {
+        const round = await page.waitForFunction((w) => {
           const e = window.__placeErrands()
           const v = e.villagers[w]
           const st = e.geography.waterStand
-          // A jar on the stand while his is still on his head was credited early.
-          if (v.carry === 'fullJar') {
-            if (e.standJars > 0) return { carry: v.carry, early: e.standJars, gap: Math.hypot(v.x - st.x, v.z - st.z), reach: e.standArrivalRadius }
-            return null
-          }
-          return { carry: v.carry, count: e.standJars, gap: Math.hypot(v.x - st.x, v.z - st.z), reach: e.standArrivalRadius }
-        }, who, { timeout: 120000 }).then((h) => h.jsonValue()).catch(() => null)
+          const seen = (window.__pourSeen ??= { fell: false, emptied: null })
+          const gap = Math.hypot(v.x - st.x, v.z - st.z)
+          if (v.work?.pouring != null && e.pourFalling) seen.fell = true
+          if (v.carry === 'emptyJar' && seen.emptied === null) seen.emptied = { gap, pouring: v.work?.pouring ?? null }
+          if (v.carry !== 'none') return null
+          delete window.__pourSeen
+          return { ...seen, gap }
+        }, who, { timeout: 120000, polling: 'raf' }).then((h) => h.jsonValue()).catch(() => null)
         await nextFrames(2)
-        const after = await standReading()
-        // He sets it down AT THE TABLE (work-order 1405): his table spot is
-        // `waterStandReach` from the stand's centre, plus his arrival reach.
-        const tableReach = await page.evaluate(() => window.__balance.waterStandReach + window.__balance.waterStandTableArrivalRadius)
-        const atStand = !!flip && !flip.early && flip.carry === 'none' && flip.count === 1 && flip.gap <= tableReach + 0.05
-        check(`water jar (${body} body): the stand gains his jar only when he sets it down`,
-          before === 0 && atStand && after.shown === after.count && after.count === 1,
-          `${before} → ${after.count} set down, ${after.shown} shown; ` +
-            (flip ? (flip.early ? `${flip.early} on the stand while his jar was still on his head, ${flip.gap.toFixed(2)} m out` :
-              `jar ${flip.carry} at ${flip.gap.toFixed(2)} m from the stand (reach ${flip.reach}), ${flip.count} on the stand at that instant`) : 'jar never left his head'))
+        const after = await jarReading()
+        // AT THE TABLE (work-order 1405): his table spot is `waterStandReach`
+        // from the stand's centre, plus his arrival reach.
+        const tableReach = await page.evaluate(() => window.__balance.waterStandReach + window.__balance.waterStandTableArrivalRadius) + 0.05
+        check(`water jar (${body} body): he empties the jar into the storage pot at the table and sets it back, the only jar there`,
+          !!round && round.fell && round.emptied?.pouring != null && round.emptied.gap <= tableReach && round.gap <= tableReach && after.length === 1 && after[0] === 'stand-jar-empty',
+          `${round ? `water fell: ${round.fell}; empty at ${round.emptied?.gap.toFixed(2)} m (pour ${round.emptied?.pouring?.toFixed(2)}), let go at ${round.gap.toFixed(2)} m from the stand` : 'jar never let go'}; then shown: ${after.join(', ') || 'none'}`)
       }
       await freezeLife(false)
     }
@@ -346,12 +344,13 @@ if (section('water-jar-carried')) {
 
 // THE CARRIER AT THE TABLE (work-order 1405). The user saw the water carrier
 // set his jar down standing far off the stand, his report's hand not on the
-// water, and the next empty jar appear in his hand from nothing. One whole
+// water, and the next empty jar appear in his hand from nothing. Since
+// work-order 1695 he empties it into the storage pot and sets the one jar back. One whole
 // errand is RECORDED frame by frame in the page (live, nothing frozen): where
 // he stands at the set-down, where the empty jar is drawn on every frame from
-// the order to his leaving the stand, and the drawn pointing arm's line against
-// the water in the jar he set down. Then a second errand is held at the take
-// and at the report for the picture.
+// the order to his leaving the stand and again through the pour and the
+// set-down, and the drawn pointing arm's line against the storage pot. Then
+// further errands are held at each act for the pictures.
 if (section('water-stand-table')) {
   const shotName = (n) => (VERIFY_GL === 'webgl' ? `${n}-webgl2` : n)
   await page.evaluate(() => {
@@ -388,8 +387,6 @@ if (section('water-stand-table')) {
       // the errand's one travelling jar: on the stand, or some carrier's
       const jars = []
       scene.traverse((o) => { if (/^(stand-jar-empty|carried-jar-(empty|full))$/.test(o.name)) jars.push(o) })
-      const rows = []
-      scene.traverse((o) => { if (o.name === 'stand-jar') rows.push(o) })
       const wp = (o) => { o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements; return { x: e[12], y: e[13], z: e[14] } }
       // the jar's own up and front, unit length: the turn across a hand-over
       const axes = (o) => { const e = o.matrixWorld.elements; return [4, 8].map((c) => { const n = Math.hypot(e[c], e[c + 1], e[c + 2]); return [e[c] / n, e[c + 1] / n, e[c + 2] / n] }) }
@@ -410,8 +407,6 @@ if (section('water-stand-table')) {
           if (k >= 0) {
             rec.who = k
             rec.whoAt = now
-            // One older jar stays, so the report must find the NEW jar, not slot 0.
-            window.__placeClearStand(1)
             scene.traverse((o) => { if (o.name === 'hand-jar-mount' && o.userData.villager === k) for (let p = o; p && !inh; p = p.parent) if (p.name === 'inhabitant') inh = p })
           } else if (!vs.some((v) => v.work?.situation?.startsWith('water')) && now - rec.castAt > 2000) {
             rec.castAt = now
@@ -425,16 +420,17 @@ if (section('water-stand-table')) {
           const tip = inh?.getObjectByName(s === 'left' ? 'hand-left' : 'hand-right')
           return up && tip ? { shoulder: wp(up), hand: wp(tip) } : null
         }
-        const newest = e.standJars > 0 ? rows[Math.min(rows.length, e.standJars) - 1] : null
+        const drawn = jars.filter(shown)
         const spare = jars.find((o) => o.name === 'stand-jar-empty' && shown(o))
         const hand = jars.find((o) => o.name === 'carried-jar-empty' && o.userData.villager === rec.who && shown(o))
         rec.samples.push({
           t: now, x: v.x, z: v.z, yaw: v.yaw, phase: v.work?.phase ?? null, situation: rec.endAt ? 'ended' : v.work?.situation ?? null,
-          arrived: v.work?.arrived ?? null, taking: v.work?.taking ?? null, carry: v.carry, jars: e.standJars,
+          arrived: v.work?.arrived ?? null, taking: v.work?.taking ?? null, carry: v.carry, pouring: v.work?.pouring ?? null, falling: e.pourFalling,
+          jars: drawn.length, jar: drawn[0] ? wp(drawn[0]) : null,
           spare: spare ? { ...wp(spare), axes: axes(spare) } : null,
           hand: hand ? { ...wp(hand), axes: axes(hand) } : null,
           gesture: v.gesture, arms: v.gesture?.kind || v.work?.taking != null ? { left: arm('left'), right: arm('right') } : null,
-          water: newest ? (() => { const p = wp(newest); return { x: p.x, y: p.y + 0.16, z: p.z } })() : null,
+          water: e.waterPot,
         })
         // On past the errand's end while his report's gesture still runs.
         if (v.work?.situation !== 'water-back' && rec.samples.some((s) => s.situation === 'water-back')) rec.endAt ??= now
@@ -459,11 +455,29 @@ if (section('water-stand-table')) {
       `villager ${recorded.who}, ${S.length} frames${recorded.timeout ? ', timed out' : ''}${recorded.lost ? ', errand lost before the return' : ''}; carrier found after ${S.length ? ((S[0].t - recorded.started) / 1000).toFixed(1) : '-'}s; ${spent}`)
     const reach = await page.evaluate(() => window.__balance.waterStandReach + window.__balance.waterStandTableArrivalRadius)
     const gap = (s) => Math.hypot(s.x - stand.x, s.z - stand.z)
-    // (a) The set-down: the frame the stand gains his jar.
-    const down = S.findIndex((s, k) => k > 0 && s.jars > S[k - 1].jars)
-    check('water stand table: he sets the full jar down standing at the table',
-      down > 0 && gap(S[down]) <= reach + 0.05 && S[down].jars === 2,
-      down > 0 ? `${gap(S[down]).toFixed(2)} m from the stand's centre at the set-down (table reach ${reach.toFixed(2)} m; the old waiting ring is 2.4 m); stand ${S[down - 1].jars} -> ${S[down].jars} jars (one older jar kept)` : 'no set-down seen')
+    // (a) The pour and the set-down: the frame he lets go of the emptied jar.
+    const emptied = S.findIndex((s, k) => k > 0 && S[k - 1].carry === 'fullJar' && s.carry === 'emptyJar')
+    const down = S.findIndex((s, k) => k > emptied && emptied > 0 && S[k - 1].carry === 'emptyJar' && s.carry === 'none')
+    const fell = S.filter((s) => s.falling)
+    check('water stand table: he empties the full jar into the storage pot and sets it down, standing at the table',
+      down > emptied && emptied > 0 && gap(S[emptied]) <= reach + 0.05 && gap(S[down]) <= reach + 0.05 && fell.length > 2 && fell.every((s) => s.pouring != null),
+      down > 0 ? `${gap(S[emptied]).toFixed(2)} m from the stand's centre as the jar runs empty, ${gap(S[down]).toFixed(2)} m as he lets go (table reach ${reach.toFixed(2)} m; the old waiting ring is 2.4 m); water seen falling on ${fell.length} frames, ${fell.filter((s) => s.pouring == null).length} of them outside the pour` : 'no pour and set-down seen')
+    // ONE jar on every frame of the whole errand, moved by nothing faster than a
+    // hand from the crown over the pot to the plank, and back where it was taken.
+    const acts = S.map((s, k) => ({ s, k })).filter(({ s }) => s.phase === 'pour' || s.phase === 'place')
+    const fastest = acts.reduce((m, { s, k }) => {
+      const q = S[k - 1]
+      if (!s.jar || !q?.jar) return m
+      const by = Math.hypot(s.jar.x - q.jar.x, s.jar.y - q.jar.y, s.jar.z - q.jar.z)
+      const speed = by / Math.max(1e-3, (s.t - q.t) / 1000)
+      return speed > m.speed ? { speed, k, by, phase: s.phase } : m
+    }, { speed: 0, k: -1, by: 0, phase: '-' })
+    const taken = S.find((s) => s.spare)?.spare
+    const last = S[S.length - 1]?.jar
+    const back = taken && last ? Math.hypot(taken.x - last.x, taken.y - last.y, taken.z - last.z) : Infinity
+    check('water stand table: one jar the whole round, never popping, back where he took it from (work-order 1695)',
+      S.every((s) => s.jars === 1) && acts.length > 20 && fastest.speed <= 4 && back <= 0.005,
+      `${S.filter((s) => s.jars !== 1).length} of ${S.length} frames without exactly one jar; ${acts.length} pour and set-down frames, fastest ${fastest.speed.toFixed(2)} m/s (${fastest.phase}, frame ${fastest.k}, ${fastest.by.toFixed(3)} m); back ${back.toFixed(3)} m from where it stood`)
     // (c) The empty jar: drawn exactly once on every frame from the order until
     // he walks off with it, and never jumping — a pop is a move faster than any
     // hand moves it (the headless frames are slow, so it is judged as a speed),
@@ -517,7 +531,7 @@ if (section('water-stand-table')) {
       `order at frame ${order}, off the stand at ${off}, walking checked to ${walkEnd}; ${taking.length} take frames; jar moved ${slid.toFixed(3)} m before his hand had it, then ${lifted.toFixed(2)} m off the plank in his hand; ` +
         `plank-to-hand gap ${swap == null ? 'never' : `${swap.toFixed(3)} m, turned ${swapTurn.toFixed(3)} rad`}; fastest take move ${worst.speed.toFixed(2)} m/s (frame ${worst.k}, ${worst.from ?? '-'}, ${worst.jump?.toFixed(3) ?? '-'} m in ${worst.dt?.toFixed(0) ?? '-'} ms, body turned ${worst.turn?.toFixed(3) ?? '-'} rad and moved ${worst.walk?.toFixed(3) ?? '-'} m, phase ${worst.phase ?? '-'}, gesture ${worst.gesture ?? 'none'}); fastest in his first steps ${walkWorst.speed.toFixed(2)} m/s (frame ${walkWorst.k}, ${walkWorst.jump?.toFixed(3) ?? '-'} m in ${walkWorst.dt?.toFixed(0) ?? '-'} ms, body turned ${walkWorst.turn?.toFixed(3) ?? '-'} rad); ${both} frames with two jars, ${none} with none`)
     // (b) The report's pointing arm, held: its drawn line from the shoulder
-    // through the hand against the water in the jar he set down.
+    // through the hand against the mouth of the storage pot he filled.
     const held = S.filter((s) => (s.situation === 'water-back' || s.situation === 'ended') && s.gesture?.kind === 'indicate' && s.gesture.t > 1.75 &&
       s.gesture.t < s.gesture.duration - 0.4 && s.arms && s.water && down > 0 && Math.hypot(s.x - S[down].x, s.z - S[down].z) < 0.1)
     const misses = held.map((s) => {
@@ -535,19 +549,21 @@ if (section('water-stand-table')) {
     // number, which only counts the machine's frame rate.
     const heldT = misses.map((m) => m.t)
     const heldShare = misses.length ? (Math.max(...heldT) - Math.min(...heldT)) / (held[0].gesture.duration - 0.4 - 1.75) : 0
-    check('water stand table: his report points at the water he set down',
+    check('water stand table: his report points at the storage pot he filled',
       misses.length >= 3 && heldShare >= 0.5 && worstMiss.off <= 0.1 && misses.every((m) => m.along > 0),
-      `${misses.length} held frames over ${(heldShare * 100).toFixed(0)} % of the hold; the arm's line passes the jar's water at most ${worstMiss.off.toFixed(3)} m off (${worstMiss.reach?.toFixed(2) ?? '?'} m out)`)
+      `${misses.length} held frames over ${(heldShare * 100).toFixed(0)} % of the hold; the arm's line passes the pot's mouth at most ${worstMiss.off.toFixed(3)} m off (${worstMiss.reach?.toFixed(2) ?? '?'} m out)`)
     // THE PICTURES: a second errand held at the take, with the empty jar between
-    // plank and hand, at the set-down, and at the report, with his arm out at the
-    // jar set down.
+    // plank and hand, over the pot, at the set-down, and at the report, with his
+    // arm out at the pot.
     // Life is frozen in the frame the moment is seen, so the shot is that moment.
     const holdAt = (moment) => page.waitForFunction((moment) => {
       const e = window.__placeErrands()
       const vs = e.villagers
       const k = vs.findIndex((v) => moment === 'take'
         ? v.work?.taking != null && v.work.taking > 0.42 && v.work.taking < 0.58
-        : moment === 'set-down' ? v.work?.placing != null && v.work.placing > 0.36 && v.work.placing < 0.5
+        : moment === 'pour-lift' ? v.work?.pouring != null && v.work.pouring > 0.24 && v.work.pouring < 0.34
+        : moment === 'pour' ? v.work?.pouring != null && v.work.pouring > 0.55 && v.work.pouring < 0.75 && e.pourFalling
+        : moment === 'set-down' ? v.work?.placing != null && v.work.placing > 0.5 && v.work.placing < 0.62
         : v.work?.situation === 'water-back' && v.carry === 'none' && v.gesture?.kind === 'indicate' && v.gesture.t > 1.7 && v.gesture.t < 2.1)
       if (k >= 0) {
         window.__placeFreezeLife(true)
@@ -564,8 +580,10 @@ if (section('water-stand-table')) {
     }, moment, { timeout: 240000, polling: 'raf' }).then((h) => h.jsonValue()).catch(() => null)
     for (const [moment, label] of [
       ['take', 'the water carrier at the stand taking the empty jar up from the plank into his hand'],
-      ['set-down', 'the water carrier at the stand setting the full jar down on the plank, his hand still on its rim'],
-      ['report', 'the water carrier at the stand pointing at the water in the jar he has just set down'],
+      ['pour-lift', 'the water carrier at the stand holding the full jar before the storage pot, about to tip it'],
+      ['pour', 'the water carrier at the stand pouring the water out of his jar into the storage pot'],
+      ['set-down', 'the water carrier at the stand setting the emptied jar back on the plank, his hand still on its rim'],
+      ['report', 'the water carrier at the stand pointing at the storage pot he has just filled'],
     ]) {
       await standView()
       const at = await holdAt(moment)

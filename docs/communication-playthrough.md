@@ -127,7 +127,7 @@ provided separately by the measured WAV windows, not by Playwright's video.
 | --- | --- |
 | `01-entry`, `01-adult-talk` | Entry and a natural adult exchange |
 | `02-child-call`, `02-run-*`, `02-stationary-rock-touch`, `02-off-game-climb` | RIVER call, both directions, contact and climb |
-| `03-empty-jar`, `03-dipping-jar`, `03-full-jar-set-down`, `03-dig-invitation`, `03-paired-dig`, `03-finished-work`, `03-loom-*` | Adult consequences and both loom directions |
+| `03-empty-jar`, `03-dipping-jar`, `03-emptied-jar-set-down`, `03-dig-invitation`, `03-paired-dig`, `03-finished-work`, `03-loom-*` | Adult consequences and both loom directions |
 | `04-river-*`, `04-chief-indoors-*`, `04-saved-glossary`, `04-revised-paper`, `04-cleared-paper`, `04-paper-edited` | Live E invitation, guesses and shared edits |
 | `05-chief-walks-out`, `05-errand-*` | Chief, sixteen-strike plan and completed paper |
 | `06-upstream-river-*`, `06-separate-boulder`, `06-excavated-find`, `06-find-journal` | Upstream route and excavation |

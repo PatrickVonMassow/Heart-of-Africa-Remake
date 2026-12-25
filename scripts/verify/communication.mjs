@@ -447,7 +447,7 @@ async function observations() {
       const timer = setInterval(() => {
         const e = window.__placeErrands?.()
         if (!e) return
-        trace.push({ t: Math.round(performance.now()), standJars: e.standJars, staged: e.staged, tag: window.__placeTag?.().phase,
+        trace.push({ t: Math.round(performance.now()), staged: e.staged, tag: window.__placeTag?.().phase,
           kids: (window.__placeTag?.().children ?? []).map((c) => [Math.round(c.x * 10) / 10, Math.round(c.z * 10) / 10]),
           villagers: e.villagers.map((v) => ({ x: Math.round(v.x * 10) / 10, z: Math.round(v.z * 10) / 10, carry: v.carry,
             work: v.work && { situation: v.work.situation, phase: v.work.phase, arrived: v.work.arrived, owes: v.work.owes,
@@ -486,7 +486,7 @@ async function observations() {
     const v = window.__placeErrands().villagers[i]
     return v.work?.situation === 'water-back' && v.work.arrived && v.carry === 'none'
   }, carrier, 480000)
-  await localFrame('03-full-jar-set-down', geography.waterStand, 'full jar returned to the stand')
+  await localFrame('03-emptied-jar-set-down', geography.waterStand, 'the jar emptied into the storage pot and back on the stand')
   // Follow a naturally cast pair to its invitation; it may meet away from
   // the excavation. The frame must name the speaker, not an empty future pit.
   let invitation = null
