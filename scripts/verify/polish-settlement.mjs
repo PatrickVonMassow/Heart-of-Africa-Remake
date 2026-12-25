@@ -2191,22 +2191,28 @@ if (section('porter-head-load')) {
     // 2-4. Pace, heading and progress over 20 s. Standstill is read on each porter's
     // own clock (`lived`): its step takes at most 0.1 s a frame, so on slow frames
     // life runs behind the wall, and the sampling goes on until it has run long enough.
-    const track = first.map((p) => ({ last: p, stillSince: p.lived, lived: 0, still: 0, stillWall: 0, wallSince: 0, maxSpeed: 0, moved: 0, aligned: 0, steps: 0 }))
+    const track = first.map((p) => ({ last: p, headed: p, stillSince: p.lived, lived: 0, still: 0, stillWall: 0, wallSince: 0, maxSpeed: 0, moved: 0, aligned: 0, steps: 0 }))
     let prev = first
     let same = true
     for (let k = 1; k <= SAMPLES * 8 && (k <= SAMPLES || !track.every((t) => t.lived >= MIN_LIVED)); k++) {
       await page.waitForTimeout(SAMPLE_MS)
-      const now = await readPorters()
-      same = now.length === first.length && now.every((p, i) => p.id === first[i].id)
+      // matched by identity: the scene may list the same porters in another order
+      const read = await readPorters()
+      const now = first.map((f) => read.find((p) => p.id === f.id))
+      same = read.length === first.length && now.every(Boolean)
       if (!same) break
       now.forEach((p, i) => {
         const t = track[i]
         const d = Math.hypot(p.x - prev[i].x, p.z - prev[i].z)
-        t.maxSpeed = Math.max(t.maxSpeed, d / (SAMPLE_MS / 1000))
+        // the pace over the porter's own time: a slow lane's sample may hold one short step
+        const lived = p.lived - prev[i].lived
+        if (lived > 0) t.maxSpeed = Math.max(t.maxSpeed, d / lived)
         t.moved += d
-        if (d > 0.15) {
+        // the heading over a way long enough to have a direction, however many samples it takes
+        if (Math.hypot(p.x - t.headed.x, p.z - t.headed.z) > 0.15) {
           t.steps++
-          const want = Math.atan2(p.x - prev[i].x, p.z - prev[i].z)
+          const want = Math.atan2(p.x - t.headed.x, p.z - t.headed.z)
+          t.headed = p
           const off = Math.abs(Math.atan2(Math.sin(p.yaw - want), Math.cos(p.yaw - want)))
           if (off < Math.PI / 3) t.aligned++
         }
