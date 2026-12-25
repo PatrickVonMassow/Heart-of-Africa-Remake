@@ -295,8 +295,8 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
     }
   }, 60000)
 
-  it('the steadying hand holds the load through strides, turns and changes of pace', async () => {
-    const f = await steady('headLoad', { seconds: 7, speed: (t) => (t < 3 ? 1.0 : t < 4 ? 1.4 : t < 5.5 ? 0.6 : 0), turn: (t) => (t > 2 && t < 5 ? 0.9 * Math.sin(t * 3) : 0) })
+  it.each(['male', 'female'] as const)('the steadying hand of a %s holds the load through strides, turns and changes of pace', async (sex) => {
+    const f = await steady('headLoad', { sex, seconds: 7, speed: (t) => (t < 3 ? 1.0 : t < 4 ? 1.4 : t < 5.5 ? 0.6 : 0), turn: (t) => (t > 2 && t < 5 ? 0.9 * Math.sin(t * 3) : 0) })
     const grips = f.map((x) => {
       const hand = x.at['hand.L'].clone().sub(x.crown).applyQuaternion(x.crownTurn.clone().invert())
       return { out: Math.hypot(hand.x, hand.z), up: hand.y }

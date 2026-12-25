@@ -735,14 +735,15 @@ if (section('steadying-palm')) {
     return out
   }
   // A carrier on the way back with the full jar on the head and the
-  // steadying hand engaged; life frozen in the frame it is seen.
+  // steadying hand arrived; life frozen in the frame it is seen. Short of its
+  // whole weight the arm still swings in from the flank, beside the jar.
   const engaged = live ? await page.waitForFunction((src) => {
     const carriers = new Function(`return (${src})`)()
     const e = window.__placeErrands()
     const seen = carriers()
     const found = e.villagers.findIndex((v, i) =>
       v?.work?.situation === 'water-back' && v.carry === 'fullJar' && !v.work.arrived &&
-      seen[i]?.jar && seen[i]?.steady?.arm && seen[i].steady.weight > 0.9)
+      seen[i]?.jar && seen[i]?.steady?.arm && seen[i].steady.weight > 0.999)
     if (found >= 0) {
       window.__placeFreezeLife(true)
       return { who: found, steady: seen[found].steady }
