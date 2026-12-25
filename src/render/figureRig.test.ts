@@ -302,6 +302,16 @@ describe('the head aimed over neck and head', () => {
     }
   })
 
+  it('neck and head each take their share of a roll out', () => {
+    const roll = (z: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, z, 'YXZ'))
+    for (const neckShare of [0, 0.3, 1]) {
+      const [neck, head] = [roll(0.1), roll(0.1)]
+      aimHead(roll(0.2), neck, head, v(0, 0, 1), neckShare, 0.5, 1)
+      expect(neck.angleTo(roll(0.1 - 0.2 * neckShare))).toBeCloseTo(0, 6)
+      expect(head.angleTo(roll(0.1 - 0.2 * (1 - neckShare)))).toBeCloseTo(0, 6)
+    }
+  })
+
   it('turns the face onto the wanted direction, level or not', () => {
     for (const level of [0, 1]) {
       const face = FACE.clone().applyQuaternion(aimed(0.2, 0.4, 1, level, 0.6))

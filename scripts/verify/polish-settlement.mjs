@@ -2149,6 +2149,8 @@ if (section('porter-head-load')) {
   const MAX_SPEED = 1.6
   // Longest legitimate standstill: dwell (1.5 + 2.5 s) plus stallEscape (3 s), with margin.
   const MAX_STILL = 8.5
+  // The least a porter must have lived for a stand past MAX_STILL to be seen.
+  const MIN_LIVED = 15
   const SAMPLE_MS = 500
   const SAMPLES = 40
   const readPorters = () => page.evaluate(() => {
@@ -2169,7 +2171,7 @@ if (section('porter-head-load')) {
       const at = holder.getWorldPosition(new V())
       const cw = crown ? crown.getWorldPosition(new V()) : null
       out.push({
-        x: at.x, z: at.z, yaw: holder.rotation.y,
+        x: at.x, z: at.z, yaw: holder.rotation.y, lived: holder.userData.lived ?? null,
         crateBottom: box.min.y, crown: cw ? cw.y : null,
         center: { x: (box.min.x + box.max.x) / 2, y: (box.min.y + box.max.y) / 2, z: (box.min.z + box.max.z) / 2 },
       })
@@ -2186,28 +2188,15 @@ if (section('porter-head-load')) {
     const sunk = first.filter((p) => p.crown == null || p.crateBottom < p.crown - 0.01)
     check(`${placeId} porters: every crate rests on top of the head`, sunk.length === 0,
       first.map((p) => `crate ${p.crateBottom.toFixed(2)} / crown ${p.crown?.toFixed(2)}`).join(', '))
-    // The life clock: a porter's step takes at most 0.1 s a frame, so on slow
-    // frames life runs behind the wall clock, and its standstill with it.
-    await page.evaluate(() => {
-      cancelAnimationFrame(window.__porterLifeRaf)
-      let last = performance.now()
-      window.__porterLife = 0
-      const tick = (now) => {
-        window.__porterLife += Math.min(Math.max(0, now - last) / 1000, 0.1)
-        last = now
-        window.__porterLifeRaf = requestAnimationFrame(tick)
-      }
-      window.__porterLifeRaf = requestAnimationFrame(tick)
-    })
-    const lifeNow = () => page.evaluate(() => window.__porterLife)
-    // 2-4. Pace, heading and progress over 20 s.
-    const track = first.map((p) => ({ last: p, stillSince: 0, still: 0, stillWall: 0, wallSince: 0, maxSpeed: 0, moved: 0, aligned: 0, steps: 0 }))
+    // 2-4. Pace, heading and progress over 20 s. Standstill is read on each porter's
+    // own clock (`lived`): its step takes at most 0.1 s a frame, so on slow frames
+    // life runs behind the wall, and the sampling goes on until it has run long enough.
+    const track = first.map((p) => ({ last: p, stillSince: p.lived, lived: 0, still: 0, stillWall: 0, wallSince: 0, maxSpeed: 0, moved: 0, aligned: 0, steps: 0 }))
     let prev = first
-    for (let k = 1; k <= SAMPLES; k++) {
+    for (let k = 1; k <= SAMPLES * 3 && (k <= SAMPLES || !track.every((t) => t.lived >= MIN_LIVED)); k++) {
       await page.waitForTimeout(SAMPLE_MS)
       const now = await readPorters()
       if (now.length !== prev.length) break
-      const life = await lifeNow()
       now.forEach((p, i) => {
         const t = track[i]
         const d = Math.hypot(p.x - prev[i].x, p.z - prev[i].z)
@@ -2219,13 +2208,15 @@ if (section('porter-head-load')) {
           const off = Math.abs(Math.atan2(Math.sin(p.yaw - want), Math.cos(p.yaw - want)))
           if (off < Math.PI / 3) t.aligned++
         }
+        // the stand counts up to the sample that shows progress
+        t.lived = p.lived - first[i].lived
+        t.still = Math.max(t.still, p.lived - t.stillSince)
+        t.stillWall = Math.max(t.stillWall, ((k - t.wallSince) * SAMPLE_MS) / 1000)
         if (Math.hypot(p.x - t.last.x, p.z - t.last.z) > 0.3) {
           t.last = p
-          t.stillSince = life
+          t.stillSince = p.lived
           t.wallSince = k
         }
-        t.still = Math.max(t.still, life - t.stillSince)
-        t.stillWall = Math.max(t.stillWall, ((k - t.wallSince) * SAMPLE_MS) / 1000)
       })
       prev = now
     }
@@ -2240,7 +2231,9 @@ if (section('porter-head-load')) {
       steps > 0 && aligned / steps >= 0.8, `${aligned}/${steps}`)
     const stuck = track.filter((t) => t.still > MAX_STILL)
     check(`${placeId} porters: none stands without progress longer than ${MAX_STILL} s of life`, stuck.length === 0,
-      `${track.map((t) => `${t.still.toFixed(1)} s (samples ${t.stillWall.toFixed(1)} s)`).join(', ')}; life ran ${(await lifeNow()).toFixed(1)} s`)
+      `${track.map((t) => `${t.still.toFixed(1)} s (samples ${t.stillWall.toFixed(1)} s)`).join(', ')}`)
+    check(`${placeId} porters: each lived long enough for a stand to show (≥ ${MIN_LIVED} s)`, track.every((t) => t.lived >= MIN_LIVED),
+      track.map((t) => `${t.lived.toFixed(1)} s`).join(', '))
     // The picture: a walking porter seen from beside, life frozen at the shutter.
     const pick = await (async () => {
       for (let tries = 0; tries < 20; tries++) {
