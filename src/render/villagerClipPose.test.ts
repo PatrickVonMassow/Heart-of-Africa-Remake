@@ -961,7 +961,6 @@ describe('the clip gait on the ground', () => {
       // per foot: the cycle walked under its brake and in its hold without a
       // break, the longest of each, and the heel holds begun
       const feet = [0, 1].map(() => ({ brake: 0, longestBrake: 0, hold: 0, longestHold: 0, heels: 0, unbraked: 0, braked: false, was: false }))
-      let distance = 0
       for (let t = 0, k = 0; t < 16; k++) {
         const dt = frame(k)
         t += dt
@@ -971,19 +970,22 @@ describe('the clip gait on the ground', () => {
         z += Math.cos(yaw) * v * dt
         stepClipGait(g, asset, f, v * dt, v)
         clipGaitPose(g, asset, f, v, { x, z, yaw, unit: 1 }, pose)
-        distance += v * dt
         const paced = g.walkedLast
-        const spans = g.brake.map((b) => b?.span)
+        const before = g.brake.map((b) => b && { span: b.span, last: b.last })
         // drawn again within its frame: the pace is kept, and no brake walks
         // on (one at its end may hand its foot over)
         clipGaitPose(g, asset, f, v, { x, z, yaw, unit: 1 }, pose)
         expect(g.walkedLast, `${where}: the pace kept over a pose drawn again`).toBe(paced)
         g.brake.forEach((b, i) => {
-          if (b && spans[i] !== undefined) expect(Math.abs(b.span - spans[i]), `${where}: a brake drawn again at ${t.toFixed(2)} s`).toBeLessThan(1e-9)
+          const at = `${where}: a brake drawn again at ${t.toFixed(2)} s`
+          if (b) expect(Math.abs(b.span - (before[i]?.span ?? NaN)), at).toBeLessThan(1e-9)
+          else if (before[i]) expect(before[i]!.last === 1 || !!g.held[i].heel, at).toBe(true)
         })
         const walked = (((g.phase - last) % 1) + 1) % 1
         last = g.phase
         cycles += walked
+        const pace = { 1: 0.823, 1.25: 0.736, 1.6: 0.661 }[speed]!
+        expect(Math.abs(walked - v * dt * pace), `${where}: the phase walks with the body at ${t.toFixed(2)} s`).toBeLessThan(0.002)
         feet.forEach((foot, i) => {
           const held = g.held[i]
           foot.brake = g.brake[i] ? foot.brake + walked : 0
@@ -992,23 +994,20 @@ describe('the clip gait on the ground', () => {
           foot.longestHold = Math.max(foot.longestHold, foot.hold)
           if (held.heel && !foot.was) {
             foot.heels++
-            if (!foot.braked && !g.brake[i]) foot.unbraked++
+            if (k > 0 && !foot.braked && !g.brake[i]) foot.unbraked++
           }
           foot.braked = !!g.brake[i]
           foot.was = !!held.heel
         })
       }
-      // (0.82 of a cycle a unit at 1 unit/s, 0.66 at 1.6)
-      expect(cycles / distance, `${where}: the phase walks with the body`).toBeGreaterThan(0.6)
-      expect(cycles / distance, `${where}: the phase walks with the body`).toBeLessThan(0.9)
       for (const foot of feet) {
         // (0.21 of a cycle at steady rates, 0.32 setting off again, 0.55 with
         // every third frame a hitch, the thigh no more than 6 degrees farther
         // back on the straight for it: measured 25.12.2026)
         expect(foot.longestBrake, `${where}: the brake ends before its foot's next`).toBeLessThan(0.7)
         expect(foot.longestBrake, `${where}: the foot is braked`).toBeGreaterThan(0.1)
-        // (the one heel held unbraked is that of the stand it sets off from)
-        expect(foot.unbraked, `${where}: every heel hold follows its brake`).toBeLessThanOrEqual(1)
+        // (but the hold of the stand it sets off from, in the first frame)
+        expect(foot.unbraked, `${where}: every heel hold follows its brake`).toBe(0)
         expect(foot.heels, `${where}: the heel takes hold each cycle of ${cycles.toFixed(1)}`).toBeGreaterThanOrEqual(Math.floor(cycles) - 1)
         expect(foot.longestHold, `${where}: the hold is let go`).toBeLessThan(1)
       }
