@@ -794,10 +794,12 @@ export const RED_CHARGES = [
     backend: 'webgpu',
     featureLevel: 'compatibility',
     kind: 'check',
-    match: /^the filmed errand adult walks on between moving-capture frames 2 and 3 \(point 1404\)$/i,
+    match: /^the filmed errand adult walks on between moving-capture frames (?:2 and 3|3 and 4) \(point 1404\)$/i,
     why:
       'Intermittent: red in the adult-errands section run at 67e135a4b (22.12.2026, log ' +
       '2026-12-22T21-08-24-532) and once before it; the filmed adult stood still within 5 s. ' +
+      'Between frames 3 and 4 in the full run of 25.12.2026 at 01454a070 that died later (log ' +
+      '2026-12-25T10-51-28-824); the complete re-run did not red it. ' +
       'The check prints no detail: standing still is its only way to fail.',
   },
   {
