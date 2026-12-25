@@ -124,6 +124,15 @@ put it is the mistake this line exists to stop.
   Bundle: Dorfleben.
   Criticality: medium - visible in every village whose elder beckons or refuses.
 
+- [ ] 1696. Legs come out behind the hem of long gowns in the walk
+  Queue position: directly after point 1694.
+  Source: agent finding of 25.12.2026, picture check of point 1690.
+  Finding: in the walk one or both shins stand outside the back of the long robe or wrapper while its hem swings forward, in Cairo and Tangier on both backends. Not caused by the carrying poses: the unloaded walk shows it too. Suspected, not verified: the column driver, `src/render/villagerSkirtDriver.ts`. Pictures: `verification/villager-body/runtime-walk-side.png` (1.70 s and 1.80 s), `verification/1490-porter-cairo-webgl2.png`, `verification/1490-porter-tangier.png`.
+  Final state: the cause is measured; through a whole gait cycle, loaded and unloaded, the hem of a long gown encloses both shins at the hem's height.
+  Verifiable: a Vitest samples the gait cycle of a gown wearer and bounds each shin's way outside the hem; before/after strip of the side walk; `npm test -- polish-settlement --section=porter-head-load`; pictures judged by looking on both backends.
+  Bundle: Dorfleben.
+  Criticality: medium - visible on every walking wearer of a long gown.
+
 - [ ] 285. Hunt accumulation bugs and memory leaks — a repeatable Fable analysis
   (user 24.07.2026, learning from point 278: a fixed anchor drew ever more animals
   because streamed wildlife re-seeded on every return without releasing the
