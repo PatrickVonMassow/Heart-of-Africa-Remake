@@ -110,6 +110,9 @@ interface BalanceConfig {
   /** Seconds the carrier takes to bring the full jar from his head over the
    *  storage pot, empty it and hold it upright again. */
   waterJarPourSeconds: number
+  /** Where he holds the jar upright before the pot, before and after he tips it:
+   *  its middle `ahead` of his place at the table and above the ground (m). */
+  waterJarPourHold: { ahead: number; height: number }
   /** How far the jar tips past upright at the height of the pour (rad). */
   waterJarPourTilt: number
   /** Arrival tolerance at the separate working spots beside the water stand. */
@@ -1996,9 +1999,11 @@ export const balance: BalanceConfig = {
   // begins 5-29 m past the drawn waterline along the visible bank; 40 m covers
   // that gap with room, and a map river further off is left alone.
   backdropRiverFillReach: 40,
-  // Estimated, calibratable: off to one side of the carrier's place, clear of
-  // his feet and of the plank's end, within the reach of a tipped jar.
-  waterStandPot: { x: 0.62, z: 0.6, height: 0.5, radius: 0.23, mouthRadius: 0.13 },
+  // Estimated, calibratable: beside the carrier's place on his jar hand's side,
+  // clear of his feet and of the plank, within the reach of a tipped jar.
+  waterStandPot: { x: -0.62, z: 0.76, height: 0.5, radius: 0.23, mouthRadius: 0.15 },
+  // Estimated, calibratable: before his chest, clear of the pot's rim.
+  waterJarPourHold: { ahead: 0.4, height: 1.02 },
   // Estimated, calibratable: ~1 s down from the head, ~1.5 s of water, then upright.
   waterJarPourSeconds: 3.4,
   // Estimated, calibratable: past level, so the last of the water runs out.
@@ -2021,7 +2026,7 @@ export const balance: BalanceConfig = {
   waterJarLiftSeconds: 1.1,
   // Calibratable: ~1.1 s from the pot to the plank, then released and ~0.7 s to
   // straighten up.
-  waterJarPlaceSeconds: 2.4,
+  waterJarPlaceSeconds: 2.2,
   // Calibratable: the straightening half of the take.
   waterJarSettleSeconds: 0.6,
   // Calibratable: keep the entire radius deep enough to dip the mouth and shallow

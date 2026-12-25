@@ -95,9 +95,9 @@ import { JAR_HEIGHT, fillHandReach, fillRings, wadeRing } from './fillJar'
 import { LIFT_SETTLE, jarLiftShare, placeLiftedJar, stepJarLift, type JarRest } from './jarLift'
 import {
   PLACE_DOWN, PLACE_RELEASE, SPARE_JAR_LOCAL, TAKE_REACHED, TAKE_RETURN,
-  aimFromShoulder, fromFigureFrame, placePose, standJarLocal, STAND_PLANK_WIDTH, toFigureFrame, standToWorld, standYaw, takePose,
+  aimFromShoulder, fromFigureFrame, placePose, potWater, pourPose, pourStream, POUR_RIGHTING, POUR_TIPPED, STAND_PLANK_WIDTH, toFigureFrame, standToWorld, standYaw, takePose,
 } from './waterStand'
-import { jarGripPoint, jarRimPoint, newJarHandOver, setDownPoint, stepWaterJar } from './waterJar'
+import { jarGripPoint, jarRimPoint, newJarHandOver, pouredJar, pourPoints, setDownPoint, stepWaterJar } from './waterJar'
 import { pickPhase } from '../../render/pickUp'
 import { workSpan, workStop, type StopMode } from './taskWalkerStop'
 import {
@@ -3316,8 +3316,6 @@ function ErrandVillagers({
   const camera = useThree((state) => state.camera)
   const { visit } = usePlaceVisitScope()
   const refs = useRef<Array<THREE.Group | null>>([])
-  /** The jars STANDING at the village water stand (work-order 1087). */
-  const standJars = useRef<Array<THREE.Object3D | null>>([])
   /** The errand's ONE travelling jar (waterJar.ts), its home at the stand, and
    *  each villager's mounts for it: in the hand, and on the crown. */
   const waterJar = useRef<THREE.Object3D | null>(null)
@@ -3325,8 +3323,8 @@ function ErrandVillagers({
   const headMounts = useRef<Array<THREE.Object3D | null>>([])
   const handMounts = useRef<Array<THREE.Object3D | null>>([])
   const jarHandOver = useRef(newJarHandOver())
-  /** The stand's jars a frame ago: one more is a delivery. */
-  const jarsStood = useRef(0)
+  /** The water falling from its lip into the storage pot (work-order 1695). */
+  const pourWater = useRef<THREE.Mesh | null>(null)
   /** The jar's insides: what is shown of it empty, and full. */
   const jarHollow = useRef<THREE.Object3D | null>(null)
   const jarWater = useRef<THREE.Object3D | null>(null)
@@ -3554,11 +3552,11 @@ function ErrandVillagers({
   const vocabulary = useGame((s) => s.vocabulary)
   // The stand's plank turns its front, where the empty jar waits, to the
   // water carrier's own working spot (work-order 1405).
-  const standFacing = useMemo(() => {
-    if (!geography.waterStand) return 0
-    const spots = waterErrandSpots({ standable }, geography)
-    return standYaw(geography.waterStand, spots?.carrierSpot ?? geography.waterFoot)
-  }, [geography, standable])
+  const standSpot = useMemo(
+    () => waterErrandSpots({ standable }, geography)?.carrierSpot ?? geography.waterFoot,
+    [geography, standable],
+  )
+  const standFacing = geography.waterStand ? standYaw(geography.waterStand, standSpot) : 0
   const view = useMemo<AdultWorkView>(
     () => ({ vocabulary, villagers: people, geography, standable, invitationClear, childrenHear, floor: speechFloor ?? undefined }),
     [vocabulary, people, geography, standable, invitationClear, childrenHear, speechFloor],
@@ -3581,9 +3579,9 @@ function ErrandVillagers({
 
   /** Villager `i`'s carrying-arm aim at a world point, from the shoulder he
    *  drew last, through the trunk's lean at full reach. */
-  const armAimAt = (i: number, me: { x: number; z: number }, at: readonly [number, number, number]) =>
+  const armAimAt = (i: number, me: { x: number; z: number }, at: readonly [number, number, number], side: ArmSide = FILL_CARRY_SIDE) =>
     aimFromShoulder(
-      drawnShoulder(refs.current[i], limbs.current[i]?.current, FILL_CARRY_SIDE),
+      drawnShoulder(refs.current[i], limbs.current[i]?.current, side),
       toFigureFrame({ x: me.x, z: me.z, yaw: yaws.current[i] }, { x: at[0], y: at[1] - groundHeight(me.x, me.z), z: at[2] }),
       WORK_LEAN_MAX,
     )
@@ -3605,22 +3603,14 @@ function ErrandVillagers({
     const jar = waterJar.current
     const home = jarHome.current
     const jarWho = forcedFill.current?.who ?? people.findIndex((_, k) => ['emptyJar', 'fullJar'].includes(carryOf(work, k)))
-    // The jars standing at the village water stand: as many as the errand
-    // state says have been set down, capped at the stand's capacity. The jar
-    // on its way takes the next place (free since the fill, adultWork.ts).
-    const slot = Math.min(standJars.current.length, work.standJars + 1) - 1
-    for (let k = 0; k < standJars.current.length; k++) {
-      const standing = standJars.current[k]
-      if (standing) standing.visible = k < work.standJars
-    }
     // The empty jar stands on the plank's front edge until a carrier takes it
-    // up (work-order 1405); it is back there once he has set his full one down.
+    // up (work-order 1405); it is back there once he has emptied it into the pot.
     const stand = geography.waterStand
     const spareAt = stand ? standToWorld(stand, standFacing, SPARE_JAR_LOCAL) : null
     if (home) home.visible = !!stand || jarWho >= 0
     const jarProp = jar && home ? { jar, home, hollow: jarHollow.current, water: jarWater.current } : null
-    if (jarProp && jarWho < 0) stepWaterJar(jarProp, jarHandOver.current, null, dt, work.standJars > jarsStood.current)
-    jarsStood.current = work.standJars
+    if (jarProp && jarWho < 0) stepWaterJar(jarProp, jarHandOver.current, null, dt)
+    let falling: ReturnType<typeof pourStream> = null
 
     // The first filling carrier's ring: its fill progress and the mouth's spot.
     let ringFill: number | null = null
@@ -3825,7 +3815,11 @@ function ErrandVillagers({
       const taking = task && task.arrived && task.phase === 'take'
         ? Math.min(1, task.dug / balance.waterJarTakeSeconds)
         : null
-      // THE SET-DOWN: from his head onto the stand.
+      // THE POUR (work-order 1695): from his head over the storage pot.
+      const pouring = task && task.arrived && task.phase === 'pour'
+        ? Math.min(1, task.dug / balance.waterJarPourSeconds)
+        : null
+      // THE SET-DOWN: from the pot onto the stand.
       const placing = task && task.arrived && task.phase === 'place'
         ? Math.min(1, task.dug / balance.waterJarPlaceSeconds)
         : null
@@ -3857,20 +3851,25 @@ function ErrandVillagers({
       const filling = pinned ? pinned.progress : dipping
       // THE JAR CHANGES HANDS (waterJar.ts): the plank's until his hand has
       // closed on it, the hand's down to the river, the crown's on the way
-      // back, the stand's again as he sets it down.
+      // back, the stand's own frame's as he pours it out and sets it down.
       const jarAt = holdsJar && jarProp
-        ? stepWaterJar(jarProp, jarHandOver.current, { villager: i, handMount, headMount, carry, filling, placing, slot }, dt)
+        ? stepWaterJar(jarProp, jarHandOver.current, { villager: i, handMount, headMount, carry, filling, pouring, placing }, dt)
         : null
       const onCrown = jarAt === 'crown'
       if (headMount) headMount.visible = onCrown
       let rimAt: [number, number, number] | null = null
       if (jarAt === 'hand') figureWork.grip = 1
       if (jarAt === 'down' && jar) {
-        rimAt = setDownPoint(jar, jarHandOver.current, { x: me.x, z: me.z, yaw: yaws.current[i] }, placing ?? 0)
-      } else if (placing !== null && stand) {
-        // let go: the hand comes away from the jar in its place in the row
-        const at = standToWorld(stand, standFacing, standJarLocal(Math.min(standJars.current.length, work.standJars) - 1))
-        rimAt = jarRimPoint(at, { x: me.x, z: me.z, yaw: yaws.current[i] })
+        rimAt = setDownPoint(jar, { x: me.x, z: me.z, yaw: yaws.current[i] }, placing ?? 0)
+      } else if (placing !== null && spareAt) {
+        // let go: the hand comes away from the jar in its place on the plank
+        rimAt = jarRimPoint(spareAt, { x: me.x, z: me.z, yaw: yaws.current[i] })
+      }
+      const poured = jarAt === 'pour' && jar && pouring !== null ? pourPoints(jar, jarHandOver.current, pouring) : null
+      if (poured && pouring !== null && stand) {
+        const pot = potWater(stand, standSpot)
+        faceTo.current[i] = Math.atan2(pot.x - me.x, pot.z - me.z)
+        falling = pourStream(pouring, POUR_DROP)
       }
       if (placing !== null && stand) faceTo.current[i] = Math.atan2(stand.x - me.x, stand.z - me.z)
       if (taking !== null && spareAt) faceTo.current[i] = Math.atan2(spareAt.x - me.x, spareAt.z - me.z)
@@ -3897,6 +3896,19 @@ function ErrandVillagers({
           pose.lean = reach.lean
           pose.turn = reach.turn
           copyPoseExtras(pose, reach)
+        }
+      } else if (pouring !== null && poured) {
+        state.dug = 0
+        state.digK = 0
+        const { hold, under } = poured
+        const tipping = pourPose(pouring, armAimAt(i, me, hold), hold, armAimAt(i, me, under, FILL_CARRY_SIDE === 'left' ? 'right' : 'left'), under)
+        figureWork.pickUp = { kind: 'table', phase: pickPhase(pouring, POUR_TIPPED, POUR_RIGHTING) }
+        if (pose) {
+          pose.left = tipping.left
+          pose.right = tipping.right
+          pose.lean = tipping.lean
+          pose.turn = tipping.turn
+          copyPoseExtras(pose, tipping)
         }
       } else if (placing !== null && rimAt) {
         state.dug = 0
@@ -3983,7 +3995,7 @@ function ErrandVillagers({
         const aim = faceTo.current[i]
         // The glance (design.md §19.10): only a figure with no aim of its own
         // this frame — a fill, a take, a dig or a word aims it and is exempt.
-        const busy = facing !== null || (aim !== null && aim !== undefined) || filling !== null || taking !== null || placing !== null || figureWork.dig
+        const busy = facing !== null || (aim !== null && aim !== undefined) || filling !== null || taking !== null || pouring !== null || placing !== null || figureWork.dig
         const notice = noticeStep(placeNoticeBoard, `errand:${i}`, me, placePlayerPosition, { exempt: busy }, balance.villageLife.notice, dt)
         if (facing !== null) yaws.current[i] = facing
         else if (!busy && glanceActive(notice)) {
@@ -4022,6 +4034,16 @@ function ErrandVillagers({
         ringFill = filling
         ringX = at.x
         ringZ = at.z
+      }
+    }
+
+    const water = pourWater.current
+    if (water) {
+      water.visible = falling !== null
+      if (falling) {
+        pouredJar(1, _pourAt, _pourTurn, _pourLip)
+        water.position.set(_pourLip.x, _pourLip.y - (falling.top + falling.bottom) / 2, _pourLip.z)
+        water.scale.set(1, falling.bottom - falling.top, 1)
       }
     }
 
@@ -4093,19 +4115,15 @@ function ErrandVillagers({
       }))
       objects.push(...loadsUnder(g, id))
     })
-    standJars.current.forEach((jar, k) => {
-      if (jar && shownInScene(jar)) objects.push(objectSnapshot(jar, { id: `errands/stand-jar/${k}`, kind: 'jar-full', holder: 'water-stand' }))
-    })
     const spare = waterJar.current
     if (spare && spare.parent === jarHome.current && shownInScene(spare)) {
-      objects.push(objectSnapshot(spare, { id: 'errands/stand-jar/spare', kind: 'jar-empty', holder: 'water-stand' }))
+      objects.push(objectSnapshot(spare, { id: 'errands/stand-jar/spare', kind: jarWater.current?.visible ? 'jar-full' : 'jar-empty', holder: 'water-stand' }))
     }
     const dug = digProgressOf(work, geography.digSites.length)
     return {
       kind: 'errand-villagers',
       state: {
         staged: { ...work.staged },
-        standJars: work.standJars,
         waterStand: geography.waterStand,
         digSites: geography.digSites.map((d, k) => ({ ...d, ...dug[k] })),
       },
@@ -4151,7 +4169,6 @@ function ErrandVillagers({
         last: work.last ? { id: work.last.id, concept: work.last.concept, speaker: work.last.speaker, age: work.last.age } : null,
         silenceSeconds: work.last ? work.last.age : work.clock,
         nextCastIn: work.next,
-        standJars: work.standJars,
       },
       geography: {
         waterHead: geography.waterHead,
@@ -4170,8 +4187,9 @@ function ErrandVillagers({
     w.__placeErrands = () => ({
       staged: { ...work.staged },
       last: work.last ? { ...work.last } : null,
-      standJars: work.standJars,
-      standCapacity: balance.waterStandCapacity,
+      /** The storage pot's mouth (world), and whether water falls into it. */
+      waterPot: geography.waterStand ? potWater(geography.waterStand, standSpot) : null,
+      pourFalling: pourWater.current?.visible ?? false,
       standArrivalRadius: balance.waterStandArrivalRadius,
       /** The fill ring as drawn (work-order 1117): up, and where the water is. */
       fillRing: {
@@ -4263,6 +4281,7 @@ function ErrandVillagers({
                 pending: task.pendingWord?.concept ?? null, childrenHear: view.childrenHear(p.x, p.z),
                 // The take at the stand and where he stands for it (work-order 1405).
                 taking: task.arrived && task.phase === 'take' ? Math.min(1, task.dug / balance.waterJarTakeSeconds) : null,
+                pouring: task.arrived && task.phase === 'pour' ? Math.min(1, task.dug / balance.waterJarPourSeconds) : null,
                 placing: task.arrived && task.phase === 'place' ? Math.min(1, task.dug / balance.waterJarPlaceSeconds) : null,
                 tableSpot: task.tableSpot ?? null, dwellRemaining: dwellOf(task) }
             : null,
@@ -4300,17 +4319,10 @@ function ErrandVillagers({
           ? null
           : { who, progress, facing, anchors: people.map((p) => ({ x: p.x, z: p.z })) }
     }
-    // Empties the water stand, so a browser check can watch one set-down add
-    // exactly one jar instead of meeting a stand already at its cap (work-order 1376);
-    // `keep` leaves older jars standing, so the newest is not the first slot.
-    w.__placeClearStand = (keep = 0) => {
-      work.standJars = keep
-    }
     return () => {
       delete w.__placeErrands
       delete w.__placeCastErrand
       delete w.__placeForceFill
-      delete w.__placeClearStand
     }
   }, [work, people, geography, view, groundHeight])
   // The full jar on its way up, where the hand has brought it: after the
@@ -4386,11 +4398,10 @@ function ErrandVillagers({
           x={geography.waterStand.x}
           z={geography.waterStand.z}
           yaw={standFacing}
-          jarRefs={standJars}
         />
       )}
       {/* The errand's one travelling jar, open and empty or full; the frame
-          loop hands it from the stand to the hand, the crown and back. */}
+          loop hands it from the stand to the hand, the crown, the pot and back. */}
       <group ref={jarHome} position={[geography.waterStand?.x ?? 0, 0, geography.waterStand?.z ?? 0]} rotation={[0, standFacing, 0]}>
         <group ref={waterJar} name="stand-jar-empty">
           <JarBody />
@@ -4402,6 +4413,16 @@ function ErrandVillagers({
           </group>
           <object3D name="jar-mouth" position={[0, JAR_HEIGHT / 2, 0]} ref={jarMouth} />
         </group>
+        <mesh name="pour-water" ref={pourWater} visible={false}>
+          <cylinderGeometry args={[POUR_WATER_R, POUR_WATER_R * 0.6, 1, 8]} />
+          <meshStandardMaterial
+            color={RIVER_WATER_TONES.sheen}
+            roughness={0.14}
+            metalness={WATER_METALNESS}
+            emissive={RIVER_WATER_TONES.deep}
+            emissiveIntensity={0.35}
+          />
+        </mesh>
       </group>
       {Array.from({ length: balance.bankFillRing.count }, (_, k) => (
         <mesh
@@ -4462,6 +4483,13 @@ const HEAD_JAR_REST: JarRest = {
   quaternion: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16, 0, 0.1)),
 }
 const JAR_WAIST_R = 0.16
+/** The falling water's radius at the lip, and how far it falls from there into
+ *  the storage pot's neck (m). */
+const POUR_WATER_R = 0.032
+const POUR_DROP = 0.18
+const _pourAt = new THREE.Vector3()
+const _pourLip = new THREE.Vector3()
+const _pourTurn = new THREE.Quaternion()
 const JAR_BASE_R = 0.13
 /** The fill ring's band width as a fraction of its radius, its lift over the
  *  surface against z-fighting (m), and its colour: the river's own foam. */
@@ -4573,26 +4601,15 @@ function drawnShoulder(
 
 /**
  * THE VILLAGE WATER STAND (work-order 1087): a low platform beside the fire
- * where the filled jars are set down. It is what gives the errand's return leg a
- * destination — the carrier used to walk to a radius, where his task was nulled
- * and the full jar vanished in the same frame.
- *
- * It mounts `balance.waterStandCapacity` hidden jars; the frame loop shows as
- * many as the errand state's `standJars`, which that state caps at the
- * capacity, so a delivery past the cap replaces the oldest standing jar rather
- * than piling one more on.
+ * with the village's ONE water jar on it, and the storage pot its water goes
+ * into standing in front (work-order 1695). It is what gives the errand's
+ * return leg a destination. The jar itself is the errand's own prop.
  */
-function WaterStand({
-  x,
-  z,
-  yaw,
-  jarRefs,
-}: {
+function WaterStand({ x, z, yaw }: {
   x: number
   z: number
-  /** Its front, where the empty jar waits, toward the water path (waterStand.ts). */
+  /** Its front, where the jar stands, toward the carrier's place (waterStand.ts). */
   yaw: number
-  jarRefs: RefObject<Array<THREE.Object3D | null>>
 }) {
   return (
     <group position={[x, 0, z]} rotation={[0, yaw, 0]}>
@@ -4613,23 +4630,32 @@ function WaterStand({
         <boxGeometry args={[STAND_PLANK_WIDTH, 0.07, 0.92]} />
         <meshStandardMaterial color="#6b5433" roughness={0.92} />
       </mesh>
-      {Array.from({ length: balance.waterStandCapacity }, (_, i) => (
-        // Set down along the plank's front, either side of the empty one. All
-        // of them are mounted once and the frame loop shows as many as stand
-        // there.
-        <group
-          key={i}
-          ref={(el) => {
-            if (jarRefs.current) jarRefs.current[i] = el
-          }}
-          name="stand-jar"
-          visible={false}
-          position={standJarLocal(i)}
-        >
-          <JarBody />
-          <JarWater />
-        </group>
-      ))}
+      <StoragePot />
+    </group>
+  )
+}
+
+/** The big clay pot the fetched water is poured into. Dark inside: it shows no
+ *  water level, so it needs no consumer (work-order 1695). */
+function StoragePot() {
+  const { x, z, height, radius, mouthRadius } = balance.waterStandPot
+  const profile = useMemo(() => {
+    const neck = mouthRadius * 0.86
+    return [
+      [radius * 0.5, 0], [radius * 0.8, 0.1], [radius * 0.97, 0.26], [radius, 0.42], [radius * 0.9, 0.62],
+      [neck + (radius - neck) * 0.3, 0.8], [neck, 0.89], [mouthRadius, 1], [mouthRadius - 0.02, 1], [neck - 0.02, 0.88],
+    ].map(([r, h]) => new THREE.Vector2(r, h * height))
+  }, [height, radius, mouthRadius])
+  return (
+    <group name="storage-pot" position={[x, 0, z]}>
+      <mesh castShadow receiveShadow>
+        <latheGeometry args={[profile, 24]} />
+        <meshStandardMaterial color="#7d4a2c" roughness={0.95} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, height * 0.88, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[mouthRadius * 0.86, 24]} />
+        <meshStandardMaterial color="#1a120c" roughness={1} />
+      </mesh>
     </group>
   )
 }
@@ -5240,6 +5266,8 @@ function dwellOf(task: ReturnType<typeof taskOf>): number | null {
   const left = task.phase === 'dig' ? balance.villageLife.adultErrands.digSeconds - task.dug
     : task.phase === 'fill' ? balance.bankFillSeconds - task.dug
       : task.phase === 'take' ? balance.waterJarTakeSeconds - task.dug
-        : null
+        : task.phase === 'pour' ? balance.waterJarPourSeconds - task.dug
+          : task.phase === 'place' ? balance.waterJarPlaceSeconds - task.dug
+            : null
   return left === null ? null : Math.max(0, left)
 }

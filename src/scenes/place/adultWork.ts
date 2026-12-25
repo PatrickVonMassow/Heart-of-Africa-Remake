@@ -402,7 +402,7 @@ function facingSpot(view: Pick<AdultWorkView, 'standable'>, site: ErrandPoint, t
  */
 export function waterErrandSpots(
   view: Pick<AdultWorkView, 'standable'>,
-  g: AdultWorkGeography,
+  g: Pick<AdultWorkGeography, 'waterStand' | 'waterFoot'>,
 ): { senderSpot: ErrandPoint; carrierSpot: ErrandPoint } | null {
   if (!g.waterStand || !g.waterFoot) return null
   const senderSpot = facingSpot(view, g.waterStand, g.waterFoot)

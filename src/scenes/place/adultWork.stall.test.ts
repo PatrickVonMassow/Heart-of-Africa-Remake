@@ -125,7 +125,6 @@ describe('adult errand progress release', () => {
     }
     expect(words).toEqual(['water-out', 'water-back'])
     expect(filled).toBe(true)
-    expect(f.state.standJars).toBe(1)
     expect(f.state.tasks).toEqual([null, null])
     expect(errors).not.toHaveBeenCalled()
   })
@@ -145,7 +144,6 @@ describe('adult errand progress release', () => {
     while (f.state.tasks[f.carrier]!.situation !== 'water-back') f.step()
     for (let elapsed = 0; elapsed < cfg.stallSeconds; elapsed += 0.25) f.step()
     expect(f.state.tasks).toEqual([null, null])
-    expect(f.state.standJars).toBe(0)
   })
 
   it('still diagnoses an ordinary cancellation of a pair that never met', () => {

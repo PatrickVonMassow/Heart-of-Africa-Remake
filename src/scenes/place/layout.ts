@@ -30,7 +30,7 @@ import {
   type BankPoint,
   type PlaceRiverBank,
 } from './riverBank'
-import { inBankArc, type ObservedGround } from './boundary'
+import { inBankArc, insidePlace, type ObservedGround } from './boundary'
 import { CHIEF_DOOR_REACH, sceneGrounds } from './sceneGrounds'
 import { fisherySites } from './fishFire'
 import { fisheryStaticColliders } from './fisheryColliders'
@@ -39,7 +39,8 @@ import { canoeLane } from './villagerCanoe'
 import { balance } from '../../config/balance'
 import { digFurnitureColliders, digLocalToWorld, digStandingPlaces, spoilCentre, SPOIL_RADIUS_X } from './placeGround'
 import { digFurnitureFootprints } from './digSiteAppearance'
-import { JOIN_STAND_OFF, WORK_ARRIVE_RADIUS } from './adultWork'
+import { JOIN_STAND_OFF, waterErrandSpots, WORK_ARRIVE_RADIUS } from './adultWork'
+import { potSpot } from './waterStand'
 import { chiefBesideDrummerSpot } from './chiefWalk'
 import { devAssert } from '../../systems/devAssert'
 import type { BuildingType } from '../../state/ui'
@@ -2793,6 +2794,16 @@ export function buildLayout(placeId: string, seed: number): PlaceLayout {
         hasWell: villageHasWell(placeId),
       })
     : []
+  // THE STORAGE POT (work-order 1695) stands beside the carrier's place at the
+  // water stand, so it is known only once everything that decides where he
+  // stands is settled. Its body lies inside the men's work ring and out of the
+  // carrier's own place: neither spot moves for it.
+  if (waterStand && waterPath) {
+    const standable = (x: number, z: number) =>
+      insidePlace({ radius, bank, observed }, x, z, WALKER_RADIUS * 2) && standingClear(colliders, x, z, WALKER_RADIUS)
+    const spots = waterErrandSpots({ standable }, { waterStand, waterFoot: waterPath.foot })
+    colliders.push({ ...potSpot(waterStand, spots?.carrierSpot ?? waterPath.foot), r: balance.waterStandPot.radius })
+  }
   return { radius, observed, spawnZ: radius - SPAWN_INSET, interactives, dwellings, fences, paths, flora, rocks, climbRock, digSites, bank, playRocks, waterPath, waterStand, loom, gaveWayToLoom, playGround, wayOut, pen, errands, colliders }
 }
 

@@ -1,16 +1,25 @@
 // The water stand as the carrier works at it (work-order 1405): he stands at
 // the table, takes the empty jar up while his hand is out at it, and his report
-// points from his own shoulder straight at the water just set down.
+// points from his own shoulder straight into the storage pot.
 
 import { describe, expect, it } from 'vitest'
 import { balance } from '../../config/balance'
+import { WALKER_RADIUS } from './collision'
 import { armAim, armDirection, FILL_CARRY_SIDE, REST_POSE } from '../../render/gesture'
 import {
-  newestJarWater,
+  potSpot,
+  potWater,
+  pourDrained,
+  pourStream,
+  pourTip,
+  POUR_EMPTY,
+  POUR_OVER,
+  POUR_STREAM,
+  POUR_TIPPED,
+  STAND_PLANK_WIDTH,
   aimFromShoulder,
   toFigureFrame,
   SPARE_JAR_LOCAL,
-  standJarLocal,
   standToWorld,
   standYaw,
   tableSpot,
@@ -46,21 +55,42 @@ describe('the stand frame', () => {
     expect(front.z - STAND.z).toBeCloseTo((foot.z - STAND.z) / d, 9)
   })
 
-  it('keeps the empty jar clear of the full row, both on the plank', () => {
+  it('keeps the jar on the plank, the storage pot off it and out of the carrier\'s place', () => {
     const r = 0.16
-    for (let i = 0; i < balance.waterStandCapacity; i++) {
-      const [x, , z] = standJarLocal(i)
-      expect(Math.hypot(x - SPARE_JAR_LOCAL[0], z - SPARE_JAR_LOCAL[2])).toBeGreaterThanOrEqual(2 * r)
-      expect(Math.abs(z) + r).toBeLessThanOrEqual(0.46)
-    }
     expect(SPARE_JAR_LOCAL[2] + r).toBeLessThanOrEqual(0.46)
+    const pot = balance.waterStandPot
+    const gap = Math.hypot(Math.max(0, Math.abs(pot.x) - STAND_PLANK_WIDTH / 2), Math.max(0, pot.z - 0.46))
+    expect(gap).toBeGreaterThan(pot.radius)
+    // in front of the table, and he reaches his place without touching it
+    expect(pot.z).toBeGreaterThan(0.46)
+    expect(Math.hypot(pot.x, pot.z - balance.waterStandReach)).toBeGreaterThan(pot.radius + WALKER_RADIUS + balance.waterStandTableArrivalRadius)
   })
 
-  it('names the newest jar’s water as the last shown slot’s mouth', () => {
+  it('names the pot\'s mouth where the pot stands', () => {
     const foot = { x: STAND.x, z: STAND.z + 9 }
-    const w = newestJarWater(STAND, foot, 2)
-    const [x, y, z] = standJarLocal(1)
-    expect(w).toEqual(standToWorld(STAND, standYaw(STAND, foot), [x, y + 0.16, z]))
+    const { x, z, height } = balance.waterStandPot
+    expect(potWater(STAND, foot)).toEqual(standToWorld(STAND, standYaw(STAND, foot), [x, height, z]))
+    expect(potSpot(STAND, foot)).toEqual({ x: STAND.x + x, z: STAND.z + z })
+  })
+})
+
+describe('the pour', () => {
+  it('tips the jar over the pot and brings it upright again', () => {
+    expect([0, POUR_OVER, POUR_TIPPED, POUR_EMPTY, 1].map(pourTip)).toEqual([0, 0, 1, 1, 0])
+  })
+
+  it('lets water fall only from a tipped jar, until it is empty', () => {
+    for (let p = 0; p <= 1.0001; p += 0.01) {
+      const falls = pourStream(p, 0.18)
+      if (p <= POUR_STREAM || p > POUR_EMPTY + 0.1) expect(falls, `${p}`).toBeNull()
+      if (p > POUR_STREAM + 0.01 && p < POUR_EMPTY) {
+        expect(falls, `${p}`).toMatchObject({ top: 0 })
+        // it comes over the lip of a jar that is well over
+        expect(pourTip(p) * balance.waterJarPourTilt).toBeGreaterThan(0.6)
+      }
+    }
+    expect(pourStream(0.6, 0.18)).toEqual({ top: 0, bottom: 0.18 })
+    expect([0, POUR_STREAM, POUR_EMPTY, 1].map(pourDrained)).toEqual([0, 0, 1, 1])
   })
 })
 
