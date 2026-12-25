@@ -88,15 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1698. The water errand stands still for four minutes when the RIVER report is held back
-  Queue position: directly before point 1695.
-  Source: agent finding of 25.12.2026, covering run of point 1697; second sighting after docs/backlog.md 2026-09-26.
-  Finding: WebGPU `polish-villagers` at 01454a070 (log 2026-12-25T12-15-26-860): `[ASSERT] adult-atom-lost`, water-back pair 1/0 forced after 239.98 s, speaker blocked, sayable false; six `adult-errands` checks red with it, presumably from the same stall. Carrier and sender stand idle at the water stand. The WebGL 2 run did not show it. Read in the code: `adultWork.ts` blocks the report while the word is not ready or a child is in earshot, and the floor holds it up to `speechHoldSeconds` (240). Not known: which of the two blocked it.
-  Final state: the blocking condition is measured; a held-back report no longer stops the errand visibly, and no owed word is lost.
-  Verifiable: a Vitest reproduces the measured condition and bounds the standstill; `npm test -- polish-villagers --section=adult-errands` green on both backends without the assert; cross-vendor code review record.
-  Bundle: Dorfleben.
-  Criticality: high - the village water errand stops in view, and point 1695 rebuilds the same round.
-
 - [ ] 1695. The village water errand is one identical round with one jar and a storage pot
   Queue position: directly after point 1690.
   Source: user decision of 23.12.2026 20:08 (Europe/Berlin) on the card "Wasserstand: zwei Krüge oder den dritten Krug behalten?"; closes that card and the finding "Oldest stand jar vanishes in view when the carrier fills at the river".
