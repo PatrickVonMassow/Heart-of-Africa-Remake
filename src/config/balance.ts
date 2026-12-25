@@ -4849,6 +4849,14 @@ export const VILLAGER_POSE = {
   /** Point and indication on the skinned body. The arm waits in seconds, then
    *  raises with the gesture blend. Clavicle protraction and elbow bend in rad. */
   point: { gazeLead: 0.15, protraction: 0.1, elbowBend: 0.08 },
+  /** The beckon on the skinned body: how far out the hand stands along the
+   *  arm's line, as a share of the drawn arm, with the arm held out and with it
+   *  drawn in at the top of a scoop, and where the elbow points (chest frame,
+   *  the left arm's; the right mirrors x). Calibratable. */
+  beckon: { reachOut: 0.92, reachIn: 0.55, elbow: [0.45, -1, 0.1] },
+  /** The refusal on the skinned body: both hands held up this share of the
+   *  drawn arm out, elbows down. Calibratable. */
+  refuse: { reach: 0.75, elbow: [0.5, -1, 0] },
   /** Downward component of the bank tap's elbow pole per unit outward. */
   tapElbowDown: 0.25,
   /** How far out from the flank (m, figure frame) the steadying hand swings

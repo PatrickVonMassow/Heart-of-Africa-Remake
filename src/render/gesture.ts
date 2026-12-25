@@ -486,6 +486,27 @@ function pointingBody(s: GestureState, side: ArmSide, lean: number, sweep: numbe
 }
 
 /**
+ * The beckon's and the refusal's glTF body. Their hands show something and
+ * touch nothing, so each names a reach within the drawn arm: without one the
+ * hand counted as a contact short of its target, the trunk bent up to 0.85 rad
+ * further to bring it there and the face followed the hand to the ground. The
+ * gaze stays on the person addressed, whatever the trunk does.
+ */
+function callingBody(s: GestureState, posed: FigurePose, side: ArmSide, reach: number): FigurePose {
+  const both = s.kind === 'refuse'
+  const [x, y, z] = both ? VILLAGER_POSE.refuse.elbow : VILLAGER_POSE.beckon.elbow
+  return {
+    left: posed.left,
+    right: posed.right,
+    lean: posed.lean,
+    turn: posed.turn,
+    gaze: { yaw: s.bearing, pitch: s.elevation, turn: 0 },
+    reach: both ? { left: reach, right: reach } : { [side]: reach },
+    elbow: { left: [x, y, z], right: [-x, y, z] },
+  }
+}
+
+/**
  * The pose a gesture shows at its current instant. Pure: the same state always
  * yields the same pose, and a rest state always yields exactly `REST_POSE`.
  *
@@ -521,6 +542,8 @@ export function gesturePose(s: GestureState): FigurePose {
   let lean = 0
   let turn = 0
   let sweep = 1
+  // the drawn arm's share the glTF body's hands stand out by (beckon, refuse)
+  let reach = 1
 
   switch (s.kind) {
     case 'beckon': {
@@ -532,6 +555,7 @@ export function gesturePose(s: GestureState): FigurePose {
         yaw: s.bearing * 0.55,
         roll: restArm.roll * 0.4,
       }
+      reach = toward(VILLAGER_POSE.beckon.reachOut, VILLAGER_POSE.beckon.reachIn, scoop)
       lean = 0.09
       break
     }
@@ -547,6 +571,7 @@ export function gesturePose(s: GestureState): FigurePose {
       arm = { pitch: -1.85, yaw: 0, roll: (side === 'left' ? 1 : -1) * 0.7 }
       other = { pitch: -1.85, yaw: 0, roll: (otherSide === 'left' ? 1 : -1) * 0.7 }
       turn = Math.sin(u * 6 * Math.PI + s.phase) * 0.42
+      reach = VILLAGER_POSE.refuse.reach
       lean = -0.05
       break
     }
@@ -588,6 +613,7 @@ export function gesturePose(s: GestureState): FigurePose {
     turn: turn * e,
   }
   if (isPoint(s.kind)) posed.body = pointingBody(s, s.pointSide ?? side, lean, sweep)
+  if (s.kind === 'beckon' || s.kind === 'refuse') posed.body = callingBody(s, posed, side, toward(1, reach, e))
   // A kind that begins at its pose names its arm, so the glTF body does not
   // ease it out of the clips' swing after the word has fallen.
   if (GESTURE_NO_FADE_IN.includes(s.kind)) posed.arrive = side === 'left' ? { left: true } : { right: true }
