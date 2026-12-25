@@ -735,14 +735,15 @@ if (section('steadying-palm')) {
     return out
   }
   // A carrier on the way back with the full jar on the head and the
-  // steadying hand engaged; life frozen in the frame it is seen.
+  // steadying hand arrived; life frozen in the frame it is seen. Short of its
+  // whole weight the arm still swings in from the flank, beside the jar.
   const engaged = live ? await page.waitForFunction((src) => {
     const carriers = new Function(`return (${src})`)()
     const e = window.__placeErrands()
     const seen = carriers()
     const found = e.villagers.findIndex((v, i) =>
       v?.work?.situation === 'water-back' && v.carry === 'fullJar' && !v.work.arrived &&
-      seen[i]?.jar && seen[i]?.steady?.arm && seen[i].steady.weight > 0.9)
+      seen[i]?.jar && seen[i]?.steady?.arm && seen[i].steady.weight > 0.999)
     if (found >= 0) {
       window.__placeFreezeLife(true)
       return { who: found, steady: seen[found].steady }
@@ -772,7 +773,9 @@ if (section('steadying-palm')) {
     check('steadying palm: a carrier walks back with the full jar and its steadying hand on it', true,
       `villager ${who}, ${arm} hand, weight ${engaged.steady.weight.toFixed(2)}`)
     // The hand, the figure's side and heading, in world coordinates.
-    const pose = await page.evaluate(([who, bone]) => {
+    // The jar's up axis on the crown at its rest: HEAD_JAR_REST's turn of (0, 1, 0).
+    const JAR_REST_UP = [-0.0998, 0.9823, 0.1585]
+    const pose = await page.evaluate(([who, bone, restUp]) => {
       let inh = null
       window.__placeScene.traverse((o) => {
         if (o.name === 'carried-jar-full' && o.userData.villager === who) for (let p = o; p && !inh; p = p.parent) if (p.name === 'inhabitant') inh = p
@@ -785,8 +788,26 @@ if (section('steadying-palm')) {
       const len = (x, z) => Math.hypot(x, z) || 1
       const sx = { x: m[0] / len(m[0], m[2]), z: m[2] / len(m[0], m[2]) }
       const fz = { x: m[8] / len(m[8], m[10]), z: m[10] / len(m[8], m[10]) }
-      return { hand: { x: h.x, y: h.y, z: h.z }, side: sx, fwd: fz }
-    }, [who, bone])
+      // The load's own up axis against the world's, as lean forward and to the left.
+      const lean = (o) => {
+        const e = o.matrixWorld.elements
+        const n = Math.hypot(e[4], e[5], e[6])
+        const up = { x: e[4] / n, y: e[5] / n, z: e[6] / n }
+        return { off: Math.acos(Math.min(1, up.y)), fwd: up.x * fz.x + up.z * fz.z, left: up.x * sx.x + up.z * sx.z }
+      }
+      let jar = null
+      inh.traverse((o) => { if (o.name === 'carried-jar-full') jar = o })
+      return { hand: { x: h.x, y: h.y, z: h.z }, side: sx, fwd: fz, jar: lean(jar), offRest: jar.position.clone().set(0, 1, 0).applyQuaternion(jar.quaternion).angleTo(jar.position.clone().set(...restUp)), crown: lean(jar.parent), head: lean(inh.getObjectByName('bone-head')), chest: lean(inh.getObjectByName('bone-chest')) }
+    }, [who, bone, JAR_REST_UP])
+    // Step 18: the crown under a load is level. calibratable: the unit test's bound.
+    // The jar itself leans on it by design (HEAD_JAR_REST, 0.19 rad: the lean shows
+    // its water), so its lean is read against its holder and held to that rest.
+    const MAX_LEAN = 0.1
+    const said = (l) => `${l.off.toFixed(3)} (forward ${l.fwd.toFixed(3)}, left ${l.left.toFixed(3)})`
+    const leans = `jar ${said(pose.jar)}, its holder ${said(pose.crown)}, head ${said(pose.head)}, chest ${said(pose.chest)}`
+    check(`steadying palm: the crown under the jar is level (≤ ${MAX_LEAN} rad)`, pose.crown.off <= MAX_LEAN, leans)
+    check(`steadying palm: the jar leans on the crown as its rest does (within 0.02 rad)`,
+      pose.offRest <= 0.02, `${pose.offRest.toFixed(3)} rad off it; ${leans}`)
     const sign = arm === 'left' ? 1 : -1
     // calibratable: the hand's own pixels a frame needs to show it at all
     const HAND_PIXELS = 250

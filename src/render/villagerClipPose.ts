@@ -99,6 +99,8 @@ export interface ClipGait {
    *  (VILLAGER_GLTF.plantDragLetGo): no contact takes hold again until the
    *  clip lifts them all. */
   dragged: [boolean, boolean]
+  /** The walk's stride under a carried load, as a share of the unloaded one. */
+  loadStride: number
 }
 
 /** thigh, shin, foot, toe: a quaternion (x, y, z, w) each, plain data */
@@ -138,6 +140,8 @@ export interface HeelBraking {
    *  lags the clip's after a hitch (`heelBrake`): lagging, the hold is held
    *  off until it rests. */
   last: number
+  /** The cycle its own phase has walked since `from`, counted on unwrapped. */
+  span: number
   lag: number
   /** The lagged heel has already spent a whole drawn step at rest. */
   settled: boolean
@@ -154,7 +158,7 @@ export interface HeelBraking {
 
 const freeLift = (): LiftOff => ({ on: null, to: null, left: 0, toes: 0, last: legTurns(), from: legTurns() })
 
-export const newClipGait = (): ClipGait => ({ phase: 0, held: [freeFoot(), freeFoot()], slip: [{ x: 0, z: 0 }, { x: 0, z: 0 }], slipPhase: 0, flatYaw: [null, null], planted: [false, false], headingKeep: [0, 0], lift: [freeLift(), freeLift()], brake: [null, null], brakeArmed: [false, false], turn: { yaw: null, rate: 0 }, inside: [1, 1], walkedLast: 0, heelFrame: null, dragged: [false, false] })
+export const newClipGait = (): ClipGait => ({ phase: 0, held: [freeFoot(), freeFoot()], slip: [{ x: 0, z: 0 }, { x: 0, z: 0 }], slipPhase: 0, flatYaw: [null, null], planted: [false, false], headingKeep: [0, 0], lift: [freeLift(), freeLift()], brake: [null, null], brakeArmed: [false, false], turn: { yaw: null, rate: 0 }, inside: [1, 1], walkedLast: 0, heelFrame: null, dragged: [false, false], loadStride: 1 })
 
 /** Let both feet go (standing: nothing is held for the next walk). */
 export function releaseClipGait(g: ClipGait): void {
@@ -185,7 +189,7 @@ export function stepClipGait(g: ClipGait, asset: VillagerAsset, frame: PersonFra
   // figure units → person units of the clips (the drawn body is scaled by frame.scale)
   const legs = frame.legScale
   const v = speed / frame.scale
-  const gait = gaitAt(asset.clips as unknown as GaitClips, v, legs)
+  const gait = gaitAt(asset.clips as unknown as GaitClips, v, legs, g.loadStride)
   const p = g.phase + (walked / frame.scale) * gait.phasePerUnit
   g.phase = ((p % 1) + 1) % 1
 }
@@ -626,7 +630,10 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
   // cross-vendor review of point 1591)
   const advance = Math.min(Math.max(0, walked), Math.max(G.heelBrakeHitch * walkedLast, G.heelBrakeHitchFloor * most))
   const wasLagging = !!st?.lag
-  if (st) st.lag += walked - advance
+  if (st) {
+    st.lag += walked - advance
+    st.span += advance
+  }
   // phase past the brake's end, in [-0.5, 0.5)
   let x = wrapPhase(phase - (st?.lag ?? 0) - end)
   if (st === null) {
@@ -634,7 +641,7 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
     if (advance < walked && previous < -most && previous + walked >= -most) {
       // Start from the last drawn swing even if the clip walked through the
       // entire brake and its fade. Only the capped step advances the brake.
-      st = { share, from: phase - walked, minDuration: 0, rest: null, last: 0, lag: walked - advance, settled: false, landing: null, paceLimited: false, paceLanding: null, paceStep: null }
+      st = { share, from: phase - walked, minDuration: 0, rest: null, last: 0, span: advance, lag: walked - advance, settled: false, landing: null, paceLimited: false, paceLanding: null, paceStep: null }
       x = previous + advance
     }
   }
@@ -662,7 +669,7 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
     // With four or fewer draws across the brake window, moving the end
     // earlier can compress most of the slowing into the touchdown step.
     const minDuration = walked >= most / 4 ? wrapPhase(end - from) : 0
-    st = { share, from, minDuration, rest: null, last: 0, lag: late ? walked - advance : 0, settled: false, landing: null, paceLimited: false, paceLanding: null, paceStep: null }
+    st = { share, from, minDuration, rest: null, last: 0, span: late ? advance : 0, lag: late ? walked - advance : 0, settled: false, landing: null, paceLimited: false, paceLanding: null, paceStep: null }
     x = wrapPhase(phase - st.lag - end)
   }
   // Starts and resumes use a partial brake under their own leg blend.
@@ -672,7 +679,11 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
   // gives the brake extra time, so use the current phase span.
   const length = wrapPhase(end - from)
   const duration = st.lag > 0 ? length : Math.max(length, st.minDuration)
-  const w = Math.max(0, wrapPhase(phase - st.lag - from))
+  // (counted on by the advance and only corrected by the phase: wrapped
+  // alone, a long frame walking a long brake past half a cycle read as before
+  // its start, and the brake began again each cycle, its lag never let go)
+  st.span += wrapPhase(phase - st.lag - from - st.span)
+  const w = Math.max(0, st.span)
   // the re-timed phase: a cubic from the clip's own pace at the brake's
   // start to no pace at its end, held there after it
   const s = duration > 1e-6 ? Math.min(1, w / duration) : 1
@@ -975,7 +986,7 @@ export function clipGaitPose(
   ensure(out, n)
   const world = ensureWorld(_w, n)
   const v = speed / frame.scale
-  const gait = gaitAt(asset.clips as unknown as GaitClips, v, frame.legScale)
+  const gait = gaitAt(asset.clips as unknown as GaitClips, v, frame.legScale, g.loadStride)
   // each foot's stance height over the ground in this blend: the hips drop by
   // the higher one and the lower foot is lifted by the rest, so no leg is
   // asked to reach further than its clips do
@@ -1050,7 +1061,10 @@ export function clipGaitPose(
   // how far a lifted foot's correction fades this call: by the cycle walked
   const walkedPhase = (((g.phase - g.slipPhase) % 1) + 1) % 1
   const walkedLast = g.walkedLast
-  g.walkedLast = walkedPhase
+  // a pose drawn again within its frame walks nothing and is no pace: read as
+  // one, every step of a slow frame rate counted as a hitch and the brake's
+  // lag grew without end, the leg trailing far behind the hip
+  if (walkedPhase > 0) g.walkedLast = walkedPhase
   g.slipPhase = g.phase
   // the body's turn per cycle walked, for the heel strike's brake: averaged
   // over G.heelBrakeTurnCycle of the cycle walked, each frame's turn counted

@@ -19,13 +19,16 @@ function useHeadScale(): number {
   return useContext(FigureLookContext) ? 1 : PRIMITIVE_HEAD_RADIUS / SKINNED_HEAD_HALF_W
 }
 
+/** Marks a head prop as worn, not carried: it asks for no carrying pose. */
+const HEADWEAR = { headwear: true }
+
 /** The pith helmet: a high dome over the head and a wide sloping brim. The
  *  crown frame's origin is the top of the head. `children` ride the helmet
  *  (the traveller's wound strap). */
 export function SunHelmet({ colour, children }: { colour: string; children?: ReactNode }) {
   const s = useHeadScale()
   return (
-    <group scale={s} name="sun-helmet">
+    <group scale={s} name="sun-helmet" userData={HEADWEAR}>
       <mesh position={[0, -0.05, 0]} scale={[1, 0.9, 1.08]} castShadow>
         <sphereGeometry args={[0.092, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
         <meshStandardMaterial color={colour} roughness={0.85} />
@@ -43,7 +46,7 @@ export function SunHelmet({ colour, children }: { colour: string; children?: Rea
 export function LadyHat({ colour, band }: { colour: string; band: string }) {
   const s = useHeadScale()
   return (
-    <group scale={s} name="lady-hat">
+    <group scale={s} name="lady-hat" userData={HEADWEAR}>
       <mesh position={[0, -0.012, 0]} castShadow>
         <cylinderGeometry args={[0.07, 0.078, 0.06, 14]} />
         <meshStandardMaterial color={colour} roughness={0.9} />

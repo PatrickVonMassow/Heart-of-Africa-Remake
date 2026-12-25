@@ -2533,6 +2533,45 @@ if (section('adult-errands')) {
         check(`the errand adult setting off from the water walks straight in toward the bank (point 1590) — ${inward.toFixed(2)} m in, ${sideways.toFixed(2)} m along over the four frames`, inward > 0.2 && sideways < inward * 0.5)
       }
     }
+    // THE SHOVEL WALK (point 1690): an errand adult walking with the shovel on
+    // its shoulder, from its flank and from ahead, the camera following it.
+    const bearer = await page
+      .waitForFunction(() => {
+        const vs = window.__placeErrands().villagers
+        if (!vs.some((v) => v.carry === 'digTool')) window.__placeCastErrand('dig-first')
+        const i = vs.findIndex((v) => v.carry === 'digTool' && v.work && !v.work.arrived && (v.drawn.speed ?? 0) > 0.4 && Math.hypot(v.work.x - v.x, v.work.z - v.z) > 3)
+        return i >= 0 ? { i } : false
+      }, null, { timeout: 90000, polling: 100 })
+      .then((h) => h.jsonValue())
+      .then((r) => r.i)
+      .catch(() => null)
+    check('an errand adult is caught walking with the shovel (point 1690)', bearer !== null)
+    for (const [view, off] of bearer === null ? [] : [['side', -Math.PI / 2], ['front', 0.35]]) {
+      const follow = ({ i, off }) => {
+        const v = window.__placeErrands().villagers[i]
+        const a = v.yaw + off
+        const p = window.__placePlayer
+        p.x = v.x + Math.sin(a) * 3
+        p.z = v.z + Math.cos(a) * 3
+        p.yaw = a
+        p.pitch = -0.15
+      }
+      await page.evaluate(follow, { i: bearer, off })
+      await nextFrames(8)
+      await freezeLife(true)
+      await page.evaluate(follow, { i: bearer, off })
+      const at = await page.evaluate((i) => {
+        const v = window.__placeErrands().villagers[i]
+        return { x: v.x, z: v.z, carry: v.carry, speed: v.drawn.speed ?? 0 }
+      }, bearer)
+      const label = `errand adult #${bearer} (frame centre, camera 3 m off, ${view}) walking with the shovel on its shoulder — ${at.speed.toFixed(2)} m/s`
+      check(`the filmed adult still walks with the shovel (point 1690) — ${label}`, at.carry === 'digTool' && at.speed > 0.2)
+      try {
+        await frame(`1690-shovel-walk-${view}${VERIFY_GL === 'webgl' ? '-webgl2' : ''}`, { local: { x: at.x, y: 0.9, z: at.z }, label })
+      } finally {
+        await freezeLife(false)
+      }
+    }
     // NO VILLAGE ADULT FLIES (point 1404 oddity, frame 1 of 23.10.2026: a woman
     // drawn near horizontal in mid-air, legs splayed). The drawn gait of every
     // errand adult over ~10 s: an errand walks; a sprint share means the body's

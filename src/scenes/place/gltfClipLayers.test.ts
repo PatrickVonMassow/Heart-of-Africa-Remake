@@ -520,6 +520,8 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     place?: { at: number; by: number; x: number }
     /** Every frame posed twice, as a second retarget of one frame does. */
     twice?: boolean
+    /** What is carried, by time (none by default). */
+    load?: (t: number) => keyof typeof VILLAGER_POSE.carry | null
   }
   /** Walk at `v`, stop (or start) with the walk weight easing as the code
    *  walk eases it, the skeleton in a figure group placed and turned as the
@@ -576,10 +578,11 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       const moving = Math.abs(speed) > VILLAGER_MOTION.moveSpeed && !(r.stopAt !== undefined && t >= r.stopAt && !(r.start && resumed)) && !(r.stopAgainAt !== undefined && t >= r.stopAgainAt)
       w = r.jump ? (moving ? 1 : 0) : moving ? Math.min(1, w + VILLAGER_MOTION.walkFadeRate * dt) : Math.max(0, w - VILLAGER_MOTION.walkFadeRate * dt)
       const kneel = r.kneel?.(t, w) ?? 0
+      const load = r.load?.(t) ?? null
       group.position.set(x, 0, z)
       group.rotation.y = yaw
       group.updateMatrixWorld(true)
-      stepClipLayers(asset, person, c, walked, speed, { x, z, yaw, unit: 1 }, null, dt)
+      stepClipLayers(asset, person, c, walked, speed, { x, z, yaw, unit: 1 }, load ? { dig: false, tool: load === 'shovel', grip: load === 'handJar' ? 1 : 0 } : null, dt, load === 'headLoad' ? 1 : 0)
       for (let pass = 0; pass < (r.twice ? 2 : 1); pass++) {
         // the code-built stand: every bone at rest
         for (const b of Object.values(bones)) b.quaternion.identity()
@@ -660,6 +663,43 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
       }
     }
     return worst
+  }
+  /** The farthest a walking foot's ball gets from where its hold took it, while held. */
+  const crept = (frames: Sole[]) => {
+    let worst = 0
+    let held = 0
+    for (const i of [0, 1]) {
+      let from: THREE.Vector3 | null = null
+      for (const f of frames) {
+        if (f.w < 1 || !f.ball[i]) from = null
+        else if (!from) from = f.feet[i][2]
+        else {
+          held++
+          worst = Math.max(worst, Math.hypot(f.feet[i][2].x - from.x, f.feet[i][2].z - from.z))
+        }
+      }
+    }
+    return { worst, held }
+  }
+  /** The farthest a ball gets from where it came down, in the frames of the start and stop blends, and how many those are. */
+  const blendCrept = (frames: Sole[]) => {
+    const rest = settle({ cut: 0.5, start: true })[0].feet[0][2].y
+    let worst = 0
+    let held = 0
+    for (const i of [0, 1]) {
+      let from: THREE.Vector3 | null = null
+      for (const f of frames) {
+        const ball = f.feet[i][2]
+        if (ball.y > rest + 0.004) from = null
+        else if (!from) from = ball
+        else {
+          if (f.w <= 0 || f.w >= 1) continue
+          held++
+          worst = Math.max(worst, Math.hypot(ball.x - from.x, ball.z - from.z))
+        }
+      }
+    }
+    return { worst, held }
   }
   const turnOf = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
   const SPOT = VILLAGER_MOTION.spotTurnRate
@@ -923,6 +963,34 @@ describe('starting and stopping on the glTF figure (point 1330)', () => {
     for (const [rate, inner] of [[1.2, 0], [-1.2, 1]]) {
       const s = strides(settle({ cut: 7, tail: 0, turn: () => rate }))
       expect(s[inner] / s[1 - inner], `${rate} rad/s`).toBeLessThan(0.93)
+    }
+  })
+
+  it('under every load, borne or taken and put down on the way, starting, stopping and turning slide no foot and snap no knee', () => {
+    for (const load of ['handJar', 'headLoad', 'shovel'] as const) {
+      for (const run of [{ cut: 1.2 }, { cut: 0.8, start: true, tail: 2 }, { cut: 1.2, tail: 2.5, spin: spun(1.3, Math.PI) }, { cut: 0.4, start: true, tail: 3, aim: (t: number) => 0.8 * Math.sin(2 * t) }]) {
+        const unloaded = settle(run)
+        const bare = footwork(unloaded)
+        for (const [how, at] of [['borne', () => load], ['taken and put down', (t: number) => ((t > 0.9 && t < 1.1) || (t > 1.3 && t < 1.9) ? load : null)]] as const) {
+          const frames = settle({ ...run, load: at })
+          const f = footwork(frames)
+          const where = `${load} ${how}, ${JSON.stringify(run)}`
+          // (walking, `soleOf` holds the rolling foot rigid: its slide is the bare walk's own)
+          expect(f.slid, where).toBeLessThan(Math.max(0.004, bare.slid + 0.0005))
+          expect(f.low, where).toBeGreaterThan(Math.min(-0.002, bare.low * 1.2))
+          expect(f.knee, where).toBeLessThan(Math.max(0.3, bare.knee * 1.1))
+          // (a stance's drift adds up: no farther than the bare walk's own roll carries the ball)
+          const [walked, blended] = [crept(frames), blendCrept(frames)]
+          expect(walked.held, where).toBeGreaterThan(0.6 * crept(unloaded).held)
+          expect(walked.worst, where).toBeLessThan(crept(unloaded).worst + 0.003)
+          // nor through the start and stop blends
+          expect(blended.held, where).toBeGreaterThanOrEqual(0.5 * blendCrept(unloaded).held)
+          expect(blendCrept(unloaded).held, where).toBeGreaterThan(5)
+          expect(blended.worst, where).toBeLessThan(blendCrept(unloaded).worst + 0.003)
+          // (the shorter stride takes more steps over the run, so a few more such frames)
+          expect(f.flying, where).toBeLessThanOrEqual(1.25 * bare.flying + 1)
+        }
+      }
     }
   })
 

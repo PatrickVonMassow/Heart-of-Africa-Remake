@@ -790,8 +790,8 @@ async function serve(args) {
    * fallback when HEAD is detached or refs/remotes/origin/<branch> is missing.
    */
   function pushedShaOf(worker, statusSha) {
-    const inWorktree = (args) => execFileSync('git', ['-c', 'core.hooksPath=', ...args], {
-      cwd: worker.worktree, encoding: 'utf8', windowsHide: true, timeout: 10000,
+    const inWorktree = (args, timeout = 10000) => execFileSync('git', ['-c', 'core.hooksPath=', ...args], {
+      cwd: worker.worktree, encoding: 'utf8', windowsHide: true, timeout, killSignal: 'SIGKILL',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim()
     try {
@@ -800,6 +800,16 @@ async function serve(args) {
       // ref is moved by that push all the same, which is what this reads.
       const branch = inWorktree(['rev-parse', '--abbrev-ref', 'HEAD'])
       if (!branch || branch === 'HEAD') return statusSha ?? null
+      // The remote is asked first: a push killed after origin took it, but before
+      // git moved the tracking ref, leaves that ref a commit behind for good.
+      try {
+        // `ls-remote` matches a ref by its tail, so the exact name is picked here;
+        // the limit stays below the status command's own 3 s deadline.
+        const ref = `refs/heads/${branch}`
+        const line = inWorktree(['ls-remote', 'origin', ref], 2000).split('\n').find((l) => l.split('\t')[1] === ref)
+        const atOrigin = line?.split('\t')[0] ?? ''
+        if (/^[0-9a-f]{40}$/.test(atOrigin)) return atOrigin
+      } catch { /* origin out of reach: the tracking ref is the best evidence left */ }
       const sha = inWorktree(['rev-parse', `refs/remotes/origin/${branch}`])
       return /^[0-9a-f]{40}$/.test(sha) ? sha : (statusSha ?? null)
     } catch {

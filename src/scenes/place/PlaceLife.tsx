@@ -2054,6 +2054,8 @@ function Porters({
         () => `porters/${i} without progress for ${p.stalled.toFixed(1)} s at ${p.x.toFixed(2)}/${p.z.toFixed(2)}`)
       g.position.set(p.x, groundHeight(p.x, p.z), p.z)
       g.rotation.y = p.yaw
+      // Dev: the seconds this porter has lived, the clock its standstill is judged by.
+      if (import.meta.env.DEV) g.userData.lived = ((g.userData.lived as number | undefined) ?? 0) + dt
       const way = p.way[0]
       if (p.pause <= 0 && way) intendHeading(g, Math.atan2(way.x - p.x, way.z - p.z), true)
     })

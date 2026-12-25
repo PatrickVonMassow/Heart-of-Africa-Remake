@@ -232,14 +232,15 @@ export interface GaitClips {
  * walked — the planted foot sweeps exactly the distance walked, so it holds
  * its spot (point 1295's no-slide) at every speed and body size. All three
  * clips start at the left foot's landing (phase 0; the sprint lands on the
- * ball), so they blend in step.
+ * ball), so they blend in step. `load`: the walk's stride under a carried load
+ * as a share of the unloaded one (the cadence makes up the rest).
  */
-export function gaitAt(clips: GaitClips, speed: number, legScale: number) {
+export function gaitAt(clips: GaitClips, speed: number, legScale: number, load = 1) {
   const w = gaitWeights(speed, legScale)
   const vw = clips.walk.speed * legScale
   const vj = clips.jog.speed * legScale
   const vs = clips.sprint.speed * legScale
-  const kw = strideFactor(speed, vw)
+  const kw = strideFactor(speed, vw) * load
   const kj = strideFactor(speed, vj, G.jogStride)
   const ks = strideFactor(speed, vs, G.sprintStride)
   const cycle = w.walk * vw * clips.walk.duration * kw + w.jog * vj * clips.jog.duration * kj + w.sprint * vs * clips.sprint.duration * ks

@@ -386,6 +386,13 @@ after locomotion and gaze.
 *Verified:* grip error over complete strides, turns and speed changes; crown attachment
 and garment clearance; carry sheets and in-game pictures per load type, both backends.
 *Keeps:* 1, 2, 4.
+*As built (point 1690):* `VILLAGER_POSE.carry` holds one entry per load
+(stride, pelvis and chest shares, lean, roll, clavicles), added over the walk
+and the stand by the load's eased weight; the dig and the pick-up take the body
+back from it. A shorter stride at the same pace is the cadence. The jar's arm
+hangs near plumb with `carryArm` of its swing, the shovel's comes from the carry
+clip; the other arm keeps the walk's. Headgear is marked `headwear` and asks for
+no pose. Step width stays the walk's.
 
 ### Closing
 

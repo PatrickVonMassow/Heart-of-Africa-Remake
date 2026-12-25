@@ -26,6 +26,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { balance } from '../config/balance'
 import { appearanceFor, type AgeGroup, type Sex } from '../systems/appearance'
 import { applyFigurePose, type FigureLimbs } from './figurePose'
+import { palmNormal } from './figureRig'
 import { CHILD_FIGURE_SCALE } from './figures'
 import {
   advanceGesture,
@@ -56,7 +57,7 @@ import { easeDigWeight, mixDigPose } from '../scenes/place/shovelHold'
 import { intendHeading } from '../scenes/place/headingIntent'
 import { SkinnedFigure } from '../scenes/place/skinnedFigure'
 import { bankFigurePose, easeWeight, grabAim, newTagBodyWeights, steerGrab, tagFigurePose, type GrabAim, type TagBodyWeights } from '../scenes/place/tagGame'
-import { VILLAGER_MOTION, VILLAGER_POSE } from '../config/balance'
+import { VILLAGER_ASSET, VILLAGER_MOTION, VILLAGER_POSE } from '../config/balance'
 
 extend(THREE as unknown as Parameters<typeof extend>[0])
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -97,12 +98,14 @@ interface Subject {
   /** Hand the caller's gesture to the figure's own `gesture` prop (no pose):
    *  the conversation pairs' path. Only for checks outside the export. */
   selfGesture?: boolean
+  /** What it carries (natural-villager-motion step 18). */
+  load?: 'handJar' | 'headLoad' | 'shovel'
   drive: (c: Caller, dt: number) => void
 }
 
 const yawStep = (from: number, to: number, rate: number, dt: number) => from + Math.max(-rate * dt, Math.min(rate * dt, to - from))
 
-/** The eleven subjects. Paces and timings: see each `drive`. */
+/** The fourteen subjects. Paces and timings: see each `drive`. */
 const SUBJECTS: Subject[] = [
   {
     // a villager walking straight ahead at 1.0 units/s (~1.3 m/s)
@@ -347,7 +350,67 @@ const SUBJECTS: Subject[] = [
       c.pose = REST_POSE
     },
   },
+  {
+    // a jar hanging from the left hand (the jar itself is not drawn)
+    id: 'carryjar',
+    title: 'carry: adult man, jar in the left hand, 1.0 u/s',
+    sex: 'male',
+    age: 'adult',
+    scale: 1,
+    peopleId: 'swahili',
+    load: 'handJar',
+    seconds: 2.7,
+    from: 1.5,
+    to: 2.6,
+    frames: 8,
+    views: ['side', 'front'],
+    drive: (c, dt) => {
+      c.root.position.z += 1.0 * dt
+      c.pose = REST_POSE
+    },
+  },
+  {
+    // a jar on the crown, steadied by the left hand (the jar itself is not drawn)
+    id: 'carryhead',
+    title: 'carry: adult woman, steadied head load, 1.0 u/s',
+    sex: 'female',
+    age: 'adult',
+    scale: 1,
+    peopleId: 'swahili',
+    load: 'headLoad',
+    seconds: 2.7,
+    from: 1.5,
+    to: 2.6,
+    frames: 8,
+    views: ['side', 'front'],
+    drive: (c, dt) => {
+      c.root.position.z += 1.0 * dt
+      c.pose = REST_POSE
+    },
+  },
+  {
+    // the shovel over the right shoulder
+    id: 'carryshovel',
+    title: 'carry: adult man, shovel on the shoulder, 1.0 u/s',
+    sex: 'male',
+    age: 'adult',
+    scale: 1,
+    peopleId: 'swahili',
+    load: 'shovel',
+    seconds: 2.7,
+    from: 1.5,
+    to: 2.6,
+    frames: 8,
+    views: ['side', 'front'],
+    drive: (c, dt) => {
+      c.root.position.z += 1.0 * dt
+      c.pose = REST_POSE
+    },
+  },
 ]
+
+/** The jar a head load is steadied by (m). */
+const HEAD_JAR = { bottom: 0.16, top: 0.155, height: 0.32 }
 
 let asset: VillagerAsset
 
@@ -368,6 +431,8 @@ interface Recorded {
   /** The person's baked morphs, and the live (hand) morphs the mesh draws, by name. */
   morph: { influences: Record<string, number>; mesh: Record<string, number> }
   tool: { visible: boolean; matrix: number[] } | null
+  /** The crown a head load rides on. */
+  crown: number[]
 }
 
 /** Mount one subject's figure through the game's reconciler and run it, recording its window. */
@@ -389,7 +454,7 @@ async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void) {
     root: new THREE.Group(),
     pose: REST_POSE,
     gesture: restGesture(),
-    work: { dig: false, tool: false },
+    work: { dig: false, tool: s.load === 'shovel', grip: s.load === 'handJar' ? 1 : 0 },
     squat: { current: 1 },
     t: 0,
     mem: {},
@@ -417,7 +482,7 @@ async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void) {
     })
     return (
       <primitive object={caller.root}>
-        <SkinnedFigure look={look} cloth={PALETTE[0]} scale={s.scale} sex={s.sex} age={s.age} identityKey={s.id} pose={s.selfGesture ? undefined : pose} limbs={s.selfGesture ? undefined : limbs} gesture={s.selfGesture ? gesture : undefined} squat={caller.squat} work={work} />
+        <SkinnedFigure headSteady={s.load === 'headLoad' ? HEAD_JAR : undefined} headProp={s.load === 'headLoad' ? <mesh /> : undefined} look={look} cloth={PALETTE[0]} scale={s.scale} sex={s.sex} age={s.age} identityKey={s.id} pose={s.selfGesture ? undefined : pose} limbs={s.selfGesture ? undefined : limbs} gesture={s.selfGesture ? gesture : undefined} squat={caller.squat} work={work} />
       </primitive>
     )
   }
@@ -451,6 +516,7 @@ async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void) {
         mesh: Object.fromEntries(Object.entries(mesh.morphTargetDictionary ?? {}).map(([n, i]) => [n, mesh.morphTargetInfluences?.[i] ?? 0])),
       },
       tool: tool ? { visible: tool.visible, matrix: tool.matrixWorld.toArray() } : null,
+      crown: caller.root.getObjectByName('figure-crown')!.matrixWorld.toArray(),
     })
   }
   await act(async () => root.unmount())
@@ -750,12 +816,12 @@ describe('the runtime-pose exporter', () => {
     }
   }, 60_000)
 
-  it('records all eleven subjects through the game\'s own figure, and the export is complete', async () => {
+  it('records all fourteen subjects through the game\'s own figure, and the export is complete', async () => {
     const out: Awaited<ReturnType<typeof play>>[] = []
     // the pick-up's scales on every simulated step, not only the exported ones
     const chainScales: number[][][] = []
     for (const s of SUBJECTS) out.push(await play(s, s.id === 'pickup' ? (chain) => chainScales.push(chain.map((o) => o.scale.toArray())) : undefined))
-    expect(out.map((s) => s.id)).toEqual(['walk', 'turn', 'run', 'dig', 'pickup', 'point', 'chaser', 'caught', 'suit', 'gown', 'drill'])
+    expect(out.map((s) => s.id)).toEqual(['walk', 'turn', 'run', 'dig', 'pickup', 'point', 'chaser', 'caught', 'suit', 'gown', 'drill', 'carryjar', 'carryhead', 'carryshovel'])
     for (const s of out) {
       const spec = SUBJECTS.find((x) => x.id === s.id)!
       expect(s.frames.length, s.id).toBe(spec.frames)
@@ -795,6 +861,45 @@ describe('the runtime-pose exporter', () => {
     const heightOf = (f: (typeof out)[number]['frames'][number], bone: string) => f.world[asset.bones.indexOf(bone)][13]
     for (const f of by('pickup').frames) expect(heightOf(f, 'hand.R')).toBeLessThan(heightOf(f, 'upperArm.R'))
     expect(by('dig').frames.some((f) => f.tool?.visible)).toBe(true)
+    // each carrier bears its load: the steadying hand up at it, the shovel shown, the jar's hand hanging
+    for (const f of by('carryhead').frames) expect(heightOf(f, 'hand.L')).toBeGreaterThan(heightOf(f, 'head'))
+    for (const f of by('carryjar').frames) expect(heightOf(f, 'hand.L')).toBeLessThan(heightOf(f, 'hips'))
+    expect(by('carryshovel').frames.every((f) => f.tool?.visible)).toBe(true)
+    const placeOf = (f: (typeof out)[number]['frames'][number], bone: string) => new THREE.Vector3().fromArray(f.world[asset.bones.indexOf(bone)], 12)
+    // the steadying wrist at the jar's own left wall, below its rim: neither behind it, in it nor off it
+    for (const f of by('carryhead').frames) {
+      const wrist = placeOf(f, 'hand.L').applyMatrix4(new THREE.Matrix4().fromArray(f.crown).invert())
+      expect(wrist.x).toBeGreaterThan(HEAD_JAR.bottom + 0.01)
+      expect(wrist.x).toBeLessThan(HEAD_JAR.bottom + 0.055)
+      expect(Math.abs(wrist.z)).toBeLessThan(0.03)
+      // (the hand reaches up from the wrist, onto the wall)
+      expect(wrist.y).toBeGreaterThan(-0.08)
+      expect(wrist.y).toBeLessThan(0)
+      // the palm to the wall and the fingers up along it: the hand bone runs along its own −y
+      const inCrown = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().fromArray(f.crown).invert().multiply(new THREE.Matrix4().fromArray(f.world[asset.bones.indexOf('hand.L')])))
+      const facing = palmNormal('gltf', 1).applyQuaternion(inCrown)
+      const fingers = new THREE.Vector3(0, -0.08, 0).applyQuaternion(inCrown).add(wrist)
+      expect(facing.x).toBeLessThan(-0.8)
+      expect(Math.hypot(fingers.x, fingers.z)).toBeGreaterThan(HEAD_JAR.bottom)
+      expect(Math.hypot(fingers.x, fingers.z)).toBeLessThan(HEAD_JAR.bottom + 0.03)
+      // (on the wall itself: the jar stands on the crown, the fingers over its foot, the heel of the hand under it)
+      expect(fingers.y).toBeGreaterThan(0.01)
+      expect(fingers.y).toBeLessThan(HEAD_JAR.height)
+      expect(fingers.y).toBeGreaterThan(wrist.y + 0.05)
+    }
+    // the shaft (the tool's own +y) in the right hand and over the right shoulder, the hand before it
+    for (const f of by('carryshovel').frames) {
+      const inTool = new THREE.Matrix4().fromArray(f.tool!.matrix).invert()
+      const [hand, shoulder] = ['hand.R', 'upperArm.R'].map((n) => placeOf(f, n).applyMatrix4(inTool))
+      expect(Math.hypot(hand.x, hand.z)).toBeLessThan(0.09)
+      expect(Math.hypot(shoulder.x, shoulder.z)).toBeLessThan(0.08)
+      // both between the ends of the shaft as it is drawn
+      for (const p of [hand, shoulder]) {
+        expect(p.y).toBeLessThan(VILLAGER_ASSET.shovel.top)
+        expect(p.y).toBeGreaterThan(VILLAGER_ASSET.shovel.shaftBottom)
+      }
+      expect(placeOf(f, 'hand.R').z).toBeGreaterThan(placeOf(f, 'upperArm.R').z)
+    }
     const yaw = (q: number[]) => 2 * Math.atan2(q[1], q[3])
     expect(yaw(by('turn').frames.at(-1)!.root.q)).toBeGreaterThan(1.5)
     // the Western subjects wear their shells, so the runtime report measures them

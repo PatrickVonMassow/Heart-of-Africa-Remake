@@ -2149,6 +2149,8 @@ if (section('porter-head-load')) {
   const MAX_SPEED = 1.6
   // Longest legitimate standstill: dwell (1.5 + 2.5 s) plus stallEscape (3 s), with margin.
   const MAX_STILL = 8.5
+  // The least a porter must have lived for a stand past MAX_STILL to be seen.
+  const MIN_LIVED = 15
   const SAMPLE_MS = 500
   const SAMPLES = 40
   const readPorters = () => page.evaluate(() => {
@@ -2169,7 +2171,7 @@ if (section('porter-head-load')) {
       const at = holder.getWorldPosition(new V())
       const cw = crown ? crown.getWorldPosition(new V()) : null
       out.push({
-        x: at.x, z: at.z, yaw: holder.rotation.y,
+        x: at.x, z: at.z, yaw: holder.rotation.y, lived: holder.userData.lived ?? null, id: holder.uuid,
         crateBottom: box.min.y, crown: cw ? cw.y : null,
         center: { x: (box.min.x + box.max.x) / 2, y: (box.min.y + box.max.y) / 2, z: (box.min.z + box.max.z) / 2 },
       })
@@ -2186,68 +2188,99 @@ if (section('porter-head-load')) {
     const sunk = first.filter((p) => p.crown == null || p.crateBottom < p.crown - 0.01)
     check(`${placeId} porters: every crate rests on top of the head`, sunk.length === 0,
       first.map((p) => `crate ${p.crateBottom.toFixed(2)} / crown ${p.crown?.toFixed(2)}`).join(', '))
-    // 2-4. Pace, heading and progress over 20 s of life.
-    const track = first.map((p) => ({ last: p, stillSince: 0, still: 0, maxSpeed: 0, moved: 0, aligned: 0, steps: 0 }))
-    let prev = first
-    for (let k = 1; k <= SAMPLES; k++) {
+    // 2-4. Pace, heading and progress over 20 s, read in the page at EVERY drawn
+    // frame: a coarser sample averages a burst away and sees one yaw for a whole
+    // turn. All of it runs on each porter's own clock (`lived`): its step takes at
+    // most 0.1 s a frame, so on slow frames life runs behind the wall, and the
+    // reading goes on until every porter has lived long enough.
+    await page.evaluate((ids) => {
+      const holders = new Map()
+      window.__placeScene.traverse((o) => { if (ids.includes(o.uuid)) holders.set(o.uuid, o) })
+      const PACE_WINDOW = 0.2 // s of life: longer than any frame, shorter than a burst can hide in
+      const probe = { on: true, porters: ids.map((id) => {
+        const h = holders.get(id)
+        const at = { x: h.position.x, z: h.position.z, lived: h.userData.lived ?? 0, way: 0 }
+        return { h, born: at, recent: [at], last: at, lived: 0, still: 0, maxSpeed: 0, moved: 0, aligned: 0 }
+      }) }
+      window.__porterProbe = probe
+      const tick = () => {
+        if (!probe.on) return
+        for (const t of probe.porters) {
+          const p = { x: t.h.position.x, z: t.h.position.z, lived: t.h.userData.lived ?? 0 }
+          const was = t.recent[t.recent.length - 1]
+          if (p.lived <= was.lived) continue
+          const d = Math.hypot(p.x - was.x, p.z - was.z)
+          p.way = was.way + d // along the path, so a turn cancels nothing
+          t.moved += d
+          // the metres walked facing the way they went, each step against its own yaw
+          if (d > 1e-4) {
+            const off = t.h.rotation.y - Math.atan2(p.x - was.x, p.z - was.z)
+            if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < Math.PI / 3) t.aligned += d
+          }
+          t.recent.push(p)
+          // the shortest run of steps that fills the window
+          while (t.recent.length > 2 && p.lived - t.recent[1].lived >= PACE_WINDOW) t.recent.shift()
+          const from = t.recent[0]
+          if (p.lived - from.lived >= PACE_WINDOW) {
+            t.maxSpeed = Math.max(t.maxSpeed, (p.way - from.way) / (p.lived - from.lived))
+          }
+          // the stand counts up to the frame that shows progress
+          t.lived = p.lived - t.born.lived
+          t.still = Math.max(t.still, p.lived - t.last.lived)
+          if (Math.hypot(p.x - t.last.x, p.z - t.last.z) > 0.3) t.last = p
+        }
+        requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    }, first.map((p) => p.id))
+    const readTrack = () => page.evaluate(() => window.__porterProbe.porters.map(({ lived, still, maxSpeed, moved, aligned }) => ({ lived, still, maxSpeed, moved, aligned })))
+    let track = await readTrack()
+    let same = true
+    for (let k = 1; same && k <= SAMPLES * 8 && (k <= SAMPLES || !track.every((t) => t.lived >= MIN_LIVED)); k++) {
       await page.waitForTimeout(SAMPLE_MS)
-      const now = await readPorters()
-      if (now.length !== prev.length) break
-      now.forEach((p, i) => {
-        const t = track[i]
-        const d = Math.hypot(p.x - prev[i].x, p.z - prev[i].z)
-        t.maxSpeed = Math.max(t.maxSpeed, d / (SAMPLE_MS / 1000))
-        t.moved += d
-        if (d > 0.15) {
-          t.steps++
-          const want = Math.atan2(p.x - prev[i].x, p.z - prev[i].z)
-          const off = Math.abs(Math.atan2(Math.sin(p.yaw - want), Math.cos(p.yaw - want)))
-          if (off < Math.PI / 3) t.aligned++
-        }
-        if (Math.hypot(p.x - t.last.x, p.z - t.last.z) > 0.3) {
-          t.last = p
-          t.stillSince = k
-        }
-        t.still = Math.max(t.still, ((k - t.stillSince) * SAMPLE_MS) / 1000)
-      })
-      prev = now
+      const read = await readPorters()
+      same = read.length === first.length && first.every((f) => read.some((p) => p.id === f.id))
+      track = await readTrack()
     }
+    await page.evaluate(() => { window.__porterProbe.on = false; delete window.__porterProbe })
+    check(`${placeId} porters: the same porters walk through the whole window`, same)
     const fast = track.filter((t) => t.maxSpeed > MAX_SPEED)
     check(`${placeId} porters: a steady head-load pace (≤ ${MAX_SPEED} m/s)`, fast.length === 0,
       track.map((t) => `${t.maxSpeed.toFixed(2)} m/s`).join(', '))
-    const steps = track.reduce((a, t) => a + t.steps, 0)
-    const aligned = track.reduce((a, t) => a + t.aligned, 0)
     check(`${placeId} porters: they walk (at least one covers 3 m)`, track.some((t) => t.moved > 3),
       track.map((t) => `${t.moved.toFixed(1)} m`).join(', '))
-    check(`${placeId} porters: heading follows the movement (≥ 80 % of steps within 60°)`,
-      steps > 0 && aligned / steps >= 0.8, `${aligned}/${steps}`)
+    // each porter for itself, from the step on that already counts as progress
+    const walkers = track.filter((t) => t.moved > 0.3)
+    check(`${placeId} porters: each one's heading follows its movement (≥ 80 % of the way within 60°)`,
+      walkers.length > 0 && walkers.every((t) => t.aligned / t.moved >= 0.8),
+      track.map((t) => `${t.aligned.toFixed(1)}/${t.moved.toFixed(1)} m`).join(', '))
     const stuck = track.filter((t) => t.still > MAX_STILL)
-    check(`${placeId} porters: none stands without progress longer than ${MAX_STILL} s`, stuck.length === 0,
+    check(`${placeId} porters: none stands without progress longer than ${MAX_STILL} s of life`, stuck.length === 0,
       track.map((t) => `${t.still.toFixed(1)} s`).join(', '))
+    check(`${placeId} porters: each lived long enough for a stand to show (≥ ${MIN_LIVED} s)`, track.every((t) => t.lived >= MIN_LIVED),
+      track.map((t) => `${t.lived.toFixed(1)} s`).join(', '))
     // The picture: a walking porter seen from beside, life frozen at the shutter.
-    const pick = await (async () => {
-      for (let tries = 0; tries < 20; tries++) {
-        const a = await readPorters()
-        // Wait for a porter's own motion (the life clock), not the wall clock.
-        await page.waitForFunction((a0) => {
-          const out = []
-          window.__placeScene.traverse((o) => {
-            if (o.name !== 'porter-crate' || !o.isMesh) return
-            let fig = null
-            for (let q = o.parent; q; q = q.parent) if (q.name === 'inhabitant') { fig = q; break }
-            if (fig?.parent) out.push(fig.parent.getWorldPosition(new o.position.constructor()))
-          })
-          return out.some((p, j) => a0[j] && Math.hypot(p.x - a0[j].x, p.z - a0[j].z) > 0.15)
-        }, a, { timeout: 2000, polling: 'raf' }).catch(() => {})
-        const b = await readPorters()
-        const i = b.findIndex((p, j) => a[j] && Math.hypot(p.x - a[j].x, p.z - a[j].z) > 0.15)
-        if (i >= 0) {
-          await page.evaluate(() => window.__placeFreezeLife(true))
-          return (await readPorters())[i]
-        }
-      }
-      return null
-    })()
+    // Frozen by the callback that sees the porter step, on its own clock.
+    const walker = await page.waitForFunction((ids) => {
+      const was = (window.__porterSteps ??= new Map())
+      let found = null
+      window.__placeScene.traverse((o) => {
+        if (!ids.includes(o.uuid)) return
+        const p = { x: o.position.x, z: o.position.z, lived: o.userData.lived ?? 0 }
+        const p0 = was.get(o.uuid)
+        if (p0 && p.lived <= p0.lived) return
+        const walks = p0 && Math.hypot(p.x - p0.x, p.z - p0.z) / (p.lived - p0.lived) > 0.4
+        p.run = walks ? p0.run + p.lived - p0.lived : 0
+        was.set(o.uuid, p)
+        // in full stride, not on the first step out of a stand
+        if (p.run > 0.5) found ??= o.uuid
+      })
+      if (!found) return null
+      window.__placeFreezeLife(true)
+      return found
+    }, first.map((p) => p.id), { timeout: 40000, polling: 'raf' }).then((h) => h.jsonValue()).catch(() => null)
+    await page.evaluate(() => { delete window.__porterSteps })
+    const pick = walker && ((await readPorters()).find((p) => p.id === walker) ?? null)
     check(`${placeId} porters: a walking porter to photograph`, !!pick)
     if (!pick) continue
     let shot = false
