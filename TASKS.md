@@ -97,6 +97,15 @@ put it is the mistake this line exists to stop.
   Bundle: Dorfleben.
   Criticality: high - blocks the render verification of every later villager point.
 
+- [ ] 1698. The water errand stands still for four minutes when the RIVER report is held back
+  Queue position: directly before point 1695.
+  Source: agent finding of 25.12.2026, covering run of point 1697; second sighting after docs/backlog.md 2026-09-26.
+  Finding: WebGPU `polish-villagers` at 01454a070 (log 2026-12-25T12-15-26-860): `[ASSERT] adult-atom-lost`, water-back pair 1/0 forced after 239.98 s, speaker blocked, sayable false; six `adult-errands` checks red with it, presumably from the same stall. Carrier and sender stand idle at the water stand. The WebGL 2 run did not show it. Read in the code: `adultWork.ts` blocks the report while the word is not ready or a child is in earshot, and the floor holds it up to `speechHoldSeconds` (240). Not known: which of the two blocked it.
+  Final state: the blocking condition is measured; a held-back report no longer stops the errand visibly, and no owed word is lost.
+  Verifiable: a Vitest reproduces the measured condition and bounds the standstill; `npm test -- polish-villagers --section=adult-errands` green on both backends without the assert; cross-vendor code review record.
+  Bundle: Dorfleben.
+  Criticality: high - the village water errand stops in view, and point 1695 rebuilds the same round.
+
 - [ ] 1695. The village water errand is one identical round with one jar and a storage pot
   Queue position: directly after point 1690.
   Source: user decision of 23.12.2026 20:08 (Europe/Berlin) on the card "Wasserstand: zwei Krüge oder den dritten Krug behalten?"; closes that card and the finding "Oldest stand jar vanishes in view when the carrier fills at the river".
@@ -132,6 +141,15 @@ put it is the mistake this line exists to stop.
   Verifiable: a Vitest samples the gait cycle of a gown wearer and bounds each shin's way outside the hem; before/after strip of the side walk; `npm test -- polish-settlement --section=porter-head-load`; pictures judged by looking on both backends.
   Bundle: Dorfleben.
   Criticality: medium - visible on every walking wearer of a long gown.
+
+- [ ] 1699. An errand adult setting off from the river steps on the water instead of in it
+  Queue position: directly after point 1696.
+  Source: agent finding of 25.12.2026, covering run of point 1697.
+  Finding: WebGL 2 `polish-villagers` at 01454a070 (log 2026-12-25T12-44-57-907): the check "the setting-off errand adult stands on land or wades with the water over the feet (point 1590)" is red in capture 2/4, 41.36 m out against the waterline at 41.22 m. Looked at in `1582-set-off-2-webgl2.png`: the feet are drawn above the water surface. `1425-jar-lift-2-25-webgl2.png` and `1425-jar-lift-3-50-webgl2.png` of the same day show the feet above the ripple ring as well. The cause is not measured. The same check was red on WebGPU on 16.12.2026 (point 1666, merged into 1172); this point takes over that check from 1172.
+  Final state: the cause is measured; an adult leaving the fill spot stands on land or wades with the water over the feet in every frame.
+  Verifiable: a Vitest covers the measured case; `npm test -- polish-villagers --section=adult-errands` on both backends; the four set-off pictures judged by looking.
+  Bundle: Dorfleben.
+  Criticality: medium - visible at the river bank.
 
 - [ ] 285. Hunt accumulation bugs and memory leaks — a repeatable Fable analysis
   (user 24.07.2026, learning from point 278: a fixed anchor drew ever more animals

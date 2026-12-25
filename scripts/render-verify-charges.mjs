@@ -813,7 +813,7 @@ export const RED_CHARGES = [
       'ba4b100f1 (1587 branch, a knee-only change) at 06:46; 1585 owns the catch.',
   },
   {
-    point: 1172,
+    point: 1699,
     suite: 'polish-villagers',
     backend: 'webgpu',
     featureLevel: 'compatibility',
@@ -1705,7 +1705,7 @@ export const RED_CHARGES = [
       '8c4566d9f (1476 branch, 16.12.2026, machine under load), green in the third; 1585 owns the catch.',
   },
   {
-    point: 1172,
+    point: 1699,
     suite: 'polish-villagers',
     backend: 'webgl',
     kind: 'check',
@@ -1714,5 +1714,26 @@ export const RED_CHARGES = [
       'The same intermittent set-off red on WebGL 2: red at 7c6a9254b (1476 branch, 16.12.2026 ' +
       '16:40 UTC), green in the two runs after it, so not that branch\'s. ' +
       'Red again in the adult-errands section at 38dcfc393 (22.12.2026), green in the full run before it.',
+  },
+  {
+    point: 1698,
+    suite: 'polish-villagers',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
+    match:
+      /^(and the jar goes down EMPTY and comes back FULL|and both adult words are really spoken|a village adult is really filling his jar, clear of the others|and he was bending of his own accord, before the camera pinned him|and he is standing at the water, not up the bank where the path lands|and the jar he is dipping is still the empty one)$/i,
+    why:
+      'Covering run at 01454a070 (25.12.2026, log 2026-12-25T12-15-26-860): RIVER spoken 0 times and no ' +
+      'carrier at the fill, beside the adult-atom-lost assert that names the stalled water errand.',
+  },
+  {
+    point: 1698,
+    suite: 'polish-villagers',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'console',
+    match: /^console error: \[ASSERT\] adult-atom-lost — bambara-village: water-back pair/i,
+    why: 'The stall itself in the same run: the water-back pair was forced after its hold, speaker blocked.',
   },
 ]
