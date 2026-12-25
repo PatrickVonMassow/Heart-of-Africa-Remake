@@ -534,7 +534,9 @@ function readyWord(state: AdultWorkState, view: AdultWorkView, t: AdultTask, i: 
   if (t.phase === 'send' && t.role === 'initiator' && t.arrived && t.say && mate && state.tasks[t.partner!]?.arrived) {
     return { id: t.situation, concept: 'RIVER', speaker: i, aim: { ...t.say.aim, y: 0.2 } }
   }
-  if (t.situation === 'water-back' && t.say && Math.hypot(me.x - t.say.at.x, me.z - t.say.at.z) <= workArrivalRadius(t)) {
+  // Arrival is what counts, as for every other word: nobody walks an arrived man
+  // back, so a nudge off the 0.1 m table spot must not silence him (work-order 1698).
+  if (t.situation === 'water-back' && t.say && t.arrived) {
     // Delivery is physical work, independent of permission to make the report:
     // he sets the jar down first (phase 'place', stepAdultWork), then speaks.
     if (t.carry === 'fullJar' || t.phase === 'place') return null
