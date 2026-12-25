@@ -18,7 +18,7 @@ import { SkinnedFigure } from './skinnedFigure'
 extend(THREE as unknown as Parameters<typeof extend>[0])
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const DT = 1 / 60
+const FRAME = 1 / 60
 const PACE = 1.0
 const JAR = { bottom: 0.16, top: 0.155, height: 0.32 }
 type Load = 'none' | 'hat' | 'handJar' | 'headLoad' | 'basket' | 'shovel'
@@ -59,10 +59,13 @@ interface Run {
   turn?: (t: number) => number
   sex?: 'male' | 'female'
   age?: 'adult' | 'elder' | 'child'
+  /** Seconds between the frames drawn (default FRAME). */
+  dt?: number
 }
 
 /** Walk a figure and record its frames from `from` seconds on. */
 async function walk(run: Run): Promise<Drawn[]> {
+  const DT = run.dt ?? FRAME
   const look: FigureLook = { peopleId: 'swahili', drivers: { coldness: 0, harmattan: 0, karif: 0 }, year: 1890, palette: ['#3a5a8a'], radial: 16, villager: asset }
   const root = new THREE.Group()
   let t = 0
@@ -305,6 +308,21 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
     }
   }, 60000)
 
+  it('the trailing leg is not thrown up behind on long frames', async () => {
+    const back = async (dt: number, v: number) => {
+      const frames = await walk({ load: () => 'shovel', dt, seconds: 12, speed: () => v })
+      return Math.max(...frames.flatMap((d) => (['L', 'R'] as const).map((s) => {
+        const a = d.at[`thigh.${s}`], b = d.at[`shin.${s}`]
+        return (Math.atan2(a.z - b.z, a.y - b.y) * 180) / Math.PI
+      })))
+    }
+    // 0.1 s is the longest frame the game steps; at 60 fps a brisk walk swings
+    // the thigh about 40 degrees back
+    const out: string[] = []
+    for (const v of [1, 1.25, 1.6]) for (const dt of [FRAME, 0.05, 0.1]) out.push(`${v} ${dt.toFixed(3)} ${(await back(dt, v)).toFixed(1)}`)
+    for (const row of out) expect(Number(row.split(' ')[2]), out.join(' | ')).toBeLessThan(50)
+  }, 120000)
+
   it('a dig or a pick-up begun and ended under a load snaps nothing', async () => {
     const during = (t: number) => t > 2 && t < 3.5
     const works: Record<string, (t: number) => Partial<FigureWork>> = {
@@ -318,7 +336,7 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
       const lowest = (x: Drawn[]) => Math.min(...x.flatMap((y) => y.hands.map((h) => h.y)))
       /** Each hand's farthest way, during the work, from where it hung as the work began. */
       const reached = (x: Drawn[]) => {
-        const [a, b] = [2, 3.5].map((s) => Math.round((s - 1.5) / DT))
+        const [a, b] = [2, 3.5].map((s) => Math.round((s - 1.5) / FRAME))
         return [0, 1].map((i) => x.slice(a, b).map((y) => y.hands[i].clone().sub(x[a].hands[i])).reduce((p, q) => (q.length() > p.length() ? q : p)))
       }
       const folded = (x: Drawn[]) => Math.max(...x.map((y) => tip(y.turn.chest).fore)) - tip(x[0].turn.chest).fore
@@ -334,7 +352,7 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
         const share = way.length() / bareWay.length()
         // (the same way in every frame the bare hand is well on it, from a hand that hangs a little
         // elsewhere under a load: 0.57 rad at most, the dig under the hand jar)
-        const [a, b] = [2, 3.5].map((s) => Math.round((s - 1.5) / DT))
+        const [a, b] = [2, 3.5].map((s) => Math.round((s - 1.5) / FRAME))
         let [most, held] = [0, 0]
         for (let k = a; k < b; k++) {
           const [w, bw] = [f, bare].map((x) => x[k].hands[working].clone().sub(x[a].hands[working]))
@@ -368,7 +386,7 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
     const bareOther = await steady('none', other)
     const fOther = await walk({ ...other, load: (t) => (t > 2.5 && t < 3.5 ? 'headLoad' : 'none') })
     const roll = (x: Drawn[], y: Drawn[], from: number, to: number) => {
-      const [a, b] = [from, to].map((t) => Math.round((t - 1.5) / DT))
+      const [a, b] = [from, to].map((t) => Math.round((t - 1.5) / FRAME))
       return mean(x.slice(a, b).map((d, k) => (tip(d.turn.chest).right - tip(y[a + k].turn.chest).right) / 2))
     }
     const share = ([[1.9, 2.4], [2.9, 3.5], [4.2, 5]] as const).map(([a, b]) => roll(f, fOther, a, b) / roll(bare, bareOther, a, b))
