@@ -12,6 +12,7 @@ import { applyFigurePose, type FigureLimbs } from '../../render/figurePose'
 import { REST_POSE, type FigurePose } from '../../render/gesture'
 import { parseVillager, type VillagerAsset } from '../../render/villagerAsset'
 import { FrameFirst } from './frameFirst'
+import { intendHeading } from './headingIntent'
 import type { FigureLook, FigureWork } from './placeFigureContext'
 import { SkinnedFigure } from './skinnedFigure'
 
@@ -57,6 +58,8 @@ interface Run {
   work?: (t: number) => Partial<FigureWork>
   /** Turn rate (rad/s). */
   turn?: (t: number) => number
+  /** The heading a turn on the spot is bound for, named to the figure as its caller does. */
+  bound?: (t: number) => number
   sex?: 'male' | 'female'
   age?: 'adult' | 'elder' | 'child'
   /** Seconds between the frames drawn (default FRAME). */
@@ -78,6 +81,7 @@ async function walk(run: Run): Promise<Drawn[]> {
     const step = () => {
       const now = run.load(t)
       root.rotation.y += (run.turn?.(t) ?? 0) * DT
+      if (run.bound) intendHeading(root, run.bound(t), false)
       const v = (run.speed?.(t) ?? PACE) * DT
       root.position.x += Math.sin(root.rotation.y) * v
       root.position.z += Math.cos(root.rotation.y) * v
@@ -237,7 +241,8 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
       for (const pace of [0.7, 1.0, 1.4]) {
         const where = `${JSON.stringify(who)} at ${pace}`
         const [bare, head] = await each(['none', 'headLoad'], { ...who, speed: () => pace })
-        for (const axis of ['x', 'y'] as const) expect(range(head.map((f) => f.crown[axis])), `${where}, ${axis}`).toBeLessThan(0.75 * range(bare.map((f) => f.crown[axis])))
+        // (up and down less is kept back: a pelvis held low walks in a crouch)
+        for (const [axis, kept] of [['x', 0.75], ['y', who.age === 'elder' ? 0.92 : 0.83]] as const) expect(range(head.map((f) => f.crown[axis])), `${where}, ${axis}`).toBeLessThan(kept * range(bare.map((f) => f.crown[axis])))
         // the pelvis and the chest themselves, not the head making up for them
         for (const axis of ['x', 'y'] as const) expect(range(head.map((f) => f.at.hips[axis])), `${where}, pelvis ${axis}`).toBeLessThan(0.85 * range(bare.map((f) => f.at.hips[axis])))
         expect(chestSwing(head), `${where}, chest`).toBeLessThan(0.7 * chestSwing(bare))
@@ -245,6 +250,31 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
           expect(f.load.distanceTo(f.crown), where).toBeLessThan(1e-6)
           expect(new THREE.Vector3(0, 1, 0).applyQuaternion(f.crownTurn).angleTo(new THREE.Vector3(0, 1, 0)), where).toBeLessThan(0.1)
         }
+      }
+    }
+  }, 60000)
+
+  it('a standing porter keeps the crown level through the idle and a turn on the spot', async () => {
+    const rate = 1.5
+    const [from, to] = [6, 6 + 1.6 / rate]
+    const crown = async (l: Load) => {
+      const f = await steady(l, { seconds: 15, speed: () => 0, turn: (t) => (t > from && t < to ? rate : 0), bound: (t) => (t > from - 0.5 ? 1.6 : 0) })
+      return Math.max(...f.map((x) => new THREE.Vector3(0, 1, 0).applyQuaternion(x.crownTurn).angleTo(new THREE.Vector3(0, 1, 0))))
+    }
+    const [bare, head] = [await crown('none'), await crown('headLoad')]
+    expect(head, `bare head ${bare.toFixed(3)}`).toBeLessThan(0.05)
+  }, 60000)
+
+  it('a porter does not walk in a crouch: the standing knee bends little more than unloaded', async () => {
+    for (const who of [{}, { sex: 'female' }, { age: 'elder' }] as Partial<Run>[]) {
+      for (const pace of [0.7, 1.0, 1.4]) {
+        const [bare, head] = await each(['none', 'headLoad'], { ...who, speed: () => pace })
+        /** The straighter knee's bend (rad), its median over the walk. */
+        const bend = (f: Drawn[]) => f.map((x) => Math.min(...['L', 'R'].map((s) => {
+          const k = x.at[`shin.${s}`]
+          return Math.PI - x.at[`thigh.${s}`].clone().sub(k).angleTo(x.at[`foot.${s}`].clone().sub(k))
+        }))).sort((a, b) => a - b)[f.length >> 1]
+        expect(bend(head) - bend(bare), `${JSON.stringify(who)} at ${pace}: ${bend(head).toFixed(3)} against ${bend(bare).toFixed(3)}`).toBeLessThan(0.2)
       }
     }
   }, 60000)

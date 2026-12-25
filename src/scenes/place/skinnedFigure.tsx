@@ -869,7 +869,7 @@ export function SkinnedFigure({
         // hand would snap to the narrower limits)
         gazeTight.current = headLoadKeep()
         b.hips.updateWorldMatrix(false, true)
-        gazeHead(gb, g.yaw, g.pitch, 1 - clips.dig)
+        gazeHead(gb, g.yaw, g.pitch, 1 - clips.dig, loadShare(clips, 'headLoad'))
       }
       // THE HANDS ON THE FINAL BODY: each contact and the steadying hand.
       let steadyShown = 0

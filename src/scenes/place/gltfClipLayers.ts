@@ -1620,11 +1620,12 @@ const _gd = new THREE.Vector3()
  * Hold the head on a gaze (yaw, pitch relative to the heading, body frame)
  * over neck 0.4 → head 0.6 (VILLAGER_POSE.gaze), by `weight`: after every
  * trunk layer, so the face stays on its target through the lean and the gait.
+ * `level`: the share of the head's roll taken out (a load on the crown).
  */
-export function gazeHead(bones: Record<string, THREE.Bone>, yaw: number, pitch: number, weight: number): void {
+export function gazeHead(bones: Record<string, THREE.Bone>, yaw: number, pitch: number, weight: number, level = 0): void {
   _cw.identity()
   for (const n of ['hips', 'spine', 'spine1', 'chest']) if (bones[n]) _cw.multiply(bones[n].quaternion)
-  aimHead(_cw, bones.neck.quaternion, bones.head.quaternion, gazeDirection(yaw, pitch, _gd), VILLAGER_POSE.gaze.neck, weight)
+  aimHead(_cw, bones.neck.quaternion, bones.head.quaternion, gazeDirection(yaw, pitch, _gd), VILLAGER_POSE.gaze.neck, weight, level)
 }
 
 const _sq = new THREE.Quaternion()

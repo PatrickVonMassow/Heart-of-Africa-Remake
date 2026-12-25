@@ -4870,14 +4870,15 @@ export const VILLAGER_POSE = {
    *  Every value a CALIBRATABLE estimate, read off the runtime strip.
    *  `stride`: the step's length as a share of the unloaded one (the cadence
    *  makes up the rest). `bob`, `sway`: the share kept of the pelvis' rise over
-   *  its lowest place, and of its way from side to side.
+   *  its lowest place, and of its way from side to side. A small `bob` keeps the
+   *  pelvis low and bends the standing knee: 0.4 read as a crouch.
    *  `trunkSwing`: the share kept of the chest's turning and tilting against
    *  the stand. `lean` (rad, + forward) and `roll` (rad, + to the right): the
    *  trunk against the load. `shoulderLeft`, `shoulderRight` (rad, + up): the
    *  clavicles under it. */
   carry: {
     handJar: { stride: 0.97, bob: 1, sway: 1, trunkSwing: 1, lean: 0, roll: 0.09, shoulderLeft: -0.1, shoulderRight: 0.04 },
-    headLoad: { stride: 0.9, bob: 0.4, sway: 0.6, trunkSwing: 0.4, lean: -0.08, roll: 0, shoulderLeft: 0, shoulderRight: 0 },
+    headLoad: { stride: 0.9, bob: 0.75, sway: 0.6, trunkSwing: 0.4, lean: -0.08, roll: 0, shoulderLeft: 0, shoulderRight: 0 },
     shovel: { stride: 1, bob: 1, sway: 1, trunkSwing: 1, lean: 0.05, roll: -0.06, shoulderLeft: -0.04, shoulderRight: 0.1 },
   },
   /** The arm a hand jar hangs from: `swing` the share of the walk's swing it
