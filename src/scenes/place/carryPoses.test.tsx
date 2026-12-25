@@ -309,9 +309,14 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
     expect(range(grips.map((g) => g.out))).toBeLessThan(0.03)
     const hold = f.map((x) => {
       const hand = x.hands[0].clone().sub(x.crown).applyQuaternion(x.crownTurn.clone().invert())
-      return Math.hypot(hand.x, hand.z)
+      return { out: Math.hypot(hand.x, hand.z), up: hand.y }
     })
-    for (const out of hold) expect(Math.abs(out - JAR.bottom)).toBeLessThan(0.03)
+    // the palm on the wall: at its radius, between its foot and its rim
+    for (const h of hold) {
+      expect(Math.abs(h.out - JAR.bottom)).toBeLessThan(0.03)
+      expect(h.up).toBeGreaterThan(0)
+      expect(h.up).toBeLessThan(JAR.height)
+    }
   })
 
   it('the shovel stays in the hand and on the shoulder through strides, turns and changes of pace', async () => {
