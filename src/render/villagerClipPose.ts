@@ -630,7 +630,10 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
   // cross-vendor review of point 1591)
   const advance = Math.min(Math.max(0, walked), Math.max(G.heelBrakeHitch * walkedLast, G.heelBrakeHitchFloor * most))
   const wasLagging = !!st?.lag
-  if (st) st.lag += walked - advance
+  if (st) {
+    st.lag += walked - advance
+    st.span += advance
+  }
   // phase past the brake's end, in [-0.5, 0.5)
   let x = wrapPhase(phase - (st?.lag ?? 0) - end)
   if (st === null) {
@@ -676,9 +679,9 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
   // gives the brake extra time, so use the current phase span.
   const length = wrapPhase(end - from)
   const duration = st.lag > 0 ? length : Math.max(length, st.minDuration)
-  // (counted on from the last call: wrapped alone, a long frame walking a
-  // long brake past half a cycle read as before its start, and the brake
-  // began again each cycle, its lag never let go)
+  // (counted on by the advance and only corrected by the phase: wrapped
+  // alone, a long frame walking a long brake past half a cycle read as before
+  // its start, and the brake began again each cycle, its lag never let go)
   st.span += wrapPhase(phase - st.lag - from - st.span)
   const w = Math.max(0, st.span)
   // the re-timed phase: a cubic from the clip's own pace at the brake's

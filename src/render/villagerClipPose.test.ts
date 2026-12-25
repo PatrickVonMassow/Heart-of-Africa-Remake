@@ -938,6 +938,66 @@ describe('the clip gait on the ground', () => {
 
   })
 
+  it('on long frames each heel brake ends, hands its foot to the hold and is let go again', () => {
+    const person = gltfPerson(asset, 'male', 'adult', 0)
+    const f = person.frame
+    const n = asset.bones.length
+    // straight on, turning one way and the other, and stopping and setting off
+    const ways: Record<string, { turn: (t: number) => number; stands: (t: number) => boolean }> = {
+      straight: { turn: () => 0, stands: () => false },
+      reversing: { turn: (t) => (Math.floor(t / 1.5) % 2 ? -1 : 1), stands: () => false },
+      'stop and go': { turn: () => 0, stands: (t) => t % 4 > 3 },
+    }
+    // steady rates, and long frames among short ones (hitches)
+    const rates: Record<string, (k: number) => number> = {
+      '60 fps': () => 1 / 60, '20 fps': () => 0.05, '10 fps': () => 0.1,
+      'a hitch every 7th frame': (k) => (k % 7 ? 1 / 60 : 0.1), 'a hitch every 3rd frame': (k) => (k % 3 ? 1 / 60 : 0.1),
+    }
+    for (const [way, { turn, stands }] of Object.entries(ways)) for (const speed of [1, 1.25, 1.6]) for (const [rate, frame] of Object.entries(rates)) {
+      const where = `${way}, ${speed} units/s, ${rate}`
+      const g = newClipGait()
+      const pose = newPose(n)
+      let [x, z, yaw, cycles, last] = [0, 0, 0, 0, 0]
+      // per foot: the cycle walked under its brake and in its hold without a
+      // break, the longest of each, and the heel holds begun
+      const feet = [0, 1].map(() => ({ brake: 0, longestBrake: 0, hold: 0, longestHold: 0, heels: 0, was: false }))
+      for (let t = 0, k = 0; t < 16; k++) {
+        const dt = frame(k)
+        t += dt
+        const v = stands(t) ? 0 : speed
+        yaw += turn(t) * dt * (v > 0 ? 1 : 0)
+        x += Math.sin(yaw) * v * dt
+        z += Math.cos(yaw) * v * dt
+        stepClipGait(g, asset, f, v * dt, v)
+        clipGaitPose(g, asset, f, v, { x, z, yaw, unit: 1 }, pose)
+        const paced = g.walkedLast
+        // drawn again within its frame: no step, and the pace is kept
+        clipGaitPose(g, asset, f, v, { x, z, yaw, unit: 1 }, pose)
+        expect(g.walkedLast, `${where}: the pace kept over a pose drawn again`).toBe(paced)
+        const walked = (((g.phase - last) % 1) + 1) % 1
+        last = g.phase
+        cycles += walked
+        feet.forEach((foot, i) => {
+          const held = g.held[i]
+          foot.brake = g.brake[i] ? foot.brake + walked : 0
+          foot.hold = held.heel || held.ball || held.tip ? foot.hold + walked : 0
+          foot.longestBrake = Math.max(foot.longestBrake, foot.brake)
+          foot.longestHold = Math.max(foot.longestHold, foot.hold)
+          if (held.heel && !foot.was) foot.heels++
+          foot.was = !!held.heel
+        })
+      }
+      for (const foot of feet) {
+        // (0.21 of a cycle at steady rates, 0.32 setting off again, 0.55 with
+        // every third frame a hitch, the thigh no more than 6 degrees farther
+        // back on the straight for it: measured 25.12.2026)
+        expect(foot.longestBrake, `${where}: the brake ends before its foot's next`).toBeLessThan(0.7)
+        expect(foot.heels, `${where}: the heel takes hold each cycle of ${cycles.toFixed(1)}`).toBeGreaterThanOrEqual(Math.floor(cycles) - 1)
+        expect(foot.longestHold, `${where}: the hold is let go`).toBeLessThan(1)
+      }
+    }
+  }, 60000)
+
   it('the heel strike brakes through a pace changing mid-swing: in and out of the walk-jog band, gently and by steps', () => {
     // review 25.11.2026: the brake's start was read against the pace drawn
     // now, so a start moved earlier between two frames was never begun and
