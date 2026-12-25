@@ -244,8 +244,8 @@ export function jarRimPoint(jar: { x: number; y: number; z: number }, person: { 
 
 /** Where the two hands hold the jar he pours (the jar's own frame, +X his left,
  *  +Z the pot): the steadying hand high on its side, the other under its foot. */
-const POUR_HOLD = new THREE.Vector3(0.15, 0.06, -0.03)
-const POUR_UNDER = new THREE.Vector3(-0.12, -0.13, -0.06)
+const POUR_HOLD = new THREE.Vector3(0.175, 0.06, -0.03)
+const POUR_UNDER = new THREE.Vector3(-0.13, -0.13, -0.08)
 
 /** Where the hands are on a jar he pours (world): the first where it steadied
  *  the jar on the crown, then on its side; the second always under its foot. */

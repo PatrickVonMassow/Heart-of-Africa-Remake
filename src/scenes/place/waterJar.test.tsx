@@ -37,7 +37,7 @@ const FPS = 60
 const PALETTE = ['#3a5a8a', '#8a4a2a', '#c2b090']
 const REST: JarRest = {
   position: new THREE.Vector3(0, JAR_HEIGHT / 2, 0),
-  quaternion: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16, 0, 0.1)),
+  quaternion: new THREE.Quaternion(),
 }
 /** World jar travel and turn in one 60 fps frame (m, rad), as jarLift.test.tsx. */
 const STEP_BAR = 0.05

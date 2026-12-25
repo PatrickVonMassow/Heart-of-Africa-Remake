@@ -3325,6 +3325,8 @@ function ErrandVillagers({
   const jarHandOver = useRef(newJarHandOver())
   /** The water falling from its lip into the storage pot (work-order 1695). */
   const pourWater = useRef<THREE.Mesh | null>(null)
+  /** The water running out along the jar's inside, from its level to the lip. */
+  const pourRun = useRef<THREE.Mesh | null>(null)
   /** The jar's insides: what is shown of it empty, and full. */
   const jarHollow = useRef<THREE.Object3D | null>(null)
   const jarWater = useRef<THREE.Object3D | null>(null)
@@ -4046,6 +4048,15 @@ function ErrandVillagers({
         water.scale.set(1, falling.bottom - falling.top, 1)
       }
     }
+    const run = pourRun.current
+    if (run) {
+      // from the sinking level up to the lip, for as long as he holds water
+      run.visible = falling !== null && falling.top === 0
+      const level = (jarWater.current?.scale.y ?? 1) * (JAR_HEIGHT / 2 - JAR_WATER_DROP)
+      run.scale.y = JAR_HEIGHT / 2 - level + 0.01
+      run.position.y = (JAR_HEIGHT / 2 + level) / 2
+      run.position.z = JAR_RIM_R - 0.012 - (JAR_HEIGHT / 2 - run.position.y) * JAR_TAPER
+    }
 
     // THE SURFACE ANSWERS THE DIP (work-order 1117, design.md §13.4): rings
     // spread from the jar's mouth on the water for exactly as long as a fill runs.
@@ -4411,17 +4422,15 @@ function ErrandVillagers({
           <group ref={jarWater} visible={false}>
             <JarWater />
           </group>
+          <mesh ref={pourRun} name="pour-run" visible={false} rotation={[JAR_TAPER, Math.PI, 0]}>
+            <planeGeometry args={[POUR_WATER_R * 2.4, 1]} />
+            <PourWaterMaterial />
+          </mesh>
           <object3D name="jar-mouth" position={[0, JAR_HEIGHT / 2, 0]} ref={jarMouth} />
         </group>
         <mesh name="pour-water" ref={pourWater} visible={false}>
-          <cylinderGeometry args={[POUR_WATER_R, POUR_WATER_R * 0.6, 1, 8]} />
-          <meshStandardMaterial
-            color={RIVER_WATER_TONES.sheen}
-            roughness={0.14}
-            metalness={WATER_METALNESS}
-            emissive={RIVER_WATER_TONES.deep}
-            emissiveIntensity={0.35}
-          />
+          <latheGeometry args={[POUR_PROFILE, 10]} />
+          <PourWaterMaterial />
         </mesh>
       </group>
       {Array.from({ length: balance.bankFillRing.count }, (_, k) => (
@@ -4474,19 +4483,24 @@ function ErrandVillagers({
 // mouth is seen at a shallow angle; a wider mouth is a wider ellipse, which is
 // what makes the reading survive the distance the player watches from.
 const JAR_RIM_R = 0.155
-/** The full jar's rest on the carrier's crown. A carried jar is not a plumb
- *  cylinder: a small lean turns the mouth off the vertical, which is what lets
- *  any of the water in it be seen from a standing eye rather than only its rim
- *  edge-on. */
+/** The full jar's rest on the carrier's crown: upright, its brim-full water
+ *  level with it (the meniscus proud of the rim is what shows the water from a
+ *  standing eye). It leaned 9 degrees ahead and 6 aside before, water and all. */
 const HEAD_JAR_REST: JarRest = {
   position: new THREE.Vector3(0, JAR_HEIGHT / 2, 0),
-  quaternion: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16, 0, 0.1)),
+  quaternion: new THREE.Quaternion(),
 }
 const JAR_WAIST_R = 0.16
 /** The falling water's radius at the lip, and how far it falls from there into
  *  the storage pot's neck (m). */
 const POUR_WATER_R = 0.032
 const POUR_DROP = 0.18
+/** The falling water's outline over a unit fall: rounded over the lip, then
+ *  drawn thinner as it falls. */
+const POUR_PROFILE = [[0.55, -0.5], [0.62, -0.1], [0.8, 0.25], [0.95, 0.42], [0.8, 0.52], [0.45, 0.57], [0, 0.58]]
+  .map(([r, y]) => new THREE.Vector2(r * POUR_WATER_R, y))
+/** How far the jar's wall narrows toward its foot (rad). */
+const JAR_TAPER = (0.155 - 0.13) / JAR_HEIGHT
 const _pourAt = new THREE.Vector3()
 const _pourLip = new THREE.Vector3()
 const _pourTurn = new THREE.Quaternion()
@@ -4530,6 +4544,20 @@ function JarBody() {
   )
 }
 
+/** The jar's water as it runs out and falls. */
+function PourWaterMaterial() {
+  return (
+    <meshStandardMaterial
+      color={RIVER_WATER_TONES.sheen}
+      roughness={0.14}
+      metalness={WATER_METALNESS}
+      emissive={RIVER_WATER_TONES.deep}
+      emissiveIntensity={0.35}
+      side={THREE.DoubleSide}
+    />
+  )
+}
+
 /** The dark inside of an empty jar. */
 function JarHollow() {
   return (
@@ -4544,7 +4572,7 @@ function JarHollow() {
  * The water in a full jar: a shallow DOME standing slightly proud of the rim,
  * not a flat disc in it. A head-carried jar's mouth sits at about 1.66 m and
  * the player's eye at about 1.6 m, so a disc inside the rim is nearly edge-on
- * from a standing eye (the small lean helps only a little) and reads as
+ * from a standing eye and reads as
  * nothing. A meniscus breaks the rim line and shows as a bright cap.
  */
 function JarWater() {
