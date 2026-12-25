@@ -88,15 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1697. Give the pick-up and carrying work its covering runs
-  Queue position: directly before point 1695.
-  Source: agent finding of 25.12.2026, render gate after point 1690 landed.
-  Finding: points 1689 and 1690 landed on section runs only. The full `polish-villagers` pass owed for both on WebGPU and WebGL 2 was not run; `polish-settlement` and `polish-villager-figures` ran by section too. The last sections were green, except that the WebGPU record of `polish-villagers` of 2026-12-23T22:01 is a crash. Nothing is known to be broken.
-  Final state: `polish-villagers`, `polish-settlement` and `polish-villager-figures` each have a covering run on both backends on `main` whose pictures are judged by looking; every red is fixed, charged or filed; the crash record is read and closed.
-  Verifiable: the three whole suites on WebGPU and WebGL 2 without an uncharged red; `node scripts/render-verify-guard.mjs --status` names both backends covered.
-  Bundle: Dorfleben.
-  Criticality: high - blocks the render verification of every later villager point.
-
 - [ ] 1698. The water errand stands still for four minutes when the RIVER report is held back
   Queue position: directly before point 1695.
   Source: agent finding of 25.12.2026, covering run of point 1697; second sighting after docs/backlog.md 2026-09-26.
