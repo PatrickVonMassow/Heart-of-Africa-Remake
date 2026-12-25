@@ -23,12 +23,10 @@ type Vec3 = [number, number, number]
 
 /** Height of the plank's top the jars stand on (m). */
 export const STAND_PLANK_TOP = 0.385
-/** Width of the plank along its front (m): three jars side by side. */
+/** Width of the plank along its front (m). */
 export const STAND_PLANK_WIDTH = 0.98
-/** The full jars' places (plank frame, m): along the front, either side of the
- *  empty one; the plank's back half lies out of the carrier's arm. */
-const FULL_JAR_PLACES = [[-0.32, 0.3], [0.32, 0.3]] as const
-/** The empty jar waiting at the plank's front edge. */
+/** THE jar's place on the plank (work-order 1695): the one jar of the stand,
+ *  empty, taken up here and set down here again. */
 export const SPARE_JAR_LOCAL: Vec3 = [0, STAND_PLANK_TOP + JAR_HEIGHT / 2, 0.3]
 
 /** The stand's yaw (three.js `rotation.y`): its front, local +Z, toward
@@ -46,18 +44,11 @@ export function standToWorld(stand: StandPoint, yaw: number, local: readonly num
   return { x: stand.x + local[0] * c + local[2] * s, y: local[1], z: stand.z - local[0] * s + local[2] * c }
 }
 
-/** Where full jar `i` of the row stands, in the stand's frame (its centre). */
-export function standJarLocal(i: number): Vec3 {
-  const [x, z] = FULL_JAR_PLACES[i % FULL_JAR_PLACES.length]
-  return [x, STAND_PLANK_TOP + JAR_HEIGHT / 2, z]
-}
-
-/** The water in the newest jar standing on the stand: the mouth of the last
- *  shown slot. `count` is the state's `standJars`; with none, the first slot. */
-export function newestJarWater(stand: StandPoint, front: StandPoint | null, count: number): { x: number; y: number; z: number } {
-  const slot = Math.max(0, Math.min(balance.waterStandCapacity, count) - 1)
-  const [x, y, z] = standJarLocal(slot)
-  return standToWorld(stand, standYaw(stand, front), [x, y + JAR_HEIGHT / 2, z])
+/** The middle of the storage pot's mouth (work-order 1695), in the world:
+ *  where the pour goes in and where the report points. The pot shows no level. */
+export function potWater(stand: StandPoint, front: StandPoint | null): { x: number; y: number; z: number } {
+  const { x, z, height } = balance.waterStandPot
+  return standToWorld(stand, standYaw(stand, front), [x, height, z])
 }
 
 /**
@@ -89,10 +80,29 @@ export const TAKE_GRAB = 0.55
 /** Where in the take he starts to straighten up again. */
 export const TAKE_RETURN = 0.58
 
-/** Where in the set-down the jar stands at the plank's front edge … */
+/** Where in the pour the jar is over the pot's mouth, still upright … */
+export const POUR_OVER = 0.3
+/** … where it is tipped as far as it goes, the water running … */
+export const POUR_TIPPED = 0.45
+/** … where the last water has left it: from here he holds an empty jar … */
+export const POUR_EMPTY = 0.78
+/** … and where he has begun to bring it upright (it stands upright at 1). */
+export const POUR_RIGHTING = 0.82
+
+/** How far the jar is tipped (0 upright, 1 the full `waterJarPourTilt`). */
+export function pourTip(progress: number): number {
+  return smoothstep((progress - POUR_OVER) / (POUR_TIPPED - POUR_OVER)) *
+    (1 - smoothstep((progress - POUR_RIGHTING) / (1 - POUR_RIGHTING)))
+}
+
+/** Whether the stream of water is falling from the lip into the pot. */
+export function pourStream(progress: number): boolean {
+  return progress >= POUR_TIPPED && progress < POUR_EMPTY
+}
+
+/** Where in the set-down the jar stands in its place on the plank … */
 export const PLACE_DOWN = 0.45
-/** … and where it stands in its place beside the empty one, released: only now
- *  does the hand come away, so the jar never slides on by itself. */
+/** … and where it is released: only now does the hand come away. */
 export const PLACE_RELEASE = 0.72
 
 function smoothstep(x: number): number {

@@ -103,13 +103,19 @@ interface BalanceConfig {
    *  LAND into water, filling the gap between the drawn river and the map's
    *  own river course (work-order 1250), in place metres. */
   backdropRiverFillReach: number
-  /** How many filled jars the village water stand holds before a new delivery
-   *  replaces the oldest (work-order 1087). */
-  waterStandCapacity: number
+  /** The storage pot in front of the water stand's table (work-order 1695):
+   *  its foot's place in the stand's frame (`x` along the plank, `z` toward
+   *  the carrier), its height, its widest and its mouth radius (m). */
+  waterStandPot: { x: number; z: number; height: number; radius: number; mouthRadius: number }
+  /** Seconds the carrier takes to bring the full jar from his head over the
+   *  storage pot, empty it and hold it upright again. */
+  waterJarPourSeconds: number
+  /** How far the jar tips past upright at the height of the pour (rad). */
+  waterJarPourTilt: number
   /** Arrival tolerance at the separate working spots beside the water stand. */
   waterStandArrivalRadius: number
   /** How far from the water stand's centre the carrier stands while he takes
-   *  the empty jar up and sets the full one down: at the table's edge. */
+   *  the empty jar up, pours it out and sets it down: at the table's edge. */
   waterStandReach: number
   /** Arrival tolerance at that table spot: tight, so he stands at the plank. */
   waterStandTableArrivalRadius: number
@@ -122,8 +128,8 @@ interface BalanceConfig {
    *  hip onto his head, the steadying hand rising with it (never a pop
    *  between the two carry poses). */
   waterJarLiftSeconds: number
-  /** Seconds the carrier takes to set the full jar down on the stand: from his
-   *  head to the plank's front edge, pushed back into the row, his arm back. */
+  /** Seconds the carrier takes to set the emptied jar down on the stand: from
+   *  over the pot to its place on the plank, then his arm back. */
   waterJarPlaceSeconds: number
   /** Seconds a jar just taken in the hand takes to swing from how it was
    *  grasped to how it hangs there. */
@@ -1990,10 +1996,13 @@ export const balance: BalanceConfig = {
   // begins 5-29 m past the drawn waterline along the visible bank; 40 m covers
   // that gap with room, and a map river further off is left alone.
   backdropRiverFillReach: 40,
-  // Calibratable: two standing jars, as many as the carrier's arm reaches beside
-  // the empty one (waterStand.ts). The third delivery replaces the oldest,
-  // which is what lets the stand need no consumer.
-  waterStandCapacity: 2,
+  // Estimated, calibratable: off to one side of the carrier's place, clear of
+  // his feet and of the plank's end, within the reach of a tipped jar.
+  waterStandPot: { x: 0.62, z: 0.6, height: 0.5, radius: 0.23, mouthRadius: 0.13 },
+  // Estimated, calibratable: ~1 s down from the head, ~1.5 s of water, then upright.
+  waterJarPourSeconds: 3.4,
+  // Estimated, calibratable: past level, so the last of the water runs out.
+  waterJarPourTilt: 1.95,
   // Calibratable: stop within 0.3 m of the assigned spot. The generic 1.1 m
   // tolerance let a waiting carrier occupy the sender's approach lane.
   waterStandArrivalRadius: 0.3,
@@ -2010,8 +2019,8 @@ export const balance: BalanceConfig = {
   // Calibratable: a lift from the hip to the head reads as one deliberate
   // movement at about a second; 0.35 s (the clips' arm hand-over) read as a pop.
   waterJarLiftSeconds: 1.1,
-  // Calibratable (natural-villager-motion step 17): ~1.1 s from the head to
-  // the plank, ~0.6 s of push, ~0.7 s to straighten up.
+  // Calibratable: ~1.1 s from the pot to the plank, then released and ~0.7 s to
+  // straighten up.
   waterJarPlaceSeconds: 2.4,
   // Calibratable: the straightening half of the take.
   waterJarSettleSeconds: 0.6,
