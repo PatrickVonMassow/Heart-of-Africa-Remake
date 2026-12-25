@@ -971,15 +971,18 @@ describe('the clip gait on the ground', () => {
         stepClipGait(g, asset, f, v * dt, v)
         clipGaitPose(g, asset, f, v, { x, z, yaw, unit: 1 }, pose)
         const paced = g.walkedLast
-        const before = g.brake.map((b) => b && { span: b.span, last: b.last })
+        const before = g.brake.map((b, i) => ({ brake: b && { span: b.span, last: b.last }, heel: !!g.held[i].heel }))
         // drawn again within its frame: the pace is kept, and no brake walks
         // on (one at its end may hand its foot over)
         clipGaitPose(g, asset, f, v, { x, z, yaw, unit: 1 }, pose)
         expect(g.walkedLast, `${where}: the pace kept over a pose drawn again`).toBe(paced)
         g.brake.forEach((b, i) => {
           const at = `${where}: a brake drawn again at ${t.toFixed(2)} s`
-          if (b) expect(Math.abs(b.span - (before[i]?.span ?? NaN)), at).toBeLessThan(1e-9)
-          else if (before[i]) expect(before[i]!.last === 1 || !!g.held[i].heel, at).toBe(true)
+          const was = before[i].brake
+          if (b) {
+            expect(Math.abs(b.span - (was?.span ?? NaN)), at).toBeLessThan(1e-9)
+            expect(Math.abs(b.last - (was?.last ?? NaN)), at).toBeLessThan(1e-9)
+          } else if (was) expect(was.last === 1 || (!before[i].heel && !!g.held[i].heel), at).toBe(true)
         })
         const walked = (((g.phase - last) % 1) + 1) % 1
         last = g.phase
