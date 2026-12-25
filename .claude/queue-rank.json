@@ -454,12 +454,6 @@
       "origin": "machine",
       "place": "last"
     },
-    "1690": {
-      "at": "2026-12-22T07:47:51.532Z",
-      "why": "split from 1383",
-      "origin": "machine",
-      "place": "ahead"
-    },
     "1691": {
       "at": "2026-12-22T07:47:52.139Z",
       "why": "split from 1383",
@@ -473,7 +467,7 @@
     "why": "The order standing in front of the release today is the arrangement that predates this rule; the four machine-filed points that had ranked themselves there were moved behind 174 first"
   },
   "settled": {
-    "at": "2026-12-23T21:45:57.813Z",
+    "at": "2026-12-25T10:56:39.580Z",
     "points": [
       184,
       200,
@@ -565,10 +559,11 @@
       1683,
       1686,
       1687,
-      1690,
       1691,
       1694,
-      1695
+      1695,
+      1696,
+      1697
     ]
   }
 }
