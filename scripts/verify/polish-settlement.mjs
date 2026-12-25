@@ -2171,7 +2171,7 @@ if (section('porter-head-load')) {
       const at = holder.getWorldPosition(new V())
       const cw = crown ? crown.getWorldPosition(new V()) : null
       out.push({
-        x: at.x, z: at.z, yaw: holder.rotation.y, lived: holder.userData.lived ?? null,
+        x: at.x, z: at.z, yaw: holder.rotation.y, lived: holder.userData.lived ?? null, id: holder.uuid,
         crateBottom: box.min.y, crown: cw ? cw.y : null,
         center: { x: (box.min.x + box.max.x) / 2, y: (box.min.y + box.max.y) / 2, z: (box.min.z + box.max.z) / 2 },
       })
@@ -2193,10 +2193,12 @@ if (section('porter-head-load')) {
     // life runs behind the wall, and the sampling goes on until it has run long enough.
     const track = first.map((p) => ({ last: p, stillSince: p.lived, lived: 0, still: 0, stillWall: 0, wallSince: 0, maxSpeed: 0, moved: 0, aligned: 0, steps: 0 }))
     let prev = first
-    for (let k = 1; k <= SAMPLES * 3 && (k <= SAMPLES || !track.every((t) => t.lived >= MIN_LIVED)); k++) {
+    let same = true
+    for (let k = 1; k <= SAMPLES * 8 && (k <= SAMPLES || !track.every((t) => t.lived >= MIN_LIVED)); k++) {
       await page.waitForTimeout(SAMPLE_MS)
       const now = await readPorters()
-      if (now.length !== prev.length) break
+      same = now.length === first.length && now.every((p, i) => p.id === first[i].id)
+      if (!same) break
       now.forEach((p, i) => {
         const t = track[i]
         const d = Math.hypot(p.x - prev[i].x, p.z - prev[i].z)
@@ -2220,6 +2222,7 @@ if (section('porter-head-load')) {
       })
       prev = now
     }
+    check(`${placeId} porters: the same porters walk through the whole window`, same)
     const fast = track.filter((t) => t.maxSpeed > MAX_SPEED)
     check(`${placeId} porters: a steady head-load pace (≤ ${MAX_SPEED} m/s)`, fast.length === 0,
       track.map((t) => `${t.maxSpeed.toFixed(2)} m/s`).join(', '))
