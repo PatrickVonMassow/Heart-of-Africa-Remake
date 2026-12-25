@@ -52350,3 +52350,12 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
   Verifiable: step 17's *Verified* list; before/after strip of the pick-up; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
   Bundle: Dorfleben.
   Criticality: high - the bank errands, both backends.
+
+- [x] 1690. Natural villager motion g: carry
+  Queue position: directly after point 1689.
+  Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
+  Spec: docs/natural-villager-motion-concept.md step 18.
+  Final state: a hand jar, a head load and a shovel each have their own carrying pose with the free arm still swinging, as step 18 specifies.
+  Verifiable: step 18's *Verified* list; before/after strip of the carry; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
+  Bundle: Dorfleben.
+  Criticality: high - split from a high point; every carrying villager, both backends.

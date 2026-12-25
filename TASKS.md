@@ -88,15 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1690. Natural villager motion g: carry
-  Queue position: directly after point 1689.
-  Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
-  Spec: docs/natural-villager-motion-concept.md step 18.
-  Final state: a hand jar, a head load and a shovel each have their own carrying pose with the free arm still swinging, as step 18 specifies.
-  Verifiable: step 18's *Verified* list; before/after strip of the carry; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
-  Bundle: Dorfleben.
-  Criticality: high - split from a high point; every carrying villager, both backends.
-
 - [ ] 1695. The village water errand is one identical round with one jar and a storage pot
   Queue position: directly after point 1690.
   Source: user decision of 23.12.2026 20:08 (Europe/Berlin) on the card "Wasserstand: zwei Krüge oder den dritten Krug behalten?"; closes that card and the finding "Oldest stand jar vanishes in view when the carrier fills at the river".
