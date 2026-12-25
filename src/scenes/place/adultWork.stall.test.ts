@@ -4,7 +4,7 @@ import { balance } from '../../config/balance'
 import { instructionDelay } from '../../communication/speaking'
 import { resetDevAsserts } from '../../systems/devAssert'
 import {
-  clearTask, createAdultWork, goalOf, stepAdultWork,
+  clearTask, createAdultWork, goalOf, stepAdultWork, workArrivalRadius,
   type AdultWorkView, type AdultWorkConfig,
 } from './adultWork'
 
@@ -206,7 +206,11 @@ describe('adult errand progress release', () => {
     f.view.childrenHear = () => true
     for (let elapsed = 0; elapsed < balance.waterJarPlaceSeconds + 0.5; elapsed += 0.25) f.walk()
     expect(report()).toMatchObject({ phase: 'walk', carry: 'none', withheld: true, owes: true })
-    f.view.villagers[f.carrier].x += 0.193
+    const table = goalOf(report()!)
+    f.view.villagers[f.carrier].x = table.x + 0.193
+    f.view.villagers[f.carrier].z = table.z
+    expect(report()!.arrived).toBe(true)
+    expect(0.193).toBeGreaterThan(workArrivalRadius(report()!))
     f.view.childrenHear = () => false
     let waited = 0
     while (report()?.owes && waited < 30) { f.walk(); waited += 0.25 }

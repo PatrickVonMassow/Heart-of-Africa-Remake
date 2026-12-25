@@ -849,8 +849,8 @@ export function stepAdultWork(
         // back up the bank before turning for the stand, instead of walking on
         // through the shallows along it.
         t.via = geo.waterExit ? { ...geo.waterExit } : null
-        // Only `say.at` is read for the report; its aim is the water just set
-        // down, read when the word falls (readyWord).
+        // The report waits on arrival, not on this place (work-order 1698); its
+        // aim is the water just set down, read when the word falls (readyWord).
         t.say = { at: { ...back }, aim: { ...back } }
         t.owes = true
         const sender = t.orderedBy === null ? null : view.villagers[t.orderedBy]
