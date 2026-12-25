@@ -785,8 +785,22 @@ if (section('steadying-palm')) {
       const len = (x, z) => Math.hypot(x, z) || 1
       const sx = { x: m[0] / len(m[0], m[2]), z: m[2] / len(m[0], m[2]) }
       const fz = { x: m[8] / len(m[8], m[10]), z: m[10] / len(m[8], m[10]) }
-      return { hand: { x: h.x, y: h.y, z: h.z }, side: sx, fwd: fz }
+      // The load's own up axis against the world's, as lean forward and to the left.
+      const lean = (o) => {
+        const e = o.matrixWorld.elements
+        const n = Math.hypot(e[4], e[5], e[6])
+        const up = { x: e[4] / n, y: e[5] / n, z: e[6] / n }
+        return { off: Math.acos(Math.min(1, up.y)), fwd: up.x * fz.x + up.z * fz.z, left: up.x * sx.x + up.z * sx.z }
+      }
+      let jar = null
+      inh.traverse((o) => { if (o.name === 'carried-jar-full') jar = o })
+      return { hand: { x: h.x, y: h.y, z: h.z }, side: sx, fwd: fz, jar: lean(jar), crown: lean(jar.parent), head: lean(inh.getObjectByName('bone-head')), chest: lean(inh.getObjectByName('bone-chest')) }
     }, [who, bone])
+    // Step 18: the crown under a load is level. calibratable: the unit test's bound
+    const MAX_LEAN = 0.1
+    const said = (l) => `${l.off.toFixed(3)} (forward ${l.fwd.toFixed(3)}, left ${l.left.toFixed(3)})`
+    check(`steadying palm: the jar stands level on the head (≤ ${MAX_LEAN} rad)`, pose.jar.off <= MAX_LEAN,
+      `jar ${said(pose.jar)}, its holder ${said(pose.crown)}, head ${said(pose.head)}, chest ${said(pose.chest)}`)
     const sign = arm === 'left' ? 1 : -1
     // calibratable: the hand's own pixels a frame needs to show it at all
     const HAND_PIXELS = 250
