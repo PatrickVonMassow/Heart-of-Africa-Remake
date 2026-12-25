@@ -796,11 +796,16 @@ if (section('steadying-palm')) {
       inh.traverse((o) => { if (o.name === 'carried-jar-full') jar = o })
       return { hand: { x: h.x, y: h.y, z: h.z }, side: sx, fwd: fz, jar: lean(jar), crown: lean(jar.parent), head: lean(inh.getObjectByName('bone-head')), chest: lean(inh.getObjectByName('bone-chest')) }
     }, [who, bone])
-    // Step 18: the crown under a load is level. calibratable: the unit test's bound
+    // Step 18: the crown under a load is level. calibratable: the unit test's bound.
+    // The jar itself leans on it by design (HEAD_JAR_REST, 0.19 rad: the lean shows
+    // its water), so its own lean is bounded by that rest, not by plumb.
     const MAX_LEAN = 0.1
+    const JAR_REST_LEAN = 0.19
     const said = (l) => `${l.off.toFixed(3)} (forward ${l.fwd.toFixed(3)}, left ${l.left.toFixed(3)})`
-    check(`steadying palm: the jar stands level on the head (≤ ${MAX_LEAN} rad)`, pose.jar.off <= MAX_LEAN,
-      `jar ${said(pose.jar)}, its holder ${said(pose.crown)}, head ${said(pose.head)}, chest ${said(pose.chest)}`)
+    const leans = `jar ${said(pose.jar)}, its holder ${said(pose.crown)}, head ${said(pose.head)}, chest ${said(pose.chest)}`
+    check(`steadying palm: the crown under the jar is level (≤ ${MAX_LEAN} rad)`, pose.crown.off <= MAX_LEAN, leans)
+    check(`steadying palm: the jar leans no further than its rest on the crown (≤ ${(JAR_REST_LEAN + MAX_LEAN).toFixed(2)} rad)`,
+      pose.jar.off <= JAR_REST_LEAN + MAX_LEAN, leans)
     const sign = arm === 'left' ? 1 : -1
     // calibratable: the hand's own pixels a frame needs to show it at all
     const HAND_PIXELS = 250
