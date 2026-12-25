@@ -31,7 +31,7 @@ import { restBounds } from '../../render/villagerBody'
 import { createGltfSkeleton, type GltfPerson } from '../../render/villagerFigureBody'
 import { gaitWeights } from '../../render/villagerRig'
 import { figureMaterial } from '../../render/figureDress'
-import { contactCrouch, contactLean, contactWantsLean, gazeAngles, gazeDirection, gestureArmEuler, hangToward, holdsPosedReach, LEAN_BONES, FOREARM_ROLL_SHARE, leastLean, refineLean, liftReachable, newGaze, nextRelease, palmNormal, palmRollAngle, palmRollCenter, pointReach, searchDeepBend, solveTwoBone, stepGaze, unsquashHead } from '../../render/figureRig'
+import { contactCrouch, contactLean, contactWantsLean, gazeAngles, gazeDirection, gestureArmEuler, hangToward, holdsPosedReach, LEAN_BONES, FOREARM_ROLL_SHARE, leastLean, refineLean, liftReachable, newGaze, nextRelease, palmNormal, palmRollAngle, showHand, palmRollCenter, pointReach, searchDeepBend, solveTwoBone, stepGaze, unsquashHead } from '../../render/figureRig'
 import {
   approach,
   armAtRest,
@@ -961,6 +961,8 @@ export function SkinnedFigure({
             _pole.set(s === 'L' ? 1 : -1, -VILLAGER_POSE.tapElbowDown, 0)
           } else _pole.set(s === 'L' ? ELBOW_DEFAULT[0] : -ELBOW_DEFAULT[0], ELBOW_DEFAULT[1], ELBOW_DEFAULT[2]).applyQuaternion(chestQ())
           done = solveTo(_t.clone(), _pole)
+          const held = i === 0 ? extras?.hands?.left : extras?.hands?.right
+          if (done && held) showHand(fore.quaternion, hand.quaternion, qIn(fore, _q), palmNormal(rig.gltf ? 'gltf' : 'code', i === 0 ? 1 : -1, _palm), held)
         } else if (point && i === pointArm) {
           const a = loc(fore, _e).distanceTo(loc(up, _s))
           const reach = reachOf(s)
@@ -1039,7 +1041,7 @@ export function SkinnedFigure({
         applyHandShapes(rig.meshes[0], handShapes(clips, [
           pointSide === 0 ? drawn.arms[0].pointWeight : Math.max(drawn.arms[0].pointWeight, ph?.left ?? 0),
           pointSide === 1 ? drawn.arms[1].pointWeight : Math.max(drawn.arms[1].pointWeight, ph?.right ?? 0),
-        ]))
+        ], [extras?.hands?.left?.weight ?? 0, extras?.hands?.right?.weight ?? 0]))
       }
       // The head's squat correction depends on the chain just posed, and
       // composes with the head's own turn: last, so an owning caller's

@@ -4851,12 +4851,15 @@ export const VILLAGER_POSE = {
   point: { gazeLead: 0.15, protraction: 0.1, elbowBend: 0.08 },
   /** The beckon on the skinned body: how far out the hand stands along the
    *  arm's line, as a share of the drawn arm, with the arm held out and with it
-   *  drawn in at the top of a scoop, and where the elbow points (chest frame,
-   *  the left arm's; the right mirrors x). Calibratable. */
-  beckon: { reachOut: 0.92, reachIn: 0.55, elbow: [0.45, -1, 0.1] },
+   *  drawn in at the top of a scoop; the arm's pitch (rad, -pi/2 level, below
+   *  it raised); the hand's pitch at both ends (rad, `HandPose`: the palm-down
+   *  scoop); and where the elbow points (chest frame, the left arm's; the
+   *  right mirrors x). Calibratable. */
+  beckon: { reachOut: 0.92, reachIn: 0.6, arm: -1.9, handOut: 0.45, handIn: -1.1, elbow: [0.45, -1, 0.1] },
   /** The refusal on the skinned body: both hands held up this share of the
-   *  drawn arm out, elbows down. Calibratable. */
-  refuse: { reach: 0.75, elbow: [0.5, -1, 0] },
+   *  drawn arm out at the arms' pitch, the palms forward by the hands' pitch,
+   *  the elbows down (all as for the beckon). Calibratable. */
+  refuse: { reach: 0.72, arm: -2.1, hand: 1.35, elbow: [0.5, -1, 0] },
   /** Downward component of the bank tap's elbow pole per unit outward. */
   tapElbowDown: 0.25,
   /** How far out from the flank (m, figure frame) the steadying hand swings

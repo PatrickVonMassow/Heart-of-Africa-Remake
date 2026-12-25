@@ -9,6 +9,7 @@ import * as THREE from 'three/webgpu'
 import { advance, createRoot, extend } from '@react-three/fiber'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { restGesture, startGesture, type GestureKind, type GestureState } from '../../render/gesture'
+import { palmNormal } from '../../render/figureRig'
 import { parseVillager, type VillagerAsset } from '../../render/villagerAsset'
 import type { FigureLook } from './placeFigureContext'
 import { SkinnedFigure } from './skinnedFigure'
@@ -32,6 +33,8 @@ interface Frame {
   faceYaw: number
   /** Joint places in the figure's frame (m). */
   at: Record<string, THREE.Vector3>
+  /** The left and right hands' fingers and palm, as directions in that frame. */
+  hands: Array<{ fingers: THREE.Vector3; palm: THREE.Vector3 }>
 }
 
 /** Every frame of one second of the drawn figure, once the gesture is open. */
@@ -68,7 +71,11 @@ async function drawn(kind: GestureKind | null, age: 'elder' | 'adult' = 'elder')
     for (const n of ['hips', 'neck', 'head', 'upperArm.L', 'hand.L', 'upperArm.R', 'hand.R']) at[n] = group.worldToLocal(bone(n).getWorldPosition(new THREE.Vector3()))
     const line = at.neck.clone().sub(at.hips)
     const face = new THREE.Vector3(0, 0, 1).applyQuaternion(bone('head').getWorldQuaternion(new THREE.Quaternion()))
-    frames.push({ trunk: Math.atan2(line.z, line.y), facePitch: Math.asin(face.y), faceYaw: Math.atan2(face.x, face.z), at })
+    const hands = (['L', 'R'] as const).map((s) => {
+      const q = bone(`hand.${s}`).getWorldQuaternion(new THREE.Quaternion())
+      return { fingers: new THREE.Vector3(0, -1, 0).applyQuaternion(q), palm: palmNormal('gltf', s === 'L' ? 1 : -1).applyQuaternion(q) }
+    })
+    frames.push({ trunk: Math.atan2(line.z, line.y), facePitch: Math.asin(face.y), faceYaw: Math.atan2(face.x, face.z), at, hands })
   }
   await act(async () => root.unmount())
   return frames
@@ -94,11 +101,20 @@ describe('a stooped elder calls and refuses upright', () => {
     const out = frames.map((f) => f.at['hand.L'].z - f.at['upperArm.L'].z)
     expect(Math.max(...out) - Math.min(...out)).toBeGreaterThan(0.08)
     for (const f of frames) expect(f.at['hand.L'].y).toBeGreaterThan(f.at['upperArm.L'].y - 0.15)
+    // the open hand scoops from fingers raised to fingers down, without a flip
+    const lift = frames.map((f) => f.hands[0].fingers.y)
+    expect(Math.max(...lift)).toBeGreaterThan(0.3)
+    expect(Math.min(...lift)).toBeLessThan(-0.7)
+    for (let i = 1; i < frames.length; i++) expect(frames[i].hands[0].palm.angleTo(frames[i - 1].hands[0].palm)).toBeLessThan(0.3)
   }, 60_000)
 
-  it('the refusing hands both stand at the shoulders or above', async () => {
+  it('the refusing hands both stand above the shoulders, palms to the person refused', async () => {
     for (const f of await drawn('refuse')) {
       for (const s of ['L', 'R']) expect(f.at[`hand.${s}`].y).toBeGreaterThan(f.at[`upperArm.${s}`].y)
+      for (const h of f.hands) {
+        expect(h.palm.z).toBeGreaterThan(0.8)
+        expect(h.fingers.y).toBeGreaterThan(0.8)
+      }
     }
   }, 60_000)
 })

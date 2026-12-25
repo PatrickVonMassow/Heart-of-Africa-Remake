@@ -174,6 +174,9 @@ export interface FigurePose {
    *  the face needs its elbow down in front, or the solve raises it beside
    *  the head (point 1450). */
   elbow?: { left?: [number, number, number]; right?: [number, number, number] }
+  /** How a reached hand is held (glTF body; a side left out: in line with its
+   *  forearm, softly curled). */
+  hands?: { left?: HandPose; right?: HandPose }
   /** An arm that stands at its pose from the gesture's first frame on (a
    *  GESTURE_NO_FADE_IN kind, the touch): the glTF body takes it from its
    *  clips in that frame instead of over VILLAGER_GLTF.transitionSeconds,
@@ -183,6 +186,15 @@ export interface FigurePose {
    *  primitive figure keeps (the low preset untouched, natural-villager-motion
    *  constraint 7): applyFigurePose writes it onto a skinned figure's pivots. */
   body?: FigurePose
+}
+
+/** An open hand shown to somebody, by `weight` (0 … 1): `pitch` (rad) raises the
+ *  fingers off the level, the palm facing down at 0, forward at pi/2 and back
+ *  at the figure at -pi/2; `yaw` (rad) is the bearing it is shown on. */
+export interface HandPose {
+  pitch: number
+  yaw: number
+  weight: number
 }
 
 /** A world point (m) a reaching hand is put on, by `weight` (0 … 1). */
@@ -201,7 +213,7 @@ export interface ShoulderPose {
  *  frame (glTF body; the right arm's mirrors x): out, down and back. */
 export const ELBOW_DEFAULT: readonly [number, number, number] = [0.5, -0.4, -1]
 
-/** Carry the pose's optional parts (hand shape, shoulders, stance, gaze, reach, elbow
+/** Carry the pose's optional parts (hand shape, shoulders, stance, gaze, reach, elbow, hands
  *  and body) from `from` onto
  *  `into`, for a caller that copies the arms, lean and turn field by field. */
 export function copyPoseExtras(into: FigurePose, from: FigurePose): void {
@@ -212,6 +224,7 @@ export function copyPoseExtras(into: FigurePose, from: FigurePose): void {
   into.gaze = from.gaze
   into.reach = from.reach
   into.elbow = from.elbow
+  into.hands = from.hands
   into.arrive = from.arrive
   into.body = from.body
 }
@@ -490,19 +503,30 @@ function pointingBody(s: GestureState, side: ArmSide, lean: number, sweep: numbe
  * touch nothing, so each names a reach within the drawn arm: without one the
  * hand counted as a contact short of its target, the trunk bent up to 0.85 rad
  * further to bring it there and the face followed the hand to the ground. The
- * gaze stays on the person addressed, whatever the trunk does.
+ * gaze stays on the person addressed, whatever the trunk does. The beckon's
+ * open hand scoops palm down, the refusal's palms face that person.
+ * `arm` and `other` are the primitive's unblended arms, `scoop` how far the
+ * beckon has drawn in (0 … 1), `e` the gesture's envelope.
  */
-function callingBody(s: GestureState, posed: FigurePose, side: ArmSide, reach: number): FigurePose {
+function callingBody(s: GestureState, posed: FigurePose, side: ArmSide, arm: ArmPose, other: ArmPose, scoop: number, e: number): FigurePose {
+  const { beckon, refuse } = VILLAGER_POSE
   const both = s.kind === 'refuse'
-  const [x, y, z] = both ? VILLAGER_POSE.refuse.elbow : VILLAGER_POSE.beckon.elbow
+  const reach = toward(1, both ? refuse.reach : toward(beckon.reachOut, beckon.reachIn, scoop), e)
+  const hand: HandPose = { pitch: both ? refuse.hand : toward(beckon.handOut, beckon.handIn, scoop), yaw: s.bearing, weight: e }
+  const [x, y, z] = both ? refuse.elbow : beckon.elbow
+  const raised = (which: ArmSide): ArmPose => {
+    if (!both && which !== side) return posed[which]
+    return blendArm(REST_POSE[which], { ...(which === side ? arm : other), pitch: both ? refuse.arm : beckon.arm }, e)
+  }
   return {
-    left: posed.left,
-    right: posed.right,
+    left: raised('left'),
+    right: raised('right'),
     lean: posed.lean,
     turn: posed.turn,
     gaze: { yaw: s.bearing, pitch: s.elevation, turn: 0 },
     reach: both ? { left: reach, right: reach } : { [side]: reach },
     elbow: { left: [x, y, z], right: [-x, y, z] },
+    hands: both ? { left: hand, right: hand } : { [side]: hand },
   }
 }
 
@@ -542,20 +566,18 @@ export function gesturePose(s: GestureState): FigurePose {
   let lean = 0
   let turn = 0
   let sweep = 1
-  // the drawn arm's share the glTF body's hands stand out by (beckon, refuse)
-  let reach = 1
+  let scoop = 0
 
   switch (s.kind) {
     case 'beckon': {
       // Two scoops: the forearm-less arm swings up and forward, then folds back
       // toward the shoulder. The scoop rides `u`, so both beats always fit.
-      const scoop = 0.5 - 0.5 * Math.cos(u * 4 * Math.PI)
+      scoop = 0.5 - 0.5 * Math.cos(u * 4 * Math.PI)
       arm = {
         pitch: -(1.35 + scoop * 0.5),
         yaw: s.bearing * 0.55,
         roll: restArm.roll * 0.4,
       }
-      reach = toward(VILLAGER_POSE.beckon.reachOut, VILLAGER_POSE.beckon.reachIn, scoop)
       lean = 0.09
       break
     }
@@ -571,7 +593,6 @@ export function gesturePose(s: GestureState): FigurePose {
       arm = { pitch: -1.85, yaw: 0, roll: (side === 'left' ? 1 : -1) * 0.7 }
       other = { pitch: -1.85, yaw: 0, roll: (otherSide === 'left' ? 1 : -1) * 0.7 }
       turn = Math.sin(u * 6 * Math.PI + s.phase) * 0.42
-      reach = VILLAGER_POSE.refuse.reach
       lean = -0.05
       break
     }
@@ -613,7 +634,7 @@ export function gesturePose(s: GestureState): FigurePose {
     turn: turn * e,
   }
   if (isPoint(s.kind)) posed.body = pointingBody(s, s.pointSide ?? side, lean, sweep)
-  if (s.kind === 'beckon' || s.kind === 'refuse') posed.body = callingBody(s, posed, side, toward(1, reach, e))
+  if (s.kind === 'beckon' || s.kind === 'refuse') posed.body = callingBody(s, posed, side, arm, other, scoop, e)
   // A kind that begins at its pose names its arm, so the glTF body does not
   // ease it out of the clips' swing after the word has fallen.
   if (GESTURE_NO_FADE_IN.includes(s.kind)) posed.arrive = side === 'left' ? { left: true } : { right: true }

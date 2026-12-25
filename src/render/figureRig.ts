@@ -325,6 +325,38 @@ export function palmRollAngle(parentWorld: THREE.Quaternion, palm: THREE.Vector3
   return center + a - turn * Math.ceil((a - Math.PI) / turn)
 }
 
+const _hd = new THREE.Vector3()
+const _hp = new THREE.Vector3()
+const _hx = new THREE.Vector3()
+const _hm = new THREE.Matrix4()
+const _hn = new THREE.Matrix4()
+
+/**
+ * Hold a hand open to somebody (`HandPose`): the fingers `pitch` off the level
+ * on the bearing `yaw`, the palm down at 0 and forward at pi/2. The turn about
+ * the forearm's axis is split between forearm and wrist (FOREARM_ROLL_SHARE),
+ * so the wrist stays where the arm solve put it. `foreWorld` is the forearm's
+ * orientation in the frame the pose is given in.
+ */
+export function showHand(fore: THREE.Quaternion, hand: THREE.Quaternion, foreWorld: THREE.Quaternion, palm: THREE.Vector3, pose: { pitch: number; yaw: number; weight: number }): void {
+  const basis = (m: THREE.Matrix4, fingers: THREE.Vector3, face: THREE.Vector3) => {
+    face.addScaledVector(fingers, -face.dot(fingers)).normalize()
+    return m.makeBasis(_hx.crossVectors(fingers, face), fingers, face)
+  }
+  // the bone's own fingers (it hangs along -y) and palm, onto the ones wanted
+  basis(_hn, _hd.set(0, -1, 0), _hp.copy(palm)).transpose()
+  const c = Math.cos(pose.pitch)
+  const s = Math.sin(pose.pitch)
+  const [sy, cy] = [Math.sin(pose.yaw), Math.cos(pose.yaw)]
+  basis(_hm, _hd.set(c * sy, s, c * cy), _hp.set(s * sy, -c, s * cy)).multiply(_hn)
+  const want = new THREE.Quaternion().setFromRotationMatrix(_hm).premultiply(foreWorld.clone().invert())
+  if (want.w < 0) want.set(-want.x, -want.y, -want.z, -want.w)
+  want.slerpQuaternions(new THREE.Quaternion(), want.clone(), pose.weight)
+  const roll = 2 * Math.atan2(want.y, want.w) * FOREARM_ROLL_SHARE
+  fore.multiply(_palmQ.setFromAxisAngle(UP, roll))
+  hand.copy(want).premultiply(_palmQ.invert())
+}
+
 /** `palmRollAngle` as the hand's local quaternion. */
 export function palmRoll(parentWorld: THREE.Quaternion, palm: THREE.Vector3, toward: THREE.Vector3, out = new THREE.Quaternion()): THREE.Quaternion {
   return out.setFromAxisAngle(UP, palmRollAngle(parentWorld, palm, toward))
