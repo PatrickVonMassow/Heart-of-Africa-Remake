@@ -426,7 +426,7 @@ if (section('water-stand-table')) {
         rec.samples.push({
           t: now, x: v.x, z: v.z, yaw: v.yaw, phase: v.work?.phase ?? null, situation: rec.endAt ? 'ended' : v.work?.situation ?? null,
           arrived: v.work?.arrived ?? null, taking: v.work?.taking ?? null, carry: v.carry, pouring: v.work?.pouring ?? null, falling: e.pourFalling,
-          jars: drawn.length, jar: drawn[0] ? wp(drawn[0]) : null,
+          jars: drawn.length, jar: drawn[0] ? { ...wp(drawn[0]), up: axes(drawn[0])[0] } : null,
           spare: spare ? { ...wp(spare), axes: axes(spare) } : null,
           hand: hand ? { ...wp(hand), axes: axes(hand) } : null,
           gesture: v.gesture, arms: v.gesture?.kind || v.work?.taking != null ? { left: arm('left'), right: arm('right') } : null,
@@ -472,6 +472,12 @@ if (section('water-stand-table')) {
       const speed = by / Math.max(1e-3, (s.t - q.t) / 1000)
       return speed > m.speed ? { speed, k, by, phase: s.phase } : m
     }, { speed: 0, k: -1, by: 0, phase: '-' })
+    // how the full jar stands on his head while he walks: its lean forward (+) and
+    // to his left (+), in degrees
+    const headed = S.filter((s) => s.phase === 'walk' && s.carry === 'fullJar' && !s.arrived && s.jar)
+    const leans = headed.map((s) => [s.jar.up[0] * Math.sin(s.yaw) + s.jar.up[2] * Math.cos(s.yaw), s.jar.up[0] * Math.cos(s.yaw) - s.jar.up[2] * Math.sin(s.yaw)].map((c) => Math.asin(c) * 180 / Math.PI))
+    const range = (k) => { const v = leans.map((l) => l[k]).sort((a, b) => a - b); return v.length ? `${v[0].toFixed(1)} / ${v[v.length >> 1].toFixed(1)} / ${v[v.length - 1].toFixed(1)}` : '-' }
+    console.log(`note water stand table: the full jar on his head leans forward ${range(0)} deg, left ${range(1)} deg (min / median / max over ${leans.length} walking frames)`)
     const taken = S.find((s) => s.spare)?.spare
     const last = S[S.length - 1]?.jar
     const back = taken && last ? Math.hypot(taken.x - last.x, taken.y - last.y, taken.z - last.z) : Infinity
