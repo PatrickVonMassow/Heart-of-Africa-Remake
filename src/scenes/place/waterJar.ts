@@ -206,11 +206,19 @@ export function placePouredJar(jar: THREE.Object3D, from: Pick<JarHandOver, 'pos
 }
 
 /** The emptied jar on its way from before the pot (where the pour left it) onto
- *  its place on the plank, in the stand's frame, standing there from PLACE_DOWN on. */
+ *  its place on the plank, in the stand's frame, standing there from PLACE_DOWN
+ *  on. It swings round him at arm's length as he turns, never in past his chest. */
 export function placeSetDownJar(jar: THREE.Object3D, to: THREE.Vector3, progress: number): void {
   pouredJar(0, _to, _toTurn, _lip)
   const down = smooth(progress / PLACE_DOWN)
-  bowed(jar, _to, to, down)
+  const reach = balance.waterStandReach
+  const from = Math.atan2(_to.x, reach - _to.z)
+  const turn = from + (Math.atan2(to.x, reach - to.z) - from) * down
+  const out = Math.hypot(_to.x, reach - _to.z)
+  const away = out + (Math.hypot(to.x, reach - to.z) - out) * down
+  // level at first, then down onto the plank
+  const y = _to.y + (to.y - _to.y) * down * down
+  jar.position.set(Math.sin(turn) * away, y, reach - Math.cos(turn) * away)
   jar.quaternion.slerpQuaternions(_toTurn, _upright, down)
 }
 /** How far out toward its goal the path swings before it falls. */

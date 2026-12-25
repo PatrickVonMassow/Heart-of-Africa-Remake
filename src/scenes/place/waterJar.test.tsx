@@ -379,9 +379,9 @@ describe('the glTF body picks up by its joints', () => {
     const from = r.act.indexOf('take')
     for (let f = from; f < r.segments.length; f++) {
       r.segments[f].forEach((len, k) => expect(Math.abs(len - r.segments[from][k]), `segment ${k}, ${r.act[f]} ${r.p[f].toFixed(2)}`).toBeLessThan(1e-4))
-      // (turning to the pot and back, the feet go round with him)
-      const round = Math.abs(r.yaw[f] - r.yaw[f - 1]) * 0.25
-      r.ankles[f].forEach((a, k) => expect(a.distanceTo(r.ankles[f - 1][k]), `foot ${k}, ${r.act[f]} ${r.p[f].toFixed(2)}`).toBeLessThan(0.004 + round))
+      // (turning to the pot and back he steps round, and stands again right after)
+      const round = Math.abs(r.yaw[f] - r.yaw[Math.max(0, f - Math.round(0.6 * FPS))]) > 1e-6
+      r.ankles[f].forEach((a, k) => expect(a.distanceTo(r.ankles[f - 1][k]), `foot ${k}, ${r.act[f]} ${r.p[f].toFixed(2)}`).toBeLessThan(round ? STEP_BAR : 0.004))
     }
     // and the carrying arm never flips under the solves that hand it on
     let elbow = { by: 0, at: '' }
