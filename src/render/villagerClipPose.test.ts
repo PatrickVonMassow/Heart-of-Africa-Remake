@@ -960,7 +960,8 @@ describe('the clip gait on the ground', () => {
       let [x, z, yaw, cycles, last] = [0, 0, 0, 0, 0]
       // per foot: the cycle walked under its brake and in its hold without a
       // break, the longest of each, and the heel holds begun
-      const feet = [0, 1].map(() => ({ brake: 0, longestBrake: 0, hold: 0, longestHold: 0, heels: 0, was: false }))
+      const feet = [0, 1].map(() => ({ brake: 0, longestBrake: 0, hold: 0, longestHold: 0, heels: 0, unbraked: 0, braked: false, was: false }))
+      let distance = 0
       for (let t = 0, k = 0; t < 16; k++) {
         const dt = frame(k)
         t += dt
@@ -970,10 +971,16 @@ describe('the clip gait on the ground', () => {
         z += Math.cos(yaw) * v * dt
         stepClipGait(g, asset, f, v * dt, v)
         clipGaitPose(g, asset, f, v, { x, z, yaw, unit: 1 }, pose)
+        distance += v * dt
         const paced = g.walkedLast
-        // drawn again within its frame: no step, and the pace is kept
+        const spans = g.brake.map((b) => b?.span)
+        // drawn again within its frame: the pace is kept, and no brake walks
+        // on (one at its end may hand its foot over)
         clipGaitPose(g, asset, f, v, { x, z, yaw, unit: 1 }, pose)
         expect(g.walkedLast, `${where}: the pace kept over a pose drawn again`).toBe(paced)
+        g.brake.forEach((b, i) => {
+          if (b && spans[i] !== undefined) expect(Math.abs(b.span - spans[i]), `${where}: a brake drawn again at ${t.toFixed(2)} s`).toBeLessThan(1e-9)
+        })
         const walked = (((g.phase - last) % 1) + 1) % 1
         last = g.phase
         cycles += walked
@@ -983,15 +990,25 @@ describe('the clip gait on the ground', () => {
           foot.hold = held.heel || held.ball || held.tip ? foot.hold + walked : 0
           foot.longestBrake = Math.max(foot.longestBrake, foot.brake)
           foot.longestHold = Math.max(foot.longestHold, foot.hold)
-          if (held.heel && !foot.was) foot.heels++
+          if (held.heel && !foot.was) {
+            foot.heels++
+            if (!foot.braked && !g.brake[i]) foot.unbraked++
+          }
+          foot.braked = !!g.brake[i]
           foot.was = !!held.heel
         })
       }
+      // (0.82 of a cycle a unit at 1 unit/s, 0.66 at 1.6)
+      expect(cycles / distance, `${where}: the phase walks with the body`).toBeGreaterThan(0.6)
+      expect(cycles / distance, `${where}: the phase walks with the body`).toBeLessThan(0.9)
       for (const foot of feet) {
         // (0.21 of a cycle at steady rates, 0.32 setting off again, 0.55 with
         // every third frame a hitch, the thigh no more than 6 degrees farther
         // back on the straight for it: measured 25.12.2026)
         expect(foot.longestBrake, `${where}: the brake ends before its foot's next`).toBeLessThan(0.7)
+        expect(foot.longestBrake, `${where}: the foot is braked`).toBeGreaterThan(0.1)
+        // (the one heel held unbraked is that of the stand it sets off from)
+        expect(foot.unbraked, `${where}: every heel hold follows its brake`).toBeLessThanOrEqual(1)
         expect(foot.heels, `${where}: the heel takes hold each cycle of ${cycles.toFixed(1)}`).toBeGreaterThanOrEqual(Math.floor(cycles) - 1)
         expect(foot.longestHold, `${where}: the hold is let go`).toBeLessThan(1)
       }

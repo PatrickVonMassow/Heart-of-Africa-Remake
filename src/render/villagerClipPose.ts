@@ -641,7 +641,7 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
     if (advance < walked && previous < -most && previous + walked >= -most) {
       // Start from the last drawn swing even if the clip walked through the
       // entire brake and its fade. Only the capped step advances the brake.
-      st = { share, from: phase - walked, minDuration: 0, rest: null, last: 0, span: 0, lag: walked - advance, settled: false, landing: null, paceLimited: false, paceLanding: null, paceStep: null }
+      st = { share, from: phase - walked, minDuration: 0, rest: null, last: 0, span: advance, lag: walked - advance, settled: false, landing: null, paceLimited: false, paceLanding: null, paceStep: null }
       x = previous + advance
     }
   }
@@ -669,7 +669,7 @@ function heelBrake(asset: VillagerAsset, frame: PersonFrame, body: GroundBody, g
     // With four or fewer draws across the brake window, moving the end
     // earlier can compress most of the slowing into the touchdown step.
     const minDuration = walked >= most / 4 ? wrapPhase(end - from) : 0
-    st = { share, from, minDuration, rest: null, last: 0, span: 0, lag: late ? walked - advance : 0, settled: false, landing: null, paceLimited: false, paceLanding: null, paceStep: null }
+    st = { share, from, minDuration, rest: null, last: 0, span: late ? advance : 0, lag: late ? walked - advance : 0, settled: false, landing: null, paceLimited: false, paceLanding: null, paceStep: null }
     x = wrapPhase(phase - st.lag - end)
   }
   // Starts and resumes use a partial brake under their own leg blend.
