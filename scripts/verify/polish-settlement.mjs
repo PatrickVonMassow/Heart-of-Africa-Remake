@@ -2249,8 +2249,8 @@ if (section('porter-head-load')) {
       track.map((t) => `${t.maxSpeed.toFixed(2)} m/s`).join(', '))
     check(`${placeId} porters: they walk (at least one covers 3 m)`, track.some((t) => t.moved > 3),
       track.map((t) => `${t.moved.toFixed(1)} m`).join(', '))
-    // each porter for itself, once it has walked a metre
-    const walkers = track.filter((t) => t.moved > 1)
+    // each porter for itself, from the step on that already counts as progress
+    const walkers = track.filter((t) => t.moved > 0.3)
     check(`${placeId} porters: each one's heading follows its movement (≥ 80 % of the way within 60°)`,
       walkers.length > 0 && walkers.every((t) => t.aligned / t.moved >= 0.8),
       track.map((t) => `${t.aligned.toFixed(1)}/${t.moved.toFixed(1)} m`).join(', '))
