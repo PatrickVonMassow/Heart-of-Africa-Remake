@@ -292,6 +292,16 @@ describe('the head aimed over neck and head', () => {
     }
   })
 
+  it('the neck takes its share of the turn and the head the rest', () => {
+    for (const neckShare of [0, 0.3, 1]) {
+      const [neck, head] = [new THREE.Quaternion(), new THREE.Quaternion()]
+      aimHead(new THREE.Quaternion(), neck, head, v(Math.sin(0.6), 0, Math.cos(0.6)), neckShare, 0.5, 1)
+      const still = new THREE.Quaternion()
+      expect(neck.angleTo(still)).toBeCloseTo(0.3 * neckShare, 6)
+      expect(head.angleTo(still)).toBeCloseTo(0.3 * (1 - neckShare), 6)
+    }
+  })
+
   it('turns the face onto the wanted direction, level or not', () => {
     for (const level of [0, 1]) {
       const face = FACE.clone().applyQuaternion(aimed(0.2, 0.4, 1, level, 0.6))

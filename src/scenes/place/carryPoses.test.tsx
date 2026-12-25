@@ -284,7 +284,9 @@ describe('the carrying poses on the walking figure (natural-villager-motion step
               return Math.PI - x.at[`thigh.${s}`].clone().sub(k).angleTo(x.at[`foot.${s}`].clone().sub(k))
             })
           }).sort((a, b) => a - b)
-          expect(bends.length).toBeGreaterThan(f.length / 2)
+          // most frames have a foot on the ground to read
+          const [left, right] = [onGround(f, 0), onGround(f, 1)]
+          expect(f.filter((x) => left(x) || right(x)).length).toBeGreaterThan(f.length / 2)
           return bends[bends.length >> 1]
         }
         // measured: 0.18 to 0.28 as built, 0.34 to 0.51 with the crouching rise of 0.4
