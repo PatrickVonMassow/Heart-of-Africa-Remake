@@ -376,6 +376,9 @@ describe('the daemon lifecycle in the sandbox', () => {
       tip = now
     }
     const planted = git(['rev-parse', 'feat/stub~1'], originDir)
+    // The same kill can fall between origin taking a push and git moving the
+    // tracking ref, so that ref is planted stale as well.
+    git(['update-ref', 'refs/remotes/origin/feat/stub', planted], worktree)
     writeFileSync(statusPath, `${JSON.stringify({ sha: planted })}\n`)
     const cancelled = await request('cancel-attempt', { attemptId: 'a1', requestId: 'cx-1', reason: 'drill over' })
     expect(cancelled.ok, cancelled.reason).toBe(true)

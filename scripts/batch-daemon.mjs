@@ -800,6 +800,12 @@ async function serve(args) {
       // ref is moved by that push all the same, which is what this reads.
       const branch = inWorktree(['rev-parse', '--abbrev-ref', 'HEAD'])
       if (!branch || branch === 'HEAD') return statusSha ?? null
+      // The remote is asked first: a push killed after origin took it, but before
+      // git moved the tracking ref, leaves that ref a commit behind for good.
+      try {
+        const atOrigin = inWorktree(['ls-remote', 'origin', `refs/heads/${branch}`]).split(/\s/)[0]
+        if (/^[0-9a-f]{40}$/.test(atOrigin)) return atOrigin
+      } catch { /* origin out of reach: the tracking ref is the best evidence left */ }
       const sha = inWorktree(['rev-parse', `refs/remotes/origin/${branch}`])
       return /^[0-9a-f]{40}$/.test(sha) ? sha : (statusSha ?? null)
     } catch {
