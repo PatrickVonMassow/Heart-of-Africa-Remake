@@ -1278,10 +1278,11 @@ function handFeet(c: ClipLayers, body: GroundBody, shares: [number, number], w: 
  * LIVE_MORPHS) from what the hands do: closed round the shovel by the dig's
  * share (both hands) and the carry's (the right), the pointing shape where a
  * gesture aims a hand (`point`, left and right), and relaxed — a hand at rest
- * is softly curled, never a flat board — wherever neither holds. Per hand the
- * three weights sum to 1, so no shape stacks on another.
+ * is softly curled, never a flat board — wherever neither holds; a hand held
+ * `open` to somebody gives the curl up by that share. Per hand the three
+ * weights sum to at most 1, so no shape stacks on another.
  */
-export function handShapes(c: Pick<ClipLayers, 'dig' | 'carry' | 'arms'> & { grip?: number }, point: readonly [number, number] = [0, 0]): Record<LiveMorph, number> {
+export function handShapes(c: Pick<ClipLayers, 'dig' | 'carry' | 'arms'> & { grip?: number }, point: readonly [number, number] = [0, 0], open: readonly [number, number] = [0, 0]): Record<LiveMorph, number> {
   const clamp = (x: number) => Math.min(1, Math.max(0, x))
   const gripL = clamp(Math.max(c.dig, c.grip ?? 0))
   // the carry is the right arm's only while the clips own that arm
@@ -1293,8 +1294,8 @@ export function handShapes(c: Pick<ClipLayers, 'dig' | 'carry' | 'arms'> & { gri
     'grip.R': gripR,
     'point.L': pointL,
     'point.R': pointR,
-    'relax.L': clamp(1 - gripL - pointL),
-    'relax.R': clamp(1 - gripR - pointR),
+    'relax.L': clamp(1 - gripL - pointL) * (1 - clamp(open[0])),
+    'relax.R': clamp(1 - gripR - pointR) * (1 - clamp(open[1])),
   }
 }
 
