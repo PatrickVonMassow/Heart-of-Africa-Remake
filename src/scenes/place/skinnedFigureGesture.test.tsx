@@ -9,6 +9,7 @@ import * as THREE from 'three/webgpu'
 import { advance, createRoot, extend } from '@react-three/fiber'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { restGesture, startGesture, type GestureKind, type GestureState } from '../../render/gesture'
+import { VILLAGER_POSE } from '../../config/balance'
 import { LEAN_BONES, palmNormal } from '../../render/figureRig'
 import { parseVillager, type VillagerAsset } from '../../render/villagerAsset'
 import type { FigureLook, FigureWork } from './placeFigureContext'
@@ -135,6 +136,15 @@ describe('a stooped elder calls and refuses upright', () => {
         expect(h.palm.z).toBeGreaterThan(0.8)
         expect(h.fingers.y).toBeGreaterThan(0.8)
       }
+    }
+  }, 60_000)
+
+  it.each([-1.5, -0.7, 0.7, 1.5])('a refusal at bearing %s shows both palms on that side, as far round as they turn', async (bearing) => {
+    const yaw = Math.sign(bearing) * Math.min(Math.abs(bearing), VILLAGER_POSE.refuse.yawMax)
+    for (const f of await drawn('refuse', 'elder', { bearing })) for (const h of f.hands) {
+      expect(Math.abs(Math.atan2(h.palm.x, h.palm.z) - yaw)).toBeLessThan(0.15)
+      expect(Math.hypot(h.palm.x, h.palm.z)).toBeGreaterThan(0.9)
+      expect(h.fingers.y).toBeGreaterThan(0.8)
     }
   }, 60_000)
 

@@ -316,7 +316,7 @@ describe('the hands\' shapes from what the hands do (natural-villager-motion ste
     expect([open['relax.L'], open['relax.R']]).toEqual([0, 0.5])
     const dig = handShapes({ dig: 1, carry: 0, arms: [1, 1] }, [0, 0], [1, 1])
     expect([dig['grip.L'], dig['grip.R']]).toEqual([1, 1])
-    expect(handShapes({ dig: 0, carry: 1, arms: [1, 1] }, [0, 0], [1, 0])['grip.R']).toBe(1)
+    expect(handShapes({ dig: 0, carry: 1, arms: [1, 1] }, [0, 0], [0, 1])['grip.R']).toBe(1)
   })
 
   it('per hand the shapes always sum to 1, through every blend', () => {
