@@ -160,6 +160,17 @@ function trunkChain(b: Record<BoneName, THREE.Bone>): THREE.Bone[] {
   return mid ? [b.hips, b.spine, mid, b.chest, b.neck] : [b.hips, b.spine, b.chest, b.neck]
 }
 
+const _placeTurn = new THREE.Quaternion()
+/** Where `o` stands in the body mesh's own space, read off the locals above it:
+ *  the bones under the mesh, or the virtual pivots beside it. */
+function placeIn(body: THREE.Object3D, o: THREE.Object3D, out: THREE.Vector3): THREE.Vector3 {
+  out.copy(o.position)
+  let n = o.parent
+  for (; n && n !== body && n !== body.parent; n = n.parent) out.multiply(n.scale).applyQuaternion(n.quaternion).add(n.position)
+  if (n !== body) out.sub(body.position).applyQuaternion(_placeTurn.copy(body.quaternion).invert()).divide(body.scale)
+  return out
+}
+
 const _s = new THREE.Vector3()
 const _t = new THREE.Vector3()
 const _e = new THREE.Vector3()
@@ -534,7 +545,10 @@ export function SkinnedFigure({
       // the virtual hand, brought into the same space, is the primitive's
       // contact with the squash taken out, and rendering puts it back.
       const body = rig.meshes[0]
-      const loc = (o: THREE.Object3D, out: THREE.Vector3) => body.worldToLocal(o.getWorldPosition(out))
+      // (off the locals, up to the body and no further: a pose reads places
+      // hundreds of times while it searches, and the bones' world matrices are
+      // only brought up once it stands)
+      const loc = (o: THREE.Object3D, out: THREE.Vector3) => placeIn(body, o, out)
       const qIn = (o: THREE.Object3D, out: THREE.Quaternion) => {
         const chain: THREE.Object3D[] = []
         for (let n: THREE.Object3D | null = o; n && n !== body; n = n.parent) chain.push(n)
@@ -584,7 +598,6 @@ export function SkinnedFigure({
       let chestYaw = 0
       const leanIn = () => {
         writeTrunk(0, hipYaw, chestYaw)
-        b.hips.updateWorldMatrix(false, true)
         loc(b.spine, _pivot)
         _fwd.set(0, 0, 1).applyQuaternion(qIn(b.spine, _q)).setY(0).normalize()
         let lean = 0
@@ -621,7 +634,8 @@ export function SkinnedFigure({
         // a released reach easing back into the clips is still the pose's
         // reach: a bend that only comes nearer would swing what the hand carries
         const posedReach = holdsPosedReach(!!extras?.reach, releasing.current)
-        if (searchDeepBend({ lean, wants, posedReach, grab, steadying }) && gltf) {
+        // (a dig holding the trunk whole takes no lean: nothing to search)
+        if (digShare < 1 && searchDeepBend({ lean, wants, posedReach, grab, steadying }) && gltf) {
           // the glTF trunk bends over three segments, not about one pivot:
           // the lean is searched again through the distributed chain, the
           // least (in the same steps) that brings every contact within reach,
@@ -630,7 +644,6 @@ export function SkinnedFigure({
           for (let l = 0.05; l <= VILLAGER_POSE.contactLeanMax + 1e-9; l += 0.05) leans.push(l)
           const shortfall = (l: number) => {
             writeTrunk(l, hipYaw, chestYaw)
-            b.hips.updateWorldMatrix(false, true)
             let short = -Infinity
             ;(['L', 'R'] as const).forEach((s, i) => {
               const vh = virtualHands.current[i]
@@ -648,12 +661,10 @@ export function SkinnedFigure({
           if (extras?.reach && !atPoint) lean *= lunge
           lean *= given
           writeTrunk(lean, hipYaw, chestYaw)
-          b.hips.updateWorldMatrix(false, true)
         } else if (lean > 0) {
           if (extras?.reach && !atPoint) lean *= lunge
           lean *= given
           writeTrunk(lean, hipYaw, chestYaw)
-          b.spine.updateWorldMatrix(false, true)
         }
       }
       const walk = poseLegs()
@@ -663,7 +674,6 @@ export function SkinnedFigure({
       hipYaw = gltf ? 0 : walk.hipYaw
       chestYaw = gltf ? 0 : walk.chestYaw
       writeTrunk(0, hipYaw, chestYaw)
-      b.hips.updateWorldMatrix(false, true)
       // THE STEADYING HAND on a head load: the first free arm, left before right.
       const steadyArm = headSteady && loadShown && m.kneel < 0.5 ? ([0, 1].find((i) => !contactArm[i] && i !== pointArm) ?? -1) : -1
       // Take the previous frame before writing the new pose. The clavicle and
@@ -796,7 +806,6 @@ export function SkinnedFigure({
         armBase[i][1].copy(b[`forearm.${s}`].quaternion)
         armBase[i][2].copy(b[`hand.${s}`].quaternion)
       })
-      b.hips.updateWorldMatrix(false, true)
       // THE CONTACT'S CROUCH, chosen on the established body (the clips, the
       // dig's share and the posed clavicles already on).
       if (contact && !kneelNow && pickShare <= 0 && Math.abs(m.speed) <= VILLAGER_MOTION.moveSpeed) {
@@ -828,7 +837,6 @@ export function SkinnedFigure({
           else poseLegs()
         }
         writeTrunk(0, hipYaw, chestYaw)
-        b.hips.updateWorldMatrix(false, true)
       } else {
         // Never a crouch on the move: released before the walk, resumed after.
         m.crouchTarget = 0
@@ -868,7 +876,6 @@ export function SkinnedFigure({
         // (tightened with a load's way up, never at once: a head turned to the
         // hand would snap to the narrower limits)
         gazeTight.current = headLoadKeep()
-        b.hips.updateWorldMatrix(false, true)
         gazeHead(gb, g.yaw, g.pitch, 1 - clips.dig, loadShare(clips, 'headLoad'))
       }
       // THE HANDS ON THE FINAL BODY: each contact and the steadying hand.
@@ -890,7 +897,6 @@ export function SkinnedFigure({
           // the arm's own parent (the clavicle on the glTF body, else the chest)
           const pq = qIn(up.parent ?? b.chest, new THREE.Quaternion())
           up.quaternion.copy(hangToward(sol.upper, pq))
-          up.updateWorldMatrix(false, true)
           fore.quaternion.copy(hangToward(sol.fore, qIn(up, new THREE.Quaternion())))
           b[`hand.${s}`].quaternion.identity()
           return true

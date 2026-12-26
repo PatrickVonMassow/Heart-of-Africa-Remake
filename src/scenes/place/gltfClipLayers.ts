@@ -24,7 +24,7 @@
 
 import * as THREE from 'three/webgpu'
 import { VILLAGER_GLTF as G, VILLAGER_POSE } from '../../config/balance'
-import { clipBones, type VillagerAsset } from '../../render/villagerAsset'
+import { clipBones, isColumnBone, type VillagerAsset } from '../../render/villagerAsset'
 import { LIVE_MORPHS, type LiveMorph } from '../../render/villagerBody'
 import { clipGaitPose, clipPoseAt, gaitStance, newClipGait, releaseClipGait, samplePhase, shovelOnHungHand, stanceOf, stepClipGait, toHung, type ClipGait, type GroundBody } from '../../render/villagerClipPose'
 import type { GltfPerson, PersonFrame } from '../../render/villagerFigureBody'
@@ -759,7 +759,7 @@ function footLength(bones: Record<string, THREE.Bone>, s: 'L' | 'R'): number {
 
 /** The ankle's place and the foot's turn (body frame) with the legs and hips as given. */
 function ankleAt(bones: Record<string, THREE.Bone>, s: 'L' | 'R', out: THREE.Vector3, turn: THREE.Quaternion): THREE.Vector3 {
-  bones.hips.updateMatrixWorld(true)
+  updateBones(bones.hips)
   inBody(bones[`foot.${s}`], out, turn)
   return out
 }
@@ -1022,7 +1022,7 @@ function settleFeet(asset: VillagerAsset, bones: Record<string, THREE.Bone>, c: 
   if (c.handoff && body) handFeet(c, body, shares, w)
   // each leg's blended chain and its ankle's target
   let drop = 0
-  hips.updateMatrixWorld(true)
+  updateBones(hips)
   LEG_SIDES.forEach((s, i) => {
     const step = c.starting ? 0 : shares[i]
     // starting, the leg drawn as the clip draws it (its knee bent where the clip bends it)
@@ -1081,7 +1081,7 @@ function settleFeet(asset: VillagerAsset, bones: Record<string, THREE.Bone>, c: 
     // the foot turned from the gait's turn to the stand's with its step
     if (c.starting) _footQ.copy(_startQ[i])
     else _footQ.copy(_gaitQ[i]).slerp(_standQ[i], p)
-    hips.updateMatrixWorld(true)
+    updateBones(hips)
     // a foot turned off its leg turns the leg with it, the thigh first: left
     // to the ankle, a stepped turn wrung it
     inBody(chain[2], A, _q)
@@ -1340,6 +1340,29 @@ const _q2 = new THREE.Quaternion()
 const _s = new THREE.Vector3()
 const _held = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()]
 
+const _bonesUnder = new WeakMap<THREE.Object3D, THREE.Object3D[]>()
+
+/** The world matrices of the bones a pose turns, from `b` down (its parent's
+ *  standing): not the garment columns, which their driver writes last, nor
+ *  what hangs on a hand or the crown. */
+function updateBones(b: THREE.Object3D): void {
+  let list = _bonesUnder.get(b)
+  if (!list) {
+    list = []
+    const add = (o: THREE.Object3D) => {
+      list!.push(o)
+      for (const c of o.children) if ((c as THREE.Bone).isBone && !isColumnBone(c.name.replace(/^bone-/, ''))) add(c)
+    }
+    add(b)
+    _bonesUnder.set(b, list)
+  }
+  for (const o of list) {
+    o.updateMatrix()
+    if (o.parent) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix)
+    else o.matrixWorld.copy(o.matrix)
+  }
+}
+
 /** `o`'s position and turn in the body's frame (the hips' parent): free of a
  *  squash the figure group may carry, so directions and turns stay rigid. */
 function inBody(o: THREE.Object3D, pos: THREE.Vector3, quat: THREE.Quaternion): void {
@@ -1390,7 +1413,8 @@ const _toes = new THREE.Vector3()
  *  `_soles`) and how long each leg is. */
 function takeStand(bones: Record<string, THREE.Bone>): number[] {
   const hips = bones.hips
-  hips.updateWorldMatrix(true, true)
+  hips.parent?.updateWorldMatrix(true, false)
+  updateBones(hips)
   if (hips.parent) _base.copy(hips.parent.matrixWorld).invert()
   else _base.identity()
   const [H] = _ik
@@ -1408,7 +1432,7 @@ function takeStand(bones: Record<string, THREE.Bone>): number[] {
 function keepStand(bones: Record<string, THREE.Bone>, long: number[], toeward = 1, bears: readonly boolean[] = [true, true]): void {
   const hips = bones.hips
   const [H] = _ik
-  hips.updateMatrixWorld(true)
+  updateBones(hips)
   let drop = 0
   LEG_SIDES.forEach((s, i) => {
     if (!bears[i]) return
@@ -1417,7 +1441,7 @@ function keepStand(bones: Record<string, THREE.Bone>, long: number[], toeward = 
     drop = Math.max(drop, H.y - _ankles[i].y - Math.sqrt(Math.max(0, long[i] ** 2 - flat)))
   })
   hips.position.y -= drop
-  hips.updateMatrixWorld(true)
+  updateBones(hips)
   LEG_SIDES.forEach((s, i) => legOnto(legChain(bones, s), _ankles[i], _soles[i], _toes.set(0, 0, 1).applyQuaternion(_soles[i]).setY(0).multiplyScalar(toeward)))
 }
 
@@ -1557,12 +1581,13 @@ export function gripShaft(asset: VillagerAsset, person: GltfPerson, bones: Recor
   if (!tool || take <= 0 || other === undefined) return
   const chain = [bones['upperArm.L'], bones['forearm.L'], bones['hand.L']]
   chain.forEach((b, i) => _held[i].copy(b.quaternion))
-  bones.hips.updateMatrixWorld(true)
+  updateBones(bones.hips)
   if (bones.hips.parent) _base.copy(bones.hips.parent.matrixWorld).invert()
   else _base.identity()
   const [sh, el, wr, target] = _p
   // the hand's turn and place that hold the tool where it is, at the upper grip
   const hold = shovelOnHungHand(asset, person.frame, 'L', other)
+  tool.updateWorldMatrix(false, false)
   inBody(tool, target, _q)
   const want = _q.clone().multiply(hold.quaternion.clone().invert())
   target.sub(hold.position.clone().applyQuaternion(want))
