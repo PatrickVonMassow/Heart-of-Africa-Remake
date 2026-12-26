@@ -426,7 +426,7 @@ if (section('water-stand-table')) {
         rec.samples.push({
           t: now, x: v.x, z: v.z, yaw: v.yaw, phase: v.work?.phase ?? null, situation: rec.endAt ? 'ended' : v.work?.situation ?? null,
           arrived: v.work?.arrived ?? null, taking: v.work?.taking ?? null, carry: v.carry, pouring: v.work?.pouring ?? null, falling: e.pourFalling,
-          jars: drawn.length, jar: drawn[0] ? { ...wp(drawn[0]), up: axes(drawn[0])[0] } : null,
+          jars: drawn.length, jar: drawn[0] ? { ...wp(drawn[0]), axes: axes(drawn[0]) } : null,
           spare: spare ? { ...wp(spare), axes: axes(spare) } : null,
           hand: hand ? { ...wp(hand), axes: axes(hand) } : null,
           gesture: v.gesture, arms: v.gesture?.kind || v.work?.taking != null ? { left: arm('left'), right: arm('right') } : null,
@@ -465,25 +465,39 @@ if (section('water-stand-table')) {
     // ONE jar on every frame of the whole errand, moved by nothing faster than a
     // hand from the crown over the pot to the plank, and back where it was taken.
     const acts = S.map((s, k) => ({ s, k })).filter(({ s }) => s.phase === 'pour' || s.phase === 'place')
-    const fastest = acts.reduce((m, { s, k }) => {
+    const all = S.map((s, k) => ({ s, k }))
+    // the whole relative turn, from the trace of the rotation between two frames
+    const turnBetween = (a, b) => {
+      const dot = (u, w) => u.reduce((d, c, m) => d + c * w[m], 0)
+      const third = ([u, w]) => [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]
+      const trace = dot(a[0], b[0]) + dot(a[1], b[1]) + dot(third(a), third(b))
+      return Math.acos(Math.max(-1, Math.min(1, (trace - 1) / 2)))
+    }
+    const quickest = (frames, change) => frames.reduce((m, { s, k }) => {
       const q = S[k - 1]
       if (!s.jar || !q?.jar) return m
-      const by = Math.hypot(s.jar.x - q.jar.x, s.jar.y - q.jar.y, s.jar.z - q.jar.z)
+      const by = change(s.jar, q.jar)
       const speed = by / Math.max(1e-3, (s.t - q.t) / 1000)
-      return speed > m.speed ? { speed, k, by, phase: s.phase } : m
-    }, { speed: 0, k: -1, by: 0, phase: '-' })
+      return speed > m.speed ? { speed, k, by, phase: s.phase, ms: s.t - q.t } : m
+    }, { speed: 0, k: -1, by: 0, phase: '-', ms: 0 })
+    const travel = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+    const fastest = quickest(acts, travel)
+    // and over the WHOLE errand, every hand-over and the walk included: its travel
+    // at a carry walk's pace (the bound of the first steps below), and its turn
+    const fastestAll = quickest(all, travel)
+    const spunAll = quickest(all, (a, b) => turnBetween(a.axes, b.axes))
     // how the full jar stands on his head while he walks: its lean forward (+) and
     // to his left (+), in degrees
     const headed = S.filter((s) => s.phase === 'walk' && s.carry === 'fullJar' && !s.arrived && s.jar)
-    const leans = headed.map((s) => [s.jar.up[0] * Math.sin(s.yaw) + s.jar.up[2] * Math.cos(s.yaw), s.jar.up[0] * Math.cos(s.yaw) - s.jar.up[2] * Math.sin(s.yaw)].map((c) => Math.asin(c) * 180 / Math.PI))
+    const leans = headed.map((s) => [s.jar.axes[0][0] * Math.sin(s.yaw) + s.jar.axes[0][2] * Math.cos(s.yaw), s.jar.axes[0][0] * Math.cos(s.yaw) - s.jar.axes[0][2] * Math.sin(s.yaw)].map((c) => Math.asin(c) * 180 / Math.PI))
     const range = (k) => { const v = leans.map((l) => l[k]).sort((a, b) => a - b); return v.length ? `${v[0].toFixed(1)} / ${v[v.length >> 1].toFixed(1)} / ${v[v.length - 1].toFixed(1)}` : '-' }
     console.log(`note water stand table: the full jar on his head leans forward ${range(0)} deg, left ${range(1)} deg (min / median / max over ${leans.length} walking frames)`)
     const taken = S.find((s) => s.spare)?.spare
     const last = S[S.length - 1]?.jar
     const back = taken && last ? Math.hypot(taken.x - last.x, taken.y - last.y, taken.z - last.z) : Infinity
     check('water stand table: one jar the whole round, never popping, back where he took it from (work-order 1695)',
-      S.every((s) => s.jars === 1) && acts.length > 20 && fastest.speed <= 4 && back <= 0.005,
-      `${S.filter((s) => s.jars !== 1).length} of ${S.length} frames without exactly one jar; ${acts.length} pour and set-down frames, fastest ${fastest.speed.toFixed(2)} m/s (${fastest.phase}, frame ${fastest.k}, ${fastest.by.toFixed(3)} m); back ${back.toFixed(3)} m from where it stood`)
+      S.every((s) => s.jars === 1) && acts.length > 20 && fastest.speed <= 4 && fastestAll.speed <= 6 && spunAll.speed <= 9 && back <= 0.005,
+      `${S.filter((s) => s.jars !== 1).length} of ${S.length} frames without exactly one jar; ${acts.length} pour and set-down frames, fastest ${fastest.speed.toFixed(2)} m/s (${fastest.phase}, frame ${fastest.k}, ${fastest.by.toFixed(3)} m); whole errand: fastest ${fastestAll.speed.toFixed(2)} m/s (${fastestAll.phase}, frame ${fastestAll.k}, ${fastestAll.by.toFixed(3)} m in ${fastestAll.ms.toFixed(0)} ms), quickest turn ${spunAll.speed.toFixed(2)} rad/s (${spunAll.phase}, frame ${spunAll.k}, ${spunAll.by.toFixed(3)} rad in ${spunAll.ms.toFixed(0)} ms); back ${back.toFixed(3)} m from where it stood`)
     // (c) The empty jar: drawn exactly once on every frame from the order until
     // he walks off with it, and never jumping — a pop is a move faster than any
     // hand moves it (the headless frames are slow, so it is judged as a speed),
@@ -517,11 +531,7 @@ if (section('water-stand-table')) {
         if (speed > into.speed) Object.assign(into, { speed, k, from: s.hand ? 'hand' : 'plank', jump: j, dt: s.t - prev.t, turn: Math.abs(s.yaw - S[k - 1].yaw), walk: Math.hypot(s.x - S[k - 1].x, s.z - S[k - 1].z), phase: s.phase, gesture: s.gesture?.kind ?? null })
         if (s.hand && !prev.hand) {
           swap = j
-          // the whole relative turn, from the trace of the rotation between the two frames
-          const dot = (u, w) => u.reduce((d, c, m) => d + c * w[m], 0)
-          const third = ([u, w]) => [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]
-          const trace = dot(at.axes[0], prev.axes[0]) + dot(at.axes[1], prev.axes[1]) + dot(third(at.axes), third(prev.axes))
-          swapTurn = Math.acos(Math.max(-1, Math.min(1, (trace - 1) / 2)))
+          swapTurn = turnBetween(at.axes, prev.axes)
         }
       }
       prev = { ...at, t: s.t, hand: !!s.hand }

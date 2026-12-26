@@ -78,6 +78,8 @@ interface Trace {
   jar: THREE.Vector3[]
   jarTurn: THREE.Quaternion[]
   jarSize: THREE.Vector3[]
+  /** The share of its water the jar is drawn with; null while it is drawn empty. */
+  level: Array<number | null>
   /** The jar hand's anchor and the point it was given to hold. */
   hand: THREE.Vector3[]
   goal: Array<THREE.Vector3 | null>
@@ -116,7 +118,11 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity, rounds = 1):
   const jar = new THREE.Group()
   const mouth = new THREE.Object3D()
   mouth.position.y = JAR_HEIGHT / 2
-  jar.add(mouth)
+  // its two looks, as PlaceLife draws them: the empty hollow, or the water in it
+  const hollow = new THREE.Object3D()
+  const water = new THREE.Object3D()
+  water.visible = false
+  jar.add(mouth, hollow, water)
   home.add(jar)
   const mounts: { head: THREE.Object3D | null; hand: THREE.Object3D | null; right: THREE.Object3D | null } = { head: null, hand: null, right: null }
   const me = { x: 0.3, z: 1.1, yaw: Math.PI + 0.2 }
@@ -161,7 +167,7 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity, rounds = 1):
       const was = jar.getWorldPosition(new THREE.Vector3())
       const wasTurned = jar.getWorldQuaternion(new THREE.Quaternion()).normalize()
       const wasSized = jar.getWorldScale(new THREE.Vector3())
-      place = stepWaterJar({ jar, home, hollow: null, water: null }, state, held ? { villager: 0, handMount: mounts.hand, headMount: mounts.head, carry, filling, pouring, placing } : null, dt)
+      place = stepWaterJar({ jar, home, hollow, water }, state, held ? { villager: 0, handMount: mounts.hand, headMount: mounts.head, carry, filling, pouring, placing } : null, dt)
       if (jar.parent !== holder) swaps.push({ act, place, by: jar.getWorldPosition(new THREE.Vector3()).distanceTo(was), turn: jar.getWorldQuaternion(new THREE.Quaternion()).normalize().angleTo(wasTurned), scale: jar.getWorldScale(new THREE.Vector3()).distanceTo(wasSized) })
       if (mounts.head) mounts.head.visible = place === 'crown'
       const w = work.current
@@ -230,7 +236,7 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity, rounds = 1):
   const gl = { render() {}, setSize() {}, setPixelRatio() {}, domElement: {} }
   await root.configure({ gl: gl as never, frameloop: 'never', size: { width: 1, height: 1, top: 0, left: 0 } })
   await act(async () => root.render(<Stage />))
-  const out: Trace = { act: [], p: [], place: [], jar: [], jarTurn: [], jarSize: [], hand: [], goal: [], mouth: [], hips: [], knees: [], ankles: [], elbow: [], swaps, segments: [], jars: [], head: [], slotAt: new THREE.Vector3().copy(spare), pot: new THREE.Vector3().copy(potWater(at, { x: me.x, z: me.z })), under: [], yaw: [] }
+  const out: Trace = { act: [], p: [], place: [], jar: [], jarTurn: [], jarSize: [], level: [], hand: [], goal: [], mouth: [], hips: [], knees: [], ankles: [], elbow: [], swaps, segments: [], jars: [], head: [], slotAt: new THREE.Vector3().copy(spare), pot: new THREE.Vector3().copy(potWater(at, { x: me.x, z: me.z })), under: [], yaw: [] }
   const frames = Math.round(TOTAL * rounds * FPS)
   const here = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3())
   for (let f = 0; f < frames; f++) {
@@ -244,6 +250,8 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity, rounds = 1):
     out.jar.push(here(jar))
     out.jarSize.push(jar.getWorldScale(new THREE.Vector3()))
     out.jarTurn.push(jar.getWorldQuaternion(new THREE.Quaternion()).normalize())
+    expect(hollow.visible, `${a.act} ${a.p.toFixed(2)}: one look at a time`).toBe(!water.visible)
+    out.level.push(water.visible ? water.scale.y : null)
     out.mouth.push(here(mouth))
     out.hand.push(here(mounts.hand!.parent!))
     out.goal.push(goal)
@@ -306,8 +314,25 @@ describe('the round over and over', () => {
     expect(r.place[second]).toBe('stand')
     expect(r.jar[second].distanceTo(r.jar[0])).toBeLessThan(1e-9)
     expect(r.jarTurn[second].angleTo(r.jarTurn[0])).toBeLessThan(1e-6)
+    expect(r.jarSize[second].distanceTo(r.jarSize[0])).toBeLessThan(1e-6)
+    // empty on the plank at the start of both, full from the dip on, drained over the pot
+    expect([r.level[0], r.level[second]]).toEqual([null, null])
+    r.act.forEach((a, f) => {
+      const label = `${a} ${r.p[f].toFixed(2)}`
+      if (a === 'full' || (a === 'fill' && r.p[f] >= 0.5)) expect(r.level[f], label).toBe(1)
+      else if (a !== 'pour' || r.p[f] >= POUR_EMPTY) expect(r.level[f], label).toBeNull()
+      else if (r.act[f - 1] === 'pour') expect(r.level[f], label).toBeLessThanOrEqual(r.level[f - 1]!)
+    })
+    for (const from of [0, second]) {
+      const poured = r.level.slice(from, from + second).filter((l, k) => r.act[from + k] === 'pour' && l !== null) as number[]
+      expect(poured[0]).toBe(1)
+      expect(poured[poured.length - 1]).toBeLessThan(0.15)
+    }
     // and runs the same way: the jar's path of one is the other's
-    for (let f = 0; f < second; f++) expect(r.place[f + second], `frame ${f}`).toBe(r.place[f])
+    for (let f = 0; f < second; f++) {
+      expect(r.place[f + second], `frame ${f}`).toBe(r.place[f])
+      expect(r.level[f + second] ?? -1, `frame ${f}`).toBeCloseTo(r.level[f] ?? -1, 9)
+    }
     // never lost, never made: it is always somewhere it could have come from
     for (let f = 1; f < r.jar.length; f++) expect(r.jar[f].distanceTo(r.jar[f - 1]), `${r.act[f]} ${r.p[f].toFixed(2)}`).toBeLessThan(STEP_BAR)
   }, 60_000)
