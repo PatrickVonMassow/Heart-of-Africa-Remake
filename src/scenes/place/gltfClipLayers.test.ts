@@ -311,6 +311,14 @@ describe('the hands\' shapes from what the hands do (natural-villager-motion ste
     expect([point['point.R'], point['relax.R'], point['relax.L']]).toEqual([1, 0, 1])
   })
 
+  it('a hand held open gives up its curl only, never a grip on the shovel', () => {
+    const open = handShapes({ dig: 0, carry: 0, arms: [1, 1] }, [0, 0], [1, 0.5])
+    expect([open['relax.L'], open['relax.R']]).toEqual([0, 0.5])
+    const dig = handShapes({ dig: 1, carry: 0, arms: [1, 1] }, [0, 0], [1, 1])
+    expect([dig['grip.L'], dig['grip.R']]).toEqual([1, 1])
+    expect(handShapes({ dig: 0, carry: 1, arms: [1, 1] }, [0, 0], [1, 0])['grip.R']).toBe(1)
+  })
+
   it('per hand the shapes always sum to 1, through every blend', () => {
     for (const dig of [0, 0.3, 1]) for (const carry of [0, 0.6, 1]) for (const p of [0, 0.5, 1]) {
       const w = handShapes({ dig, carry, arms: [1, 0.7] }, [p, 1 - p])

@@ -336,7 +336,9 @@ const _hn = new THREE.Matrix4()
  * on the bearing `yaw`, the palm down at 0 and forward at pi/2. The turn about
  * the forearm's axis is split between forearm and wrist (FOREARM_ROLL_SHARE),
  * so the wrist stays where the arm solve put it. `foreWorld` is the forearm's
- * orientation in the frame the pose is given in.
+ * orientation in the frame the pose is given in. The hand takes the short way
+ * round, so a pose more than half a turn from the arm's own flips: the caller
+ * keeps it within that (`VILLAGER_POSE.refuse.yawMax`).
  */
 export function showHand(fore: THREE.Quaternion, hand: THREE.Quaternion, foreWorld: THREE.Quaternion, palm: THREE.Vector3, pose: { pitch: number; yaw: number; weight: number }): void {
   const basis = (m: THREE.Matrix4, fingers: THREE.Vector3, face: THREE.Vector3) => {

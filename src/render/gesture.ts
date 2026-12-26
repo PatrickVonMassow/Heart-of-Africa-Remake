@@ -512,7 +512,9 @@ function callingBody(s: GestureState, posed: FigurePose, side: ArmSide, arm: Arm
   const { beckon, refuse } = VILLAGER_POSE
   const both = s.kind === 'refuse'
   const reach = toward(1, both ? refuse.reach : toward(beckon.reachOut, beckon.reachIn, scoop), e)
-  const hand: HandPose = { pitch: both ? refuse.hand : toward(beckon.handOut, beckon.handIn, scoop), yaw: s.bearing, weight: e }
+  const hand: HandPose = both
+    ? { pitch: refuse.hand, yaw: Math.min(refuse.yawMax, Math.max(-refuse.yawMax, s.bearing)), weight: e }
+    : { pitch: toward(beckon.handOut, beckon.handIn, scoop), yaw: s.bearing, weight: e }
   const [x, y, z] = both ? refuse.elbow : beckon.elbow
   const raised = (which: ArmSide): ArmPose => {
     if (!both && which !== side) return posed[which]
