@@ -259,7 +259,7 @@ async function round(body: 'gltf' | 'primitive', stopAt = Infinity, rounds = 1):
     out.under.push(goalRight && mounts.right ? here(mounts.right).distanceTo(goalRight) : null)
     out.head.push(new THREE.Euler().setFromQuaternion(mounts.head!.getWorldQuaternion(new THREE.Quaternion()), 'YXZ').toArray().slice(0, 3).map((v) => (v as number).toFixed(2)).join())
     let jars = 0
-    scene.traverse((o) => { if (o === jar) jars++ })
+    scene.traverse((o) => { if (o === jar || /^(stand|carried)-jar-/.test(o.name)) jars++ })
     out.jars.push(jars)
     const bone = (n: string) => scene.getObjectByName(`bone-${n}`)
     if (bone('hips')) {
@@ -305,6 +305,11 @@ describe.each(['gltf', 'primitive'] as const)('one jar round the errand (%s)', (
   }, 60_000)
 })
 
+/** How far the second round's jar may differ from the first's (m, rad): he
+ *  starts it still easing out of the first (measured 0.005 and 0.004), and a
+ *  jump would show far above a frame's own turn of 0.03. */
+const ROUND_BAR = 0.01
+
 describe('the round over and over', () => {
   it('starts every round from the same stand, with the one jar and nothing else on it', async () => {
     const r = await round('gltf', Infinity, 2)
@@ -332,6 +337,9 @@ describe('the round over and over', () => {
     for (let f = 0; f < second; f++) {
       expect(r.place[f + second], `frame ${f}`).toBe(r.place[f])
       expect(r.level[f + second] ?? -1, `frame ${f}`).toBeCloseTo(r.level[f] ?? -1, 9)
+      expect(r.jar[f + second].distanceTo(r.jar[f]), `place, frame ${f}`).toBeLessThan(ROUND_BAR)
+      expect(r.jarTurn[f + second].angleTo(r.jarTurn[f]), `turn, frame ${f}`).toBeLessThan(ROUND_BAR)
+      expect(r.jarSize[f + second].distanceTo(r.jarSize[f]), `size, frame ${f}`).toBeLessThan(1e-6)
     }
     // never lost, never made: it is always somewhere it could have come from
     for (let f = 1; f < r.jar.length; f++) expect(r.jar[f].distanceTo(r.jar[f - 1]), `${r.act[f]} ${r.p[f].toFixed(2)}`).toBeLessThan(STEP_BAR)

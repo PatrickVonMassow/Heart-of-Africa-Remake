@@ -137,7 +137,7 @@ if (section('water-jar-carried')) {
           !v.work.arrived && stand && Math.hypot(v.x - stand.x, v.z - stand.z) > 2.5
       }
       if (phase === 'fill') return v.carry === 'emptyJar' && v.filling != null && v.filling > 0.3
-      return v.work.situation === 'water-back' && v.carry === 'fullJar' && !v.work.arrived &&
+      return v.work.situation === 'water-back' && v.carry === 'fullJar' && !v.work.arrived && v.lift >= 1 &&
         stand && Math.hypot(v.x - stand.x, v.z - stand.z) > 4
     }
     const found = who == null ? vs.findIndex((_, i) => hit(i)) : hit(who) ? who : -1

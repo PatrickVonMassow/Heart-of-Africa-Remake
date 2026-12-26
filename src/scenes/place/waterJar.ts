@@ -154,7 +154,8 @@ export function stepWaterJar(prop: JarProp, state: JarHandOver, bearer: JarBeare
   return 'hand'
 }
 /** How far from the plank's edge a jar given up is still put back (m); one
- *  given up further off is out of the scene's reach. */
+ *  given up further off has lost its carrier altogether (a released one brings
+ *  it back himself, adultWork.ts `jarHomeward`) and stands there at once. */
 const JAR_RETURN_REACH = 2
 const _edge = new THREE.Vector3()
 const _upright = new THREE.Quaternion()

@@ -306,16 +306,20 @@ function clearPair(state: AdultWorkState, index: number, reason: ReleaseReason =
     state.floor?.release(task.speechOwner ?? task)
   }
   const partner = task?.partner ?? null
-  state.tasks[index] = jarHomeward(task)
-  if (partner !== null) state.tasks[partner] = jarHomeward(state.tasks[partner])
+  state.tasks[index] = jarHomeward(task, reason)
+  if (partner !== null) state.tasks[partner] = jarHomeward(state.tasks[partner], reason)
 }
 
 /** What is left of a released errand: a carrier with the jar still brings it
- *  back to the stand, alone and without a word; anyone else is free (null). */
-function jarHomeward(task: AdultTask | null): AdultTask | null {
+ *  back to the stand, alone and without a word; anyone else is free (null).
+ *  Held up on the way he keeps the jar and tries again: it is the only one, so
+ *  no other water errand can run before it stands on the plank. */
+function jarHomeward(task: AdultTask | null, reason: ReleaseReason): AdultTask | null {
   if (!task || (task.carry !== 'emptyJar' && task.carry !== 'fullJar')) return null
   Object.assign(task, { partner: null, orderedBy: null, owes: false, say: null, age: 0 })
   for (const key of ['progress', 'holdFor', 'pendingWord', 'withheld', 'hushed', 'speechOwner'] as const) delete task[key]
+  // the waypoint out of the water may be what held him up
+  if (reason === 'stall') task.via = null
   if (task.phase === 'take') {
     task.situation = 'water-back'
     task.phase = 'putback'
@@ -681,6 +685,7 @@ export function stepAdultWork(
     // the report of a jar delivered in time is heard out by both: its hold, bounded, outlasts the deadline
     const reporting = isReporting(t) || (t.partner !== null && isReporting(state.tasks[t.partner]))
     if (!me) {
+      // no body left to carry anything: the scene stands an unheld jar back on the plank
       clearPair(state, i)
       state.tasks[i] = null
       continue

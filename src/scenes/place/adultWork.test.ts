@@ -348,9 +348,19 @@ describe('RIVER is ordered and reported at the village water stand', () => {
     const done = at('place', 'emptyJar', place * PLACE_RELEASE)
     expect(taskOf(done.state, 0)!.carry).toBe('none')
     for (const { state, v } of [before, after, pouring, held, done]) {
+      const { phase, carry } = taskOf(state, 0)!
       clearTask(state, 0)
-      for (let f = 0; f < 200; f++) stepAdultWork(state, v, 1 / 60, CFG, () => 0.5)
-      expect(carryOf(state, 0)).toBe('none')
+      let last = carryOf(state, 0)
+      expect(last, `${phase}: the release itself takes no jar away`).toBe(carry)
+      for (let f = 0; f < 400; f++) {
+        const from = taskOf(state, 0)?.phase
+        stepAdultWork(state, v, 1 / 60, CFG, () => 0.5)
+        const now = carryOf(state, 0)
+        // the hand empties only in the set-down or the take run backwards
+        if (last !== 'none' && now === 'none') expect(['place', 'putback'], phase).toContain(from)
+        last = now
+      }
+      expect(last).toBe('none')
     }
   })
 

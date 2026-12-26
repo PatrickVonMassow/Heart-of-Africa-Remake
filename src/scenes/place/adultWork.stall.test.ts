@@ -4,7 +4,7 @@ import { balance } from '../../config/balance'
 import { instructionDelay } from '../../communication/speaking'
 import { resetDevAsserts } from '../../systems/devAssert'
 import {
-  clearTask, createAdultWork, goalOf, stepAdultWork, workArrivalRadius,
+  carryOf, clearTask, createAdultWork, goalOf, stepAdultWork, workArrivalRadius,
   type AdultWorkView, type AdultWorkConfig,
 } from './adultWork'
 
@@ -162,6 +162,50 @@ describe('adult errand progress release', () => {
     }
   })
 
+  it('keeps the jar while the way back is blocked, delivers once it opens, and water is cast again', () => {
+    const f = fixture()
+    f.atGoal(f.sender)
+    f.atGoal(f.carrier)
+    for (let k = 0; k < 40 && f.state.tasks[f.carrier]!.phase !== 'take'; k++) f.step()
+    f.atGoal(f.carrier)
+    for (let k = 0; k < 40 && f.state.tasks[f.carrier]!.phase !== 'fetch'; k++) f.step()
+    f.atGoal(f.carrier)
+    while (f.state.tasks[f.carrier]!.situation !== 'water-back') f.step()
+    f.state.tasks[f.carrier]!.via = { x: 30, z: 9 }
+    const held = f.state.tasks[f.carrier]!
+    for (let elapsed = 0; elapsed < cfg.stallSeconds * 3; elapsed += 0.25) {
+      f.step()
+      expect(f.state.tasks[f.carrier]).toBe(held)
+      expect(held.carry).toBe('fullJar')
+    }
+    // the next attempt heads for the stand itself, not for the waypoint that failed
+    expect(held.via).toBeNull()
+    for (let k = 0; k < 4000 && f.state.tasks[f.carrier]; k++) f.walk(0.05)
+    expect(f.state.tasks).toEqual([null, null])
+    f.view.villagers.forEach((v) => { v.free = true })
+    f.state.next = 0
+    f.step()
+    expect(f.state.staged['water-out']).toBe(2)
+  })
+
+  it('leaves no holder behind when the carrier himself is gone, and water is cast again', () => {
+    const f = fixture()
+    f.atGoal(f.sender)
+    f.atGoal(f.carrier)
+    for (let k = 0; k < 40 && f.state.tasks[f.carrier]!.phase !== 'take'; k++) f.step()
+    f.atGoal(f.carrier)
+    for (let k = 0; k < 40 && f.state.tasks[f.carrier]!.phase !== 'fetch'; k++) f.step()
+    const men = f.view.villagers
+    f.view.villagers = men.map((v, i) => (i === f.carrier ? undefined! : v))
+    f.step()
+    expect(f.state.tasks).toEqual([null, null])
+    f.view.villagers = men
+    men.forEach((v) => { v.free = true })
+    f.state.next = 0
+    f.step()
+    expect(f.state.staged['water-out']).toBe(2)
+  })
+
   /** Walks the released carrier home: the jar leaves his hands only at the stand, and he says nothing. */
   function bringsHome(f: ReturnType<typeof fixture>, carry: string, phases: string[]) {
     const seen: string[] = []
@@ -170,8 +214,11 @@ describe('adult errand progress release', () => {
       const t = f.state.tasks[f.carrier]!
       if (seen[seen.length - 1] !== t.phase) seen.push(t.phase)
       if (t.carry === 'none') expect(['place', 'putback', 'walk']).toContain(t.phase)
-      if (!t.arrived) f.atGoal(f.carrier)
-      expect(f.step(0.05) ?? null).toBeNull()
+      const before = t.carry
+      const away = !t.arrived
+      // on his own feet: every step of the way back is taken with the jar
+      expect(f.walk(0.05) ?? null).toBeNull()
+      if (away && before !== 'none') expect(carryOf(f.state, f.carrier)).toBe(before)
     }
     expect(seen).toEqual(phases)
     expect(f.state.tasks).toEqual([null, null])

@@ -456,16 +456,21 @@ async function observations() {
       }, 2000)
       window.__waterErrandTraceStop = () => clearInterval(timer)
     })
-    await d.wait(() => window.__placeErrands().villagers.some((v) => v.carry === 'emptyJar' && v.work?.situation === 'water-out'), null, 480000)
+    // Found and read in one page call: he may be released in the next frame.
+    const empty = await d.wait(() => {
+      const vs = window.__placeErrands().villagers
+      const index = vs.findIndex((v) => v.carry === 'emptyJar' && v.work?.situation === 'water-out')
+      // Aim at the framed height: without y the view keeps the previous pitch.
+      return index < 0 ? null : { ...vs[index], drawn: undefined, y: 0.8, index }
+    }, null, 480000)
+      .then((h) => h.jsonValue())
       .catch(async (error) => {
         await event('water-errand-missed', await d.read(() => ({ trace: window.__waterErrandTrace,
           asserts: window.__assertLog ?? [], player: { ...window.__placePlayer } })))
         throw error
       })
       .finally(() => d.read(() => window.__waterErrandTraceStop?.()))
-    const i = await d.read(() => window.__placeErrands().villagers.findIndex((v) => v.carry === 'emptyJar' && v.work?.situation === 'water-out'))
-    // Aim at the framed height: without y the view keeps the previous pitch.
-    const empty = await d.read((i) => ({ ...window.__placeErrands().villagers[i], y: 0.8 }), i)
+    const i = empty.index
     await d.aim(empty)
     await localFrame(`03-empty-jar${attempt ? '-' + attempt : ''}`, empty, 'the water carrier sets out with the empty jar')
     await d.inspect(geography.waterFoot, 3)
@@ -481,12 +486,30 @@ async function observations() {
     assert(attempt < 2, `Three water carriers dropped their jar before the water: ${JSON.stringify(state)}`)
   }
   await localFrame('03-dipping-jar', geography.waterFoot, 'the same carrier dipping the jar at the water')
+  // Watched in the page from here on, so neither the pour nor the report can
+  // pass unseen while the player walks back to the stand.
+  await d.read((i) => {
+    const seen = window.__waterReturn = { fell: false, setDown: false, reported: false }
+    const look = () => {
+      const e = window.__placeErrands?.()
+      const v = e?.villagers[i]
+      if (v?.work?.pouring != null && e.pourFalling) seen.fell = true
+      if (v?.work?.situation === 'water-back' && v.carry === 'none') {
+        seen.setDown = true
+        if (v.gesture?.kind === 'indicate') seen.reported = true
+      }
+      if (!seen.reported) window.__waterReturnFrame = requestAnimationFrame(look)
+    }
+    look()
+  }, carrier)
   await d.inspect(geography.waterStand, 3)
-  await d.wait((i) => {
-    const v = window.__placeErrands().villagers[i]
-    return v.work?.situation === 'water-back' && v.work.arrived && v.carry === 'none'
-  }, carrier, 480000)
+  await d.wait(() => window.__waterReturn.setDown, null, 480000)
   await localFrame('03-emptied-jar-set-down', geography.waterStand, 'the jar emptied into the storage pot and back on the stand')
+  await d.wait(() => window.__waterReturn.reported, null, 60000).catch(() => {})
+  const returned = await d.read(() => { cancelAnimationFrame(window.__waterReturnFrame); return window.__waterReturn })
+  await event('water-return', returned)
+  assert(returned.fell, 'The water never ran from the jar into the storage pot')
+  assert(returned.reported, 'The carrier set the jar down without his RIVER report')
   // Follow a naturally cast pair to its invitation; it may meet away from
   // the excavation. The frame must name the speaker, not an empty future pit.
   let invitation = null

@@ -22,6 +22,7 @@ it('stands clear of everything, and the carrier still steps from his waiting spo
   let stands = 0
   for (const id of VILLAGES.map((p) => p.id)) for (const seed of [...SEEDS, ...Array.from({ length: 6 }, (_, k) => k + 100)]) {
     const l = buildLayout(id, seed)
+    if (l.bank && !l.waterPath) faults.push(`${id}@${seed}: a river bank without a water path`)
     if (!l.waterPath) continue
     if (!l.waterStand) { faults.push(`${id}@${seed}: water path without a stand`); continue }
     stands++
