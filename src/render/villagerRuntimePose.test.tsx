@@ -870,6 +870,28 @@ describe('the runtime-pose exporter', () => {
     }
   }, 240_000)
 
+  // The cost guard of the animation: the matrices a frame composes for one
+  // figure. Refreshing the skeleton for every try of the contact search took a
+  // digging villager to 69 007 a frame; posed twice a frame, to 380.
+  it('poses a figure its caller owns once a frame, without a matrix pass per try', async () => {
+    const proto = THREE.Object3D.prototype
+    const real = proto.updateMatrix
+    let composed = 0
+    proto.updateMatrix = function () {
+      composed++
+      real.call(this)
+    }
+    try {
+      const s = SUBJECTS.find((x) => x.id === 'dig')!
+      let frames = 0
+      let from = 0
+      await play({ ...s, id: 'dig-cost' }, () => { if (++frames === 60) from = composed })
+      expect((composed - from) / (frames - 60)).toBeLessThan(260) // measured 195
+    } finally {
+      proto.updateMatrix = real
+    }
+  })
+
   it('records all fourteen subjects through the game\'s own figure, and the export is complete', async () => {
     const out: Awaited<ReturnType<typeof play>>[] = []
     // the pick-up's scales on every simulated step, not only the exported ones

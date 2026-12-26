@@ -1081,16 +1081,28 @@ export function SkinnedFigure({
     }
   }, [rig, dims, armFrames, pose, squat, poseLegs, headSteady, headLift, kneel, kneeling, clips, work])
 
+  // ONE EVALUATION A FRAME: a caller that poses the figure before the figure's
+  // own frame callback leaves the bones to that callback, which draws this very
+  // pose on the root and the stride of this frame; one that came after it in
+  // the last frame is left to draw this one too.
+  const ownFrame = useRef(-1)
+  const callerFrame = useRef(-1)
+  const retargetPosed = useMemo(() => () => {
+    if (ownFrame.current !== armFrame.current.n) return
+    callerFrame.current = armFrame.current.n
+    retarget()
+  }, [retarget])
+
   // Publish the virtual pivots to the caller that owns the pose.
   const selfLimbs = useRef<FigureLimbs>({ arms: arms.current, trunk: null, retarget, skinned: true })
   useEffect(() => {
     selfLimbs.current.retarget = retarget
     if (!limbs) return
-    limbs.current = { arms: arms.current, trunk: trunk.current, retarget, skinned: true }
+    limbs.current = { arms: arms.current, trunk: trunk.current, retarget: retargetPosed, skinned: true }
     return () => {
       limbs.current = null
     }
-  }, [limbs, retarget])
+  }, [limbs, retarget, retargetPosed])
 
   // PlaceLife applies the errand pose before the figure's own frame callback.
   // Both retargets need the same clock and previous drawn arm.
@@ -1174,10 +1186,11 @@ export function SkinnedFigure({
       shown = gesturePose(gesture.current)
     }
     ownShown.current = owned ? null : shown
+    ownFrame.current = armFrame.current.n
     if (shown && !owned) {
       selfLimbs.current.trunk = trunk.current
       applyFigurePose(selfLimbs.current, shown) // retargets
-    } else {
+    } else if (callerFrame.current < 0 || callerFrame.current !== armFrame.current.n - 1) {
       retarget()
     }
   })
