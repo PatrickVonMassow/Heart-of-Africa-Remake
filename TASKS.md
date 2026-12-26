@@ -88,15 +88,6 @@ put it is the mistake this line exists to stop.
   Criticality: high — user order, queue front after 1659.
   Bundle: Steuerung & Performance.
 
-- [ ] 1695. The village water errand is one identical round with one jar and a storage pot
-  Queue position: directly after point 1690.
-  Source: user decision of 23.12.2026 20:08 (Europe/Berlin) on the card "Wasserstand: zwei Krüge oder den dritten Krug behalten?"; closes that card and the finding "Oldest stand jar vanishes in view when the carrier fills at the river".
-  Spec: the water errand becomes one identical round every time. On the water stand's table stands exactly ONE jar, empty; a fixed storage pot stands in front of the table. The sender says RIVER; the carrier takes the empty jar from the table, walks to the river and fills it (as today, point 1689), carries it back (carry pose of point 1690), pours it visibly into the storage pot, sets the now empty jar back on the table and says RIVER a second time to the sender. The next round starts from exactly the same state. No jar ever appears or disappears; the pot shows no water level.
-  Final state: design.md §13 (the water-errand paragraph, "sets it down ... Further deliveries replace the oldest standing jar") describes the pour-and-return round; `standJars`, `waterStandCapacity` and the oldest-jar replacement are removed; the second RIVER report aims at the pot; the storage pot is a static prop whose look and the pour's magnitudes sit in `balance.ts`, marked calibratable; the jar keeps one continuous transform through take, fill, carry, pour and set-down.
-  Verifiable: unit test that two consecutive rounds start from an identical stand state (one empty jar on the table, nothing else) and that no jar is created or removed; before/after strip of the stand round including the pour; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
-  Bundle: Dorfleben.
-  Criticality: high - user decision; every village water errand, both backends.
-
 - [ ] 1691. Natural villager motion h: calibration sweep and closing evidence
   Queue position: directly after point 1690; it needs points 1383 and 1688-1690 landed.
   Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
