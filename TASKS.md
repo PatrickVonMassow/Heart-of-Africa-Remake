@@ -92,6 +92,8 @@ put it is the mistake this line exists to stop.
   Queue position: directly after point 1690; it needs points 1383 and 1688-1690 landed.
   Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
   Spec: docs/natural-villager-motion-concept.md step 19 and step 20's remaining evidence. Calibration input: the caught-child hold (`VILLAGER_POSE.caughtSlump`) reads only faintly at the river bank's 10-14 m spectator distance.
+  Progress 26.12.2026 (branch pushed): magnitudes, frame-rate and config tests, one evaluation per frame, caught-child hold and strips (`verification/1691-before-after-*`, 1688 turn, 1689 pickup) done. Cost against 7f4a132ab, medians per frame: WebGPU 5.90 to 4.86 ms, 3589 to 1551 KB; WebGL 2 series one 5.64 to 6.78 ms, 2522 to 1527 KB, series two 15.66 to 11.12 ms, 2616 to 1770 KB; WebGL 2 times noisy, cheaper in 5 of 7 paired rounds. Raw data and script: `local/1691-cost/`.
+  Remaining: cost section in `docs/research/natural-villager-motion.md`; look at the strips of run, point, chaser; check in the game on both backends whether a digging gown wearer's skirt stands out stiffly with the shaft through it, as the dig strip shows; gates, covering section, picture check, code review, landing.
   Final state: every magnitude of steps 2-18 sits in `balance.ts` with its unit, the animation cost is measured against the pre-step-2 baseline on both backends, the caught-child hold reads at 10-14 m, and step 20's evidence is complete.
   Verifiable: step 19's *Verified* list; the complete before/after strip of step 20; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
   Bundle: Dorfleben.
