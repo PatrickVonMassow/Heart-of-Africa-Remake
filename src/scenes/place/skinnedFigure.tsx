@@ -1084,11 +1084,15 @@ export function SkinnedFigure({
   // ONE EVALUATION A FRAME: a caller that poses the figure before the figure's
   // own frame callback leaves the bones to that callback, which draws this very
   // pose on the root and the stride of this frame; one that came after it in
-  // the last frame is left to draw this one too.
+  // the last frame is left to draw this one too, unless it also asked early.
   const ownFrame = useRef(-1)
+  const askedFrame = useRef(-1)
   const callerFrame = useRef(-1)
   const retargetPosed = useMemo(() => () => {
-    if (ownFrame.current !== armFrame.current.n) return
+    if (ownFrame.current !== armFrame.current.n) {
+      askedFrame.current = armFrame.current.n
+      return
+    }
     callerFrame.current = armFrame.current.n
     retarget()
   }, [retarget])
@@ -1190,7 +1194,7 @@ export function SkinnedFigure({
     if (shown && !owned) {
       selfLimbs.current.trunk = trunk.current
       applyFigurePose(selfLimbs.current, shown) // retargets
-    } else if (callerFrame.current < 0 || callerFrame.current !== armFrame.current.n - 1) {
+    } else if (askedFrame.current === armFrame.current.n || callerFrame.current < 0 || callerFrame.current !== armFrame.current.n - 1) {
       retarget()
     }
   })
