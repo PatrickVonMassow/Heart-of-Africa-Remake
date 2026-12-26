@@ -180,7 +180,7 @@ describe('adult errand progress release', () => {
     }
     // the next attempt heads for the stand itself, not for the waypoint that failed
     expect(held.via).toBeNull()
-    for (let k = 0; k < 4000 && f.state.tasks[f.carrier]; k++) f.walk(0.05)
+    bringsHome(f, 'fullJar', ['walk', 'pour', 'place', 'walk'])
     expect(f.state.tasks).toEqual([null, null])
     f.view.villagers.forEach((v) => { v.free = true })
     f.state.next = 0

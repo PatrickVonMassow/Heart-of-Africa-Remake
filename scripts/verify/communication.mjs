@@ -490,9 +490,14 @@ async function observations() {
   // pass unseen while the player walks back to the stand.
   await d.read((i) => {
     const seen = window.__waterReturn = { fell: false, setDown: false, reported: false }
+    let under = false
     const look = () => {
       const e = window.__placeErrands?.()
       const v = e?.villagers[i]
+      // only this errand counts: once he is through with it, a later one may
+      // not lend its set-down or its report to this one's pour
+      if (v?.work?.situation === 'water-back') under = true
+      else if (under) { seen.ended = true; return }
       if (v?.work?.pouring != null && e.pourFalling) seen.fell = true
       if (v?.work?.situation === 'water-back' && v.carry === 'none') {
         seen.setDown = true
@@ -503,13 +508,13 @@ async function observations() {
     look()
   }, carrier)
   await d.inspect(geography.waterStand, 3)
-  await d.wait(() => window.__waterReturn.setDown, null, 480000)
+  await d.wait(() => window.__waterReturn.setDown || window.__waterReturn.ended, null, 480000)
   await localFrame('03-emptied-jar-set-down', geography.waterStand, 'the jar emptied into the storage pot and back on the stand')
-  await d.wait(() => window.__waterReturn.reported, null, 60000).catch(() => {})
+  await d.wait(() => window.__waterReturn.reported || window.__waterReturn.ended, null, 60000).catch(() => {})
   const returned = await d.read(() => { cancelAnimationFrame(window.__waterReturnFrame); return window.__waterReturn })
   await event('water-return', returned)
   assert(returned.fell, 'The water never ran from the jar into the storage pot')
-  assert(returned.reported, 'The carrier set the jar down without his RIVER report')
+  assert(returned.setDown && returned.reported, 'The carrier set the jar down without his RIVER report')
   // Follow a naturally cast pair to its invitation; it may meet away from
   // the excavation. The frame must name the speaker, not an empty future pit.
   let invitation = null

@@ -73,6 +73,8 @@ it('stands clear of everything, and the carrier still steps from his waiting spo
   }
   // a village on the water is on it at every seed
   for (const [id, seeds] of dry) if (wet.has(id)) faults.push(`${id}: no water path at seeds ${seeds.join(', ')}`)
+  // and these are the villages on the water, so one that loses bank and path everywhere is missed here
+  expect([...wet].sort()).toEqual(['bambara-village', 'mandinka-village', 'nubian-village'])
   expect(stands).toBeGreaterThan(20)
   expect(faults.join('\n')).toBe('')
 }, 300_000)

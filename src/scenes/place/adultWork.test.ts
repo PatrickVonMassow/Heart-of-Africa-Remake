@@ -357,10 +357,15 @@ describe('RIVER is ordered and reported at the village water stand', () => {
         stepAdultWork(state, v, 1 / 60, CFG, () => 0.5)
         const now = carryOf(state, 0)
         // the hand empties only in the set-down or the take run backwards
-        if (last !== 'none' && now === 'none') expect(['place', 'putback'], phase).toContain(from)
+        if (last !== 'none' && now === 'none') {
+          expect(['place', 'putback'], phase).toContain(from)
+          // and only once the jar has come down onto the plank
+          if (from === 'place') expect(taskOf(state, 0)!.dug / place, phase).toBeGreaterThanOrEqual(PLACE_RELEASE)
+        }
         last = now
       }
       expect(last).toBe('none')
+      expect(state.tasks[0], `${phase}: his errand is over`).toBeNull()
     }
   })
 
