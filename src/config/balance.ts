@@ -4752,11 +4752,15 @@ export interface ChaserBodyConfig {
   leanMax: number
   prepareDistance: number
   prepareElevation: number
+  /** The readied arms' bearing off straight ahead, outward (rad). */
+  prepareOut: number
   prepareReach: number
   prepareProtraction: number
   prepareSeconds: number
   reachElevation: number
   reachProtraction: number
+  /** The least of the straight arm a reaching hand is held out at. */
+  reachMin: number
   reachMax: number
 }
 
@@ -4845,11 +4849,13 @@ export const VILLAGER_POSE = {
     leanMax: 0.12,
     prepareDistance: 3.2,
     prepareElevation: -0.55,
+    prepareOut: 0.1,
     prepareReach: 0.7,
     prepareProtraction: 0.1,
     prepareSeconds: 0.25,
     reachElevation: 0,
     reachProtraction: 0.22,
+    reachMin: 0.5,
     reachMax: 1.6,
   },
   /** The gaze (step 9): the head held on a target (by default the horizon
@@ -4938,6 +4944,36 @@ export const VILLAGER_POSE = {
    *  one-joint CONTACT_LEAN_MAX (0.5) is too short here. Calibratable. */
   contactLeanMax: 1.2,
   kneePoleMin: 0.01,
+  /** The largest shortfall (figure units) the lean may make up; a hand further
+   *  out than this was a gesture, not a contact, and keeps its direction. */
+  contactLeanReach: 0.18,
+  /** The least shortfall (figure units) a deeper crouch must make up, short of
+   *  reach, to be taken over a shallower one. Calibratable. */
+  crouchGainMin: 0.02,
+  /** How far above the ground a sole contact takes hold (person units).
+   *  Calibratable. */
+  plantTouch: 0.02,
+  /** The landing foot's step lengths while its pace is taken off, as shares of
+   *  its fastest step so far. `dropMax`: how much shorter one step may be than
+   *  the last. `brake`: how much shorter each step gets toward the landing,
+   *  `brakeOnset` (per `heelBrakeCycle`) how fast that sets in. `touchPace`:
+   *  the step left at the touch, for a landing held to a least duration and for
+   *  any other. `speedStep`: the change of the ground speed within one frame, as
+   *  a share of it, taken as a change of pace. Calibratable. */
+  landing: { dropMax: 0.3, brake: 0.25, brakeOnset: 8, touchPace: { timed: 0.24, free: 0.075 }, speedStep: 0.02 },
+  /** Where a reached left hand's elbow points by default (chest frame, a
+   *  direction; the right arm's mirrors x): out, down and back. Calibratable. */
+  elbowDefault: [0.5, -0.4, -1],
+  /** A palm's roll on a load: the roll (rad) a steadying hand on a head load
+   *  needs, and the share of a roll the forearm takes, the wrist the rest.
+   *  Calibratable. */
+  palmRoll: { center: 2.5, forearmShare: 0.5 },
+  /** An indication: the trunk's lean in (rad), and the share of the gesture's
+   *  own length its arm sweeps out to the aim over. Calibratable. */
+  indicate: { lean: 0.03, sweep: 0.6 },
+  /** The jar fill's course, as shares of its length: where the dip is all the
+   *  way down, and where he comes up again. Calibratable. */
+  fill: { down: 0.255, up: 0.76 },
 } as const
 
 // Dev hook for the headless verification (the village-walk tolerances).

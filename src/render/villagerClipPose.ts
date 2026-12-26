@@ -178,7 +178,7 @@ export function releaseClipGait(g: ClipGait): void {
 
 /** How far above the ground a contact takes hold (person units); a held
  *  contact lets go only above VILLAGER_GLTF.plantLetGo times this. */
-export const PLANT_TOUCH = 0.02
+export const PLANT_TOUCH = P.plantTouch
 
 /**
  * Advance the gait by `walked` (figure units along the facing, the same
@@ -1089,7 +1089,7 @@ export function clipGaitPose(
   }
   const previousHeels = g.heelFrame
   const speedDelta = previousHeels ? speed - previousHeels.speed : 0
-  const paceStepThreshold = 0.02 * speed
+  const paceStepThreshold = P.landing.speedStep * speed
   // A step changes the pace's slope as well as the pace. The smoothing
   // tail of a step and the ramp off a stand keep their ordinary brake.
   const steppedPace = limitHeelPace && previousHeels !== null && speed > 0 && Math.abs(speedDelta) >= paceStepThreshold
@@ -1274,17 +1274,17 @@ export function clipGaitPose(
       const prev = active.paceStep
       const peak = Math.max(prev?.peak ?? 0, clipStep)
       const clipLoss = prev ? Math.max(0, prev.clip - clipStep) : 0
-      const minStep = prev ? Math.max(0, prev.drawn - peak * 0.3 - clipLoss) : 0
+      const minStep = prev ? Math.max(0, prev.drawn - peak * P.landing.dropMax - clipLoss) : 0
       const planned = active.paceLanding ? remaining : Math.hypot(nominal.x - lastDrawn.x, nominal.z - lastDrawn.z)
       // Reserve enough distance for the remaining steps to get shorter
       // by the deceleration amount. Solve the sum of those step lengths
       // for the largest first step whose tail fits before the landing.
-      const deceleration = peak * 0.25 * Math.min(1, 8 * walkedPhase / G.heelBrakeCycle)
+      const deceleration = peak * P.landing.brake * Math.min(1, P.landing.brakeOnset * walkedPhase / G.heelBrakeCycle)
       const stepsToRest = deceleration > 0
         ? Math.max(1, Math.ceil((Math.sqrt(1 + 8 * remaining / deceleration) - 1) / 2))
         : 1
       const brakingStep = remaining / stepsToRest + deceleration * (stepsToRest - 1) / 2
-      const touchPace = active.minDuration > 0 ? 0.24 : 0.075
+      const touchPace = active.minDuration > 0 ? P.landing.touchPace.timed : P.landing.touchPace.free
       // A coarse draw can leave a shortfall just as the clip enters stance.
       // Let that late catch close at no more than its touchdown pace.
       const ceiling = lateCatch && active.minDuration > 0 ? Math.max(clipStep, peak * touchPace) : clipStep

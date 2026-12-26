@@ -1586,6 +1586,8 @@ export interface GrabAim {
  *  measured to the quarry's surface and capped at `reachMax`. */
 export interface LevelGrab {
   elevation: number
+  /** The least of the straight arm the hand is held out at. */
+  reachMin: number
   reachMax: number
 }
 
@@ -1677,7 +1679,7 @@ export function grabAim(
     if (level) {
       // to the quarry's surface at that height, the hand's own radius off it
       const surface = trunkRadiusAt(height * scale, scale) / scale + FIGURE_LIMBS.handRadius
-      reach = Math.min(level.reachMax, Math.max(0.5, (Math.hypot(w[0], w[1], w[2]) - surface) / FIGURE_LIMBS.armLength))
+      reach = Math.min(level.reachMax, Math.max(level.reachMin, (Math.hypot(w[0], w[1], w[2]) - surface) / FIGURE_LIMBS.armLength))
     }
     return {
       side: arm,
@@ -2048,7 +2050,7 @@ export function reachBodyPose(
   // and the partial blend from the clip's yaw would snap the arm across the
   // body. Against the drawn `turn` it differs only by whole turns once readied.
   const armTurn = (aim?.turn ?? 0) * g + held * (1 - g)
-  const ready = lerpArm(restOf(side), armAim(sign * 0.1 - armTurn, c.prepareElevation), p)
+  const ready = lerpArm(restOf(side), armAim(sign * c.prepareOut - armTurn, c.prepareElevation), p)
   const arm = aim ? lerpArm(ready, armAim(aim.bearing, aim.elevation), g) : ready
   const reach = lerp(lerp(1, c.prepareReach, p), aim?.reach ?? 1, g)
   const protraction = lerp(c.prepareProtraction * p, c.reachProtraction, g)

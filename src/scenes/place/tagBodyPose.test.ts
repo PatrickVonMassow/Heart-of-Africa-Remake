@@ -111,7 +111,7 @@ function chase(quarryAt: (t: number) => { x: number; z: number }, seconds: numbe
     if (quarry) {
       const aim = grabAim({ x: c.x, z: c.z, facing: c.facing }, quarry, Math.max(lean, TOUCH_LEAN), SCALE, CFG.gazeTurnMax, side)
       side = aim.side
-      bodyAim = grabAim({ x: c.x, z: c.z, facing: c.facing }, quarry, Math.min(lean, CH.leanMax), SCALE, CFG.gazeTurnMax, w.side, { elevation: CH.reachElevation, reachMax: CH.reachMax })
+      bodyAim = grabAim({ x: c.x, z: c.z, facing: c.facing }, quarry, Math.min(lean, CH.leanMax), SCALE, CFG.gazeTurnMax, w.side, { elevation: CH.reachElevation, reachMin: CH.reachMin, reachMax: CH.reachMax })
       handOverArm(w, bodyAim.side, out.at(-1)?.body)
       gesture = steerGrab(gesture, aim)
     } else gesture = steerGrab(gesture, null)
