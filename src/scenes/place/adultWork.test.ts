@@ -360,8 +360,11 @@ describe('RIVER is ordered and reported at the village water stand', () => {
         if (last !== 'none' && now === 'none') {
           expect(['place', 'putback'], phase).toContain(from)
           // and only once the jar has come down onto the plank
-          if (from === 'place') expect(taskOf(state, 0)!.dug / place, phase).toBeGreaterThanOrEqual(PLACE_RELEASE)
-          else expect(taskOf(state, 0)!.dug / take, phase).toBeGreaterThanOrEqual(1 - TAKE_GRAB)
+          const [length, release] = from === 'place' ? [place, PLACE_RELEASE] : [take, 1 - TAKE_GRAB]
+          const past = taskOf(state, 0)!.dug - release * length
+          expect(past, phase).toBeGreaterThanOrEqual(-1e-9)
+          // nor does the hand keep it beyond that point: one tick at most
+          expect(past, phase).toBeLessThanOrEqual(1 / 60 + 1e-9)
         }
         last = now
       }

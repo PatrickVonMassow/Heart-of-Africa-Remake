@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { countChangedPixels, judgeCarriedJar, MIN_JAR_PIXELS } from './carriedJar.mjs'
+import { afterEach, describe, expect, it } from 'vitest'
+import { castCarriedJarShadow, countChangedPixels, judgeCarriedJar, MIN_JAR_PIXELS, showCarriedJarMeshes } from './carriedJar.mjs'
 
 const probe = (over = {}) => ({
   found: true,
@@ -36,5 +36,25 @@ describe('judgeCarriedJar', () => {
     expect(judgeCarriedJar(probe({ inScene: false }), 999).ok).toBe(false)
     expect(judgeCarriedJar(probe({ rect: null }), 999).why).toMatch(/outside the frame/)
     expect(judgeCarriedJar({ found: false, why: 'no jar' }, 999).why).toBe('no jar')
+  })
+})
+
+describe('hiding the jar for the second exposure', () => {
+  const before = globalThis.window
+  afterEach(() => { globalThis.window = before })
+
+  it('puts every mesh back to what it was, so a hidden pour stays hidden', () => {
+    const mesh = (visible, castShadow) => ({ isMesh: true, visible, castShadow, userData: {} })
+    const clay = mesh(true, true)
+    const pour = mesh(false, false)
+    const jar = { name: 'jar', userData: { villager: 2 }, traverse: (f) => [jar, clay, pour].forEach(f) }
+    globalThis.window = { __placeScene: { traverse: (f) => [jar, clay, pour].forEach(f) } }
+    const own = [clay, pour].map((m) => [m.visible, m.castShadow])
+    const now = () => [clay, pour].map((m) => [m.visible, m.castShadow])
+    for (const on of [false, false, true, true]) {
+      expect(showCarriedJarMeshes({ who: 2, name: 'jar', on })).toBe(2)
+      castCarriedJarShadow({ who: 2, name: 'jar', on })
+      expect(now()).toEqual(on ? own : [[false, false], [false, false]])
+    }
   })
 })

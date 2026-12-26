@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { balance } from '../../config/balance'
 import { instructionDelay } from '../../communication/speaking'
 import { resetDevAsserts } from '../../systems/devAssert'
+import { PLACE_RELEASE, POUR_EMPTY, TAKE_GRAB } from './waterStand'
 import {
   carryOf, clearTask, createAdultWork, goalOf, stepAdultWork, workArrivalRadius,
   type AdultWorkView, type AdultWorkConfig,
@@ -225,6 +226,11 @@ describe('adult errand progress release', () => {
       if (now !== before) {
         expect(now).toBe(before === 'fullJar' ? 'emptyJar' : 'none')
         expect(before === 'fullJar' ? ['pour'] : ['place', 'putback']).toContain(phase)
+        // at that movement's own moment, not on its first tick
+        const due = phase === 'pour' ? balance.waterJarPourSeconds * POUR_EMPTY
+          : phase === 'place' ? balance.waterJarPlaceSeconds * PLACE_RELEASE : balance.waterJarTakeSeconds * (1 - TAKE_GRAB)
+        expect(t.dug, phase).toBeGreaterThanOrEqual(due - 1e-9)
+        expect(t.dug, phase).toBeLessThanOrEqual(due + 0.05 + 1e-9)
       }
     }
     expect(seen).toEqual(phases)

@@ -496,10 +496,13 @@ async function observations() {
       // not lend its set-down or its report to this one's pour
       if (v?.filling == null && v?.work?.situation !== 'water-back') { seen.ended = true; return }
       if (v?.work?.pouring != null && e.pourFalling) seen.fell = true
+      const word = e.last
+      const report = word?.id === 'water-back' && word.concept === 'RIVER' && word.speaker === i && word.age < 1
+      // a report spoken over the jar still in his hands comes too early
+      if (report && v.carry !== 'none') seen.early = true
       if (v?.work?.situation === 'water-back' && v.carry === 'none') {
         seen.setDown = true
-        const word = e.last
-        if (word?.id === 'water-back' && word.concept === 'RIVER' && word.speaker === i && word.age < 1) seen.reported = true
+        if (report && !seen.early) seen.reported = true
       }
       if (!seen.reported) window.__waterReturnFrame = requestAnimationFrame(look)
     }
