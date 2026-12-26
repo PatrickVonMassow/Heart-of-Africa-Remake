@@ -20,7 +20,9 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 const keys = () => JSON.parse(execFileSync('python3', [join(dir, 'cachekeys.py'), join(dir, 'config.json'), dir], { encoding: 'utf8', windowsHide: true, timeout: 20000 }))
 
-describe('the villager pipeline cache keys', () => {
+// Every `keys()` starts Python, up to five times in a case: 10-26 s measured
+// inside the full run, which the default 20 s does not hold.
+describe('the villager pipeline cache keys', { timeout: 90_000 }, () => {
   it('are the same cold and warm: built caches beside them change nothing', () => {
     const cold = keys()
     for (const n of ['body', 'clips', 'garments', 'mask']) writeFileSync(join(dir, `${n}.pkl`), `cached ${n}`)
