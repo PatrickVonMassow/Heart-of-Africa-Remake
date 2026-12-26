@@ -143,8 +143,39 @@ describe('adult errand progress release', () => {
     f.atGoal(f.carrier)
     while (f.state.tasks[f.carrier]!.situation !== 'water-back') f.step()
     for (let elapsed = 0; elapsed < cfg.stallSeconds; elapsed += 0.25) f.step()
-    expect(f.state.tasks).toEqual([null, null])
+    // the sender is free; the carrier keeps the full jar until it is poured and back
+    expect(f.state.tasks[f.sender]).toBeNull()
+    bringsHome(f, 'fullJar', ['walk', 'pour', 'place', 'walk'])
   })
+
+  it('brings the empty jar back when released during the take or on the way to the water', () => {
+    for (const phase of ['take', 'fetch'] as const) {
+      const f = fixture()
+      f.atGoal(f.sender)
+      f.atGoal(f.carrier)
+      for (let k = 0; k < 40 && f.state.tasks[f.carrier]!.phase !== 'take'; k++) f.step()
+      f.atGoal(f.carrier)
+      for (let k = 0; k < 40 && !(f.state.tasks[f.carrier]!.phase === phase && f.state.tasks[f.carrier]!.carry === 'emptyJar'); k++) f.step(0.05)
+      clearTask(f.state, f.sender)
+      expect(f.state.tasks[f.sender]).toBeNull()
+      bringsHome(f, 'emptyJar', phase === 'take' ? ['putback'] : ['walk', 'putback'])
+    }
+  })
+
+  /** Walks the released carrier home: the jar leaves his hands only at the stand, and he says nothing. */
+  function bringsHome(f: ReturnType<typeof fixture>, carry: string, phases: string[]) {
+    const seen: string[] = []
+    expect(f.state.tasks[f.carrier]!.carry).toBe(carry)
+    for (let k = 0; k < 2000 && f.state.tasks[f.carrier]; k++) {
+      const t = f.state.tasks[f.carrier]!
+      if (seen[seen.length - 1] !== t.phase) seen.push(t.phase)
+      if (t.carry === 'none') expect(['place', 'putback', 'walk']).toContain(t.phase)
+      if (!t.arrived) f.atGoal(f.carrier)
+      expect(f.step(0.05) ?? null).toBeNull()
+    }
+    expect(seen).toEqual(phases)
+    expect(f.state.tasks).toEqual([null, null])
+  }
 
   it('still diagnoses an ordinary cancellation of a pair that never met', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})

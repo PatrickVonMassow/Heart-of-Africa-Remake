@@ -171,6 +171,7 @@ import {
   PRIMITIVE_DIG_STROKE,
   goalOf,
   stepAdultWork,
+  takingOf,
   taskOf,
   waterErrandSpots,
   type AdultCarry,
@@ -3814,9 +3815,7 @@ function ErrandVillagers({
         ? Math.min(1, task.dug / balance.bankFillSeconds)
         : null
       // THE TAKE (work-order 1405): at the table, reaching for the empty jar.
-      const taking = task && task.arrived && task.phase === 'take'
-        ? Math.min(1, task.dug / balance.waterJarTakeSeconds)
-        : null
+      const taking = takingOf(task)
       // THE POUR (work-order 1695): from his head over the storage pot.
       const pouring = task && task.arrived && task.phase === 'pour'
         ? Math.min(1, task.dug / balance.waterJarPourSeconds)
@@ -4128,7 +4127,7 @@ function ErrandVillagers({
     })
     const spare = waterJar.current
     if (spare && spare.parent === jarHome.current && shownInScene(spare)) {
-      objects.push(objectSnapshot(spare, { id: 'errands/stand-jar/spare', kind: jarWater.current?.visible ? 'jar-full' : 'jar-empty', holder: 'water-stand' }))
+      objects.push(objectSnapshot(spare, { id: 'errands/stand-jar/spare', kind: jarWater.current?.visible ? 'jar-full' : 'jar-empty', holder: typeof spare.userData.villager === 'number' ? `errands/${spare.userData.villager}` : 'water-stand' }))
     }
     const dug = digProgressOf(work, geography.digSites.length)
     return {
@@ -4291,7 +4290,7 @@ function ErrandVillagers({
                 partner: task.partner, owes: !!task.owes, hushed: !!task.hushed, withheld: !!task.withheld,
                 pending: task.pendingWord?.concept ?? null, childrenHear: view.childrenHear(p.x, p.z),
                 // The take at the stand and where he stands for it (work-order 1405).
-                taking: task.arrived && task.phase === 'take' ? Math.min(1, task.dug / balance.waterJarTakeSeconds) : null,
+                taking: takingOf(task),
                 pouring: task.arrived && task.phase === 'pour' ? Math.min(1, task.dug / balance.waterJarPourSeconds) : null,
                 placing: task.arrived && task.phase === 'place' ? Math.min(1, task.dug / balance.waterJarPlaceSeconds) : null,
                 tableSpot: task.tableSpot ?? null, dwellRemaining: dwellOf(task) }
@@ -5293,7 +5292,7 @@ function dwellOf(task: ReturnType<typeof taskOf>): number | null {
   if (!task || !task.arrived) return null
   const left = task.phase === 'dig' ? balance.villageLife.adultErrands.digSeconds - task.dug
     : task.phase === 'fill' ? balance.bankFillSeconds - task.dug
-      : task.phase === 'take' ? balance.waterJarTakeSeconds - task.dug
+      : task.phase === 'take' || task.phase === 'putback' ? balance.waterJarTakeSeconds - task.dug
         : task.phase === 'pour' ? balance.waterJarPourSeconds - task.dug
           : task.phase === 'place' ? balance.waterJarPlaceSeconds - task.dug
             : null
