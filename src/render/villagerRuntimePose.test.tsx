@@ -436,7 +436,7 @@ interface Recorded {
 }
 
 /** Mount one subject's figure through the game's reconciler and run it, recording its window. */
-async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void) {
+async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void, step = DT) {
   const id = figureIdentity(s.id, s.scale, s.sex, s.age)
   const look: FigureLook = {
     peopleId: s.peopleId,
@@ -497,12 +497,12 @@ async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void) {
   const bones = mesh.skeleton.bones
   const want = Array.from({ length: s.frames }, (_, k) => s.from + ((s.to - s.from) * k) / (s.frames - 1))
   const frames: Recorded[] = []
-  const steps = Math.round(s.seconds / DT)
+  const steps = Math.round(s.seconds / step)
   for (let k = 1; k <= steps; k++) {
-    caller.t = k * DT
-    act(() => advance(k * DT))
+    caller.t = k * step
+    act(() => advance(k * step))
     everyStep?.([caller.root, ...chainNodes])
-    const due = want.findIndex((w) => Math.abs(w - caller.t) < DT / 2 + 1e-9 && !frames.some((f) => f.t === w))
+    const due = want.findIndex((w) => Math.abs(w - caller.t) < step / 2 + 1e-9 && !frames.some((f) => f.t === w))
     if (due < 0 || frames.length > due) continue
     caller.root.updateMatrixWorld(true)
     frames.push({
@@ -815,6 +815,60 @@ describe('the runtime-pose exporter', () => {
       expect(Math.min(...still), `t=${frames[k].t.toFixed(2)}`).toBeLessThan(Math.abs(spun[k] - spun[k - 1]) > 1e-3 ? 0.005 : 0.002)
     }
   }, 60_000)
+
+  // The same acts drawn at 30, 60 and 120 frames a second. An act on the spot is
+  // the same at the same instant, but for the frame its driver runs behind.
+  const joints = (f: Recorded) => f.world.map((m) => [m[12] - f.root.p[0], m[13], m[14] - f.root.p[2]])
+  const farthest = (a: number[][], b: number[][]) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1], p[2] - b[i][2])))
+
+  it('draws an act on the spot the same at 30, 60 and 120 Hz', async () => {
+    for (const id of ['turn', 'dig', 'pickup', 'point', 'caught']) {
+      const s = SUBJECTS.find((x) => x.id === id)!
+      const from = Math.ceil(s.from * 30) / 30
+      const frames = Math.floor((s.to - from) * 10 + 1e-9) + 1
+      const at = async (hz: number) => (await play({ ...s, from, to: from + (frames - 1) / 10, frames }, undefined, 1 / hz)).frames.map(joints)
+      const ref = await at(120)
+      expect(ref).toHaveLength(frames)
+      // measured 26.12.2026: 0.019 (the turn) and 0.058 (the pick-up)
+      for (const [hz, most] of [[60, 0.025], [30, 0.065]]) {
+        const got = await at(hz)
+        expect(got).toHaveLength(frames)
+        got.forEach((f, k) => expect(farthest(f, ref[k]), `${id} at ${hz} Hz, sample ${k}`).toBeLessThan(most))
+      }
+    }
+  }, 120_000)
+
+  // A gait set off in one frame starts its cycle by up to 0.12 s apart, by the
+  // rate; from there on the cycle runs at the same pace (no drift over 4 s) and
+  // draws the same path.
+  it('draws a gait the same at 30, 60 and 120 Hz, but for where its cycle began', async () => {
+    const HZ = 120
+    for (const pace of [1, 2, 3]) {
+      const s = SUBJECTS.find((x) => x.id === 'walk')!
+      const at = async (hz: number, every: number) =>
+        (await play({ ...s, id: `pace-${pace}`, seconds: 5.5, from: every, to: 5.4, frames: Math.round(5.4 / every), drive: (c, dt) => { c.root.position.z += pace * dt; c.pose = REST_POSE } }, undefined, 1 / hz)).frames.map(joints)
+      const ref = await at(HZ, 1 / HZ)
+      expect(ref).toHaveLength(5.4 * HZ)
+      for (const hz of [60, 30]) {
+        const got = await at(hz, 0.1)
+        expect(got).toHaveLength(54)
+        // the shift (reference frames) at which half a second from `t0` fits best
+        const fit = (t0: number) => {
+          let best = { shift: 0, worst: Infinity }
+          for (let shift = -18; shift <= 18; shift++) {
+            let worst = 0
+            for (let k = 0; k < 6; k++) worst = Math.max(worst, farthest(got[Math.round(t0 * 10) + k - 1], ref[Math.round((t0 + k / 10) * HZ) - 1 - shift]))
+            if (worst < best.worst) best = { shift, worst }
+          }
+          return best
+        }
+        const [early, late] = [fit(0.8), fit(4.6)]
+        expect(Math.abs(late.shift - early.shift), `drift at ${pace} u/s, ${hz} Hz`).toBeLessThanOrEqual(1)
+        // measured 26.12.2026: at most 0.058 (a swinging toe at 1 u/s, 30 Hz)
+        for (const f of [early, late]) expect(f.worst, `path at ${pace} u/s, ${hz} Hz`).toBeLessThan(0.065)
+      }
+    }
+  }, 240_000)
 
   it('records all fourteen subjects through the game\'s own figure, and the export is complete', async () => {
     const out: Awaited<ReturnType<typeof play>>[] = []

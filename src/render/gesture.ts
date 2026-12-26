@@ -209,8 +209,6 @@ export interface ShoulderPose {
   elevation: number
 }
 
-/** Where a reached LEFT hand's elbow points by default, in the chest's
- *  frame (glTF body; the right arm's mirrors x): out, down and back. */
 export const ELBOW_DEFAULT: readonly [number, number, number] = VILLAGER_POSE.elbowDefault
 
 /** Carry the pose's optional parts (hand shape, shoulders, stance, gaze, reach, elbow, hands
@@ -464,8 +462,7 @@ export function aimAt(
   }
 }
 
-/** How far an indication leans the trunk in (rad); an aim solved for it takes
- *  this lean back out. */
+/** An aim solved for an indication takes this lean back out. */
 export const INDICATE_LEAN = VILLAGER_POSE.indicate.lean
 
 /** Blend an angle from rest toward a target by the envelope. */
@@ -733,7 +730,6 @@ const FILL_REACH_ELEVATION = -1.28
 /** The side the jar is carried on, and therefore the arm that dips it. */
 export const FILL_CARRY_SIDE: ArmSide = 'left'
 
-/** Where in the fill the dip is all the way down, and where he comes up again. */
 export const FILL_DOWN = VILLAGER_POSE.fill.down
 export const FILL_UP = VILLAGER_POSE.fill.up
 

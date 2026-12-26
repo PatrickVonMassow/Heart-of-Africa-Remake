@@ -176,8 +176,7 @@ export function releaseClipGait(g: ClipGait): void {
   g.dragged = [false, false]
 }
 
-/** How far above the ground a contact takes hold (person units); a held
- *  contact lets go only above VILLAGER_GLTF.plantLetGo times this. */
+/** A held contact lets go only above VILLAGER_GLTF.plantLetGo times this. */
 export const PLANT_TOUCH = P.plantTouch
 
 /**

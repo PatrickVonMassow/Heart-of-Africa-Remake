@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { VILLAGER_ASSET, VILLAGER_GLTF, VILLAGER_POSE } from '../../src/config/balance'
+import { pipelineConfig } from './build.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 let dir
@@ -120,5 +122,18 @@ describe('the villager pipeline cache keys', { timeout: 90_000 }, () => {
     expect(fit.body).toBe(base.body)
     expect(fit.clips).toBe(base.clips)
     expect(fit.garments).not.toBe(base.garments)
+  })
+})
+
+describe('the pipeline config', { timeout: 60_000 }, () => {
+  it('reaches Python with every value of balance.ts unchanged, and back', async () => {
+    const cfg = await pipelineConfig()
+    // the offline subset, as the game itself reads it
+    expect(cfg).toEqual({ VILLAGER_ASSET, VILLAGER_GLTF, VILLAGER_POSE: { shoulders: VILLAGER_POSE.shoulders }, FIGURE_STATURE: VILLAGER_ASSET.stature })
+    const path = join(dir, 'config.json')
+    writeFileSync(path, JSON.stringify(cfg, null, 1)) // as build.mjs hands it over
+    const back = execFileSync('python3', ['-c', 'import json, sys; print(json.dumps(json.load(open(sys.argv[1])), allow_nan=False))', path], { encoding: 'utf8', windowsHide: true, timeout: 20000 })
+    // nothing JSON drops or rounds (undefined, NaN, a float's last digit)
+    expect(JSON.parse(back)).toStrictEqual(cfg)
   })
 })

@@ -577,7 +577,7 @@ export function SkinnedFigure({
         const len = sh.distanceTo(el) + el.distanceTo(wr) + wr.distanceTo(loc(rig.hands[s === 'L' ? 0 : 1], new THREE.Vector3()))
         _rs.copy(sh)
         _rn.copy(_rs).addScaledVector(_rf, len * Math.min(1, k))
-        const t = Math.max(0, Math.min(1, (k - 1) / 0.15))
+        const t = Math.max(0, Math.min(1, (k - 1) / VILLAGER_POSE.overReachEase))
         return out.copy(_rn).lerp(far, t * t * (3 - 2 * t))
       }
       let hipYaw = 0

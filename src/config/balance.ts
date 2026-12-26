@@ -4803,7 +4803,8 @@ export const VILLAGER_POSE = {
    *  (rad) past which a planted foot turns about its ball; `rateSmoothing`
    *  the turn rate's time constant (s). The lift is `liftShare` of the ground
    *  the foot's ball covers, `liftMin` … `liftMax` (figure units), the toes
-   *  hanging by up to `toeDown` (rad); over `setDown` of the step at either
+   *  hanging by up to `toeDown` (rad), both rising and falling as the step's
+   *  sine to `liftPower` (higher keeps the foot low longer); over `setDown` of the step at either
    *  end the foot only rises or sets down. A yaw set at once by more than
    *  `placedTurn` (rad) is a placement: the feet go with the body. Of a
    *  foot's turn off its leg the thigh takes `thighShare`, the shin the rest. */
@@ -4823,6 +4824,7 @@ export const VILLAGER_POSE = {
     liftMin: 0.012,
     liftMax: 0.03,
     toeDown: 0.25,
+    liftPower: 2.5,
     setDown: 0.1,
     placedTurn: Math.PI / 4,
     thighShare: 0.7,
@@ -4943,7 +4945,13 @@ export const VILLAGER_POSE = {
    *  distributed where one joint needed 0.5 (measured 18.10.2026), so the
    *  one-joint CONTACT_LEAN_MAX (0.5) is too short here. Calibratable. */
   contactLeanMax: 1.2,
+  /** The knee's offset off the hip–ankle line (person units per unit of leg)
+   *  below which the corrective solve bends it toward straight ahead instead of
+   *  the clip's own knee (`legCorrectMin`). Calibratable. */
   kneePoleMin: 0.01,
+  /** Past the straight arm, the share of its length over which a hand reached
+   *  further passes from the arm's own reach onto its target. Calibratable. */
+  overReachEase: 0.15,
   /** The largest shortfall (figure units) the lean may make up; a hand further
    *  out than this was a gesture, not a contact, and keeps its direction. */
   contactLeanReach: 0.18,

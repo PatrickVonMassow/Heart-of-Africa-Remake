@@ -1185,7 +1185,7 @@ function holdFeet(c: ClipLayers, body: GroundBody, ease: number, dt: number): nu
   let miss = 0
   t.feet.forEach((foot, i) => {
     const w = t.swing?.foot === i ? t.swing : null
-    const shape = w ? stepShape(w.u) : null
+    const shape = w ? stepShape(w.u, VILLAGER_POSE.stepTurn) : null
     const toes = (shape?.toes ?? 0) * VILLAGER_POSE.stepTurn.toeDown
     c.settleStand[i].x = foot.x
     c.settleStand[i].z = foot.z

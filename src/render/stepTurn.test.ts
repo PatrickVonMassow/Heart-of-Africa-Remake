@@ -182,9 +182,9 @@ describe('the step turn', () => {
   })
 
   it('the foot is off the ground through the step, its toes hanging as it leaves and level as it lands', () => {
-    expect(stepShape(0)).toEqual({ lift: 0, toes: 0 })
-    expect(stepShape(0.5).lift).toBeCloseTo(1, 9)
-    expect(stepShape(0.3).toes).toBeGreaterThan(stepShape(0.7).toes)
-    expect(stepShape(1).toes).toBeCloseTo(0, 9)
+    expect(stepShape(0, CFG)).toEqual({ lift: 0, toes: 0 })
+    expect(stepShape(0.5, CFG).lift).toBeCloseTo(1, 9)
+    expect(stepShape(0.3, CFG).toes).toBeGreaterThan(stepShape(0.7, CFG).toes)
+    expect(stepShape(1, CFG).toes).toBeCloseTo(0, 9)
   })
 })
