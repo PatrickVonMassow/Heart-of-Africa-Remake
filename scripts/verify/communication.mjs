@@ -485,28 +485,27 @@ async function observations() {
     await event('water-errand-abandoned', { attempt, ...state })
     assert(attempt < 2, `Three water carriers dropped their jar before the water: ${JSON.stringify(state)}`)
   }
-  await localFrame('03-dipping-jar', geography.waterFoot, 'the same carrier dipping the jar at the water')
-  // Watched in the page from here on, so neither the pour nor the report can
-  // pass unseen while the player walks back to the stand.
+  // Watched in the page from the dip on, so neither the pour nor the report can
+  // pass unseen while the picture is taken and the player walks back.
   await d.read((i) => {
     const seen = window.__waterReturn = { fell: false, setDown: false, reported: false }
-    let under = false
     const look = () => {
       const e = window.__placeErrands?.()
       const v = e?.villagers[i]
       // only this errand counts: once he is through with it, a later one may
       // not lend its set-down or its report to this one's pour
-      if (v?.work?.situation === 'water-back') under = true
-      else if (under) { seen.ended = true; return }
+      if (v?.filling == null && v?.work?.situation !== 'water-back') { seen.ended = true; return }
       if (v?.work?.pouring != null && e.pourFalling) seen.fell = true
       if (v?.work?.situation === 'water-back' && v.carry === 'none') {
         seen.setDown = true
-        if (v.gesture?.kind === 'indicate') seen.reported = true
+        const word = e.last
+        if (word?.id === 'water-back' && word.concept === 'RIVER' && word.speaker === i && word.age < 1) seen.reported = true
       }
       if (!seen.reported) window.__waterReturnFrame = requestAnimationFrame(look)
     }
     look()
   }, carrier)
+  await localFrame('03-dipping-jar', geography.waterFoot, 'the same carrier dipping the jar at the water')
   await d.inspect(geography.waterStand, 3)
   await d.wait(() => window.__waterReturn.setDown || window.__waterReturn.ended, null, 480000)
   await localFrame('03-emptied-jar-set-down', geography.waterStand, 'the jar emptied into the storage pot and back on the stand')

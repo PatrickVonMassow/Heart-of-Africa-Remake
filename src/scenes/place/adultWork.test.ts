@@ -361,6 +361,7 @@ describe('RIVER is ordered and reported at the village water stand', () => {
           expect(['place', 'putback'], phase).toContain(from)
           // and only once the jar has come down onto the plank
           if (from === 'place') expect(taskOf(state, 0)!.dug / place, phase).toBeGreaterThanOrEqual(PLACE_RELEASE)
+          else expect(taskOf(state, 0)!.dug / take, phase).toBeGreaterThanOrEqual(1 - TAKE_GRAB)
         }
         last = now
       }

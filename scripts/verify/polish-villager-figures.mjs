@@ -519,6 +519,7 @@ if (section('water-stand-table')) {
     let swap = null
     let swapTurn = null
     let swapMoved = 0
+    let grip = null
     let both = 0
     let none = 0
     let prev = null
@@ -539,6 +540,8 @@ if (section('water-stand-table')) {
           const then = S[k - 1].arms?.left?.hand
           swap = now && then ? Math.hypot(at.x - prev.x - (now.x - then.x), at.y - prev.y - (now.y - then.y), at.z - prev.z - (now.z - then.z)) : j
           swapMoved = j
+          // and the hand is on the jar it takes, not beside one that leapt off
+          grip = now ? Math.hypot(at.x - now.x, at.y - now.y, at.z - now.z) : null
           swapTurn = turnBetween(at.axes, prev.axes)
         }
       }
@@ -551,9 +554,9 @@ if (section('water-stand-table')) {
     const slid = moved('spare')
     const lifted = S[order]?.spare ? taking.reduce((m, s) => (s.hand ? Math.max(m, s.hand.y - S[order].spare.y) : m), 0) : 0
     check('water stand table: the empty jar is taken up from the plank, never appearing from nothing',
-      order >= 0 && off > order && taking.length > 5 && both === 0 && none === 0 && swap !== null && swap <= 0.05 && swapTurn <= 0.25 && worst.speed <= 4 && walkWorst.speed <= 6 && lifted > 0.1 && slid <= 0.005 && !!S[order]?.spare,
+      order >= 0 && off > order && taking.length > 5 && both === 0 && none === 0 && swap !== null && swap <= 0.05 && grip !== null && grip <= 0.3 && swapTurn <= 0.25 && worst.speed <= 4 && walkWorst.speed <= 6 && lifted > 0.1 && slid <= 0.005 && !!S[order]?.spare,
       `order at frame ${order}, off the stand at ${off}, walking checked to ${walkEnd}; ${taking.length} take frames; jar moved ${slid.toFixed(3)} m before his hand had it, then ${lifted.toFixed(2)} m off the plank in his hand; ` +
-        `plank-to-hand gap ${swap == null ? 'never' : `${swap.toFixed(3)} m beside the hand's own travel (jar moved ${swapMoved.toFixed(3)} m), turned ${swapTurn.toFixed(3)} rad`}; fastest take move ${worst.speed.toFixed(2)} m/s (frame ${worst.k}, ${worst.from ?? '-'}, ${worst.jump?.toFixed(3) ?? '-'} m in ${worst.dt?.toFixed(0) ?? '-'} ms, body turned ${worst.turn?.toFixed(3) ?? '-'} rad and moved ${worst.walk?.toFixed(3) ?? '-'} m, phase ${worst.phase ?? '-'}, gesture ${worst.gesture ?? 'none'}); fastest in his first steps ${walkWorst.speed.toFixed(2)} m/s (frame ${walkWorst.k}, ${walkWorst.jump?.toFixed(3) ?? '-'} m in ${walkWorst.dt?.toFixed(0) ?? '-'} ms, body turned ${walkWorst.turn?.toFixed(3) ?? '-'} rad); ${both} frames with two jars, ${none} with none`)
+        `plank-to-hand gap ${swap == null ? 'never' : `${swap.toFixed(3)} m beside the hand's own travel (jar moved ${swapMoved.toFixed(3)} m), hand ${grip == null ? '-' : grip.toFixed(3)} m from the jar's middle, turned ${swapTurn.toFixed(3)} rad`}; fastest take move ${worst.speed.toFixed(2)} m/s (frame ${worst.k}, ${worst.from ?? '-'}, ${worst.jump?.toFixed(3) ?? '-'} m in ${worst.dt?.toFixed(0) ?? '-'} ms, body turned ${worst.turn?.toFixed(3) ?? '-'} rad and moved ${worst.walk?.toFixed(3) ?? '-'} m, phase ${worst.phase ?? '-'}, gesture ${worst.gesture ?? 'none'}); fastest in his first steps ${walkWorst.speed.toFixed(2)} m/s (frame ${walkWorst.k}, ${walkWorst.jump?.toFixed(3) ?? '-'} m in ${walkWorst.dt?.toFixed(0) ?? '-'} ms, body turned ${walkWorst.turn?.toFixed(3) ?? '-'} rad); ${both} frames with two jars, ${none} with none`)
     // (b) The report's pointing arm, held: its drawn line from the shoulder
     // through the hand against the mouth of the storage pot he filled.
     const held = S.filter((s) => (s.situation === 'water-back' || s.situation === 'ended') && s.gesture?.kind === 'indicate' && s.gesture.t > 1.75 &&

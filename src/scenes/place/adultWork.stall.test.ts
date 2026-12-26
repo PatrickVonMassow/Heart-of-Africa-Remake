@@ -215,10 +215,17 @@ describe('adult errand progress release', () => {
       if (seen[seen.length - 1] !== t.phase) seen.push(t.phase)
       if (t.carry === 'none') expect(['place', 'putback', 'walk']).toContain(t.phase)
       const before = t.carry
+      const phase = t.phase
       const away = !t.arrived
       // on his own feet: every step of the way back is taken with the jar
       expect(f.walk(0.05) ?? null).toBeNull()
-      if (away && before !== 'none') expect(carryOf(f.state, f.carrier)).toBe(before)
+      const now = carryOf(f.state, f.carrier)
+      if (away && before !== 'none') expect(now).toBe(before)
+      // the pour only empties the jar; it leaves his hands in the set-down alone
+      if (now !== before) {
+        expect(now).toBe(before === 'fullJar' ? 'emptyJar' : 'none')
+        expect(before === 'fullJar' ? ['pour'] : ['place', 'putback']).toContain(phase)
+      }
     }
     expect(seen).toEqual(phases)
     expect(f.state.tasks).toEqual([null, null])
