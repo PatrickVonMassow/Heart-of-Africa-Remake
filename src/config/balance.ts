@@ -4781,14 +4781,16 @@ export const VILLAGER_POSE = {
    *  bone above 0.35 (step 9). */
   leanShares: { spine: 0.35, spine1: 0.33, chest: 0.32 },
   // Natural-villager-motion step 16, calibratable estimates: a brake and
-  // settle into a planted hold — trunk 0.12 rad over spine/spine1/chest only
-  // (hips 0), clavicles forward 0.25 and dropped 0.1, the head bowed 0.35 by
-  // the gaze on the ground about a metre ahead; eased in and out over
-  // `settleSeconds`.
+  // settle into a planted hold — `trunk` (rad) over spine/spine1/chest only
+  // (hips 0), clavicles `shoulderForward` and `shoulderDrop` (rad, at the ends
+  // of `shoulders`), the head bowed `headBow` (rad) by the gaze on the ground
+  // ahead; eased in and out over `settleSeconds`. Read at 12 m at the river
+  // bank: a bow of 0.35 hardly showed; the head and the shoulders carry it, the
+  // trunk stays near upright (at most 0.15).
   // The weight stands on the left leg: the pelvis `weightShift` (figure units
   // per unit of leg) over it and tilted `pelvisTilt` (rad) down to the other
   // side, whose knee softens by it; both feet stay where they stand.
-  caughtSlump: { trunk: 0.12, shoulderForward: 0.25, shoulderDrop: 0.1, headBow: 0.35, weightShift: 0.05, pelvisTilt: 0.12, settleSeconds: 0.25 },
+  caughtSlump: { trunk: 0.145, shoulderForward: 0.3, shoulderDrop: 0.12, headBow: 0.65, weightShift: 0.05, pelvisTilt: 0.12, settleSeconds: 0.3 },
   /** The step turn (natural-villager-motion step 12, render/stepTurn.ts):
    *  turning on the spot, one foot after the other is lifted, turned and set
    *  down at the heading the body will have by then, the other standing still.
