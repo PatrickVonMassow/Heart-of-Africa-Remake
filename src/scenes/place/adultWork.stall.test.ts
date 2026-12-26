@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { balance } from '../../config/balance'
 import { instructionDelay } from '../../communication/speaking'
 import { resetDevAsserts } from '../../systems/devAssert'
+import { PLACE_RELEASE, POUR_EMPTY, TAKE_GRAB } from './waterStand'
 import {
-  clearTask, createAdultWork, goalOf, stepAdultWork,
+  carryOf, clearTask, createAdultWork, goalOf, stepAdultWork, workArrivalRadius,
   type AdultWorkView, type AdultWorkConfig,
 } from './adultWork'
 
@@ -125,7 +126,6 @@ describe('adult errand progress release', () => {
     }
     expect(words).toEqual(['water-out', 'water-back'])
     expect(filled).toBe(true)
-    expect(f.state.standJars).toBe(1)
     expect(f.state.tasks).toEqual([null, null])
     expect(errors).not.toHaveBeenCalled()
   })
@@ -144,9 +144,98 @@ describe('adult errand progress release', () => {
     f.atGoal(f.carrier)
     while (f.state.tasks[f.carrier]!.situation !== 'water-back') f.step()
     for (let elapsed = 0; elapsed < cfg.stallSeconds; elapsed += 0.25) f.step()
-    expect(f.state.tasks).toEqual([null, null])
-    expect(f.state.standJars).toBe(0)
+    // the sender is free; the carrier keeps the full jar until it is poured and back
+    expect(f.state.tasks[f.sender]).toBeNull()
+    bringsHome(f, 'fullJar', ['walk', 'pour', 'place', 'walk'])
   })
+
+  it('brings the empty jar back when released during the take or on the way to the water', () => {
+    for (const phase of ['take', 'fetch'] as const) {
+      const f = fixture()
+      f.atGoal(f.sender)
+      f.atGoal(f.carrier)
+      for (let k = 0; k < 40 && f.state.tasks[f.carrier]!.phase !== 'take'; k++) f.step()
+      f.atGoal(f.carrier)
+      for (let k = 0; k < 40 && !(f.state.tasks[f.carrier]!.phase === phase && f.state.tasks[f.carrier]!.carry === 'emptyJar'); k++) f.step(0.05)
+      clearTask(f.state, f.sender)
+      expect(f.state.tasks[f.sender]).toBeNull()
+      bringsHome(f, 'emptyJar', phase === 'take' ? ['putback'] : ['walk', 'putback'])
+    }
+  })
+
+  it('keeps the jar while the way back is blocked, delivers once it opens, and water is cast again', () => {
+    const f = fixture()
+    f.atGoal(f.sender)
+    f.atGoal(f.carrier)
+    for (let k = 0; k < 40 && f.state.tasks[f.carrier]!.phase !== 'take'; k++) f.step()
+    f.atGoal(f.carrier)
+    for (let k = 0; k < 40 && f.state.tasks[f.carrier]!.phase !== 'fetch'; k++) f.step()
+    f.atGoal(f.carrier)
+    while (f.state.tasks[f.carrier]!.situation !== 'water-back') f.step()
+    f.state.tasks[f.carrier]!.via = { x: 30, z: 9 }
+    const held = f.state.tasks[f.carrier]!
+    for (let elapsed = 0; elapsed < cfg.stallSeconds * 3; elapsed += 0.25) {
+      f.step()
+      expect(f.state.tasks[f.carrier]).toBe(held)
+      expect(held.carry).toBe('fullJar')
+    }
+    // the next attempt heads for the stand itself, not for the waypoint that failed
+    expect(held.via).toBeNull()
+    bringsHome(f, 'fullJar', ['walk', 'pour', 'place', 'walk'])
+    expect(f.state.tasks).toEqual([null, null])
+    f.view.villagers.forEach((v) => { v.free = true })
+    f.state.next = 0
+    f.step()
+    expect(f.state.staged['water-out']).toBe(2)
+  })
+
+  it('leaves no holder behind when the carrier himself is gone, and water is cast again', () => {
+    const f = fixture()
+    f.atGoal(f.sender)
+    f.atGoal(f.carrier)
+    for (let k = 0; k < 40 && f.state.tasks[f.carrier]!.phase !== 'take'; k++) f.step()
+    f.atGoal(f.carrier)
+    for (let k = 0; k < 40 && f.state.tasks[f.carrier]!.phase !== 'fetch'; k++) f.step()
+    const men = f.view.villagers
+    f.view.villagers = men.map((v, i) => (i === f.carrier ? undefined! : v))
+    f.step()
+    expect(f.state.tasks).toEqual([null, null])
+    f.view.villagers = men
+    men.forEach((v) => { v.free = true })
+    f.state.next = 0
+    f.step()
+    expect(f.state.staged['water-out']).toBe(2)
+  })
+
+  /** Walks the released carrier home: the jar leaves his hands only at the stand, and he says nothing. */
+  function bringsHome(f: ReturnType<typeof fixture>, carry: string, phases: string[]) {
+    const seen: string[] = []
+    expect(f.state.tasks[f.carrier]!.carry).toBe(carry)
+    for (let k = 0; k < 2000 && f.state.tasks[f.carrier]; k++) {
+      const t = f.state.tasks[f.carrier]!
+      if (seen[seen.length - 1] !== t.phase) seen.push(t.phase)
+      if (t.carry === 'none') expect(['place', 'putback', 'walk']).toContain(t.phase)
+      const before = t.carry
+      const phase = t.phase
+      const away = !t.arrived
+      // on his own feet: every step of the way back is taken with the jar
+      expect(f.walk(0.05) ?? null).toBeNull()
+      const now = carryOf(f.state, f.carrier)
+      if (away && before !== 'none') expect(now).toBe(before)
+      // the pour only empties the jar; it leaves his hands in the set-down alone
+      if (now !== before) {
+        expect(now).toBe(before === 'fullJar' ? 'emptyJar' : 'none')
+        expect(before === 'fullJar' ? ['pour'] : ['place', 'putback']).toContain(phase)
+        // at that movement's own moment, not on its first tick
+        const due = phase === 'pour' ? balance.waterJarPourSeconds * POUR_EMPTY
+          : phase === 'place' ? balance.waterJarPlaceSeconds * PLACE_RELEASE : balance.waterJarTakeSeconds * (1 - TAKE_GRAB)
+        expect(t.dug, phase).toBeGreaterThanOrEqual(due - 1e-9)
+        expect(t.dug, phase).toBeLessThanOrEqual(due + 0.05 + 1e-9)
+      }
+    }
+    expect(seen).toEqual(phases)
+    expect(f.state.tasks).toEqual([null, null])
+  }
 
   it('still diagnoses an ordinary cancellation of a pair that never met', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -190,6 +279,33 @@ describe('adult errand progress release', () => {
     for (let elapsed = 0; elapsed < cfg.stallSeconds * 2; elapsed += 0.25) f.walk()
     expect(f.state.tasks).toEqual(f.pair)
     expect(f.state.tasks[f.sender]!.owes).toBe(true)
+    expect(f.state.floor!.forcedCount).toBe(0)
+    expect(errors).not.toHaveBeenCalled()
+  })
+
+  it('lets a carrier nudged off his table spot still make the report (work-order 1698)', () => {
+    // Measured: 0.19 m off a 0.1 m spot, the report refused once and then held
+    // for the floor's full 240 s while both men stood idle at the stand.
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const f = fixture()
+    const report = () => f.state.tasks[f.carrier]
+    for (let elapsed = 0; elapsed < cfg.errandSeconds && !(report()?.situation === 'water-back' && report()!.phase === 'place'); elapsed += 0.25) f.walk()
+    expect(report()).toMatchObject({ situation: 'water-back', phase: 'place', owes: true })
+    // One refused turn, as the run had it, then the push.
+    f.view.childrenHear = () => true
+    for (let elapsed = 0; elapsed < balance.waterJarPlaceSeconds + 0.5; elapsed += 0.25) f.walk()
+    expect(report()).toMatchObject({ phase: 'walk', carry: 'none', withheld: true, owes: true })
+    const table = goalOf(report()!)
+    f.view.villagers[f.carrier].x = table.x + 0.193
+    f.view.villagers[f.carrier].z = table.z
+    expect(report()!.arrived).toBe(true)
+    expect(0.193).toBeGreaterThan(workArrivalRadius(report()!))
+    f.view.childrenHear = () => false
+    let waited = 0
+    while (report()?.owes && waited < 30) { f.walk(); waited += 0.25 }
+    expect(report()?.owes, `still silent after ${waited} s`).toBe(false)
+    expect(waited).toBeLessThanOrEqual(1)
+    expect(f.state.last).toMatchObject({ id: 'water-back', concept: 'RIVER', speaker: f.carrier })
     expect(f.state.floor!.forcedCount).toBe(0)
     expect(errors).not.toHaveBeenCalled()
   })

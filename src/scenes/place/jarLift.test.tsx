@@ -44,7 +44,7 @@ const TURN_BAR = 0.15
 const JAR_H = 0.32
 const REST: JarRest = {
   position: new THREE.Vector3(0, JAR_H / 2, 0),
-  quaternion: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16, 0, 0.1)),
+  quaternion: new THREE.Quaternion(),
 }
 /** The jar arm raised forward at the lift — a gesture the lift must win over. */
 const BUSY_LEFT = { pitch: -1.1, yaw: 0.3, roll: 0 }

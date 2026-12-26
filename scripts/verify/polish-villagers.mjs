@@ -3433,7 +3433,7 @@ if (section('adult-errands')) {
           // the stand the ground is inside beyond doubt — and he walks there
           // anyway, so nothing about the errand is bent to be photographed.
           for (let i = 0; i < v.length; i++) {
-            if (v[i].carry !== 'fullJar' || v[i].work?.situation !== 'water-back') continue
+            if (v[i].carry !== 'fullJar' || v[i].work?.situation !== 'water-back' || v[i].work.arrived) continue
             if (Math.hypot(v[i].x - stand.x, v[i].z - stand.z) > 15) continue
             // AND NOBODY AT HIS ELBOW (work-order 1108): a neighbour walking
             // beside him stands in every line to him, and the shutter-time

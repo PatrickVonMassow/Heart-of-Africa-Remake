@@ -52368,3 +52368,21 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
   Verifiable: the three whole suites on WebGPU and WebGL 2 without an uncharged red; `node scripts/render-verify-guard.mjs --status` names both backends covered.
   Bundle: Dorfleben.
   Criticality: high - blocks the render verification of every later villager point.
+
+- [x] 1698. The water errand stands still for four minutes when the RIVER report is held back
+  Queue position: directly before point 1695.
+  Source: agent finding of 25.12.2026, covering run of point 1697; second sighting after docs/backlog.md 2026-09-26.
+  Finding: WebGPU `polish-villagers` at 01454a070 (log 2026-12-25T12-15-26-860): `[ASSERT] adult-atom-lost`, water-back pair 1/0 forced after 239.98 s, speaker blocked, sayable false; six `adult-errands` checks red with it, presumably from the same stall. Carrier and sender stand idle at the water stand. The WebGL 2 run did not show it. Read in the code: `adultWork.ts` blocks the report while the word is not ready or a child is in earshot, and the floor holds it up to `speechHoldSeconds` (240). Not known: which of the two blocked it.
+  Final state: the blocking condition is measured; a held-back report no longer stops the errand visibly, and no owed word is lost.
+  Verifiable: a Vitest reproduces the measured condition and bounds the standstill; `npm test -- polish-villagers --section=adult-errands` green on both backends without the assert; cross-vendor code review record.
+  Bundle: Dorfleben.
+  Criticality: high - the village water errand stops in view, and point 1695 rebuilds the same round.
+
+- [x] 1695. The village water errand is one identical round with one jar and a storage pot
+  Queue position: directly after point 1690.
+  Source: user decision of 23.12.2026 20:08 (Europe/Berlin) on the card "Wasserstand: zwei Krüge oder den dritten Krug behalten?"; closes that card and the finding "Oldest stand jar vanishes in view when the carrier fills at the river".
+  Spec: the water errand becomes one identical round every time. On the water stand's table stands exactly ONE jar, empty; a fixed storage pot stands in front of the table. The sender says RIVER; the carrier takes the empty jar from the table, walks to the river and fills it (as today, point 1689), carries it back (carry pose of point 1690), pours it visibly into the storage pot, sets the now empty jar back on the table and says RIVER a second time to the sender. The next round starts from exactly the same state. No jar ever appears or disappears; the pot shows no water level.
+  Final state: design.md §13 (the water-errand paragraph, "sets it down ... Further deliveries replace the oldest standing jar") describes the pour-and-return round; `standJars`, `waterStandCapacity` and the oldest-jar replacement are removed; the second RIVER report aims at the pot; the storage pot is a static prop whose look and the pour's magnitudes sit in `balance.ts`, marked calibratable; the jar keeps one continuous transform through take, fill, carry, pour and set-down.
+  Verifiable: unit test that two consecutive rounds start from an identical stand state (one empty jar on the table, nothing else) and that no jar is created or removed; before/after strip of the stand round including the pour; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
+  Bundle: Dorfleben.
+  Criticality: high - user decision; every village water errand, both backends.

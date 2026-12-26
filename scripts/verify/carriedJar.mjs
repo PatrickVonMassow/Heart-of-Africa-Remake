@@ -101,10 +101,13 @@ export function showCarriedJarMeshes({ who, name, on }) {
   window.__placeScene.traverse((o) => {
     if (o.name !== name || !o.userData || o.userData.villager !== who) return
     o.traverse((m) => {
-      if (m.isMesh) {
-        m.visible = on
-        n++
-      }
+      if (!m.isMesh) return
+      // back to what each mesh was: the jar also carries the pour's water strip,
+      // which the frozen frame loop would not hide again
+      if (!on) m.userData.shownBefore ??= m.visible
+      m.visible = on && (m.userData.shownBefore ?? m.visible)
+      if (on) delete m.userData.shownBefore
+      n++
     })
   })
   return n
@@ -118,7 +121,10 @@ export function castCarriedJarShadow({ who, name, on }) {
   window.__placeScene.traverse((o) => {
     if (o.name !== name || !o.userData || o.userData.villager !== who) return
     o.traverse((m) => {
-      if (m.isMesh) m.castShadow = on
+      if (!m.isMesh) return
+      if (!on) m.userData.castBefore ??= m.castShadow
+      m.castShadow = on && (m.userData.castBefore ?? m.castShadow)
+      if (on) delete m.userData.castBefore
     })
   })
 }
