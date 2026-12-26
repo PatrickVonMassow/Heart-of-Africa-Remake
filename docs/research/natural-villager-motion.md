@@ -299,3 +299,26 @@ motion design (a bug).
 - **Defects (X):** the two in 6.2 make the tag chaser and the caught child squat
   regardless of any pose design; they are filed separately because they are bugs with
   player impact, not motion design.
+
+## 7. Animation cost before and after (measured 26.12.2026)
+
+The Bambara village on high detail, seed 20260719: commit 7f4a132ab (before step 2)
+against the motion branch at a5b2b0bb9, runs alternating between the two. "Animation" is
+the CPU time and the allocation of the figures' pose code and everything it calls, per
+drawn frame; each value is the median over the runs of a side.
+
+| Series | Runs per side | Animation, ms | Animation allocations, KB |
+|---|---|---|---|
+| WebGPU | 3 | 5.90 → 4.86 | 3589 → 1551 |
+| WebGL 2, first | 3 | 5.64 → 6.78 | 2522 → 1527 |
+| WebGL 2, second | 4 | 15.66 → 11.12 | 2616 → 1770 |
+
+- **Allocations fall on both backends**, by about a third to more than half: buffers are
+  reused and a figure is posed once a frame.
+- **Time:** cheaper on WebGPU. The two WebGL 2 series disagree, the machine being about
+  two to three times slower in the second; the motion branch was cheaper in 5 of 7 paired rounds.
+  Read it as no measured increase, not as a measured gain.
+- **Whole-frame times are no comparison of the motion:** the two commits also differ in
+  everything else that landed between them, garments and scenery included.
+- The commit after the measurement (a figure poses itself again when its caller asked
+  before the frame's own update) is not in these numbers.
