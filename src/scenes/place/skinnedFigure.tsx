@@ -11,6 +11,7 @@
 // bones, so they report where the drawn body really is.
 
 import { usePlaceFrame } from '../../systems/placeFrame'
+import { FIGURE_SETTLE_PRIORITY } from '../../render/cascadeSkip'
 import { Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { useThree } from '@react-three/fiber'
 import { ScenePortal } from './scenePortal'
@@ -1081,19 +1082,19 @@ export function SkinnedFigure({
     }
   }, [rig, dims, armFrames, pose, squat, poseLegs, headSteady, headLift, kneel, kneeling, clips, work])
 
-  // ONE EVALUATION A FRAME: a caller that poses the figure before the figure's
-  // own frame callback leaves the bones to that callback, which draws this very
-  // pose on the root and the stride of this frame; one that came after it in
-  // the last frame is left to draw this one too, unless it also asked early.
+  // ONE EVALUATION A FRAME, whoever writes the pose and whenever: a caller that
+  // asks before the figure's own frame callback leaves the bones to that
+  // callback, one that asks after it poses them itself, and a frame in which
+  // nobody asked is posed after every caller has had its turn.
   const ownFrame = useRef(-1)
   const askedFrame = useRef(-1)
-  const callerFrame = useRef(-1)
+  const posedFrame = useRef(-1)
   const retargetPosed = useMemo(() => () => {
     if (ownFrame.current !== armFrame.current.n) {
       askedFrame.current = armFrame.current.n
       return
     }
-    callerFrame.current = armFrame.current.n
+    posedFrame.current = armFrame.current.n
     retarget()
   }, [retarget])
 
@@ -1194,10 +1195,18 @@ export function SkinnedFigure({
     if (shown && !owned) {
       selfLimbs.current.trunk = trunk.current
       applyFigurePose(selfLimbs.current, shown) // retargets
-    } else if (askedFrame.current === armFrame.current.n || callerFrame.current < 0 || callerFrame.current !== armFrame.current.n - 1) {
+      posedFrame.current = armFrame.current.n
+    } else if (!limbs || askedFrame.current === armFrame.current.n) {
+      posedFrame.current = armFrame.current.n
       retarget()
     }
   })
+
+  usePlaceFrame('place-figures', () => {
+    if (posedFrame.current === armFrame.current.n) return
+    posedFrame.current = armFrame.current.n
+    retarget()
+  }, FIGURE_SETTLE_PRIORITY)
 
   return (
     <group ref={outer} name="inhabitant" scale={scale} userData={markActor({ kind: role, height: bodyH + 0.45, permanentLabel, ownedByPlayer })}>

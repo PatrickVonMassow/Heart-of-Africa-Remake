@@ -67,6 +67,10 @@ export function deepestGroundDepth(camera: THREE.Camera, groundY: number): numbe
  */
 export const CASCADE_SELECT_PRIORITY = 0.5
 
+/** useFrame priority at which a settlement figure nobody posed this frame poses
+ *  itself: after every caller's default-priority callback, before the render. */
+export const FIGURE_SETTLE_PRIORITY = 0.25
+
 /** The render priority of the post pipeline in render/Effects.tsx. */
 export const POST_RENDER_PRIORITY = 1
 
