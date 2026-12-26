@@ -67,7 +67,7 @@ failed continuous run; an isolated diagnostic does not repair its record.
 | --- | --- | --- |
 | 1. Entry and speech | Enter Bambara and approach an audible exchange with audio unlocked by a normal gesture. | Entry frame, seed/vocabulary/settings, audio at the final output, speaker and note in the same picture. Do not equate a heard-memory entry with sound. |
 | 2. Children's bank game | Follow the RIVER call to the water; observe both run directions, a stationary rock touch and the off-game boulder climb. | Frames or a clip containing the current, both bank rocks, the pointing/running bodies, hand contact and climbed rock. Judge what each word could mean from those pictures. |
-| 3. Adult work and loom | Watch the water carrier complete the trip, a paired DIG bout complete, and the loom helper move in both directions. | Empty jar, dipping, full jar set down; invitation, tools and finished pit/post/planting; loom, helper and river axis. Capture each word followed by its consequence, including competing exchanges. |
+| 3. Adult work and loom | Watch the water carrier complete the trip, a paired DIG bout complete, and the loom helper move in both directions. | Empty jar, dipping, pour into the storage pot, emptied jar set down; invitation, tools and finished pit/post/planting; loom, helper and river axis. Capture each word followed by its consequence, including competing exchanges. |
 | 4. Guesses | Target a live note, press E, write a provisional reading, then revise and clear it from the journal and message paper. | Actual invitation, selected syllables, saved note in the glossary, the reopened paper picking up the changes. Include CHIEF at the drummer while the chief is indoors. |
 | 5. Errand | Use the chief's hut, follow him to the drummer, request the message and wait for its last beat. In the message-first run do this before entering readings, then return to steps 2–4. | Chief and drummer together while sounding, sixteen strikes, paper only after completion, four atoms with unknown/own readings, journal reopen. No trust or cultural-gift prerequisite. |
 | 6. Search and excavation | Leave the village, follow the river upstream, recognise and approach the separate boulder, and use the shovel. | Travel route and flow, boulder visible at player zoom, reachable standing spot, find in the bar and its journal entry. The local play rocks must not be mistaken for this target. |
@@ -127,7 +127,7 @@ provided separately by the measured WAV windows, not by Playwright's video.
 | --- | --- |
 | `01-entry`, `01-adult-talk` | Entry and a natural adult exchange |
 | `02-child-call`, `02-run-*`, `02-stationary-rock-touch`, `02-off-game-climb` | RIVER call, both directions, contact and climb |
-| `03-empty-jar`, `03-dipping-jar`, `03-full-jar-set-down`, `03-dig-invitation`, `03-paired-dig`, `03-finished-work`, `03-loom-*` | Adult consequences and both loom directions |
+| `03-empty-jar`, `03-dipping-jar`, `03-emptied-jar-set-down`, `03-dig-invitation`, `03-paired-dig`, `03-finished-work`, `03-loom-*` | Adult consequences and both loom directions |
 | `04-river-*`, `04-chief-indoors-*`, `04-saved-glossary`, `04-revised-paper`, `04-cleared-paper`, `04-paper-edited` | Live E invitation, guesses and shared edits |
 | `05-chief-walks-out`, `05-errand-*` | Chief, sixteen-strike plan and completed paper |
 | `06-upstream-river-*`, `06-separate-boulder`, `06-excavated-find`, `06-find-journal` | Upstream route and excavation |

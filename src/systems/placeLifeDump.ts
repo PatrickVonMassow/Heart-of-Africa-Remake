@@ -102,7 +102,6 @@ export interface PlaceLifeErrands {
   silenceSeconds: number
   /** Seconds until the scheduler casts its next errand. */
   nextCastIn: number
-  standJars: number
 }
 
 /** The settlement's teaching geography (place scene frame). */

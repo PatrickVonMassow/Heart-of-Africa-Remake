@@ -3,7 +3,7 @@
 //
 // RIVER is spoken twice at the village water stand: once by a sender ordering
 // a carrier out with an empty jar, once by that carrier reporting back to him
-// with the full one. DIG is an invitation, not a running commentary. An
+// once its water is in the storage pot. DIG is an invitation, not a running commentary. An
 // initiator walks to another free adult and says DIG to him; both walk to one
 // of the village's work sites; the initiator says DIG again at the hole; only
 // then do they work it together. The two digging situations start their site
@@ -29,7 +29,7 @@ import { instructionDelay } from '../../communication/speaking'
 import type { ConceptId } from '../../communication/lexicon'
 import { DIG_CYCLE_SECONDS } from '../../render/gesture'
 import { devAssert } from '../../systems/devAssert'
-import { newestJarWater, PLACE_RELEASE, TAKE_GRAB, tableSpot } from './waterStand'
+import { PLACE_RELEASE, POUR_EMPTY, potWater, TAKE_GRAB, tableSpot } from './waterStand'
 
 export type AdultSituationId = 'water-out' | 'water-back' | 'dig-first' | 'dig-second'
 
@@ -41,7 +41,7 @@ export const ADULT_SITUATIONS: readonly AdultSituationId[] = [
 ] as const
 
 export type AdultCarry = 'none' | 'emptyJar' | 'fullJar' | 'digTool'
-type AdultPhase = 'walk' | 'take' | 'fetch' | 'fill' | 'place' | 'send' | 'wait' | 'invite' | 'site' | 'dig'
+type AdultPhase = 'walk' | 'take' | 'fetch' | 'fill' | 'pour' | 'place' | 'putback' | 'send' | 'wait' | 'invite' | 'site' | 'dig'
 type DigUtterance = 'invitation' | 'site'
 
 export interface ErrandPoint { x: number; z: number }
@@ -63,7 +63,7 @@ export interface AdultWorkGeography {
    *  `bankFillExit`): his first stop on the way back, straight inland. */
   waterExit?: ErrandPoint | null
   /** The village water stand (work-order 1087): where the errand is ordered,
-   *  where the filled jar is set down, and where BOTH its words are spoken. */
+   *  where the water is poured into the storage pot, and where BOTH its words are spoken. */
   waterStand: ErrandPoint | null
   digSites: readonly DigSite[]
 }
@@ -142,14 +142,12 @@ export interface AdultTask extends ErrandPoint {
   standSpot: ErrandPoint | null
   /** The water carrier's place AT the stand's table (work-order 1405): he waits
    *  for the order on his `standSpot`, then steps up here to take the empty jar
-   *  and comes back here to set the full one down. */
+   *  and comes back here to pour it out and set it down again. */
   tableSpot?: ErrandPoint
   arrived: boolean
   /** Seconds into the current bout: the dig's, and the clock of the take,
-   *  the fill and the set-down too. */
+   *  the fill, the pour and the set-down too. */
   dug: number
-  /** A full stand's oldest jar was cleared for the one he brings: put back if he never delivers. */
-  clearedJar?: boolean
   /** The utterance belonging to the current phase is still owed. */
   owes: boolean
   say: { at: ErrandPoint; aim: ErrandPoint } | null
@@ -180,10 +178,6 @@ export interface AdultWorkState {
   next: number
   cursor: number
   siteProgress: Record<number, DigSiteProgress>
-  /** How many filled jars stand at the village water stand (work-order 1087).
-   *  It is capped at `balance.waterStandCapacity`: a delivery past the cap
-   *  replaces the oldest jar, which is what lets the stand need no consumer. */
-  standJars: number
   /** Per body whose dig bout completed in the latest step: the work clock
    *  (`dug`) it completed at, so the drawn stroke ends on the step's last
    *  advance although the task is gone. */
@@ -205,7 +199,6 @@ export function createAdultWork(count: number, cfg: AdultWorkConfig, progress: r
     next: cfg.intervalSeconds,
     cursor: 0,
     siteProgress: Object.fromEntries(progress.map((p, i) => [i, { ...p }])),
-    standJars: 0,
     digEnded: {},
   }
 }
@@ -312,11 +305,39 @@ function clearPair(state: AdultWorkState, index: number, reason: ReleaseReason =
     // covers it at any calibration, not only at shipped balance.
     state.floor?.release(task.speechOwner ?? task)
   }
-  for (const gone of [task, task?.partner == null ? null : state.tasks[task.partner]]) {
-    if (gone?.clearedJar) state.standJars = Math.min(balance.waterStandCapacity, state.standJars + 1)
+  const partner = task?.partner ?? null
+  state.tasks[index] = jarHomeward(task, reason)
+  if (partner !== null) state.tasks[partner] = jarHomeward(state.tasks[partner], reason)
+}
+
+/** What is left of a released errand: a carrier with the jar still brings it
+ *  back to the stand, alone and without a word; anyone else is free (null).
+ *  Held up on the way he keeps the jar and tries again: it is the only one, so
+ *  no other water errand can run before it stands on the plank. */
+function jarHomeward(task: AdultTask | null, reason: ReleaseReason): AdultTask | null {
+  if (!task || (task.carry !== 'emptyJar' && task.carry !== 'fullJar')) return null
+  Object.assign(task, { partner: null, orderedBy: null, owes: false, say: null, age: 0 })
+  for (const key of ['progress', 'holdFor', 'pendingWord', 'withheld', 'hushed', 'speechOwner'] as const) delete task[key]
+  // the waypoint out of the water may be what held him up
+  if (reason === 'stall') task.via = null
+  if (task.phase === 'take') {
+    task.situation = 'water-back'
+    task.phase = 'putback'
+    task.dug = Math.max(0, balance.waterJarTakeSeconds - task.dug)
+  } else if (task.phase === 'fetch') {
+    const back = task.tableSpot ?? task.standSpot
+    if (back) Object.assign(task, { x: back.x, z: back.z })
+    Object.assign(task, { situation: 'water-back', phase: 'walk', via: null, arrived: false, dug: 0 })
   }
-  state.tasks[index] = null
-  if (task?.partner !== null && task?.partner !== undefined) state.tasks[task.partner] = null
+  return task
+}
+
+/** Progress of the reach to the plank (0..1) at which the jar is taken, null
+ *  outside it; a jar put back unused runs the take backwards. */
+export function takingOf(task: AdultTask | null): number | null {
+  if (!task?.arrived || (task.phase !== 'take' && task.phase !== 'putback')) return null
+  const p = Math.min(1, task.dug / balance.waterJarTakeSeconds)
+  return task.phase === 'take' ? p : 1 - p
 }
 
 export function assertNoOwedWord(task: AdultTask, index: number, reason: ReleaseReason = 'ordinary'): void {
@@ -412,7 +433,7 @@ function facingSpot(view: Pick<AdultWorkView, 'standable'>, site: ErrandPoint, t
  */
 export function waterErrandSpots(
   view: Pick<AdultWorkView, 'standable'>,
-  g: AdultWorkGeography,
+  g: Pick<AdultWorkGeography, 'waterStand' | 'waterFoot'>,
 ): { senderSpot: ErrandPoint; carrierSpot: ErrandPoint } | null {
   if (!g.waterStand || !g.waterFoot) return null
   const senderSpot = facingSpot(view, g.waterStand, g.waterFoot)
@@ -538,14 +559,15 @@ function readyWord(state: AdultWorkState, view: AdultWorkView, t: AdultTask, i: 
   // back, so a nudge off the 0.1 m table spot must not silence him (work-order 1698).
   if (t.situation === 'water-back' && t.say && t.arrived) {
     // Delivery is physical work, independent of permission to make the report:
-    // he sets the jar down first (phase 'place', stepAdultWork), then speaks.
-    if (t.carry === 'fullJar' || t.phase === 'place') return null
+    // he empties the jar into the pot and sets it down first (phases 'pour' and
+    // 'place', stepAdultWork), then speaks.
+    if (t.carry !== 'none' || t.phase === 'pour' || t.phase === 'place') return null
     const sender = t.orderedBy === null ? null : view.villagers[t.orderedBy]
-    // Said TO the sender, POINTED AT the water just set down (work-order 1405):
+    // Said TO the sender, POINTED AT the storage pot he just filled (work-order 1695):
     // the hand names what was fetched, and the sender stands across the table.
     const g = view.geography
     // The stand's front faces the carrier's own spot (waterErrandSpots).
-    const aim = g.waterStand ? newestJarWater(g.waterStand, t.standSpot, state.standJars) : null
+    const aim = g.waterStand ? potWater(g.waterStand, t.standSpot) : null
     return sender && aim ? { id: t.situation, concept: 'RIVER', speaker: i, aim } : null
   }
   if (t.role === 'initiator' && t.phase === 'invite' && t.arrived && mate) {
@@ -662,7 +684,13 @@ export function stepAdultWork(
     const me = view.villagers[i]
     // the report of a jar delivered in time is heard out by both: its hold, bounded, outlasts the deadline
     const reporting = isReporting(t) || (t.partner !== null && isReporting(state.tasks[t.partner]))
-    if (!me || (t.age >= cfg.errandSeconds && !reporting)) {
+    if (!me) {
+      // no body left to carry anything: the scene stands an unheld jar back on the plank
+      clearPair(state, i)
+      state.tasks[i] = null
+      continue
+    }
+    if (t.age >= cfg.errandSeconds && !reporting) {
       // Neither hush nor a floor reservation excuses an unpaid word.
       assertNoOwedWord(t, i)
       if (t.partner !== null) {
@@ -804,21 +832,36 @@ export function stepAdultWork(
       t.phase = 'fill'
       t.dug = 0
     } else if (t.situation === 'water-back' && t.arrived && t.phase === 'walk' && t.carry === 'fullJar') {
-      t.phase = 'place'
+      t.phase = 'pour'
       t.dug = 0
       holdPairAge(state, t, dt)
+    } else if (t.situation === 'water-back' && t.arrived && t.phase === 'walk' && t.carry === 'emptyJar') {
+      t.phase = 'putback'
+      t.dug = 0
+    } else if (t.phase === 'putback') {
+      t.dug += dt
+      const seconds = balance.waterJarTakeSeconds
+      if (t.dug >= seconds * (1 - TAKE_GRAB)) t.carry = 'none'
+      if (t.dug >= seconds) state.tasks[i] = null
+    } else if (t.phase === 'pour') {
+      // THE POUR (work-order 1695): the water leaves the jar for the storage
+      // pot, the jar stays in his hands. He came in time, so neither this nor
+      // the set-down costs the pair any of its deadline.
+      t.dug += dt
+      holdPairAge(state, t, dt)
+      const seconds = balance.waterJarPourSeconds
+      if (t.carry === 'fullJar' && t.dug >= seconds * POUR_EMPTY) t.carry = 'emptyJar'
+      if (t.dug >= seconds) {
+        t.phase = 'place'
+        t.dug = 0
+      }
     } else if (t.phase === 'place') {
-      // THE SET-DOWN: the jar is the carrier's until it stands released in its
-      // place, the stand's from there on; then his arm comes back. He came in
-      // time, so the act costs the pair none of its deadline.
+      // THE SET-DOWN: the empty jar is the carrier's until it stands released on
+      // the plank, where the next round takes it up; then his arm comes back.
       t.dug += dt
       holdPairAge(state, t, dt)
       const seconds = balance.waterJarPlaceSeconds
-      if (t.carry === 'fullJar' && t.dug >= seconds * PLACE_RELEASE) {
-        t.carry = 'none'
-        delete t.clearedJar
-        state.standJars = Math.min(balance.waterStandCapacity, state.standJars + 1)
-      }
+      if (t.dug >= seconds * PLACE_RELEASE) t.carry = 'none'
       if (t.dug >= seconds) {
         t.phase = 'walk'
         t.dug = 0
@@ -833,15 +876,10 @@ export function stepAdultWork(
         // LABELS, which is what keeps the lexicon bookkeeping and the staged
         // counters unchanged.
         t.carry = 'fullJar'
-        // At a full stand the oldest jar has been used up while he was away.
-        if (state.standJars >= balance.waterStandCapacity) {
-          state.standJars = balance.waterStandCapacity - 1
-          t.clearedJar = true
-        }
         t.situation = 'water-back'
         t.phase = 'walk'
         // Back to the TABLE, not to the waiting ring 2.4 m off it (work-order
-        // 1405): the jar is set down where a man can reach the plank.
+        // 1405): from there he reaches both the pot and the plank.
         const back = t.tableSpot ?? t.standSpot
         t.x = back.x
         t.z = back.z
@@ -850,14 +888,15 @@ export function stepAdultWork(
         // through the shallows along it.
         t.via = geo.waterExit ? { ...geo.waterExit } : null
         // The report waits on arrival, not on this place (work-order 1698); its
-        // aim is the water just set down, read when the word falls (readyWord).
-        t.say = { at: { ...back }, aim: { ...back } }
-        t.owes = true
+        // aim is the storage pot, read when the word falls (readyWord).
+        const ordered = t.orderedBy !== null
+        t.say = ordered ? { at: { ...back }, aim: { ...back } } : null
+        t.owes = ordered
         const sender = t.orderedBy === null ? null : view.villagers[t.orderedBy]
         if (sender) t.pendingWord = { id: 'water-back', concept: 'RIVER', speaker: i, aim: { x: sender.x, y: 1, z: sender.z } }
         t.arrived = false
         t.dug = 0
-        state.staged['water-back'] = (state.staged['water-back'] ?? 0) + 1
+        if (ordered) state.staged['water-back'] = (state.staged['water-back'] ?? 0) + 1
       }
       // A carrier who has just made his report still stands there through his
       // hold: the errand ends when the hold does, not on the last syllable.

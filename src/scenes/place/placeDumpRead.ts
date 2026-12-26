@@ -34,7 +34,6 @@ export const PLACE_DUMP_LOADS: readonly string[] = [
   'village-loom-carried-bundle',
   'digging-tool',
   'shovel',
-  'stand-jar',
   'stand-jar-empty',
   'fish-basket',
   'head-basket',
