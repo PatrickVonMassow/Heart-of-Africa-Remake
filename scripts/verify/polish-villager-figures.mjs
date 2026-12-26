@@ -483,7 +483,9 @@ if (section('water-stand-table')) {
     const travel = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
     const fastest = quickest(acts, travel)
     // and over the WHOLE errand, every hand-over and the walk included: its travel
-    // at a carry walk's pace (the bound of the first steps below), and its turn
+    // at a carry walk's pace (the bound of the first steps below), and its turn:
+    // body and hand together measured 8.7 rad/s, a quarter turn within one of the
+    // slow headless frames (up to 90 ms) is 17, so 12 parts a swing from a snap
     const fastestAll = quickest(all, travel)
     const spunAll = quickest(all, (a, b) => turnBetween(a.axes, b.axes))
     // how the full jar stands on his head while he walks: its lean forward (+) and
@@ -496,7 +498,7 @@ if (section('water-stand-table')) {
     const last = S[S.length - 1]?.jar
     const back = taken && last ? Math.hypot(taken.x - last.x, taken.y - last.y, taken.z - last.z) : Infinity
     check('water stand table: one jar the whole round, never popping, back where he took it from (work-order 1695)',
-      S.every((s) => s.jars === 1) && acts.length > 20 && fastest.speed <= 4 && fastestAll.speed <= 6 && spunAll.speed <= 9 && back <= 0.005,
+      S.every((s) => s.jars === 1) && acts.length > 20 && fastest.speed <= 4 && fastestAll.speed <= 6 && spunAll.speed <= 12 && back <= 0.005,
       `${S.filter((s) => s.jars !== 1).length} of ${S.length} frames without exactly one jar; ${acts.length} pour and set-down frames, fastest ${fastest.speed.toFixed(2)} m/s (${fastest.phase}, frame ${fastest.k}, ${fastest.by.toFixed(3)} m); whole errand: fastest ${fastestAll.speed.toFixed(2)} m/s (${fastestAll.phase}, frame ${fastestAll.k}, ${fastestAll.by.toFixed(3)} m in ${fastestAll.ms.toFixed(0)} ms), quickest turn ${spunAll.speed.toFixed(2)} rad/s (${spunAll.phase}, frame ${spunAll.k}, ${spunAll.by.toFixed(3)} rad in ${spunAll.ms.toFixed(0)} ms); back ${back.toFixed(3)} m from where it stood`)
     // (c) The empty jar: drawn exactly once on every frame from the order until
     // he walks off with it, and never jumping — a pop is a move faster than any
