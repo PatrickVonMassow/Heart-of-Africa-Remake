@@ -22,7 +22,8 @@ it('stands clear of everything, and the carrier still steps from his waiting spo
   let stands = 0
   for (const id of VILLAGES.map((p) => p.id)) for (const seed of [...SEEDS, ...Array.from({ length: 6 }, (_, k) => k + 100)]) {
     const l = buildLayout(id, seed)
-    if (!l.waterStand || !l.waterPath) continue
+    if (!l.waterPath) continue
+    if (!l.waterStand) { faults.push(`${id}@${seed}: water path without a stand`); continue }
     stands++
     const standable = (x: number, z: number) =>
       insidePlace(l, x, z, WALKER_RADIUS * 2) && standingClear(l.colliders, x, z, WALKER_RADIUS)
@@ -31,6 +32,11 @@ it('stands clear of everything, and the carrier still steps from his waiting spo
     const pot = potSpot(l.waterStand, spots.carrierSpot)
     const r = balance.waterStandPot.radius
     const body = l.colliders[l.colliders.length - 1] as CircleCollider
+    if (body.r !== r) faults.push(`${id}@${seed}: body radius ${body.r}`)
+    // both men stand where they would without the pot
+    const bare = l.colliders.slice(0, -1)
+    const before = waterErrandSpots({ standable: (x, z) => insidePlace(l, x, z, WALKER_RADIUS * 2) && standingClear(bare, x, z, WALKER_RADIUS) }, { waterStand: l.waterStand, waterFoot: l.waterPath.foot })
+    if (JSON.stringify(before) !== JSON.stringify(spots)) faults.push(`${id}@${seed}: the pot moves a standing place`)
     // the scene turns the stand by the same spots, so it draws the pot on its body
     if (Math.hypot((body.x ?? 0) - pot.x, (body.z ?? 0) - pot.z) > 1e-9) faults.push(`${id}@${seed}: body off the pot`)
     const others = l.colliders.filter((c) => c !== body && !(c.kind === undefined || c.kind === 'circle' ? c.x === l.waterStand!.x && c.z === l.waterStand!.z : false))

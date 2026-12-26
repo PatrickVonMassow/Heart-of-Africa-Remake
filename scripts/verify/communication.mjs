@@ -456,14 +456,14 @@ async function observations() {
       }, 2000)
       window.__waterErrandTraceStop = () => clearInterval(timer)
     })
-    await d.wait(() => window.__placeErrands().villagers.some((v) => v.carry === 'emptyJar'), null, 480000)
+    await d.wait(() => window.__placeErrands().villagers.some((v) => v.carry === 'emptyJar' && v.work?.situation === 'water-out'), null, 480000)
       .catch(async (error) => {
         await event('water-errand-missed', await d.read(() => ({ trace: window.__waterErrandTrace,
           asserts: window.__assertLog ?? [], player: { ...window.__placePlayer } })))
         throw error
       })
       .finally(() => d.read(() => window.__waterErrandTraceStop?.()))
-    const i = await d.read(() => window.__placeErrands().villagers.findIndex((v) => v.carry === 'emptyJar'))
+    const i = await d.read(() => window.__placeErrands().villagers.findIndex((v) => v.carry === 'emptyJar' && v.work?.situation === 'water-out'))
     // Aim at the framed height: without y the view keeps the previous pitch.
     const empty = await d.read((i) => ({ ...window.__placeErrands().villagers[i], y: 0.8 }), i)
     await d.aim(empty)
@@ -471,7 +471,7 @@ async function observations() {
     await d.inspect(geography.waterFoot, 3)
     const outcome = await d.wait((i) => {
       const v = window.__placeErrands().villagers[i]
-      return v.filling !== null ? 'filled' : v.carry !== 'emptyJar' ? 'abandoned' : null
+      return v.filling !== null ? 'filled' : v.carry !== 'emptyJar' || v.work?.situation !== 'water-out' ? 'abandoned' : null
     }, i, 480000).then((h) => h.jsonValue())
     if (outcome === 'filled') { carrier = i; break }
     // A carrier who drops his jar before the water is a finding in its own

@@ -2803,6 +2803,9 @@ export function buildLayout(placeId: string, seed: number): PlaceLayout {
       insidePlace({ radius, bank, observed }, x, z, WALKER_RADIUS * 2) && standingClear(colliders, x, z, WALKER_RADIUS)
     const spots = waterErrandSpots({ standable }, { waterStand, waterFoot: waterPath.foot })
     colliders.push({ ...potSpot(waterStand, spots?.carrierSpot ?? waterPath.foot), r: balance.waterStandPot.radius })
+    const kept = waterErrandSpots({ standable }, { waterStand, waterFoot: waterPath.foot })
+    devAssert(JSON.stringify(kept) === JSON.stringify(spots), 'water-pot-moves-spots',
+      () => `${place.id}: the storage pot moves the errand's standing places`)
   }
   return { radius, observed, spawnZ: radius - SPAWN_INSET, interactives, dwellings, fences, paths, flora, rocks, climbRock, digSites, bank, playRocks, waterPath, waterStand, loom, gaveWayToLoom, playGround, wayOut, pen, errands, colliders }
 }

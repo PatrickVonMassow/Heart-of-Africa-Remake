@@ -408,7 +408,8 @@ describe('RIVER is ordered and reported at the village water stand', () => {
     let round: string[] | null = null
     for (let elapsed = 0; elapsed < 600; elapsed += 1 / 60) {
       walkFrame(state, v, 1 / 60)
-      stepAdultWork(state, v, 1 / 60, CFG, () => 0.5)
+      const word = stepAdultWork(state, v, 1 / 60, CFG, () => 0.5)
+      if (word?.concept === 'RIVER') round?.push(word.id)
       const holders = state.tasks.filter((t) => t?.carry === 'emptyJar' || t?.carry === 'fullJar')
       expect(holders.length).toBeLessThanOrEqual(1)
       const carrier = state.tasks.find((t) => t?.role === 'partner' && t.situation.startsWith('water'))
@@ -428,7 +429,7 @@ describe('RIVER is ordered and reported at the village water stand', () => {
     if (round) rounds.pop() // still under way
     expect(rounds.length).toBeGreaterThan(2)
     for (const one of rounds) {
-      expect(one).toEqual(['wait:none', 'take:none', 'take:emptyJar', 'fetch:emptyJar', 'fill:emptyJar', 'walk:fullJar', 'pour:fullJar', 'pour:emptyJar', 'place:emptyJar', 'place:none', 'walk:none'])
+      expect(one).toEqual(['wait:none', 'water-out', 'wait:none', 'take:none', 'take:emptyJar', 'fetch:emptyJar', 'fill:emptyJar', 'walk:fullJar', 'pour:fullJar', 'pour:emptyJar', 'place:emptyJar', 'place:none', 'walk:none', 'water-back', 'walk:none'])
     }
     // nothing is kept of a round: the state holds no count of jars or deliveries
     expect(Object.keys(state).filter((key) => key !== 'floor').sort()).toEqual(Object.keys(createAdultWork(6, CFG)).sort())
