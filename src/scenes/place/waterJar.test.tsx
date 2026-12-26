@@ -482,6 +482,22 @@ describe('a hand-over', () => {
   })
 })
 
+it('stands unstretched on the plank after a carrier with a stretched figure is gone mid-dip', () => {
+  const home = new THREE.Group()
+  const hand = new THREE.Group()
+  hand.scale.set(1, 0.6, 1)
+  const jar = new THREE.Object3D()
+  home.add(jar)
+  const state = newJarHandOver()
+  const prop = { jar, home, hollow: null, water: null }
+  handJarTo(jar, hand, state)
+  jar.scale.setScalar(1)
+  state.held = true
+  stepWaterJar(prop, state, null, 0.05)
+  expect(jar.parent).toBe(home)
+  expect(jar.getWorldScale(new THREE.Vector3()).toArray()).toEqual([1, 1, 1])
+})
+
 describe('the pick-up’s clock', () => {
   it('runs the clip down to the hold, holds it there and brings it up to the end', () => {
     const clip = { duration: 2.25, phases: { hold: 1.08, up: 1.21 } }

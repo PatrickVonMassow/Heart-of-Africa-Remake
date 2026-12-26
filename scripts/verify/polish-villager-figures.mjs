@@ -575,6 +575,14 @@ if (section('water-stand-table')) {
     const holdAt = (moment) => page.waitForFunction((moment) => {
       const e = window.__placeErrands()
       const vs = e.villagers
+      // what the water errand did while the moment was waited for, for a red
+      const water = (v) => v.work?.situation?.startsWith('water')
+      const carrier = vs.findIndex((v) => water(v) && v.work.phase !== 'send')
+      const w = carrier >= 0 ? carrier : vs.findIndex(water)
+      const state = w < 0 ? 'nobody' : `villager ${w} ${vs[w].work.situation}/${vs[w].work.phase}/${vs[w].carry}`
+      const seen = window.__standSeen
+      if (seen.at(-1)?.state !== state) seen.push({ state, t: performance.now(), frames: 0 })
+      seen.at(-1).frames++
       const k = vs.findIndex((v) => moment === 'take'
         ? v.work?.taking != null && v.work.taking > 0.42 && v.work.taking < 0.58
         : moment === 'pour-lift' ? v.work?.pouring != null && v.work.pouring > 0.24 && v.work.pouring < 0.34
@@ -593,7 +601,9 @@ if (section('water-stand-table')) {
         }
       }
       return null
-    }, moment, { timeout: 240000, polling: 'raf' }).then((h) => h.jsonValue()).catch(() => null)
+    // one errand took 144 s headless (26.12.2026): time for a second one, should
+    // a slow frame step over the moment in the first
+    }, moment, { timeout: 400000, polling: 'raf' }).then((h) => h.jsonValue()).catch(() => null)
     for (const [moment, label] of [
       ['take', 'the water carrier at the stand taking the empty jar up from the plank into his hand'],
       ['pour-lift', 'the water carrier at the stand holding the full jar before the storage pot, about to tip it'],
@@ -602,8 +612,10 @@ if (section('water-stand-table')) {
       ['report', 'the water carrier at the stand pointing at the storage pot he has just filled'],
     ]) {
       await standView()
+      await page.evaluate(() => { window.__standSeen = [] })
       const at = await holdAt(moment)
-      check(`water stand table: the ${moment} is reached for its picture`, !!at, at ? `villager ${at.who}` : 'not within 240 s')
+      const did = await page.evaluate(() => window.__standSeen.map((q, k, all) => `${q.state} ${(((all[k + 1]?.t ?? performance.now()) - q.t) / 1000).toFixed(1)} s in ${q.frames} frames`).join('; '))
+      check(`water stand table: the ${moment} is reached for its picture`, !!at, `${at ? `villager ${at.who}` : 'not within 400 s'}: ${did}`)
       if (!at) continue
       // The lens off to the side of the line from him to the stand, so his arm
       // and the plank are both seen in profile — on the first side and distance

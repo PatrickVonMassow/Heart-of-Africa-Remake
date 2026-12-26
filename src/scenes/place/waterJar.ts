@@ -120,6 +120,8 @@ export function stepWaterJar(prop: JarProp, state: JarHandOver, bearer: JarBeare
     if (back >= 1) state.returning = false
     jar.position.copy(state.position).lerp(_edge, back)
     jar.quaternion.copy(state.quaternion).slerp(_upright, back)
+    // a carrier gone mid-dip leaves his figure's stretch in it (`attach`)
+    jar.scale.setScalar(1)
     return 'stand'
   }
   state.held = true

@@ -20,10 +20,13 @@ beforeAll(async () => {
 it('stands clear of everything, and the carrier still steps from his waiting spot up to the table', () => {
   const faults: string[] = []
   let stands = 0
+  const dry = new Map<string, number[]>()
+  const wet = new Set<string>()
   for (const id of VILLAGES.map((p) => p.id)) for (const seed of [...SEEDS, ...Array.from({ length: 6 }, (_, k) => k + 100)]) {
     const l = buildLayout(id, seed)
     if (l.bank && !l.waterPath) faults.push(`${id}@${seed}: a river bank without a water path`)
-    if (!l.waterPath) continue
+    if (!l.waterPath) { dry.set(id, [...(dry.get(id) ?? []), seed]); continue }
+    wet.add(id)
     if (!l.waterStand) { faults.push(`${id}@${seed}: water path without a stand`); continue }
     stands++
     const standable = (x: number, z: number) =>
@@ -68,6 +71,8 @@ it('stands clear of everything, and the carrier still steps from his waiting spo
       if (left > balance.waterStandTableArrivalRadius) faults.push(`${id}@${seed}: stopped ${left.toFixed(2)} m short`)
     }
   }
+  // a village on the water is on it at every seed
+  for (const [id, seeds] of dry) if (wet.has(id)) faults.push(`${id}: no water path at seeds ${seeds.join(', ')}`)
   expect(stands).toBeGreaterThan(20)
   expect(faults.join('\n')).toBe('')
 }, 300_000)
