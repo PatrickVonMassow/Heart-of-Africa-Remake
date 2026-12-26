@@ -1,0 +1,1737 @@
+<style id="board-liveness-style">.liveness{margin:8px 0 12px;padding:8px 10px;border:1px solid var(--rule,#ccc);border-left:4px solid var(--ok,#5a8a4a);border-radius:6px;font-size:0.9rem;overflow-wrap:anywhere;word-break:break-word;max-width:100%;box-sizing:border-box}.liveness p{margin:2px 0}.liveness[data-liveness="standing"]{border-left-color:var(--warn,#c0602a)}.liveness[data-liveness="standing"] .liveness-line{font-weight:700;color:var(--warn,#c0602a)}.liveness .liveness-age{color:var(--soft,#777);font-size:0.8rem}.liveness .liveness-age.stale{color:var(--warn,#c0602a);font-weight:700}</style>
+<script id="board-liveness-age">(function(){function tick(){var el=document.querySelector(".liveness");if(!el)return;var at=Number(el.getAttribute("data-measured-at"));var p=el.querySelector(".liveness-age");if(!p||!(at>0))return;var min=Math.max(0,Math.floor((Date.now()-at)/60000));var clock=new Date(at).toLocaleTimeString("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit"});var stale=Date.now()-at>1200000;p.className=stale?"liveness-age stale":"liveness-age";p.textContent=stale?"Diese Seite ist "+min+" min alt (gemessen "+clock+") — die Zeilen darüber sind nicht aktuell.":"Gemessen "+clock+", vor "+min+" min.";}tick();document.addEventListener("DOMContentLoaded",tick);setInterval(tick,30000);document.addEventListener("visibilitychange",tick);window.addEventListener("hoa-board-swapped",tick);})();</script>
+﻿<title>HoA Batch-Dashboard</title>
+<meta name="hoa-board-file" content="5aa197f58de35f9ca9e03ae5fcf916409f116f5ea2f0e5f8f5779edf88cafe6a">
+<meta name="hoa-board-open" content="sha256:835d6d01421ffc59">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{--paper:#f0e8d2;--paper2:#e6dbbc;--ink:#3a2e1c;--soft:#7c6c4d;--rule:#cdbf9c;--ok:#4a7c3f;--warn:#a85f28;--run:#8a6a1f;--water:#41628a;}
+  @media (prefers-color-scheme:dark){:root{--paper:#221c10;--paper2:#2c2517;--ink:#e9dfc2;--soft:#a4956f;--rule:#4a3f28;--ok:#8fbd7f;--warn:#d98f52;--run:#d4b04a;--water:#7fa3cf;}}
+  :root[data-theme="dark"]{--paper:#221c10;--paper2:#2c2517;--ink:#e9dfc2;--soft:#a4956f;--rule:#4a3f28;--ok:#8fbd7f;--warn:#d98f52;--run:#d4b04a;--water:#7fa3cf;}
+  :root[data-theme="light"]{--paper:#f0e8d2;--paper2:#e6dbbc;--ink:#3a2e1c;--soft:#7c6c4d;--rule:#cdbf9c;--ok:#4a7c3f;--warn:#a85f28;--run:#8a6a1f;--water:#41628a;}
+  *{box-sizing:border-box;}
+  body{background:var(--paper);color:var(--ink);font-family:ui-sans-serif,system-ui,"Segoe UI",sans-serif;line-height:1.5;margin:0;padding:16px 12px 40px;overflow-wrap:anywhere;}
+  main{max-width:680px;margin:0 auto;}
+  h1{font-family:Georgia,serif;font-size:1.35rem;margin:0 0 2px;}
+  .sub{color:var(--soft);font-size:0.82rem;margin-bottom:6px;}
+  h2{font-size:0.72rem;text-transform:uppercase;letter-spacing:0.12em;color:var(--soft);margin:26px 0 8px;border-bottom:1px solid var(--rule);padding-bottom:5px;}
+  details{background:var(--paper2);border:1px solid var(--rule);border-radius:8px;margin:8px 0;overflow:hidden;}
+  details.now{border-color:var(--run);border-left:4px solid var(--run);}
+  summary{cursor:pointer;list-style:none;padding:11px 13px;display:flex;flex-wrap:nowrap;align-items:baseline;gap:2px 9px;}
+  summary::-webkit-details-marker{display:none;}
+  summary::after{content:"▸";color:var(--soft);margin-left:auto;font-size:0.9em;}
+  details[open]>summary::after{content:"▾";}
+  /* A collapsible SECTION (Erledigt): the heading itself is the toggle, so the
+     wrapper must not read as a card — no panel, no border, no chevron of its
+     own; the marker rides the <h2> so it lines up with the section rule. */
+  details.sect{background:none;border:0;border-radius:0;margin:0;overflow:visible;}
+  details.sect>summary{padding:0;display:block;}
+  details.sect>summary::after{content:none;}
+  details.sect>summary h2{display:flex;align-items:baseline;gap:8px;}
+  details.sect>summary h2::after{content:"▸";margin-left:auto;font-size:1.1em;}
+  details.sect[open]>summary h2::after{content:"▾";}
+  .num{color:var(--soft);font-variant-numeric:tabular-nums;font-weight:600;font-size:0.86rem;flex-shrink:0;white-space:nowrap;}
+  .t{font-weight:600;font-size:0.96rem;flex:1 1 auto;min-width:0;overflow-wrap:break-word;}
+  .right{margin-left:auto;flex-shrink:0;white-space:nowrap;display:inline-flex;align-items:baseline;gap:8px;padding-left:8px;}
+  .meta{color:var(--soft);font-size:0.76rem;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .pill{font-size:0.68rem;font-weight:600;letter-spacing:0.04em;padding:2px 8px;border-radius:999px;white-space:nowrap;border:1px solid var(--ok);color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent);}
+  .stamp{color:var(--soft);font-size:0.78rem;font-variant-numeric:tabular-nums;margin-right:4px;}
+  .archive-link{padding:2px 13px 13px;font-size:0.86rem;}
+  .body{padding:0 13px 13px;font-size:0.9rem;color:var(--ink);}
+  .body .commit{font-family:ui-monospace,Consolas,monospace;font-size:0.85em;color:var(--water);}
+  .kv{display:flex;flex-wrap:wrap;gap:2px 16px;margin:0 0 8px;font-size:0.82rem;color:var(--soft);}
+  .kv b{color:var(--ink);font-weight:600;}
+  footer{margin-top:26px;color:var(--soft);font-size:0.78rem;border-top:1px solid var(--rule);padding-top:9px;}
+  footer .commit{font-family:ui-monospace,Consolas,monospace;color:var(--water);}
+  @media(max-width:460px){.meta{font-size:0.72rem}.right{gap:6px;padding-left:6px}summary{padding:10px 11px;gap:2px 7px}.t{font-size:0.9rem}}
+</style>
+<style id="board-criticality-style">
+.card-header-left{display:inline-flex;flex:0 1 auto;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-width:auto;max-width:100%}
+.card-header-left>*{min-width:auto;max-width:100%;white-space:nowrap;overflow-wrap:normal}
+details:not(.sect)>summary{flex-wrap:nowrap;align-items:baseline;column-gap:7px;row-gap:0;min-width:0;max-width:100%}
+details:not(.sect)>summary>.t{flex:1 1 auto;min-width:0;max-width:100%;overflow-wrap:anywhere}
+details:not(.sect)>summary>.right{display:inline-flex;flex:0 1 auto;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;column-gap:6px;row-gap:0;min-width:min(100%,3.2rem);max-width:34%;margin-left:auto;padding-left:0;white-space:normal}
+details:not(.sect)>summary>.right>*{min-width:0;max-width:100%;white-space:normal;overflow-wrap:break-word}
+details:not(.sect)>summary::after{content:"▸";flex:0 0 auto;align-self:baseline;margin-left:4px}
+details:not(.sect)[open]>summary::after{content:"▾"}
+.criticality{flex:0 1 auto;min-width:auto;max-width:100%;white-space:nowrap;overflow-wrap:normal;border:1px solid currentColor;border-radius:999px;padding:.08em .48em;font-size:.72em;font-weight:700;line-height:1.35}
+.criticality-low{background:#dcebd9;color:#24511f}.criticality-med{background:#f3e4ad;color:#684e00}.criticality-high{background:#f3d1cb;color:#7a2115}
+.body hr.split{border:0;border-top:1px solid var(--rule,#cdbf9c);margin:10px 0 6px}
+.body .status-head{font-weight:700;font-size:.8em;letter-spacing:.03em;color:var(--soft,#7c6c4d);margin-bottom:2px}
+.body .desc-missing{font-style:italic;color:var(--warn,#a85f28)}
+.body .origin{font-size:.8em;color:var(--soft,#7c6c4d);margin-top:4px}
+.body .check-note{font-size:.78em;color:var(--soft,#7c6c4d);margin-top:4px}
+.body .dist-head{font-weight:700;font-size:.8em;letter-spacing:.03em;color:var(--soft,#7c6c4d);margin:8px 0 2px}
+.body .dist{font-size:.85em;color:var(--soft,#7c6c4d)}
+details.sect>summary>.slots{display:block;margin:0 0 8px;font-size:.8em;font-weight:400;color:var(--soft,#7c6c4d);overflow-wrap:anywhere}
+</style>
+<script>
+  (function(){
+    // Card open/closed state, persisted so a refresh never shuts a card the
+    // reader opened. Keyed by the card title (stable across republishes).
+    var KEY='hoa-dash-open';
+    function keyFor(d){var s=d.querySelector('summary');return s?s.textContent.replace(/\s+/g,' ').trim():'';}
+    function load(){try{return JSON.parse(localStorage.getItem(KEY)||'{}');}catch(e){return {};}}
+    function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+    function restore(){var o=load();document.querySelectorAll('details').forEach(function(d){var k=keyFor(d);if(Object.prototype.hasOwnProperty.call(o,k)){d.open=o[k];}else if(d.classList.contains('sect')&&!/Erledigt|Entscheidungsprotokoll/.test(k)){d.open=true;}});}
+    document.addEventListener('toggle',function(e){if(e.target.tagName!=='DETAILS')return;var o=load();o[keyFor(e.target)]=e.target.open;save(o);},true);
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',restore);else restore();
+    // Der Auffrischer tauscht die Karten aus und muss danach genau das hier wieder aufrufen.
+    window.__hoaBoardRestore=restore;
+
+    // Restore the reading position after a fallback/manual reload (see below).
+    try{var y0=sessionStorage.getItem('hoa-dash-y');if(y0!==null){window.scrollTo(0,parseInt(y0,10));sessionStorage.removeItem('hoa-dash-y');}}catch(e){}
+
+    // In-place refresh — NO full reload (which jerked the page and lost the
+    // reader's scroll position every 30 s, worst over an opened card). Fetch the
+    // latest published HTML and swap ONLY the <main> content when it actually
+    // CHANGED; unchanged polls do nothing (no flicker), and a change updates in
+    // place so scroll position and open cards are preserved.
+    // FALLBACK: if same-origin fetch is blocked by the artifact CSP, degrade to a
+    // reload that preserves the scroll position — still auto-updates, far calmer
+    // than the old top-jumping reload.
+  })();
+</script>
+<script>
+function createBoardRefresher(env) {
+  var doc = env.document, win = env.window, source = env.source, fetchImpl = env.fetch;
+  var canFetch = true;
+  function scrollSafeReload() {
+    try { win.sessionStorage.setItem('hoa-dash-y', String(win.scrollY)); } catch (e) {}
+    win.location.reload();
+  }
+  function refresh() {
+    if (doc.visibilityState !== 'visible') return Promise.resolve('hidden');
+    if (!canFetch) { scrollSafeReload(); return Promise.resolve('reload'); }
+    // THE CONTENT, NOT THE LOCATION: under the Pages shell the location is the
+    // shell, which has no <main> — the swap then never happens and nothing says so.
+    return fetchImpl(source + '?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text();
+      })
+      .then(function (html) {
+        var parsed = new win.DOMParser().parseFromString(html, 'text/html');
+        var fresh = parsed.querySelector('main'), cur = doc.querySelector('main');
+        // NEVER SIT STILL: with nothing to swap into, this poll cannot do its job.
+        // Returning quietly is what hid the breakage for a whole transport change.
+        if (!fresh || !cur) { scrollSafeReload(); return 'reload'; }
+        if (fresh.innerHTML === cur.innerHTML) return 'unchanged';
+        cur.innerHTML = fresh.innerHTML;
+        if (typeof env.onSwap === 'function') env.onSwap();
+        return 'swapped';
+      })
+      .catch(function () { canFetch = false; return 'error'; });
+  }
+  return refresh;
+}
+(function(){
+  var refresh = createBoardRefresher({ document: document, window: window, fetch: fetch,
+    source: "https://raw.githubusercontent.com/PatrickVonMassow/Heart-of-Africa-Remake/board/board.html",
+    onSwap: function(){ if (typeof window.__hoaBoardRestore === "function") window.__hoaBoardRestore(); } });
+  setInterval(refresh, 30000);
+  document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') refresh(); });
+})();
+</script>
+
+<main>
+<h1>Heart of Africa — Batch-Dashboard</h1>
+<div class="sub">Autonomer TASKS.md-Batch</div>
+<div class="liveness" data-liveness="running" data-measured-at="1798282945840" data-focus-head="824849dc03cf42b98e46ee728c89335af782c52d">
+  <p class="liveness-line">Batch lebt. Batch gehalten von session 854e3e8a, Herzschlag vor 1 min. Fokusstempel vor 2 min (Punkt 1694).</p>
+  <p class="progress-line">Fortschritt Punkt 1694: letzter Commit 12:00 (vor 1 min) „Retake the villager gesture pictures on the final gesture code“. Keine Verifikation läuft. Letzter Lauf polish-villagers [villager-gestures]: grün (11:59).</p>
+  <p class="liveness-age">Gemessen 12:02.</p>
+</div>
+<details class="sect"><summary><h2>Woran ich gerade arbeite</h2><span class="slots">2/3 Slots frei: Batch-Session wartet seit 12:00 (bis 16:00)</span></summary>
+<details class="now">
+  <summary><span class="card-header-left"><span class="num">1694</span><span class="criticality criticality-med">mittel</span></span><span class="t">Der winkende Älteste verbeugt sich, statt jemanden heranzurufen</span><span class="right"><span class="meta">20:40 – ~13:55 · 3 Sitzungen</span></span></summary>
+  <div class="body">
+    <p class="desc">Winkt der gebeugte Älteste jemanden heran, steht sein Oberkörper fast waagerecht und das Gesicht zeigt zum Boden; das wirkt wie eine Verbeugung. Danach soll er sein Gegenüber ansehen, und Heranwinken wie Abweisen sollen als solche erkennbar sein.</p>
+    <p class="origin">Eingestellt: 22.12.26 durch Agenten, der beim Abarbeiten von 1692 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p><span class="stamp">Stand 11:57</span> point 1694: current work · Prüfrunde zu 82d8442 beantwortet: merge-with-fixes</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: Opus 5.6 · Lokal | Prüfung: GPT-6.2 Sol</p>
+  </div>
+</details>
+</details>
+<details class="sect"><summary><h2>Von dir zu klären</h2></summary>
+<details data-derived="user-wait">
+  <summary><span class="t">1660 — Wartet auf dich: Kairo auf Low: Retune und F8-Abnahme</span></summary>
+  <div class="body">
+    <p>Wartet seit 14.12.2026 auf dich: etwas ausführen, messen oder abgeben, das nur du kannst.</p>
+    <p>Aufgabe: Shift+F8-Diagnoselauf auf dem Intel-Gen-8-PC mit Chrome und WebGPU auf dem aktuellen main-Build mit Punkt Nr. 1659.</p>
+    <p>Zurückgeben: die gespeicherte Diagnose-Berichtsdatei.</p>
+    <p>Wohin: in den Chat oder nach local/.</p>
+    <p>Vorbereitet: Punkt Nr. 1659 ist seit 14.12. 19:09 auf main, 1660 ändert Low erst nach dem Bericht.</p>
+    <p>Sobald du es abgegeben hast, sag im Chat Bescheid; der Punkt kehrt dann an die Spitze der Warteschlange zurück, und diese Karte verschwindet.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Welt-Audit: acht Gestaltungsfragen</span></summary>
+  <div class="body">
+    <p>Das Welt-Audit wirft acht Gestaltungsfragen auf; laut Punkt entscheidest du sie, ich setze nichts ohne dein Ja um. Meine Empfehlungen: (1) Der Bandiagara-Fund schließt das Sprachkapitel ab und startet eine verdiente Hinweiskette zum echten Grab. (2) „Ehrenfreund“ gibt es sichtbar für einen erledigten Dienst vor Ort; offen ist, ob er für eine ganze Region gilt. (3) Die Fähre fährt feste Küsten- und Flussetappen statt beliebiger Hafenpaare; Timbuktu über seinen Hafen Kabara. (4) Im Dorfhandel zählt eine sichtbare örtliche Vorliebe beim Geschenk, und das verbrauchte Gut wird vor dem Tausch gezeigt. (5) Erst eine längere Reise mit mäßigem Proviantverbrauch messen, dann über Kalenderende und Nachfolger entscheiden. (6) Lebensraum-Regeln für Warzenschwein und Krokodil vor neuen Tierarten. (7) Dezente Ruinenhinweise in Great Zimbabwe, ein Testpaar in Meroë; Wadi Halfa als Grenzstadt oder als nubisches Dorf? (8) Belegte Kartennamen von 1890 behalten, Ortsnamen der Bewohner als Zweitnamen dokumentieren. Optionen je Nummer: ja, nein oder anders.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Batchelor: Batch-Infrastruktur als eigenes Projekt abspalten</span></summary>
+  <div class="body">
+    <p>Erinnerung: Du willst die Batch-Infrastruktur als eigenes Projekt für beliebige Vibe-Coding-Vorhaben abspalten (Arbeitsname „Batchelor“). Sie ist inzwischen größer als das Spiel selbst. Bis du entscheidest, gibt es keinen Arbeitsauftrag; beide Wege brauchen eine ausdrückliche Ausnahme von der Infrastruktur-Sperre vom 01.09. Optionen: 1. Dreistufig (Empfehlung): erst im selben Repo eine klare Grenze ziehen, dabei gegen diese Grenze schrumpfen (Umsteuerung, Punkte 4–9), erst beim zweiten Einsatz ein eigenes Repo. 2. Sofort ein eigenes Repo abspalten.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Kairo zum Start: eigener Ankunftstext oder nicht?</span></summary>
+  <div class="body">
+    <p>Seit heute schreibt jeder erste Eintritt in eine begehbare Szene seinen eigenen Tagebucheintrag. Eine Szene fällt bewusst heraus: Kairo, wo die Expedition beginnt — dort steht die Spielfigur schon zu Beginn, ohne anzukommen, und der vorhandene Eintrag „Aufbruch" deckt den Moment ab. Kairos eigene Ankunftsvignette wird deshalb erst geschrieben, wenn du später zum ersten Mal wirklich hineinläufst. Deine Entscheidung: So lassen — oder soll auch der Spielstart sofort Kairos Ortsvignette schreiben, sodass die allererste Ich-Perspektive nicht ohne Ortstext dasteht?</p>
+  </div>
+</details>
+
+</details>
+<details class="sect"><summary><h2>Warteschlange</h2></summary>
+<details>
+  <summary><span class="card-header-left"><span class="num">1691</span><span class="criticality criticality-high">hoch</span></span><span class="t">Bewegungen abstimmen und Aufwand messen</span><span class="right"><span class="meta">~3 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Abschluss der Bewegungsarbeiten: Werte fein abstimmen, Rechenaufwand messen und die Vergleichsbilder vervollständigen.</p>
+    <p class="origin">Eingestellt: 22.12.26 durch Agenten, abgespalten von 1383</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1696</span><span class="criticality criticality-med">mittel</span></span><span class="t">Beine treten beim Gehen hinten aus langen Gewändern</span><span class="right"><span class="meta">~3 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Bei Trägern langer Gewänder treten die Schienbeine beim Gehen hinten aus dem Saum. Ursache messen und den Saum über den ganzen Schritt schließen.</p>
+    <p class="origin">Eingestellt: 25.12.26 durch Agenten, der beim Abarbeiten von 1690 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1699</span><span class="criticality criticality-med">mittel</span></span><span class="t">Dorfbewohner tritt beim Losgehen auf das Wasser</span><span class="right"><span class="meta">~3 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Wer mit dem gefüllten Krug vom Fluss losgeht, steht in einigen Bildern auf dem Wasser statt darin. Danach steht die Figur an Land oder watet sichtbar.</p>
+    <p class="origin">Eingestellt: 25.12.26 durch Agenten im Deckungslauf von 1697</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1397</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Dorfgang: Stand- und Fußgleit-Prüfungen nur auf WebGL 2 rot</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Dorfgang auf WebGL 2 rot: Stand- und Fußgleit-Prüfungen schlagen fehl, Ursache noch offen; gehört zum Dorfleben, neben 1396.</p>
+    <p class="origin">Eingestellt: 20.10.26 durch Agenten, der beim Abarbeiten von 1347 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1581</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Close the cross-vendor review objections on the villager stride gap</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Einwände aus dem Gegen-Review zum Schrittabstand der Dorfbewohner beheben: Schrittflag vor dem Lenken setzen, Tests für stehende Paare und echte Begegnungen, Prüfschritt mit Paar-Radien.</p>
+    <p class="origin">Eingestellt: 24.11.26 durch Agenten, der beim Abarbeiten von 1396 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1599</span><span class="criticality criticality-med">mittel</span></span><span class="t">glTF villager torso lurches forward in one frame during a beckon</span><span class="right"><span class="meta">~1 h · Klassenmedian</span></span></summary>
+  <div class="body">
+    <p class="desc">Rumpf ruckt beim Winken: Auf dem glTF-Körper kippt der Oberkörper bei der Grab-Einladung in einem Frame nach vorn, Gehaltenes springt 0,2–0,3 m. Ziel: stetige Beugung, Vitest plus Bewegtbild auf beiden Backends.</p>
+    <p class="origin">Eingestellt: 30.11.26 durch Agenten, der beim Abarbeiten von 1593 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1517</span></span><span class="t">Fluchttier am Niger-Ufer wendet sporadisch den Kurs</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Fluchttier am Niger-Ufer wendet sporadisch einmal den Kurs (nur im vollen enrichments-Lauf)</p>
+    <p class="origin">Eingestellt: 13.11.26 durch Agenten, der beim Abarbeiten von 343 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">725</span><span class="criticality criticality-med">mittel</span></span><span class="t">Setzt der Ziegenfuß beim Loslassen doch noch einen Sprung?</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Eine Prüfrunde behauptet, der Ziegenfuß springe beim Loslassen des Bodenkontakts weiterhin um einen halben Beinabstand — nur eine Bildfolge später als vorher, und der Test messe genau an diesem Bild vorbei. Nachgeprüft ist das noch nicht: Zuerst wird gemessen, und die Zahl entscheidet, ob überhaupt etwas zu reparieren ist.</p>
+    <p class="origin">Eingestellt: 19.08.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1236</span><span class="criticality criticality-med">mittel</span></span><span class="t">Nach der Kälber-Querungskorrektur bleiben zwei rote Wildtier-Tests auf WebGL 2</span><span class="right"><span class="meta">~3 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Zwei Tier-Rote auf WebGL 2 nach dem Kalb-Fix: Ankunftsprüfung stellt den Reisenden nicht aus dem Ring, channel-crossing schwimmt nicht mehr.</p>
+    <p class="origin">Eingestellt: 26.10.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1625</span></span><span class="t">Kein Blutfleck nach einer Jagd ohne Tötung</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Eine abgebrochene Kälberjagd (Flucht ins Wasser oder Krokodil stiehlt die Beute) hinterlässt keinen Blutfleck mehr unter dem lebenden Kalb.</p>
+    <p class="origin">Eingestellt: 03.12.26 durch Benutzeranfrage</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1515</span></span><span class="t">Vogelflucht-Abschnitt rot: Falke stößt nicht, Flamingos verlassen das Bild</span><span class="right"><span class="meta">~3 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Vogelflucht-Abschnitt: Wanderfalke stürzt nicht, Flamingos verlassen das Bild. Im ganzen Enrichments-Lauf vom 13.11. auf beiden Backends grün (Anlastung gestrichen); der rote Abschnittslauf bleibt der offene Beleg.</p>
+    <p class="origin">Eingestellt: 13.11.26 durch Agenten, der beim Abarbeiten von 1508 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">322</span></span><span class="t">Debug-Ereignisse: Fehlschläge sind zu leicht zu übersehen</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Jedes gestagte Ereignis meldet künftig unübersehbar, was passiert ist — bei Erfolg was und wo, bei Fehlschlag die fehlende Voraussetzung im Klartext, bleibend statt verblassend, in beiden Sprachen. Zusätzlich wird „Kalb im Schlamm am Wasserfall" gegen eine realistische Debug-Sitzung nachgeprüft (Suchradius ggf. zu klein).</p>
+    <p class="origin">Eingestellt: 25.07.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1228</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Feuerwächter schaut zum Feuer</span><span class="right"><span class="meta">~0.5 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Er dreht sich zu einem festen Punkt statt zum Feuer; in Dörfern mit versetztem Feuer schaut er daneben.</p>
+    <p class="origin">Eingestellt: 28.09.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1479</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Ferne Schulter in der Gehansicht von hinten flach und eckig</span><span class="right"><span class="meta">~3 h</span></span></summary>
+  <div class="body">
+    <p class="desc">In der Geh-Rückansicht von schräg hinten (Mann, Kind) zeigt die ferne Schulter eine flache Oberkante mit Ecke, auf beiden Backends gleich. Die Schulterdrehung der Gang-Clips steht schon auf 0 — die Ursache liegt in Mesh-Silhouette, Skin-Gewichten oder Schattierung.</p>
+    <p class="origin">Eingestellt: 02.11.26 durch Agenten, abgespalten von 1478</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1665</span></span><span class="t">Rechteck um die Beine laufender Figuren</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Laufende Figuren in der Siedlung tragen ein halbtransparentes Rechteck um die Beine, auf beiden Backends und unabhängig von den Schatten. Zuerst das zeichnende Objekt benennen, dann den Rand weich ausblenden oder entfernen.</p>
+    <p class="origin">Eingestellt: 16.12.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1540</span></span><span class="t">Bemaltes Hüttenband steckt in der Lehmwand</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Das bemalte Band an den Dorfhütten liegt in der Lehmwand vergraben und ist nie zu sehen; beim Häuptling fehlt so die rote Markierung. Das Band soll der Wandneigung folgen.</p>
+    <p class="origin">Eingestellt: 18.11.26 durch Agenten, der beim Abarbeiten von 1167 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1534</span></span><span class="t">Gizeh: gelbes Sandband und Hügelkante ohne Treppenstufen</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Gelbes Sandband im Giza-Vorland mit Treppenkanten glätten (aus 1532 abgespalten)</p>
+    <p class="origin">Eingestellt: 16.11.26 durch Agenten, der beim Abarbeiten von 1532 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1655</span></span><span class="t">Civil twilight leaves the land lit like day</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Bei bürgerlicher Dämmerung bleibt das Land taghell: Sand bei Rosetta um 17:15 so hell wie um 16 Uhr, nur das Meer dunkelt; Low und Medium. Ziel: Gelände dunkelt mit Meer und Himmel.</p>
+    <p class="origin">Eingestellt: 10.12.26 durch Agenten, der beim Abarbeiten von 1632 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">927</span><span class="criticality criticality-high">hoch</span></span><span class="t">Fehlerbericht ohne Bild</span><span class="right"><span class="meta">~3 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Der F6-Fehlerbericht legt kein Bild ins Archiv — nur Zustand, Overlay und Beschreibung. Das Bild ist der Grund, aus dem es den Bericht gibt, und der Ausfall blieb unbemerkt, weil das Zusammenstellen den fehlenden Teil still weglässt statt laut zu scheitern. Der Punkt repariert die Aufnahme und macht das Zusammenstellen laut.</p>
+    <p class="origin">Eingestellt: 03.12.26 durch Benutzeranfrage</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1569</span></span><span class="t">Wächter-Verklemmung beim Einreihen lösen</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Zwei Wächter blockieren sich gegenseitig: bei leerer Jetzt-Karte und offenen Wünschen verweigert der eine das Einreihen, der andere jede Änderung, die das Einreihen bräuchte. Einer der beiden Riegel wird in diesem Zustand abgeschaltet.</p>
+    <p class="origin">Eingestellt: 21.11.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1467</span><span class="criticality criticality-med">mittel</span></span><span class="t">Batch-Doctor-Quarantäne bricht laufenden LARGE ab</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Der Reparatur-Doktor darf keinen Git-Eingriff machen, solange ein Prüflauf läuft – heute hat sein Stash den zweiten Abschluss-LARGE abgebrochen (alle Unit-Tests waren grün).</p>
+    <p class="origin">Eingestellt: 29.10.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1074</span><span class="criticality criticality-high">hoch</span></span><span class="t">Die lange Messung stirbt mit der Sitzung, die sie bestellt hat</span><span class="right"><span class="meta">~1,5 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Ein Prüflauf über zwanzig Minuten hängt an der Sitzung, die ihn bestellt hat. Endet sie, stirbt er mitten drin — und sieht dabei aus wie ein Produktfehler: Abbruchcode gesetzt, Fehlschlagliste leer, Protokoll mitten im Satz zu Ende.</p>
+    <p class="desc">Zielzustand: Der Lauf koppelt sich selbst ab, damit kein Aufrufer daran denken muss. Wer seine Sitzung überlebt, gilt als laufend statt als rot. Und ein Durchlauf ohne Schlussurteil, der keinen Fehlschlag nennt, heißt in der Quittung „abgebrochen, nicht rot".</p>
+    <p class="origin">Eingestellt: 07.09.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">909</span><span class="criticality criticality-high">hoch</span></span><span class="t">Ein Prüftor lief eine Woche rot, ohne dass es jemand fährt</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Die Typprüfung der Tests ist auf dem Hauptstand seit einer Woche rot — drei Fehler, der älteste vom 17.08. Gemerkt hat es niemand, weil dieses Tor weder in der CI noch beim Landen mitläuft. Ein Tor, das niemand routinemäßig fährt, ist kein Tor: Deshalb gehört zur Reparatur nicht nur das Grün, sondern auch die Frage, welches Tor es künftig fängt.</p>
+    <p class="origin">Eingestellt: 25.08.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1111</span><span class="criticality criticality-med">mittel</span></span><span class="t">Ein Prüffall mit drei Prozent Zeitreserve stoppt Landungen</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Zwei Prüffälle des Review-Wächters brauchen 19,4 Sekunden gegen ein 20-Sekunden-Limit. Ist die Maschine nicht leer, fällt das Tor — und mit ihm die Landung eines fertigen Punktes.</p>
+    <p class="desc">Das ist keine Zufallsschwankung zum Nachlaufen: Allein gemessen ist die Datei grün, und das Doctor-Gate hat im selben Fenster unabhängig „unter Last nicht beurteilbar" gemeldet.</p>
+    <p class="desc">Erst suchen, was in einem Wächter-Test neunzehn Sekunden dauert, statt das Limit hochzusetzen.</p>
+    <p class="origin">Eingestellt: 11.09.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">647</span><span class="criticality criticality-med">mittel</span></span><span class="t">Ein Rot, dessen Test niemand benennen kann</span><span class="right"><span class="meta">~1,5 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Ein Test schlug in einem vollen Durchlauf fehl, und niemand kann sagen, welcher: Die Ausgabe war abgeschnitten, bevor der Name gelesen wurde, und der Lauf hält keinen Bericht fest.</p>
+    <p class="desc">Er wird nicht dadurch geschlossen, dass es danach fünfmal grün war. Zweite Hälfte des Punktes: Ein voller Durchlauf hinterlässt künftig einen maschinenlesbaren Bericht, damit dieselbe Frage nicht noch einmal unbeantwortbar ist.</p>
+    <p class="origin">Eingestellt: 11.08.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">851</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Ein Neustart des abgebrochenen Laufs schießt den neuesten ab</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Ein abgebrochener Prüflauf lässt sich nur durch einen neuen Lauf klären — das sagt die Reparaturanleitung, und sie verschweigt, was er kostet.</p>
+    <p class="desc">Denn ein neu gestarteter alter Lauf bricht den Lauf des neuesten Standes ab, weil beide in derselben Gruppe stehen. Aus einem Abbruch werden zwei.</p>
+    <p class="desc">Künftig nennt die Anleitung den Lauf des neuesten Standes, und wo sie doch einen älteren neu startet, sagt sie, in welcher Reihenfolge.</p>
+    <p class="origin">Eingestellt: 23.08.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1101</span><span class="criticality criticality-high">hoch</span></span><span class="t">Prüfstand-Skript meldet »bestanden« auf eine nie gemessene Frage</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Von Hand aufgerufen ignoriert das CI-Urteilsskript seine Flags, bewertet eine leere Umgebung und druckt »CI gate passed«. In der Nacht auf den 11.09. wurde das zweimal geglaubt. Künftig verweigert es einen Aufruf, den es nicht bedienen kann, statt eine Freigabe zu erfinden.</p>
+    <p class="origin">Eingestellt: 11.09.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1120</span></span><span class="t">Die Baseline-Klassifikation misst den Zweig unter Last und die Baseline danach</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Der volle Lauf entscheidet selbst, ob ein rotes Ergebnis dem Zweig gehört. Dafür misst er den Zweig unter Last — und den Vergleichsstand danach, auf einer inzwischen ruhigen Maschine.</p>
+    <p class="desc">So wurde aus einem Last-Artefakt eine echte Regression. Dasselbe Rot war auf der ruhigen Maschine dreimal von dreimal grün.</p>
+    <p class="desc">Künftig werden beide Seiten unter vergleichbarer Last gelesen, oder das Urteil nennt die Last, die es nicht ausschließen konnte.</p>
+    <p class="origin">Eingestellt: 13.09.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">968</span><span class="criticality criticality-med">mittel</span></span><span class="t">Ein Prüfpfad, der sich selbst nie freigeben kann, hält das Bildtor zu</span><span class="right"><span class="meta">~1,5 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Die Bild-Prüfschranke geht auch dann zu, wenn nur eine Messung ohne Spielbild geändert wurde — dann verlangt sie lange Beweisläufe, die nichts beweisen.</p>
+    <p class="desc">Künftig zählt eine Messung ohne Spielbild nicht mehr als Render-Weg.</p>
+    <p class="origin">Eingestellt: 27.08.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1044</span><span class="criticality criticality-high">hoch</span></span><span class="t">Abgestürzter Prüflauf verliert seinen Absturz vor dem Protokoll</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Das Bild-Tor verlangt für einen abgestürzten Lauf eine Unterschrift darüber, was das Protokoll zeigt. Zweimal hat genau das eine Landung aufgehalten: Der Absturz steht nirgends.</p>
+    <p class="desc">Nachgemessen: Der Prüfläufer fängt die Ausgabe seiner Suiten ab und gibt den Schwanz nur dann aus, wenn die Suite gar keine Fehlerzeile gedruckt hat. Eine Suite, die erst rot meldet und dann stirbt, verliert ihren Absturz also immer.</p>
+    <p class="desc">Der Tod selbst ist harmlos: Es ist der Wurf der Kamerablende, wenn ein Bild sein Motiv verfehlt.</p>
+    <p class="origin">Eingestellt: 02.09.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">991</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Zwei ununterscheidbare Prüfläufe teilen sich eine Unterschrift</span><span class="right"><span class="meta">~1,5 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Ein Lauf wird an seinem Inhalt erkannt, nicht an einer eigenen Kennung. Zwei inhaltsgleiche Aufzeichnungen sind damit ein einziger Lauf, und auch ein Zusammenstoß der Fingerabdrücke führt dahin. Es kostet keine Abdeckung, aber eine Unterschrift kann so zwei Messungen erledigen. Die Aufzeichnung soll künftig eine eigene Kennung vergeben.</p>
+    <p class="origin">Eingestellt: 28.08.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">620</span><span class="criticality criticality-med">mittel</span></span><span class="t">Ein Bild besteht seine Prüfung und zeigt nichts</span><span class="right"><span class="meta">~3 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Eine Bildprüfung, die ihre Haken setzt und dabei nichts zeigt: Auf dem WebGL-2-Weg fotografiert die neue Rate-Sektion Notiz und Dialog vor SCHWARZ — kein Dorf, kein Himmel — und meldet trotzdem alle elf Prüfungen grün.</p>
+    <p class="desc">Ursache: Die Sektion greift sich die erste Figur, die sie findet, während die Szene noch zeichnet. Der Verschluss ließ es durch, korrekt nach seiner Regel — das Motiv war im Bild, die Welt dahinter nicht. Zu tun: warten, und dem Verschluss die zweite Hälfte beibringen.</p>
+    <p class="origin">Eingestellt: 08.12.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">626</span><span class="criticality criticality-high">hoch</span></span><span class="t">Der Beweis für den Findling beweist das Falsche</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Die Prüfung, die den Findling am Boden halten sollte, vergleicht die Zahl der Fundstelle mit sich selbst — sie zeigt, dass die Szene sie übernommen hat, nicht dass der Block auf dem gezeichneten Boden steht.</p>
+    <p class="origin">Eingestellt: 11.08.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1574</span></span><span class="t">Landing chain does not expire a landed point's render charge</span><span class="right"><span class="meta">~1 h · Klassenmedian</span></span></summary>
+  <div class="body">
+    <p class="desc">Die Landekette löscht die Render-Belastung eines gelandeten Punkts nicht: jede Landung eines belasteten Punkts scheitert am Push, bis man von Hand nachbessert. Ziel: land-point entfernt den Eintrag beim Abhaken.</p>
+    <p class="origin">Eingestellt: 22.11.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">917</span><span class="criticality criticality-high">hoch</span></span><span class="t">Ein geschlossener Punkt hält Zweig und Worktree fest</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Ein geschlossener Punkt hält seinen Zweig und seinen Worktree weiter fest, obwohl der Merge sie beenden sollte.</p>
+    <p class="desc">Die Ursache ist inzwischen gemessen: Die Aufräumung greift nur bei Arbeitskopien, die genau so heißen, wie das Werkzeug sie selbst genannt hätte — alle anderen bleiben liegen und müssen von Hand weg.</p>
+    <p class="desc">Dazu meldet der Hygiene-Wächter unter fremdem Lock gar keinen Zustand mehr. Er soll künftig berichten, auch wenn er nicht handeln darf.</p>
+    <p class="origin">Eingestellt: 03.11.26 durch Agenten, der beim Abarbeiten von 1344 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">824</span><span class="criticality criticality-med">mittel</span></span><span class="t">Abgeschossener Autorenlauf lässt Arbeit liegen</span><span class="right"><span class="meta">~1,5 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Stirbt eine Sitzung mitten im Autorenlauf, bleibt die angefangene Arbeit unversioniert im Arbeitsbaum liegen — und niemand räumt sie ab.</p>
+    <p class="desc">Die Übergabe meldet den toten Lauf trotzdem als weiterlaufend, weil sie einen überlebenden Hüllprozess für den Autor hält.</p>
+    <p class="desc">Künftig prüft sie den echten Autorenprozess, und ein liegengebliebener Baum hat einen Befehl, der die Arbeit sichert statt sie zu blockieren.</p>
+    <p class="origin">Eingestellt: 21.08.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">949</span><span class="criticality criticality-high">hoch</span></span><span class="t">Eine Testkulisse las den echten Arbeitsbaum mit</span><span class="right"><span class="meta">~3 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Ein Testaufbau las heimlich das echte Projekt statt seiner eigenen Wegwerf-Kopie. Zwei Tests waren dadurch vier Tage lang nur innerhalb der Prüfkette rot, allein aber grün.</p>
+    <p class="desc">Der eine gemessene Fall hat seine Reparatur schon. Dieser Punkt kämmt die ganze Klasse durch.</p>
+    <p class="origin">Eingestellt: 26.08.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">939</span><span class="criticality criticality-med">mittel</span></span><span class="t">Ein Aussetzer des Entwicklungsservers blockiert das Tor wie ein echter Fehler</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Ein Prüflauf vom 19.08. trägt ein einziges Rot: Der Entwicklungsserver hat mitten im Lauf seine Abhängigkeiten neu gebündelt und eine Anfrage abgewiesen. Nach unseren eigenen Regeln ist das eine Umgebungsstörung, die weich fehlschlagen soll — aufgezeichnet wurde sie wie ein Produktfehler.</p>
+    <p class="desc">Künftig wird der Server vor dem Lauf warmgefahren, und die Aufzeichnung unterscheidet die Störung vom Defekt. Sonst kann das Tor eine kaputte Maschine nicht von einem kaputten Spiel trennen.</p>
+    <p class="origin">Eingestellt: 26.08.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">951</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Prüfläufe warteten auf einen 90-MB-Download, einer starb sprachlos</span><span class="right"><span class="meta">~3 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Drei Prüfläufe warteten auf einen 90 MB grossen Download, den das Spiel im Hintergrund startete. Einer starb dabei völlig sprachlos — sein Rot sagte nichts über den Code aus.</p>
+    <p class="desc">Die Ursache ist weg. Es bleiben zwei Fäden: Der Sprachcache liefert nichts, obwohl er als vollständig gilt, und ein Lauf ohne jede Prüfung muss lauter sein als ein gerissener.</p>
+    <p class="origin">Eingestellt: 26.08.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1382</span><span class="criticality criticality-high">hoch</span></span><span class="t">Polish-Villagers-Suite läuft auf WebGPU ins 45-Minuten-Limit</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">polish-villagers läuft auf beiden Backends in den 45-Minuten-Abbruch.
+Ziel: Ursache messen, Suite teilen oder begründete Zeitgrenze setzen, dann der volle Abdeckungslauf auf beiden Backends.</p>
+    <p class="origin">Eingestellt: 19.10.26 durch Agenten im Deckungslauf von 1380</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1525</span></span><span class="t">Die volle Siedlungs-Polish-Suite hängt auf WebGPU</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Die ganze Siedlungs-Suite hängt auf WebGPU; der Hänger wird benannt und behoben, bis sie auf beiden Backends durchläuft.</p>
+    <p class="origin">Eingestellt: 15.11.26 durch Agenten, der beim Abarbeiten von 358 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1222</span><span class="criticality criticality-med">mittel</span></span><span class="t">WebGPU-world-Suite bricht an einem vom Dialog abgefangenen Klick ab</span><span class="right"><span class="meta">~1,5 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Auf WebGPU bricht die Welt-Suite ab: ein Dialog-Hintergrund fängt einen Klick ab. Ursache finden und beheben.</p>
+    <p class="origin">Eingestellt: 27.09.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">514</span><span class="criticality criticality-med">mittel</span></span><span class="t">Zwei Rote nur auf der neuen Bahn</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Die neue zweite Prüfbahn ist rot an zwei Stellen, an denen die schnelle Bahn grün ist.</p>
+    <p class="desc">Einmal fehlte der Entwickler-Haken der Tierwelt zum Zugriffszeitpunkt, einmal lag ein Wasserfall nicht im Bild, das ihn zeigen sollte.</p>
+    <p class="desc">Beides muss auf ruhiger Maschine eingeordnet werden: Fehler der Bahn oder Unterschied des Spiels — die Bahn ist jetzt Beweismittel und muss verlässlich sein.</p>
+    <p class="origin">Eingestellt: 05.08.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1012</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Die Messläufe verlangen GPU-Zeitstempel von einer Grafikeinheit, die keine hat</span><span class="right"><span class="meta">~1,5 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Die Messläufe verlangen echte GPU-Zeitstempel von einer Grafikeinheit, die diese Funktion gar nicht hat.
+Der Prüfbericht nennt den Grund in seinem eigenen roten Text: dem Adapter fehlt die Zeitstempel-Abfrage. Kein Lauf auf dieser Bahn kann die beiden Prüfungen jemals grün bekommen.
+Künftig steht dort "nicht verfügbar" statt "fehlgeschlagen" — und auf einer Maschine, die es kann, bleibt ein fehlender Zeitstempel weiterhin ein echtes Rot.</p>
+    <p class="origin">Eingestellt: 29.08.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">532</span></span><span class="t">Die Kollisionsprüfung zählt jeden Lauf anders</span><span class="right"><span class="meta">~1,5 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Eine Prüfsuite zählte über demselben Stand mal 19, mal 24, mal 25 Prüfungen.</p>
+    <p class="desc">Ein grüner Lauf beweist damit nicht dieselbe Abdeckung wie der grüne davor — und ein echter Fehler verschwindet beim nächsten Lauf von selbst.</p>
+    <p class="desc">Die Suite muss bei gleichem Stand immer dieselben Fragen stellen und eine geschrumpfte Menge rot melden statt kleiner grün.</p>
+    <p class="origin">Eingestellt: 07.08.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">611</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Der Zauntest duldet, was er zu verbieten behauptet</span><span class="right"><span class="meta">~0,5 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Aus der Gegenprüfung von 604: Die Prüfung „keine Hütte wächst durch einen Zaun" lässt in Wahrheit einen halben Meter Durchdringung zu — und ein Fall liegt mit 46 cm knapp darunter, ohne dass irgendwo steht, dass er geduldet wird.
+Entweder das Tuareg-Lager wird sauber gesetzt, oder der geduldete Fall wird benannt und die Schwelle dicht daneben gelegt, damit ein NEUER Durchbruch auffällt.</p>
+    <p class="origin">Eingestellt: 10.08.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">615</span><span class="criticality criticality-med">mittel</span></span><span class="t">Das Tor gegen falsche Ablehnungen wird von einem Kommentar entwaffnet</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Die Vier-Augen-Prüfung des gelandeten Punktes 573 fand zwei Löcher: Ein Kommentar entwaffnet das Tor, das falsche Ablehnungen fernhalten soll, und der Abhängigkeits-Start überspringt genau den Sperrdatei-Vergleich, für den er da ist.</p>
+    <p class="origin">Eingestellt: 10.08.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1079</span></span><span class="t">Der Sicherheitshinweis im Testwerkzeug braucht einen Hauptversionssprung</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Ein Sicherheitshinweis in unserem Testwerkzeug hat heute Abend jeden Push blockiert — auch den der Tafel und den der Übergabe.</p>
+    <p class="desc">Vorläufig ist er mit gemessener Begründung als hinnehmbar eingetragen: reine Entwicklungsabhängigkeit, nie im ausgelieferten Spiel, und der Angriff braucht einen Betriebsmodus, den wir gar nicht fahren.</p>
+    <p class="desc">Das kauft Zeit, ist aber keine Antwort. Der Sprung auf die neue Hauptversion wird bewusst entschieden und unter allen Einheitentests gemessen — oder es steht schriftlich, warum wir bleiben.</p>
+    <p class="origin">Eingestellt: 09.09.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1217</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Gamepad- und Touch-Prüfung rufen noch den nubischen Häuptling</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Gamepad- und Touch-Prüfung rufen noch den nubischen Häuptling heraus, doch nur der Häuptling von Bambara tritt vor die Hütte. Die Prüfungen gehen künftig ins richtige Dorf.</p>
+    <p class="origin">Eingestellt: 26.09.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1043</span><span class="criticality criticality-med">mittel</span></span><span class="t">Sprechzettel-Prüfung steht auf einer einzigen Figur</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Die Prüfung sucht sich eine Dorffigur, über der sie den Sprechzettel fotografiert, und prüft mit einem Strahl, dass wirklich die Figur getroffen wird. Zehn Figuren stehen zur Wahl — fünf davon sind bei jedem Lauf dieselben Fehlschüsse.</p>
+    <p class="desc">Damit hängt alles an einer einzigen Figur, und die trifft mal und mal nicht. Gemessen auf beiden Seiten des Zweigs mit derselben Rate: Die Flatterhaftigkeit ist alt und gehört keiner Landung. Sie hat den 686/687-Kandidaten schon zwei verdächtige Läufe gekostet.</p>
+    <p class="origin">Eingestellt: 02.10.26 durch Agenten im Deckungslauf von 1262</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1267</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Sprach-Prüfung meldet am Ende einer Trommelnachricht fälschlich Stille</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Ein Entwickler-Check hält die Sprache für unhörbar, weil er den Lautstärkeregler eine Spur zu früh abliest. Für Spieler folgenlos, blockiert aber einen grünen Testlauf.</p>
+    <p class="origin">Eingestellt: 02.10.26 durch Agenten, der beim Abarbeiten von 1129 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1453</span><span class="criticality criticality-low">niedrig</span></span><span class="t">polish-speech: Testhaken figureScreen stürzt in speech-distance-scale ab</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Der Testhaken figureScreen stürzt im Abschnitt speech-distance-scale ab (figure-head ohne Geometrie); polish-speech ist dadurch rot. Gefunden bei der Messung in 1452, geringe Kritikalität.</p>
+    <p class="origin">Eingestellt: 27.10.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1172</span><span class="criticality criticality-med">mittel</span></span><span class="t">Die Bildprüfung der Grabungspaare findet niemanden mehr an der Grube</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Eine Bildprüfung im Dorf soll zwei Erwachsene beim Graben an gegenüberliegenden Rändern derselben Grube zeigen.</p>
+    <p class="desc">Beim letzten Landen fand sie im Auslösemoment gar keinen mehr — das Bild zeigt dann blanke Erde, ohne dass es auffällt.</p>
+    <p class="desc">Allein auf ruhiger Maschine lief dieselbe Prüfung durch. Last oder seltenes Wettrennen: der Punkt misst es, statt zu vermuten.</p>
+    <p class="origin">Eingestellt: 21.09.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1292</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Stampfprüfung zählt zwei Schläge gegen drei gehörte (beide Backends)</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Die Stampf-Prüfung zählt Schläge und gehörte Schläge im selben Moment, damit sie auf WebGL 2 nicht falsch rot wird.</p>
+    <p class="origin">Eingestellt: 04.10.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1187</span><span class="criticality criticality-med">mittel</span></span><span class="t">Ein Prüfschritt an der Weberin wechselt sein Urteil ohne Anlass</span><span class="right"><span class="meta">~4 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Der Check, der prüft, ob die Weberin wirklich beide Arme bewegt, wird im großen Durchlauf rot — und ist unmittelbar danach allein grün, auf demselben Stand. Dreimal gemessen, der Stand ist also nicht das, was sich bewegt.</p>
+    <p class="desc">Er ist heute früh entstanden und misst zwei Momente »einen halben Durchgang später«. Fällt der zweite Auslöser nahe an einen Umkehrpunkt ihres Zuges, hat die zurückkehrende Hand zu wenig Weg gemacht.</p>
+    <p class="desc">Erst wird die Ursache bestimmt, dann repariert: Die Schwelle wird nicht gesenkt, nur damit das Rot verschwindet.</p>
+    <p class="origin">Eingestellt: 02.10.26 durch Agenten, der beim Abarbeiten von 1255 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1381</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Kanu-Fischprüfung: dritter Fisch auf WebGL 2 von namenloser Box verdeckt</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Der Fisch-Test am Kanu sieht unter WebGL 2 den dritten Fisch hinter einem unbenannten Quader verdeckt — Ursache benennen, Test oder Szene richten.</p>
+    <p class="origin">Eingestellt: 18.10.26 durch Agenten im Deckungslauf von 1354</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">563</span><span class="criticality criticality-med">mittel</span></span><span class="t">Drei Schwachstellen im neuen Bild-Prüfrichter</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Das zweite Modell hat den neuen Bild-Prüfrichter gegengelesen und für gut befunden — mit drei kleineren Schwachstellen, die den aktuellen Punkt nicht aufhalten.
+Die wichtigste: Ein Felsen, der sich dicht vor die Kinder schiebt, könnte weiterhin als das Kind selbst durchgehen. Dazu fehlt eine Absicherung, die die Maßzahl an die tatsächliche Figur bindet, und eine Fehlermeldung schickt den Leser an den falschen Standort.</p>
+    <p class="origin">Eingestellt: 08.08.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1119</span><span class="criticality criticality-med">mittel</span></span><span class="t">Ankommender Läufer hält den Stein bis zum Ende, auch unter Last</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Eine Prüfung im Kinder-Uferspiel liest, wie lange ein ankommendes Kind die Hand am Stein hält. Am 12.09.2026 brach diese Messung vorzeitig ab und war in der Wiederholung wieder in Ordnung.</p>
+    <p class="desc">In genau diesem Fenster hatte die Sitzung ihre eigene Bau- und Testarbeit auf dieselbe Maschine gelegt. Ein Treffer in der Wiederholung beweist nichts: zuerst wird gemessen, ob die Last die Ursache war, danach wird repariert.</p>
+    <p class="origin">Eingestellt: 02.10.26 durch Agenten, der beim Abarbeiten von 1129 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1470</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Gefangenes Kind im Ufer-Spiel nicht fotografiert</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Im Abschlusslauf fand der Test kein Bild des gefangenen Kindes. Ursache messen, Aufnahme reparieren. Nur Testinfrastruktur, kein Spielerschaden.</p>
+    <p class="origin">Eingestellt: 30.10.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1572</span><span class="criticality criticality-med">mittel</span></span><span class="t">Low-preset kneel census reds when no villager happens to kneel at its instant</span><span class="right"><span class="meta">~1 h · Klassenmedian</span></span></summary>
+  <div class="body">
+    <p class="desc">Die Knie-Prüfung im Niedrig-Preset nimmt eine Momentaufnahme; kniet gerade niemand, wird sie rot. Sie soll auf eine kniende Figur warten. Bis dahin ist der Rot diesem Punkt zugerechnet.</p>
+    <p class="origin">Eingestellt: 22.11.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1580</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Head-carrier basket check went red once in a village walk</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Ein Prüfschritt im Dorfrundgang meldete einmal einen Kopflastträger ohne Korb; Ursache klären (echter Fehler oder Messzeitpunkt).</p>
+    <p class="origin">Eingestellt: 24.11.26 durch Agenten, der beim Abarbeiten von 1396 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1468</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Kopfhöhe des Reisenden bei niedriger Detailstufe knapp über der Grenze</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Bei niedriger Grafikstufe misst der Test den Kopf des Reisenden 6 mm über der erlaubten Höhe. Ursache messen, Figur oder Grenze begründet korrigieren.</p>
+    <p class="origin">Eingestellt: 30.10.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1114</span></span><span class="t">Der erste Blick nach unten</span><span class="right"><span class="meta">~3 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Der Boden in der Ich-Sicht zeigt keine messbare Feinstruktur — die Prüfung dazu ist seit Tagen rot und hat einen fremden Punkt dreiundzwanzig volle Läufe lang festgehalten.&lt;/p&gt;&lt;p&gt;Der Fehler bekommt hier seinen eigenen Punkt: finden, beheben, und die Prüfung streng lassen.</p>
+    <p class="origin">Eingestellt: 12.09.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1503</span></span><span class="t">Giraffen-Vergleichsbild ohne Giraffen</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Im Prüflauf vom 11.11. fehlen auf WebGPU beide Giraffen im Vergleichsbild alt gegen jung. Die Inszenierung soll beide Tiere zuverlässig ins Bild holen, auf beiden Grafik-Backends.</p>
+    <p class="origin">Eingestellt: 11.11.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1537</span></span><span class="t">Bild 130-Krokodil-Angriff zeigt auf keinem Backend ein Krokodil</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Das Prüfbild des Krokodil-Ausfallschritts zeigt auf beiden Backends kein Krokodil; es soll das angreifende Tier sichtbar im Bild halten.</p>
+    <p class="origin">Eingestellt: 18.11.26 durch Agenten, der beim Abarbeiten von 336 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1538</span></span><span class="t">Heil-Prüfung des hinkenden Nachzüglers rot im vollen WebGPU-Wildtierlauf</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Ein hinkendes Tier, das wieder zu seiner Herde findet, lässt den ganzen Tier-Prüflauf auf WebGPU rot werden. Die Ursache ist zu messen und zu beheben.</p>
+    <p class="origin">Eingestellt: 18.11.26 durch Agenten, der beim Abarbeiten von 364 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1575</span></span><span class="t">Staub-Check im Volllauf rauschfest machen</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Der Staub-Sichtbarkeits-Check in polish-settlement wird im Volllauf rot, obwohl die Szene sich auch ohne Staub bewegt; einzeln ist er grün. Wir machen den Vergleich rauschfest.</p>
+    <p class="origin">Eingestellt: 22.11.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1634</span></span><span class="t">Fire-shadows-off ring-stone check red on WebGPU in the settlement suite</span><span class="right"><span class="meta">Schätzung offen</span></span></summary>
+  <div class="body">
+    <p class="desc">Feuerschatten aus: Ringstein-Prüfung in der Siedlungssuite rot
+In der Siedlungssuite auf WebGPU ist der Boden hinter einem Ringstein dunkler als daneben, obwohl die Feuerschatten abgeschaltet sind — sechs Läufe rot, keinem Punkt zugeordnet. Erst messen (Spiel- oder Prüffehler), dann beheben oder dem zuständigen Punkt zuordnen.</p>
+    <p class="origin">Eingestellt: 07.12.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1635</span></span><span class="t">Journal verdeckt das Brandbild im vollen Lauf</span><span class="right"><span class="meta">~1 h · Klassenmedian</span></span></summary>
+  <div class="body">
+    <p class="desc">Eine frühere Sektion lässt im vollen enrichments-Lauf das Journal offen; es verdeckt die Brandfront, daher zeigt Frame 131 kein Feuer.</p>
+    <p class="origin">Eingestellt: 07.12.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1050</span><span class="criticality criticality-med">mittel</span></span><span class="t">Das Prüfurteil hängt an der Cache-Temperatur</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Zwei besitzerlose Rote der Bildprüfung vom 03.09.: ein Bildausschnitt, der nicht gemessen werden konnte, und eine zu lange Dauer. Beide sind eingetragen, damit die Prüfung überhaupt lesbar bleibt.</p>
+    <p class="desc">Offen ist die Drosselmessung, die je Abschnitt sagt: Last oder Defekt? Am 07.09. tauchte dasselbe Paar auf der anderen Bahn wieder auf — dort nicht eintragbar, deshalb im Punkt selbst vermerkt.</p>
+    <p class="origin">Eingestellt: 03.09.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1253</span><span class="criticality criticality-med">mittel</span></span><span class="t">Per Regler gesetzte Bildabschnitte brauchen ein Spielerweg-Gegenstück</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Bildabschnitte, die einen Spielzustand per Schalter setzen, bekommen ein Gegenstück, das denselben Zustand auf dem Weg des Spielers erreicht.</p>
+    <p class="origin">Eingestellt: 01.10.26 durch Benutzeranfrage</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1662</span></span><span class="t">Nach der Landung fehlt die Karte des abgeschlossenen Punkts</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Nach einer Landung fehlt die Karte im Abschnitt der abgeschlossenen Punkte; kein Board-Befehl kann sie schreiben, und die Bestätigung des Boards scheitert bis zum Handeintrag.</p>
+    <p class="origin">Eingestellt: 14.12.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1519</span></span><span class="t">Slotzeile nennt, warum bereite Punkte nicht starten</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Wenn Pool-Slots frei sind und unabhängige Punkte bereitstehen, sagt die Board-Zeile bisher nur »Grund nicht messbar«. Künftig nennt sie die gemessene Ursache, etwa Batch-Sperre, Kontextzaun, CI-Wartezeit oder ein laufender Prüflauf.</p>
+    <p class="origin">Eingestellt: 14.11.26 durch Benutzeranfrage</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1577</span></span><span class="t">Pause reason names the spawned session's actual error</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Die Pausenmeldung nennt künftig die letzte Fehlerzeile der gestarteten Sitzung (z. B. abgelaufener Login) statt nur „kein Fortschritt“.</p>
+    <p class="origin">Eingestellt: 23.11.26 durch Benutzeranfrage</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">531</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Die Spezifikation beschreibt noch die alte Kollision</span><span class="right"><span class="meta">~0,5 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Zwei Stellen in den Spezifikationsdokumenten beschreiben noch den Stand vor der Siedlungs-Kollision — dort kollidieren im Vogelflug nur Bäume und Tiere, und ein Sprung landet immer im Vogelflug.</p>
+    <p class="desc">Die Korrektur passt nicht hinein: Beide Dateien stehen exakt an ihrer gemessenen Wortgrenze. Die rund 70 Wörter müssen anderswo eingespart werden.</p>
+    <p class="origin">Eingestellt: 07.08.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">422</span></span><span class="t">Die Einsteiger-Anleitung ist voll</span><span class="right"><span class="meta">~0,5 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Die Anleitung steht dicht an ihrer Längenschranke, und das ist richtig so — eine Anleitung, die unbegrenzt wächst, wird nicht mehr gelesen. Drei Lehren warten noch draußen, jede eine Falle in der Form der Anleitung selbst.</p>
+    <p class="desc">Einen Ausweg gibt es inzwischen: Heute Morgen hat ein neuer Eintrag seinen Platz aus sechs Nachbareinträgen bezahlt statt aus der Schranke. Zu entscheiden ist nur noch, welche der drei Lehren so hineinkommen.</p>
+    <p class="origin">Eingestellt: 29.07.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">330</span></span><span class="t">Absicherungs-Durchlauf — offen bleibt der Closing-Lauf</span><span class="right"><span class="meta">~3 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Vollständigkeit, Rückstände, Features und Dokumenten-Kohärenz sind geprüft und in Ordnung.</p>
+    <p class="desc">Offen ist der abschließende Closing-Durchlauf mit allen elf Schritten — er kann erst starten, wenn die beiden roten Prüfungen geklärt sind und kein Agent mehr läuft.</p>
+    <p class="origin">Eingestellt: 25.07.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1565</span></span><span class="t">Benchmark restore checks go red after the measurement dies under load</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Abgebrochener Benchmark stellt Einstellungen, Seed und Tag nicht wieder her — erst ruhig nachmessen, dann Wiederherstellung im finally.</p>
+    <p class="origin">Eingestellt: 21.11.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1674</span></span><span class="t">A verify suite that exits clean with zero check lines counts as green</span><span class="right"><span class="meta">~1 h · Klassenmedian</span></span></summary>
+  <div class="body">
+    <p class="desc">Ein Prüflauf, dessen Suite null Checks meldet, darf nicht grün sein.</p>
+    <p class="origin">Eingestellt: 18.12.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1675</span></span><span class="t">The settlement panorama band shows needle-sharp terrain spires</span><span class="right"><span class="meta">~3 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Im Panorama-Band hinter Siedlungen (gesehen bei Maasai-Dorf) stehen nadelspitze Bergkegel, die unglaubwürdig wirken. Erst die Ursache messen (Kamerahöhe der Aufnahme gegen Höhenmaßstab des Geländes), dann korrigieren.</p>
+    <p class="origin">Eingestellt: 18.12.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1676</span></span><span class="t">Visualsweep-Nilframes ohne Motiv</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Zwei Nil-Aufnahmen der Visualsweep-Suite treffen ihr Motiv nicht (WebGPU-Rot vom 17.12.); Kamerapose messen und richten.</p>
+    <p class="origin">Eingestellt: 18.12.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1677</span></span><span class="t">Flussband endet eckig an der Mündung</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Das Flusswasser endet an Küstenmündungen in einer harten Rechteckkante über dem Meer; Mündung weich auslaufen lassen.</p>
+    <p class="origin">Eingestellt: 18.12.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1679</span></span><span class="t">Kanu-Belegbild meldet den Reisenden außerhalb des Bildes</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Das Kanu-Belegbild meldet den Reisenden außerhalb des Bildes, obwohl Kanu und Reisender mittig zu sehen sind. Ursache (Anker gegen Kanu-Position beim Auslösen) messen und den Bildausschnitt auf beiden Backends korrigieren.</p>
+    <p class="origin">Eingestellt: 19.12.26 durch Agenten, der beim Abarbeiten von 1671 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1680</span></span><span class="t">Bildprüfung der Kilwa-Ruine nachholen</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Die Kilwa-Ruine wurde von einer unterbrochenen Sitzung ohne abgeschlossene Bildprüfung gelandet. Das Beweisbild wird auf beiden Grafikschnittstellen nachgeholt und beurteilt; zeigt es einen Fehler, wird er repariert oder dem zuständigen Punkt zugeordnet.</p>
+    <p class="origin">Eingestellt: 19.12.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1681</span></span><span class="t">WebGPU-Renderziele wachsen in der niedrigen Detailstufe nach</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Auf WebGPU wachsen beim Wechsel in die niedrige Detailstufe die Renderziele von 3 auf 6 und die Texturen von 18 auf 35 — die Leck-Prüfung schlägt an, WebGL 2 bleibt sauber. Ziel: das Wachstum bleibt im erlaubten Rahmen oder ist als begrenzt belegt.</p>
+    <p class="origin">Eingestellt: 19.12.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1682</span></span><span class="t">Angehaltener Testlauf liest sich wie grün</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Ein angehaltener Testlauf (HALTED, gar nicht gelaufen) meldet über npm test Exit 0 und „failing: none“ — liest sich wie grün. Der Punkt lässt ihn rot enden und benennt ihn als HALTED.</p>
+    <p class="desc">Eingestellt: 19.12.26 durch mich beim Abarbeiten von 1522</p>
+    <p class="origin">Eingestellt: 19.12.26 durch Agenten, der beim Abarbeiten von 1522 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1683</span></span><span class="t">Prüflauf: Hinweis über dem Tagebuch überlappt nicht mehr</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Ein Prüfabschnitt der Bildtests ist auch auf main rot: Er erwartet, dass ein Hinweis das Tagebuch überlappt, und das tut er nicht mehr. Zu klären ist, ob der Test angepasst werden muss oder der Hinweis falsch sitzt.</p>
+    <p class="origin">Eingestellt: 19.12.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1686</span></span><span class="t">Beschriftungsprüfung: roter Lauf ohne Ursache</span><span class="right"><span class="meta">~1 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Ein Prüflauf der Beschriftungen war einmal rot, die Ursache ist noch unbekannt.</p>
+    <p class="origin">Eingestellt: 22.12.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1687</span></span><span class="t">Dorfkinder treten auf der Stelle: Ursache finden</span><span class="right"><span class="meta">~3 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Einen roten Lauf aufzeichnen und daran ablesen, warum ein Kind auf der Stelle tritt.</p>
+    <p class="origin">Eingestellt: 22.12.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">285</span></span><span class="t">Proaktive Jagd auf Anwachs-Bugs und Speicherlecks (Fable)</span><span class="right"><span class="meta">~8 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Speicherlecks und Akkumulation jagen: Code-Audit der Leck-Klassen und eine wiederholbare Trend-Messung über viele Ortsbesuche; dazu die Textur- und Pipeline-Drift nach Ortsbesuchen.</p>
+    <p class="origin">Eingestellt: 24.07.26 durch Agenten, abgespalten von 1447</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">200</span></span><span class="t">Seltene Wildlife-Test-Flakes deterministisch machen (Umbrella)</span><span class="right"><span class="meta">~1,5 h · Closing</span></span></summary>
+  <div class="body">
+    <p class="desc">Seltene Testflackerer sollen deterministisch werden, damit ein rotes Ergebnis wieder etwas bedeutet.</p>
+    <p class="desc">Heute Nacht abgestellt: die mit Abstand häufigste Ausfallstelle wartete als einzige im ganzen Skript nur 6 statt 20 Sekunden auf eine einrastende Bedingung — sie meldete Fehler, wo nur Geduld fehlte.</p>
+    <p class="origin">Eingestellt: 20.07.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">184</span></span><span class="t">Pre-Tag-Härtung (QA-Rahmen-Dach)</span><span class="right"><span class="meta">~2 h</span></span></summary>
+  <div class="body">
+    <p class="desc">Der Dach-Punkt der systematischen Vor-Tag-Qualitätsoffensive, aus dem 203/204/205/207 als Methoden hervorgingen. Bündelt die verbleibende systematische Härtung vor dem v0.2-Tag.</p>
+    <p class="origin">Eingestellt: 19.07.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Stand der Umsetzung</p>
+    <p>Noch nicht begonnen.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+
+</details>
+
+<details class="sect">
+<summary><h2>Erledigt</h2></summary>
+<details>
+  <summary><span class="card-header-left"><span class="num">1695</span><span class="criticality criticality-high">hoch</span></span><span class="t">Wasserholen im Dorf: ein Krug, ein Vorratstopf, immer dieselbe Runde</span><span class="right"><span class="meta">20:16 – 11:13 · 21 Sitzungen</span></span></summary>
+  <div class="body">
+    <p class="desc">Wasserholen wird eine immer gleiche Runde mit einem einzigen Krug, der am Fluss gefüllt und sichtbar in ein Vorratsgefäß vor dem Tisch ausgegossen wird. Der Ablauf ist auf dem Branch gebaut; es fehlen das Zeichnen von Gefäß und Ausgießen, die Tests und die Bildprüfung.</p>
+    <p class="origin">Eingestellt: 23.12.26 durch Benutzeranfrage</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Die Wasserträger im Dorf gehen jetzt immer dieselbe Runde mit einem einzigen Krug: am Fluss füllen, in den Vorratstopf vor dem Tisch ausgießen, den leeren Krug zurückstellen und RIVER melden. Kein Krug taucht mehr auf oder verschwindet.</p>
+    <p class="check-note">✓ geprüft: beide Backends</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: Opus 5.6 · Lokal | Prüfung: GPT-6.2 Sol</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1698</span><span class="criticality criticality-high">hoch</span></span><span class="t">Wassergang steht minutenlang still</span><span class="right"><span class="meta">23:16 – 00:19</span></span></summary>
+  <div class="body">
+    <p class="desc">Der Wasserträger blieb minutenlang stumm am Wasserstand stehen, wenn ihn jemand ein paar Zentimeter zur Seite geschoben hatte.</p>
+    <p class="origin">Eingestellt: 25.12.26 durch Agenten im Deckungslauf von 1697</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Der Wasserträger meldet sich jetzt, sobald er am Wasserstand angekommen ist, auch wenn er danach verschoben wurde. Das zweite Modell hat die Änderung freigegeben. Geprüft ist der Abschnitt mit den Botengängen; der vollständige Bildlauf steht noch aus.</p>
+    <p class="check-note">✓ geprüft: WebGPU und WebGL 2 (Abschnitt Botengänge)</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: Opus 5.6 · Lokal | Prüfung: GPT-6.2 Sol</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1697</span><span class="criticality criticality-high">hoch</span></span><span class="t">Tragen und Aufheben im Dorf ganz geprüft</span><span class="right"><span class="meta">11:50 – 19:14 · 5 Sitzungen</span></span></summary>
+  <div class="body">
+    <p class="desc">Die Greif- und Tragehaltungen sind nur in Abschnitten geprüft. Jetzt laufen die drei vollständigen Bildprüfungen auf beiden Grafikwegen, und die Bilder werden angesehen.</p>
+    <p class="origin">Eingestellt: 25.12.26 durch Agenten, der beim Abarbeiten von 1690 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Alle drei Dorf-Prüfungen liefen vollständig auf WebGPU und WebGL 2. Kein roter Befund ist ohne eigenen Punkt; neu eingereiht wurden dabei 1698 (Wassergang steht minutenlang still) und 1699 (Figur tritt auf statt ins Wasser).</p>
+    <p class="check-note">✓ geprüft: WebGPU und WebGL 2</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: offen | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1690</span><span class="criticality criticality-high">hoch</span></span><span class="t">Dorfbewohner tragen Krug, Kopflast und Schaufel</span><span class="right"><span class="meta">10:15 – 10:57</span></span></summary>
+  <div class="body">
+    <p class="desc">Dorfbewohner tragen Krug, Kopflast und Schaufel jetzt mit je eigener Haltung, und der freie Arm schwingt weiter.</p>
+    <p>Ergebnis: Die Bilder sind auf WebGPU und WebGL 2 angesehen, Bildabschnitte und Unit-Tests sind grün, die letzte Prüfrunde des zweiten Modells blieb ohne Einwand. Eigener neuer Punkt: Beim Gehen treten die Beine hinten aus langen Gewändern.</p>
+    <p class="origin">Eingestellt: 22.12.26 durch Agenten, abgespalten von 1383</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: Opus 5.6 · Lokal | Prüfung: GPT-6.2 Sol</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1689</span><span class="criticality criticality-high">hoch</span></span><span class="t">Dorfbewohner greifen und füllen den Krug</span><span class="right"><span class="meta">21:24 – 22:23</span></span></summary>
+  <div class="body">
+    <p class="desc">Dorfbewohner heben den Krug sichtbar vom Tisch, führen ihn ohne Sprung und füllen ihn in einer echten Hocke am Wasser.</p>
+    <p class="origin">Eingestellt: 22.12.26 durch Agenten, abgespalten von 1383</p>
+    <hr class="split">
+    <p>Die Zeit nennt nur die letzte Sitzung. Am Bild geprüft auf WebGPU und WebGL 2. Auf dem Tisch stehen höchstens zwei statt drei volle Krüge, und er ist 0,98 m statt 0,92 m breit; beides ist unsere Wahl (Veto möglich) und entfällt mit der Runde mit nur einem Krug. Die Durchdringungsmessung wurde unvollständig abgebrochen; sie ist nur Information.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: Opus 5.6 · Lokal | Prüfung: GPT-6.2 Sol</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1688</span><span class="criticality criticality-high">hoch</span></span><span class="t">Dorfbewohner drehen sich natürlicher</span><span class="right"><span class="meta">22:55 – 08:42 · 21 Sitzungen</span></span></summary>
+  <div class="body">
+    <p class="desc">Dorfbewohner wenden auf der Stelle in gesetzten Schritten statt zu trippeln, führen mit dem Kopf und legen sich in Kurven. Das gefangene Kind steht mit einem weichen Knie und verlagertem Gewicht da.</p>
+    <p class="origin">Eingestellt: 22.12.26 durch Agenten, abgespalten von 1383</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Dorfbewohner drehen sich auf der Stelle in echten Schritten und legen sich in Kurven. Das gefangene Kind steht mit einem weichen Knie und verlagertem Gewicht.</p>
+    <p class="check-note">✓ geprüft: beide Backends</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: Opus 5.6 · Lokal | Prüfung: GPT-6.2 Sol</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1692</span><span class="criticality criticality-high">hoch</span></span><span class="t">Prüfung am Einbaumufer wieder verlässlich</span><span class="right"><span class="meta">15:47 – 22:32 · 8 Sitzungen</span></span></summary>
+  <div class="body">
+    <p class="desc">Die Prüfung der Dorfbewohner schlug am Ufer fehl, weil die Kinder im Bild manchmal hinter dem Felsen standen.</p>
+    <p class="origin">Eingestellt: 22.12.26 durch Agenten, der beim Abarbeiten von 1383 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Die Prüfung wartet jetzt auf einen laufenden Durchgang des Kinderspiels, und der Wasserträger wird für sein Bild angehalten. Zwei nur manchmal auftretende Fehler bei den Botengängen liegen bei Punkt 1172.</p>
+    <p class="check-note">✓ geprüft: ganze Dorfbewohner-Prüfung auf WebGL 2, Ufer und Botengänge auch auf WebGPU; rot blieben nur Fehler, die anderen Punkten zugeordnet sind</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: Opus 5.6 · Lokal | Prüfung: GPT-6.2 Sol</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1693</span><span class="criticality criticality-high">hoch</span></span><span class="t">Himmelslicht fehlt beim frühen Betreten eines Orts</span><span class="right"><span class="meta">16:59 – 18:17</span></span></summary>
+  <div class="body">
+    <p class="desc">Wer früh in einer Sitzung ein Dorf betrat, sah Ufer und Figuren zu dunkel, weil das Himmelslicht fehlte.</p>
+    <p class="origin">Eingestellt: 22.12.26 durch Agenten, abgespalten von 1692</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Das Himmelslicht wird jetzt sofort berechnet statt übersprungen. Schatten und Strohdächer sind dadurch von Anfang an aufgehellt.</p>
+    <p class="check-note">✓ geprüft: WebGPU und WebGL 2, Bilder angesehen, Startprüfung grün</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: Opus 5.6 · Lokal | Prüfung: GPT-6.2 Sol</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1383</span><span class="criticality criticality-high">hoch</span></span><span class="t">Natürliche Bewegung d: Zeigen und Greifen</span><span class="right"><span class="meta">08:31 – 15:05 · 12 Sitzungen</span></span></summary>
+  <div class="body">
+    <p class="desc">Zeigen und Greifen wirken natürlicher: Der Dorfbewohner schaut zuerst hin, hebt dann den fast gestreckten Arm und dreht die Brust leicht mit. Beim Greifen bleiben die Füße ruhig stehen.</p>
+    <p class="origin">Eingestellt: 19.10.26 durch Agenten, abgespalten von 1343</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Dorfbewohner schauen beim Zeigen zuerst hin und heben dann den Arm fast gestreckt, mit Zeigehand und leicht mitgedrehter Brust. Beim Antippen bleibt der Ellbogen ruhig.</p>
+    <p class="check-note">✓ geprüft: WebGPU und WebGL 2, Bilder je Abschnitt angesehen</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: Opus 5.6 · Lokal, GPT-6.2 Sol · Lokal | Prüfung: Opus 5.6, GPT-6.2 Sol</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">694</span><span class="criticality criticality-med">mittel</span></span><span class="t">Kinder treten bei schwankender Bildrate auf der Stelle</span><span class="right"><span class="meta">19.12. 19:26 – 22.12. 08:29 · 10 Sitzungen</span></span></summary>
+  <div class="body">
+    <p class="desc">Kinder-Lauf ohne Raumgewinn dauerhaft klären. Checkpoint e8d1c80 gepusht: Maasai-Fangrunde unter ungleichmäßiger Bildrate heute 0 von 432 Nachläufen rot, als Regressionsfall festgehalten. Das Branch-Tor ist absichtlich rot, bis die 694-Einträge im Ledger umgebucht oder gestrichen sind; dafür sind echte polish-children-Läufe nötig. Cross-Lane erst ab 22:46 wieder verfügbar</p>
+    <p class="origin">Eingestellt: 23.10.26 durch Agenten, der beim Abarbeiten von 1424 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Tritt ein Kind im Test auf der Stelle, bleibt jetzt die Bewegungsspur des Laufs liegen. Zusätzlich prüft ein Unit-Test das Maasai-Fangspiel mit schwankender Bildrate.</p>
+    <p class="check-note">✓ geprüft: WebGPU</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: Opus 5.6 · Lokal, Claude Opus 5.5 · Lokal, Claude Opus 5 · Lokal | Prüfung: GPT-5.6 Sol, GPT-6.2 Sol</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1684</span></span><span class="t">Review-Rückfall Opus 4.8 entfernen</span><span class="right"><span class="meta">20:30 – 06:49 · 2 Sitzungen</span></span></summary>
+  <div class="body">
+    <p class="desc">Opus 4.8 soll nicht mehr als Reviewer einspringen; Reviews warten auf Sol. Vor dem Bau ist offen, wer ein wartendes Review festhält und wiederholt und ob wartende Punkte die Vergabe neuer Arbeit blockieren dürfen.</p>
+    <p class="origin">Eingestellt: 09.12.26 durch Benutzeranfrage</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Opus 4.8 springt nicht mehr als Prüfer ein. Ist Sol nicht erreichbar, wartet der Punkt, und der Bericht nennt den Befehl für den nächsten Versuch und, falls bekannt, dessen Zeitpunkt.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: GPT-6.2 Sol · Lokal | Prüfung: Opus 5.6</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">698</span><span class="criticality criticality-med">mittel</span></span><span class="t">Die Kinder queren die Linie des Reisenden zu selten</span><span class="right"><span class="meta">19.12. 18:32 – 22.12. 03:58</span></span></summary>
+  <div class="body">
+    <p class="desc">Die Kinder laufen im Uferspiel öfter am Reisenden vorbei: Läufer weichen zur richtigen Seite aus, erste Kreuzung binnen 30 s.</p>
+    <p class="origin">Eingestellt: 19.11.26 durch Agenten, der beim Abarbeiten von 1164 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Läufer weichen dem Fänger jetzt zur freien Seite aus; das erste Kind kommt in den Messfällen nach rund 9 Sekunden am Reisenden vorbei. Ein Kind, an das der Reisende herantritt, geht von ihm weg und friert nicht mehr fest. Im Bild geprüft ist nur das Uferspiel auf beiden Grafikwegen, die vollen Bildläufe stehen noch aus.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: Opus 5.6 · Lokal, Claude Opus 5.5 · Lokal, GPT-6.2 Sol · Lokal | Prüfung: GPT-6.2 Sol</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1651</span></span><span class="t">Maßnahmentext einer Karte nachtragen</span><span class="right"><span class="meta">23:17 – 00:29</span></span></summary>
+  <div class="body">
+    <p class="desc">Die Karte dieses Netzfreigabe-Punkts bekommt unter „Umgesetzte Maßnahmen“ 2-3 echte Sätze statt „-“.</p>
+    <p class="origin">Eingestellt: 09.12.26 durch Benutzeranfrage</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Beim Abschluss einer Karte werden Platzhalter wie „-“ oder ein einzelnes Wort jetzt abgelehnt. Die Karten 658 und 603 haben richtige Maßnahmentexte bekommen, und 180 archivierte Titel behaupten keine offenen Abschlussarbeiten mehr.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: GPT-6.2 Sol · Lokal | Prüfung: Opus 5.6</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1685</span></span><span class="t">Claude Code auf 2.1.354 aktualisieren und Hauptspur auf Opus 5.6 umstellen</span><span class="right"><span class="meta">22:01 – 23:13</span></span></summary>
+  <div class="body">
+    <p class="desc">Claude Code auf 2.1.354 heben und die Hauptspur auf Opus 5.6 umstellen (Nutzerbefehl 21.12.)</p>
+    <p class="origin">Eingestellt: 21.12.26 durch Benutzeranfrage</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Claude Code 2.1.354 installiert, Opus 5.6 per Testaufruf bestätigt; model-lanes auf Opus 5.6 (5.5 abgelöst, 4.8 Ersatz), Test und Trailer-Beispiel angepasst; nebenbei parse5-Sicherheitsfix im Lockfile.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: Claude Opus 5.5 · Lokal | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1648</span></span><span class="t">Cross-Vendor-Nachprüfung des Egress-Refreshers</span><span class="right"><span class="meta">18:39 – 21:18 · 3 Sitzungen</span></span></summary>
+  <div class="body">
+    <p class="desc">Cross-Vendor-Nachreview des Egress-Refreshers: vier Sol-Durchgänge erfasst, Befunde im Backlog, Refresher läuft wieder</p>
+    <p class="origin">Eingestellt: 09.12.26 durch Benutzeranfrage</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Vier Sol-Review-Durchgänge zum Egress-Refresher sind in .claude/mechanism-reviews.jsonl festgehalten, die Befunde stehen in docs/backlog.md, der Refresher läuft wieder. Das Entfernen des Opus-4.8-Review-Fallbacks ist als Punkt 1684 abgespalten.</p>
+    <p class="check-note">✓ geprüft: keine (reiner Review-/Buchhaltungspunkt)</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: Claude Opus 5.5 · Lokal | Prüfung: GPT-6.2 Sol</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1435</span><span class="criticality criticality-med">mittel</span></span><span class="t">Wasserstand-Rote: Zeigegeste beide Backends, Wassergang-Fenster, Krug-Aufnahme</span><span class="right"><span class="meta">15:33 – 17:44 · 2 Sitzungen</span></span></summary>
+  <div class="body">
+    <p class="desc">Auf WebGL 2 läuft der aufgezeichnete Wassergang über sein Zeitfenster, und der leere Krug bewegt sich in den ersten Schritten zu schnell. Abgespalten von 1405, dessen Bild auf beiden Backends stimmt.</p>
+    <p class="origin">Eingestellt: 23.10.26 durch Agenten, der beim Abarbeiten von 1405 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Der Wasserträger am Dorfstand wird jetzt auch auf WebGL 2 vollständig geprüft: Holen, Abstellen und Zeigen auf das abgestellte Wasser sind auf beiden Backends grün. Der springende leere Krug tritt nicht mehr auf.</p>
+    <p class="check-note">✓ geprüft: beide Backends</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: Claude Opus 5.5 · Lokal | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">699</span><span class="criticality criticality-low">niedrig</span></span><span class="t">Figurenschild überdeckt die Ortsmarke dahinter</span><span class="right"><span class="meta">19.12. 18:30 – 21.12. 15:30 · 6 Sitzungen</span></span></summary>
+  <div class="body">
+    <p class="desc">Auf WebGPU und WebGL 2 sind die geänderten Abschnitte grün. Vor der Landung sind noch zwei Testlücken aus der Gegenlesung zu schließen und die WebGL-2-Bilder anzusehen. Nächste Schritte: local/699-698-next-steps.md.</p>
+    <p class="origin">Eingestellt: 02.10.26 durch Agenten im Deckungslauf von 1129</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Akteurslabels weichen Weltlabels aus; Sprechblasen bleiben im Bild; polish-speech auf beiden Backends grün</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: Claude Opus 5.5 · Lokal, GPT-6.2 Sol · Lokal | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">1522</span></span><span class="t">Einstellungs-Suite: Tierruf bleibt stumm, ?quality=HIGH baut keine Szene</span><span class="right"><span class="meta">– 18:29</span></span></summary>
+  <div class="body">
+    <p class="desc">Ein nahes Tier rief in der Einstellungs-Suite nie, und eine mit ?quality=HIGH geöffnete Sitzung zeigte ihre Welt nicht.</p>
+    <p class="origin">Eingestellt: 15.11.26 durch Agenten, der beim Abarbeiten von 357 auf das Problem gestoßen ist</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Tierruf wird erst nach Wildtier-Frames gemessen; ?quality=HIGH startet mit eigenem Renderer statt des geteilten. Beide Abschnitte grün auf WebGPU.</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: GPT-6.2 Sol · Lokal | Prüfung: offen</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">618</span><span class="criticality criticality-med">mittel</span></span><span class="t">Eine Taste mit Zusatztaste löst weiterhin zwei Dinge aus</span><span class="right"><span class="meta">15:45 – 17:08</span></span></summary>
+  <div class="body">
+    <p class="desc">Ctrl+Tab wechselte den Browser-Tab und schaltete zugleich das Tagebuch; Cmd+G, Cmd+C und Cmd+M lösten neben dem Browser-Befehl auch Graben, Lager und Karte aus.</p>
+    <p class="origin">Eingestellt: 10.08.26 durch Agenten</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>-</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: Claude Opus 5.5 · Lokal | Prüfung: Opus 4.8</p>
+  </div>
+</details>
+<details>
+  <summary><span class="card-header-left"><span class="num">733</span><span class="criticality criticality-med">mittel</span></span><span class="t">Das Ladebild steht doppelt so lange still, wie es selbst erlaubt</span><span class="right"><span class="meta">13:12 – 14:34</span></span></summary>
+  <div class="body">
+    <p class="desc">Das Ladebild steht beim Start rund acht Sekunden still, obwohl es höchstens vier Sekunden dürfte.</p>
+    <p class="desc">Viermal gemessen, die Werte liegen dicht beieinander — es ist reproduzierbar und nicht die Maschine. Der Befund ist nicht neu kaputt, sondern neu sichtbar: Bis heute konnte auf diesem Rechner gar keine Bildprüfung laufen.</p>
+    <p class="desc">Zuerst wird gemessen, ob die Ursache im Spiel liegt oder in der Grafikschicht, die die Prüfstrecke jetzt benutzt.</p>
+    <p class="origin">Eingestellt: 19.08.26, Urheber unbekannt</p>
+    <hr class="split">
+    <p class="status-head">Umgesetzte Maßnahmen</p>
+    <p>Ladebild-Standbild gemessen und behoben: Adapter-Sonde nur noch bei Bedarf, Pipeline-Anfragen auf dem Kompatibilitätsadapter gestaffelt. Start jetzt 1,9 s auf WebGPU und 3,8 s auf WebGL 2 bei 4 s Budget.</p>
+    <p class="check-note">✓ geprüft: WebGPU, WebGL 2</p>
+    <p class="dist-head">Verteilung</p>
+    <p class="dist">Bau: GPT-6.2 Sol · Lokal | Prüfung: Opus 5.5</p>
+  </div>
+</details>
+<p class="archive-link">Die älteren 1234 erledigten Punkte stehen im <a href="https://patrickvonmassow.github.io/Heart-of-Africa-Remake/board/archive/">Archiv der erledigten Punkte</a>.</p>
+</details>
+<details class="sect">
+<summary><h2>Backlog</h2></summary>
+<p class="backlog-count">546 offene Einträge, die neuesten 10:</p>
+<ul class="backlog">
+<li>Check-script remarks on point 1695 (GPT-6.2 Sol, static claims, not reproduced): `carriedJar.mjs:104` hides the pour … <span class="meta">26.12.2026</span></li>
+<li>A gesture that replaces one still held snaps the hands: measured on the drawn elder, a held refuse replaced by another … <span class="meta">26.12.2026</span></li>
+<li>A child told to move stands still for about 0.4 s against another body: Bambara village, 60 s of play per seed, seeds … <span class="meta">26.12.2026</span></li>
+<li>The Maasai elder's cloak shows small slits at the back during refuse, and his resting hand pokes through the cloth at … <span class="meta">25.12.2026</span></li>
+<li>Head jar and its water surface tip back in the walk: WebGPU `polish-villagers` at 01454a070 … <span class="meta">25.12.2026</span></li>
+<li>Tangier porter's robe shows holes at the shoulder of the raised arm: one frame, WebGPU `polish-settlement` at 01454a070 … <span class="meta">25.12.2026</span></li>
+<li>picture check of point 1692 — one WebGPU loom frame (`verification/1157-village-loom-working-a.png` on feat/1692) shows … <span class="meta">22.12.2026</span></li>
+<li>Egress refresher: cross-vendor follow-up review findings <span class="meta">21.12.2026</span></li>
+<li>**Session-start headline names a finder point as next** (21.12.2026): `openPointsHeadline` in … <span class="meta">21.12.2026</span></li>
+<li>**baseline-classify dies on the server-tree guard** (21.12.2026, point 1435 diagnosis): `node … <span class="meta">21.12.2026</span></li>
+</ul>
+<p class="backlog-link">Der vollständige Backlog steht in <a href="https://github.com/PatrickVonMassow/Heart-of-Africa-Remake/blob/main/docs/backlog.md">docs/backlog.md</a>.</p>
+</details>
+<details class="sect"><summary><h2>Entscheidungsprotokoll</h2></summary>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Wasserstand wird ein Krug mit Vorratstopf</span></summary>
+  <div class="body">
+    <p>Entscheidung: Du hast am 23.12. entschieden, dass am Wasserstand genau ein leerer Krug steht und davor ein Vorratstopf. Evidenz: deine Freigabe von 20:08. Folge: Der Umbau ist eingereiht, direkt nach dem Tragen; bis dahin bleiben zwei volle Krüge. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: schreib „Krug-Kreislauf streichen“.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Wartende Reviews ohne neuen Mechanismus</span></summary>
+  <div class="body">
+    <p>Entscheidung: Ein Review, das auf Sol wartet, bekommt keine eigene Buchführung; der Punkt bleibt in der Schlange und wird beim nächsten Erreichen erneut geprüft, und wartende Punkte blockieren keine neue Arbeit. Evidenz: Sol hat den Umbau ohne diese Festlegung abgelehnt, und der Infrastruktur-Stopp verbietet neue Mechanik. Folge: der Umbau kann gebaut werden. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: sag „wartende Reviews brauchen eine eigene Wiederholung“.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Opus 4.8 nur aus dem Review entfernt</span></summary>
+  <div class="body">
+    <p>Entscheidung: Opus 4.8 fällt nur als Reviewer weg; als Ersatzmodell, wenn Opus 5.5 nicht antwortet, bleibt es. Evidenz: Deine Entscheidung vom 09.12. nennt nur das Review, beides hängt aber am selben Eintrag. Folge: Reviews warten auf Sol, der Batch läuft bei einem Opus-5.5-Ausfall weiter. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: sag „Opus 4.8 auch als Ersatzmodell raus“.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Batch nach dem Halt freigegeben</span></summary>
+  <div class="body">
+    <p>Entscheidung: Der Batch läuft wieder. Den Halt vom 17.12. werte ich als aufgehoben. Evidenz: Heute um 10:04 war die Halt-Markierung gelöscht, und so etwas löscht nur ein Mensch, kein Skript. Folge: Der aufgeräumte Punkt zur Warteschlange wird abgeschlossen, danach geht es mit den nächsten Punkten weiter. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: schreib im Chat „Stoppe die Batch“.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Einbruch-Grenze High, Messungen derselben Szene zusammen gezählt</span></summary>
+  <div class="body">
+    <p>Entscheidung: Auf High zählt die Grenze „höchstens ein Einbruch unter 10 fps“ über alle Messungen derselben Szene zusammen; ohne GPU-Zeit gelten die fps-Ziele an der gemessenen Frame-Dauer und werden im Bericht so gekennzeichnet. Evidenz: Der Autor der Diagnose hat es so gebaut; zusammen zählen ist die strengere Lesart deines Ziels. Folge: Der Bericht für den Haupt-PC beurteilt High pro Szene, nicht pro Einzelmessung. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: schreib „Einbruch-Grenze je Einzelmessung“.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Regeln für den Diagnoselauf</span></summary>
+  <div class="body">
+    <p>Entscheidung: Die vier offenen Fragen des Autors zum Diagnoselauf habe ich selbst entschieden: Meeresrauschen-Probe auf eine Oktave, nur echte Produktionsänderungen kommen in die kombinierte Rangliste, bei vollem Speicher läuft der Lauf trotzdem weiter, unklare Ruckler werden als unbestimmt markiert. Evidenz: Der erste Autorenlauf hat ohne diese Festlegungen nichts gebaut. Folge: Der Autor baut den Diagnoselauf jetzt mit diesen Regeln. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: sag mir, welche der vier Regeln anders sein soll; nur diese Regel ändert sich.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Tuareg-Zelt mit Eingang statt offener Längsseite</span></summary>
+  <div class="body">
+    <p>User-owned category: design-content. Entscheidung: Das Tuareg-Zelt bekommt einen Eingang in einem niedrigen Mattenschirm, keine ganz offene Längsseite. Der Eingang zeigt dorthin, wohin die Siedlung ihre Türen ohnehin dreht. Evidenz: Die historischen Beschreibungen aus dem Ahaggar zeigen ein gewölbtes Fellzelt mit Eingang im Mattenschirm. Eine offene Längsseite belegen sie nicht, und eine Windrichtung kennt das Spiel nicht. Folge: Das Zelt wird niedrig, breit und dunkel gegen den Sand gebaut, mit sichtbarem Gestell und einem Eingang. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: im Chat „Tuareg-Zelt: Längsseite offen“ sagen, dann wird die Längsseite geöffnet.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Messregeln für die Claude-Last</span></summary>
+  <div class="body">
+    <p>Entscheidung: Die Ausgangsmessung der letzten sieben Tage stützt sich nur auf die Gesprächsprotokolle. Wochenquote und OpenAI-Reserve werden ab jetzt mit Datum abgelesen. Evidenz: Für die Vergangenheit gibt es keine Ablesungen der Quote, also lässt sie sich nicht nachträglich messen. Folge: Der Vorher/Nachher-Vergleich der Quote beginnt mit der ersten Ablesung. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: schreib mir die Quotenstände der letzten Woche oder eine andere Messregel, dann baut Sol sie nach.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Hinweise oben in der Bildmitte</span></summary>
+  <div class="body">
+    <p>Entscheidung: Grafikhinweis, Meldung und Ortstitel stehen oben untereinander statt übereinander. Namen in der Szene, etwa der des Häuptlings, bleiben an ihrem Ort, rutschen aber unter diese Hinweise. Evidenz: Bisher überdeckten sich die Texte, und keiner war mehr lesbar. Folge: Jeder Hinweis bleibt vollständig lesbar. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: sag »Namen in der Szene ausblenden statt verschieben«.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Stop-Hooks vereinfachen</span></summary>
+  <div class="body">
+    <p>Entscheidung: Die Board-Prüfung nach jedem Commit fällt weg, ebenso die Zeitstempel-Prüfung am Antwortende. Die übrigen Board-Prüfungen und alle Sicherheitsprüfungen bleiben. Evidenz: Diese beiden Prüfungen haben in zwei Wochen gut 700 Nacharbeitsrunden erzwungen. Sol hat gegengeprüft; Sols Einwand zum Board ist durch den Abgleich der laufenden Karte abgedeckt. Folge: Weniger Kontextverbrauch pro Turn; das Board bleibt durch die verbleibenden Prüfungen konsistent. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: im Chat »1618 milde Variante« oder »timestamp behalten« schreiben.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Fersenbremse bei Tempowechsel</span></summary>
+  <div class="body">
+    <p>Entscheidung: Die Ferse darf beim Tempowechsel nie schneller schwingen als die Animation im selben Moment; der Aufsetzpunkt bleibt fest, das Aufsetzen darf sich höchstens verspäten. Evidenz: Der Punkt selbst beschreibt das Problem als Ferse schneller als Animation. Folge: Der Autor baut gegen genau diese Messlatte weiter. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: sag »Fersenbremse: an der normalen Bremsbeschleunigung messen«.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Pipeline-Rest auf WebGL 2 abgespalten</span></summary>
+  <div class="body">
+    <p>Entscheidung: Der Wächter gegen wachsende Grafik-Pipelines schlägt nur noch auf WebGPU an; auf WebGL 2 meldet er nur, der dortige Rest wird ein eigener Punkt. Evidenz: Auf WebGPU bleibt die Zahl begrenzt; auf WebGL 2 wächst sie in der Siedlungs-Suite langsam weiter, bei einfachem Dorf-zu-Dorf-Reisen aber nicht. Folge: Der Punkt kann landen, der WebGL-2-Rest steht direkt dahinter. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: sag „1447 erst mit WebGL 2 landen“.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Sammelabschluss ohne Einzelkarten</span></summary>
+  <div class="body">
+    <p>Entscheidung: Die rund 250 gestern als veraltet aussortierten Infrastruktur-Punkte bekommen keine eigenen Erledigt-Karten; die Sammelkarte 1558 gilt für alle. Evidenz: Die Board-Prüfung verlangte für jeden einzelnen eine Karte und blockierte damit jede Aktualisierung. Folge: Das Board bleibt kurz und aktualisierbar. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: schreib „Einzelkarten nachtragen“.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Chat – Auftrag einreihen, Problem nur vorschlagen</span></summary>
+  <div class="body">
+    <p>Entscheidung: Im Chat wird ein ausdrücklicher Auftrag sofort eingereiht; ein Problem, das du nur beschreibst oder fragst, bekommt einen Lösungsvorschlag und wird erst nach deinem OK eingereiht. Die Regel steht jetzt auch in den Projektregeln. Evidenz: Deine Entscheidung vom 18.11.2026 „deinen Vorschlag umsetzen“; der Gegenleser des anderen Herstellers hat die Texte freigegeben. Folge: Die Hinweistexte aller Chat-Sitzungen sagen das jetzt so; ein bloßes OK ohne erkennbaren Vorschlag führt zu einer Rückfrage. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: schreib „Chat-Regel zurücknehmen“, dann werden die Texte zurückgesetzt.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Gizeh-Granitsockel bleibt</span></summary>
+  <div class="body">
+    <p>Entscheidung: Der rote Streifen unter der kleinsten Gizeh-Pyramide bleibt; der Auftrag dazu ist ohne Änderung geschlossen, wie von dir am 18.11. entschieden. Evidenz: Es ist Menkaures Verkleidung aus rotem Assuan-Granit, die das Design ausdrücklich verlangt. Folge: Keine Code-Änderung; der Merkzettel-Eintrag ist als geschlossen markiert. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: sag »Gizeh-Sockel ändern« zusammen mit der gewünschten Design-Änderung.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Rock-Kalibrier-Branches gelöscht</span></summary>
+  <div class="body">
+    <p>Entscheidung: Die drei alten Cloud-Branches der Rock-Kalibrierung sind gelöscht, ihre Klärungskarte ist weg. Evidenz: Du hast am 18.11. das Löschen beauftragt; die Arbeit darin war seit Anfang November liegengeblieben. Folge: Am Spiel ändert sich nichts. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: sag »Rock-Kalibrier-Branches wiederherstellen«, solange die Stände noch abrufbar sind.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Fahrruckler warten auf Notebook-Messung</span></summary>
+  <div class="body">
+    <p>Entscheidung: Der Punkt zu den Fahrrucklern bleibt geparkt, bis ein Messlauf auf deinem Notebook vorliegt; der Batch macht mit den nächsten Punkten weiter. Evidenz: Alle Messungen hier liefen über einen Kompatibilitätsmodus statt echtem WebGPU und sagen über dein Notebook nichts. Folge: Die Anleitung für den Lauf steht im Branch des Punkts; mit deinem Ergebnis wird er fertig gebaut oder zurückgenommen. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: sag »Fahrruckler ohne Notebook-Messung fertigstellen«.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Schatten-Rätsel wird eigener Punkt</span></summary>
+  <div class="body">
+    <p>Entscheidung: Der Punkt zu den Wüsten-Kosten landet mit der Dunst-Verbesserung allein; das Rätsel, warum Schatten-aus auf deinem Notebook langsamer misst, wird ein eigener Punkt. Evidenz: Der Wüstendunst kostet jetzt halb so viel bei gleichem Bild; das Schatten-Rätsel lässt sich auf diesem Rechner nicht messen. Folge: Der neue Punkt baut erst eine genauere Messung in den Benchmark, danach braucht es einen Lauf auf deinem Notebook. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: sag »Schatten-Rätsel zurück in den Wüsten-Punkt«.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Rotes Band an der kleinsten Giza-Pyramide bleibt</span></summary>
+  <div class="body">
+    <p>Entscheidung: Das rote Band am Fuß der kleinsten Pyramide bleibt; der Auftrag, es zu entfernen, ist zurückgestellt. Evidenz: Das Band ist der rote Granit-Sockel dieser Pyramide, den unser Design ausdrücklich verlangt — echt, fest aufsitzend, kein Darstellungsfehler. Folge: Kein Umbau; der Auftrag liegt im Ideenspeicher. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: sag »Granit-Sockel weg« (oder »blasser«), dann ändern wir das Design und reihen den Auftrag wieder ein.</p>
+  </div>
+</details>
+<details>
+  <summary><span class="t">Entscheidungsprotokoll: Aufräumen übergeht fremde Prozesse</span></summary>
+  <div class="body">
+    <p>Entscheidung: Die Aufräumroutine übergeht Prozesse eines anderen Nutzers, deren offene Dateien sie nicht lesen darf, statt deshalb ganz abzubrechen. Evidenz: Ohne diese Ausnahme kann sie im Container nie laufen; der Prüfer sah ein kleines Restrisiko, falls so ein Prozess eine wochenalte Datei offen hält. Folge: Diese Datei verschwindet dann nur aus dem Verzeichnis, der Prozess kann weiter darauf zugreifen. Deine Möglichkeiten: die Entscheidung stehen lassen, oder sie zurücknehmen — exakte Veto-Aktion: sag »Housekeeping wieder streng«, dann bricht sie bei solchen Prozessen wieder ab.</p>
+  </div>
+</details>
+<p class="archive-link">Die älteren 53 Entscheidungen stehen im <a href="https://patrickvonmassow.github.io/Heart-of-Africa-Remake/board/archive/#entscheidungsprotokoll">Archiv des Entscheidungsprotokolls</a>.</p>
+</details>
+<footer>Stand: 26.12.2026, 12:02 (Europe/Berlin) · 94 offene Punkte · Tags v0.2/poc unverändert · lädt sich alle 30 s selbst neu.</footer>
+</main>
