@@ -52386,3 +52386,12 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
   Verifiable: unit test that two consecutive rounds start from an identical stand state (one empty jar on the table, nothing else) and that no jar is created or removed; before/after strip of the stand round including the pour; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
   Bundle: Dorfleben.
   Criticality: high - user decision; every village water errand, both backends.
+
+- [x] 1694. The beckoning elder bows almost level instead of calling someone over
+  Queue position: directly after point 1691.
+  Source: agent finding of 22.12.2026, picture check of point 1692.
+  Finding: in the Maasai village the elder's beckon shows the trunk bent to roughly horizontal, the face to the ground and the beckoning arm hanging, so it reads as a bow; refuse shows a milder form. Same stance on main (a58a8c84c) and on feat/1692 at 3044e5f08, WebGPU. Suspected, not verified: the elder's stoop and the gesture's own lean add up on the glTF body. Pictures: `verification/479-gesture-beckon.png`, `verification/479-gesture-refuse.png`.
+  Final state: the cause is measured; a stooped elder's beckon and refuse keep the face toward the person addressed and read as the gesture they are.
+  Verifiable: a Vitest bounds the summed trunk lean of a stooped figure in both gestures; `npm test -- polish-villagers --section=villager-gestures`; both pictures judged by looking on both backends.
+  Bundle: Dorfleben.
+  Criticality: medium - visible in every village whose elder beckons or refuses.
