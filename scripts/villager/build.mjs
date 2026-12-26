@@ -81,6 +81,11 @@ export async function fetchSources({ pin = false, log = console.log } = {}) {
   return dir
 }
 
+/** Hands the pipeline's numbers to Python: every entry `pipelineConfig` returned. */
+export function writePipelineConfig(path, cfg) {
+  writeFileSync(path, JSON.stringify(cfg, null, 1))
+}
+
 /** The pipeline's numbers from src/config/balance.ts, as JSON for Python. */
 export async function pipelineConfig() {
   const out = await build({
@@ -149,7 +154,7 @@ async function main() {
   mkdirSync(work, { recursive: true })
   // per invocation: a build in another worktree must not swap our balance values
   const cfgPath = join(work, `config-${process.pid}.json`)
-  writeFileSync(cfgPath, JSON.stringify(cfg, null, 1))
+  writePipelineConfig(cfgPath, cfg)
   const args = ['--src', src, '--config', cfgPath, '--out', join(repo, 'public', 'models'), '--work', work, '--verification', join(repo, 'verification', 'villager-body')]
   // 'all' builds and exports the asset first: the runtime poses are read from the exported glb
   const passes = cmd === 'all' ? ['body,clips,garments,export', 'sheets,penetration'] : [cmd]
@@ -181,7 +186,7 @@ async function inventory(cfg, rest) {
   const extra = at >= 0 ? rest.filter((_, k) => k !== at && k !== at + 1) : rest
   const cfgPath = join(work, `config-${process.pid}.json`)
   const outfitsPath = join(work, `outfits-${process.pid}.json`)
-  writeFileSync(cfgPath, JSON.stringify(cfg, null, 1))
+  writePipelineConfig(cfgPath, cfg)
   writeFileSync(outfitsPath, JSON.stringify({ outfits: await outfitCombos() }, null, 1))
   try {
     return runBlender([join(here, 'inventory.py'), '--config', cfgPath, '--work', work, '--outfits', outfitsPath, '--out', outDir, ...extra])
