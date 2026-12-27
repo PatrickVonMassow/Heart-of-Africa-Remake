@@ -1409,6 +1409,39 @@ it('accounts for diagnosis bookkeeping after the render in measured overhead', a
   expect(row.cpu.median).toBeGreaterThanOrEqual(overhead)
 })
 
+it('restarts the canvas when a second Esc falls into the redraw check of an aborted diagnosis', async () => {
+  diagnosisContext()
+  const restartDrawing = vi.fn()
+  Object.assign(getRenderContext()!, { restartDrawing })
+  let now = 100
+  let again = false
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  await pump(startBenchmark({ diagnosis: true, short: true }), () => {
+    if (useUi.getState().benchReport) {
+      if (!again) useUi.getState().requestBenchAbort()
+      again = true
+      now += 1000
+    } else if (useUi.getState().benchProgress?.config === FIRST_LEVER) useUi.getState().requestBenchAbort()
+  })
+  expect(again).toBe(true)
+  expect(useUi.getState().benchAbort).toBe(false)
+  expect(restartDrawing).toHaveBeenCalledOnce()
+})
+
+it('restarts the canvas when restoring the pixel ratio after an aborted diagnosis fails', async () => {
+  const gl = diagnosisContext()
+  const restartDrawing = vi.fn()
+  Object.assign(getRenderContext()!, { restartDrawing })
+  let failed = false
+  await pump(startBenchmark({ diagnosis: true, short: true }).catch(() => { failed = true }), () => {
+    if (useUi.getState().benchProgress?.config !== FIRST_LEVER || useUi.getState().benchAbort) return
+    gl.setPixelRatio = () => { throw new Error('DPR change failed') }
+    useUi.getState().requestBenchAbort()
+  }, () => { gl.info.frame++ })
+  expect(failed).toBe(true)
+  expect(restartDrawing).toHaveBeenCalledOnce()
+})
+
 it.each([true, false])('after an aborted diagnosis, restarts the canvas only when no frame is drawn (%s)', async (draws) => {
   const gl = diagnosisContext()
   const restartDrawing = vi.fn()

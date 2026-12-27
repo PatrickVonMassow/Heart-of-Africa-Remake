@@ -147,6 +147,11 @@ export default function App() {
                 return new Promise<THREE.WebGPURenderer>(() => {})
               }
             } else await renderer.init()
+            if (liveGeneration.current !== canvasGeneration) {
+              // Replaced while its device was pending: its successor owns the picture.
+              renderer.dispose()
+              return new Promise<THREE.WebGPURenderer>(() => {})
+            }
             // Surface the automatic WebGL 2 fallback to the player (CLAUDE.md §3).
             const backend = (renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend
             useUi.getState().setWebglFallback(backend?.isWebGPUBackend !== true)

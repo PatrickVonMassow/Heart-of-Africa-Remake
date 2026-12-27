@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setRenderContext, type RenderContext } from '../render/renderContext'
 import { useUi } from '../state/ui'
-import { diagnosisAtStartup, persistDiagnosis, reloadForDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
+import { diagnosisAtStartup, persistDiagnosis, reloadForDiagnosis, remountForDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import { newDiagnosisRecovery } from './diagnosisRecovery'
 import { DEVICE_RETRY_MS, diagnosisDeviceDelay, requestDiagnosisStartupAbort, resumeDiagnosis } from './diagnosisStartup'
 
@@ -72,6 +72,7 @@ describe('diagnosis startup recovery', () => {
     expect(await result).toBe(true)
     expect(start).not.toHaveBeenCalled()
     expect(reloadForDiagnosis).not.toHaveBeenCalled()
+    expect(remountForDiagnosis).toHaveBeenCalledOnce()
     expect(JSON.parse(useUi.getState().benchReport!.json)).toMatchObject({
       status: 'aborted', abort: { reason: 'escape', detail: 'Esc pressed' },
     })
@@ -102,6 +103,7 @@ describe('diagnosis startup recovery', () => {
     await vi.advanceTimersByTimeAsync(250)
     expect(await result).toBe(true)
     expect(start).not.toHaveBeenCalled()
+    expect(remountForDiagnosis).toHaveBeenCalledOnce()
     const report = JSON.parse(useUi.getState().benchReport!.json)
     expect(report).toMatchObject({
       status: 'completed', recovery: { finishReason: 'No webgpu device available after ten minutes of retries' },

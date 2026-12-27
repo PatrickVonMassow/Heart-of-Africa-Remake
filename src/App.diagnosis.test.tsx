@@ -37,6 +37,7 @@ vi.mock('three/webgpu', async (importOriginal) => ({
     _getFallback: unknown = () => {}
     constructor(options: { forceWebGL: boolean }) { constructors(options) }
     init() { return init(this._getFallback) }
+    dispose() {}
   },
 }))
 vi.mock('./render/renderSupport', () => ({ renderSupportNow: () => true }))
@@ -166,5 +167,24 @@ it('keeps the restarted canvas when the replaced one loses its device late', asy
   await act(async () => { failFirst(new Error('No WebGPU device')) })
   expect(init).toHaveBeenCalledTimes(2)
   expect(screen.getByLabelText('game scene')).toBeInTheDocument()
+  unmount()
+})
+
+it('leaves the restarted canvas in charge when the replaced one gets its device late', async () => {
+  freshGame()
+  vi.useFakeTimers()
+  await persistDiagnosis(runningCheckpoint())
+  reloadForDiagnosis(false)
+  let finishFirst = () => {}
+  init.mockImplementationOnce(() => new Promise<void>((resolve) => { finishFirst = resolve })).mockResolvedValue(undefined)
+  const { unmount } = render(<App />)
+  await act(async () => {})
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' })) })
+  await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+  const live = (window as unknown as { __renderer: unknown }).__renderer
+  expect(live).toBeDefined()
+  await act(async () => { finishFirst() })
+  expect(init).toHaveBeenCalledTimes(2)
+  expect((window as unknown as { __renderer: unknown }).__renderer).toBe(live)
   unmount()
 })

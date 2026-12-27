@@ -1691,14 +1691,18 @@ async function runBenchmark(
   /** Wait for one drawn frame after the restore; the error when none came. */
   const redrawError = async (): Promise<unknown> => {
     if (!ctx.restartDrawing || isDeviceLost() || getRenderContext() !== ctx) return null
-    try {
-      const frame = ctx.gl.info.frame
-      await runFrames(1, null, () => {}, undefined, () =>
-        ctx.gl.info.frame !== frame && (renderInfo().triangles ?? 0) > 0, undefined, undefined, FRAME_STALL_MS)
-      return null
-    } catch (caught) {
-      const error = await classifyBenchmarkError(caught)
-      return error instanceof BenchAborted ? null : error
+    for (;;) {
+      try {
+        const frame = ctx.gl.info.frame
+        await runFrames(1, null, () => {}, undefined, () =>
+          ctx.gl.info.frame !== frame && (renderInfo().triangles ?? 0) > 0, undefined, undefined, FRAME_STALL_MS)
+        return null
+      } catch (caught) {
+        const error = await classifyBenchmarkError(caught)
+        if (!(error instanceof BenchAborted)) return error
+        // The run is over: another Esc has nothing left to abort, so the check goes on.
+        useUi.getState().clearBenchAbort()
+      }
     }
   }
   const restartIfAlive = () => {
@@ -1706,7 +1710,10 @@ async function runBenchmark(
   }
 
   if (diagnosis) {
-    if (dprRestoreError !== null) throw dprRestoreError
+    if (dprRestoreError !== null) {
+      if (!reloading) restartIfAlive()
+      throw dprRestoreError
+    }
     if (reloading) return
     const status = aborted ? 'aborted' : 'completed'
     if (aborted) finishDiagnosisJob(recovery, 'skipped', 'Esc pressed before the probe completed')
