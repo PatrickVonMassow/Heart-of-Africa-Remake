@@ -1688,6 +1688,23 @@ async function runBenchmark(
     }
   }
 
+  /** Wait for one drawn frame after the restore; the error when none came. */
+  const redrawError = async (): Promise<unknown> => {
+    if (!ctx.restartDrawing || isDeviceLost() || getRenderContext() !== ctx) return null
+    try {
+      const frame = ctx.gl.info.frame
+      await runFrames(1, null, () => {}, undefined, () =>
+        ctx.gl.info.frame !== frame && (renderInfo().triangles ?? 0) > 0, undefined, undefined, FRAME_STALL_MS)
+      return null
+    } catch (caught) {
+      const error = await classifyBenchmarkError(caught)
+      return error instanceof BenchAborted ? null : error
+    }
+  }
+  const restartIfAlive = () => {
+    if (!isDeviceLost() && getRenderContext() === ctx) ctx.restartDrawing?.()
+  }
+
   if (diagnosis) {
     if (dprRestoreError !== null) throw dprRestoreError
     if (reloading) return
@@ -1706,6 +1723,7 @@ async function runBenchmark(
       diagnosis: true,
       aborted,
     })
+    if (await redrawError() !== null) restartIfAlive()
     return
   }
 
@@ -1713,18 +1731,10 @@ async function runBenchmark(
   if (dprRestoreError !== null) {
     recordIssue('failed', dprRestoreError instanceof Error ? dprRestoreError.message : String(dprRestoreError))
   }
-  if (ctx.restartDrawing && !isDeviceLost() && getRenderContext() === ctx) {
-    try {
-      const frame = ctx.gl.info.frame
-      await runFrames(1, null, () => {}, undefined, () =>
-        ctx.gl.info.frame !== frame && (renderInfo().triangles ?? 0) > 0, undefined, undefined, FRAME_STALL_MS)
-    } catch (caught) {
-      const error = await classifyBenchmarkError(caught)
-      if (!(error instanceof BenchAborted)) {
-        recordIssue(isDeviceLost() ? 'aborted' : 'failed', error instanceof Error ? error.message : String(error))
-        if (!isDeviceLost() && getRenderContext() === ctx) ctx.restartDrawing()
-      }
-    }
+  const undrawn = await redrawError()
+  if (undrawn !== null) {
+    recordIssue(isDeviceLost() ? 'aborted' : 'failed', undrawn instanceof Error ? undrawn.message : String(undrawn))
+    restartIfAlive()
   }
   const lossAtRestore = deviceLostReason()
   if (lossAtRestore !== null) {

@@ -1071,6 +1071,44 @@ if (section('diagnosis-attribution')) {
   })
 }
 
+// A diagnosis recorded on WebGPU, found by a start without WebGPU: Esc ends the
+// wait and the game must be drawn on the fallback instead of staying black.
+if (section('diagnosis-abort-restart')) {
+  const backend = isWebGPU ? 'webgpu' : 'webgl'
+  await page.evaluate(() => {
+    const url = new URL(location.href)
+    url.searchParams.set('lowDiagnosis', 'short')
+    history.replaceState(history.state, '', url)
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F8', shiftKey: true }))
+  })
+  await page.locator('.bench-picker-start').click()
+  const key = await page.waitForFunction(() => Object.keys(localStorage).find((name) => {
+    try { return JSON.parse(localStorage.getItem(name))?.checkpoint?.status === 'running' } catch { return false }
+  }), null, { timeout: 120000 }).then((handle) => handle.jsonValue())
+  await page.addInitScript((name) => {
+    const snapshot = JSON.parse(localStorage.getItem(name) ?? 'null')
+    if (snapshot?.checkpoint.status === 'running') {
+      snapshot.checkpoint.metrics.env.backend = 'webgpu'
+      localStorage.setItem(name, JSON.stringify(snapshot))
+    }
+    if (navigator.gpu) Object.defineProperty(navigator.gpu, 'requestAdapter', { value: async () => null })
+  }, key)
+  await page.reload()
+  await page.waitForFunction(() => window.__ui?.getState().benchProgress?.diagnosis === true, null, { timeout: 60000 })
+  check('the diagnosis waits for WebGPU without a renderer', await page.evaluate(() => !window.__renderer))
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => window.__ui.getState().benchReport?.aborted === true, null, { timeout: 60000 })
+  await page.locator('.bench-report button', { hasText: /^Close$/ }).click()
+  const drawn = await page.waitForFunction(() => {
+    const renderer = window.__renderer
+    return renderer && !renderer.backend.isWebGPUBackend && renderer.info.frame > 5 && renderer.info.render.triangles > 1000
+  }, null, { timeout: 120000 }).then(() => true, () => false)
+  check('after Esc the game is drawn on the WebGL 2 fallback', drawn)
+  await frameShutter(page, OUT)(`1700-diagnosis-abort-restart-${backend}`, {
+    element: 'canvas', sceneReady: true, label: 'the game scene drawn after the waiting diagnosis was aborted',
+  })
+}
+
 check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '))
 await browser.close()
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECK(S) FAILED`)

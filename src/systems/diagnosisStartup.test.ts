@@ -9,6 +9,7 @@ vi.mock('./diagnosisCheckpoint', () => ({
   diagnosisAtStartup: vi.fn(),
   persistDiagnosis: vi.fn(),
   reloadForDiagnosis: vi.fn(),
+  remountForDiagnosis: vi.fn(),
   replaceInMemoryDiagnosisReport: vi.fn(),
 }))
 

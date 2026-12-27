@@ -1408,3 +1408,20 @@ it('accounts for diagnosis bookkeeping after the render in measured overhead', a
   expect(overhead).toBeGreaterThanOrEqual(6)
   expect(row.cpu.median).toBeGreaterThanOrEqual(overhead)
 })
+
+it.each([true, false])('after an aborted diagnosis, restarts the canvas only when no frame is drawn (%s)', async (draws) => {
+  const gl = diagnosisContext()
+  const restartDrawing = vi.fn()
+  Object.assign(getRenderContext()!, { restartDrawing })
+  let now = 100
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  await pump(startBenchmark({ diagnosis: true, short: true }), () => {
+    if (useUi.getState().benchReport) {
+      // The restored game: either its next frame draws, or nothing does until the stall limit.
+      if (draws) gl.info.frame++
+      else now += 1000
+    } else if (useUi.getState().benchProgress?.config === FIRST_LEVER) useUi.getState().requestBenchAbort()
+  })
+  expect(useUi.getState().benchReport).toMatchObject({ diagnosis: true, aborted: true })
+  expect(restartDrawing).toHaveBeenCalledTimes(draws ? 0 : 1)
+})
