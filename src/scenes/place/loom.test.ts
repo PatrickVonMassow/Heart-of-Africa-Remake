@@ -88,7 +88,8 @@ describe('the village plaza sees the loom (work-order 1190)', () => {
       .filter(({ layout }) => plazaViewOf(layout) <= 0)
       .map(({ id, seed }) => `${id}/${seed}`)
     expect(blind).toEqual([])
-  })
+    // Builds every shipped layout first: 7 s alone, 23 s measured inside a loaded full run.
+  }, 120_000)
 
   it('a station the placement calls seen is one the plaza really sees, a full metre wide', () => {
     const lying = shippedLooms()
