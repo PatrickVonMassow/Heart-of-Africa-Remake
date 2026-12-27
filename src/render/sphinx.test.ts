@@ -328,7 +328,8 @@ describe('three levels of detail, one source', () => {
     expect(face.radii[2]).toBeLessThan(half[0])
     // No separate wing lobes remain on the skyline.
     expect(sphinxPartsFor('skyline').some((p) => p.id.startsWith('wing') || p.id.startsWith('lappet'))).toBe(false)
-  })
+    // Samples whole surfaces: 11 s alone, 37 s measured inside a loaded full run.
+  }, 120_000)
 
   it('the distant levels\' own parts meet each other only at real angles (transformed paws, widened spine, head block)', () => {
     const deg = (r: number) => (r * 180) / Math.PI
