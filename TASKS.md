@@ -126,6 +126,15 @@ put it is the mistake this line exists to stop.
   Bundle: Steuerung & Performance.
   Criticality: high - user order; the deployed game is unusable for the reporting player.
 
+- [ ] 1702. The catcher's hands barely swing far from its quarry on WebGL 2
+  Queue position: directly after point 1701.
+  Source: agent finding of 27.12.2026 21:47 UTC, full children suite after point 1691 landed.
+  Finding: `polish-children` on main 829b2e398, WebGL 2, full suite (log local/verify-logs/2026-12-27T21-16-45-221-polish-children.log, frames local/1691-review/full/webgl): the check "far from its quarry the catcher swings both hands with its run" [--section=tag-catch] is red: left sweep 0.064 (min z 0.028), right 0.020 (min z 0.066) at 4.36 m, above 0.12 needed. The cause is not known: either the motion calibration of point 1691 stilled the chaser's arms, or the check samples too briefly. The other red of that run is charged to point 1119. The full WebGPU run is still owed: two starts died in the GPU preflight (API probe timed out after 8000 ms) before the game started. The WebGPU children-motion section was green at ef124f0ec.
+  Final state: the cause is measured, with `--section=tag-catch` on both backends compared against 7a1672d47 (main before the merge of 1691); far from its quarry the catcher visibly swings both arms with its run. A sampling fault is fixed in the check without lowering its bound.
+  Verifiable: `npm test -- polish-children --section=tag-catch` on both backends, then the full `polish-children` run on both backends as the covering run still owed for point 1691; pictures judged by looking.
+  Bundle: Dorfleben.
+  Criticality: medium - a possible visible regression of the tag game on main.
+
 - [ ] 1696. Legs come out behind the hem of long gowns in the walk
   Queue position: directly after point 1694.
   Source: agent finding of 25.12.2026, picture check of point 1690.
