@@ -952,6 +952,9 @@ describe('the runtime-pose exporter', () => {
       }
     }
     const steady = await run(() => 'late')
+    // The reference itself evaluates in every frame, the first included.
+    // Measured 27.12.2026: at least 180 matrices; 61 to 71 with the evaluation skipped.
+    steady.each.forEach((n, k) => expect(n, `the reference's work in frame ${k + 1}`).toBeGreaterThan(120))
     const patterns: Record<string, NonNullable<Subject['writes']>> = {
       'starts late': (t) => (t < 1.5 ? null : 'late'),
       'stops': (t) => (t < 1.5 ? 'late' : null),
