@@ -1688,20 +1688,23 @@ async function runBenchmark(
     }
   }
 
-  /** Wait for one drawn frame after the restore; the error when none came. */
+  /** Wait for one drawn frame after the restore; the error when none came in time. */
   const redrawError = async (): Promise<unknown> => {
     if (!ctx.restartDrawing || isDeviceLost() || getRenderContext() !== ctx) return null
+    const deadline = performance.now() + FRAME_STALL_MS
     for (;;) {
       try {
         const frame = ctx.gl.info.frame
         await runFrames(1, null, () => {}, undefined, () =>
-          ctx.gl.info.frame !== frame && (renderInfo().triangles ?? 0) > 0, undefined, undefined, FRAME_STALL_MS)
+          ctx.gl.info.frame !== frame && (renderInfo().triangles ?? 0) > 0, undefined, undefined, deadline - performance.now())
         return null
       } catch (caught) {
         const error = await classifyBenchmarkError(caught)
         if (!(error instanceof BenchAborted)) return error
-        // The run is over: another Esc has nothing left to abort, so the check goes on.
+        // The run is over: another Esc has nothing left to abort, so the check
+        // goes on, within the one deadline.
         useUi.getState().clearBenchAbort()
+        if (performance.now() >= deadline) return error
       }
     }
   }
@@ -1710,11 +1713,10 @@ async function runBenchmark(
   }
 
   if (diagnosis) {
-    if (dprRestoreError !== null) {
-      if (!reloading) restartIfAlive()
-      throw dprRestoreError
+    if (reloading) {
+      if (dprRestoreError !== null) throw dprRestoreError
+      return
     }
-    if (reloading) return
     const status = aborted ? 'aborted' : 'completed'
     if (aborted) finishDiagnosisJob(recovery, 'skipped', 'Esc pressed before the probe completed')
     const report = () => diagnosisReportJson(reportMetrics(), status, aborted ? position : null, recovery.gaps, diagnosisAbort, recovery)
@@ -1730,6 +1732,11 @@ async function runBenchmark(
       diagnosis: true,
       aborted,
     })
+    // Thrown only now: the ended run is stored, so no later start resumes it.
+    if (dprRestoreError !== null) {
+      restartIfAlive()
+      throw dprRestoreError
+    }
     if (await redrawError() !== null) restartIfAlive()
     return
   }

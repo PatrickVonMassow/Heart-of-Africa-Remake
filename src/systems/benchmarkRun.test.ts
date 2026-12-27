@@ -1409,7 +1409,7 @@ it('accounts for diagnosis bookkeeping after the render in measured overhead', a
   expect(row.cpu.median).toBeGreaterThanOrEqual(overhead)
 })
 
-it('restarts the canvas when a second Esc falls into the redraw check of an aborted diagnosis', async () => {
+it.each(['a second Esc', 'a held Esc'])('restarts the canvas when %s falls into the redraw check of an aborted diagnosis', async (press) => {
   diagnosisContext()
   const restartDrawing = vi.fn()
   Object.assign(getRenderContext()!, { restartDrawing })
@@ -1418,7 +1418,7 @@ it('restarts the canvas when a second Esc falls into the redraw check of an abor
   vi.spyOn(performance, 'now').mockImplementation(() => now)
   await pump(startBenchmark({ diagnosis: true, short: true }), () => {
     if (useUi.getState().benchReport) {
-      if (!again) useUi.getState().requestBenchAbort()
+      if (!again || press === 'a held Esc') useUi.getState().requestBenchAbort()
       again = true
       now += 1000
     } else if (useUi.getState().benchProgress?.config === FIRST_LEVER) useUi.getState().requestBenchAbort()
@@ -1440,6 +1440,8 @@ it('restarts the canvas when restoring the pixel ratio after an aborted diagnosi
   }, () => { gl.info.frame++ })
   expect(failed).toBe(true)
   expect(restartDrawing).toHaveBeenCalledOnce()
+  expect(useUi.getState().benchReport).toMatchObject({ diagnosis: true, aborted: true })
+  expect((await loadDiagnosis())?.checkpoint.status).toBe('aborted')
 })
 
 it.each([true, false])('after an aborted diagnosis, restarts the canvas only when no frame is drawn (%s)', async (draws) => {
