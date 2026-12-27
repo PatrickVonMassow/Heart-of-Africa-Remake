@@ -1085,7 +1085,9 @@ export function SkinnedFigure({
   // ONE EVALUATION A FRAME, whoever writes the pose and whenever: a caller that
   // asks before the figure's own frame callback leaves the bones to that
   // callback, one that asks after it poses them itself, and a frame in which
-  // nobody asked is posed after every caller has had its turn.
+  // nobody asked is posed after every caller has had its turn. Every caller
+  // writes a figure at most once a frame; a second write would pose it again,
+  // because it carries a newer pose and the last one written is the one drawn.
   const ownFrame = useRef(-1)
   const askedFrame = useRef(-1)
   const posedFrame = useRef(-1)

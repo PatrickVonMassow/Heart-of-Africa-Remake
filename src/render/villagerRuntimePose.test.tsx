@@ -964,7 +964,10 @@ describe('the runtime-pose exporter', () => {
       got.frames.forEach((f, k) => {
         const err = Math.max(...f.world.flatMap((m, i) => m.map((x, e) => Math.abs(x - steady.frames[k].world[i][e]))))
         expect(err, `${name}: the pose drawn at ${f.t.toFixed(3)} s`).toBeLessThan(1e-6)
-        if (k > 0) expect(got.each[k] / steady.each[k], `${name}: the work at ${f.t.toFixed(3)} s`).toBeLessThan(1.3)
+        // the work of one evaluation: neither skipped nor done twice, the mount frame included
+        const work = got.each[k] / steady.each[k]
+        expect(work, `${name}: the work at ${f.t.toFixed(3)} s`).toBeLessThan(1.3)
+        expect(work, `${name}: the work at ${f.t.toFixed(3)} s`).toBeGreaterThan(0.7)
       })
     }
   }, 60_000)
