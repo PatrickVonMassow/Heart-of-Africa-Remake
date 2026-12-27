@@ -4752,11 +4752,15 @@ export interface ChaserBodyConfig {
   leanMax: number
   prepareDistance: number
   prepareElevation: number
+  /** The readied arms' bearing off straight ahead, outward (rad). */
+  prepareOut: number
   prepareReach: number
   prepareProtraction: number
   prepareSeconds: number
   reachElevation: number
   reachProtraction: number
+  /** The least of the straight arm a reaching hand is held out at. */
+  reachMin: number
   reachMax: number
 }
 
@@ -4777,14 +4781,16 @@ export const VILLAGER_POSE = {
    *  bone above 0.35 (step 9). */
   leanShares: { spine: 0.35, spine1: 0.33, chest: 0.32 },
   // Natural-villager-motion step 16, calibratable estimates: a brake and
-  // settle into a planted hold — trunk 0.12 rad over spine/spine1/chest only
-  // (hips 0), clavicles forward 0.25 and dropped 0.1, the head bowed 0.35 by
-  // the gaze on the ground about a metre ahead; eased in and out over
-  // `settleSeconds`.
+  // settle into a planted hold — `trunk` (rad) over spine/spine1/chest only
+  // (hips 0), clavicles `shoulderForward` and `shoulderDrop` (rad, at the ends
+  // of `shoulders`), the head bowed `headBow` (rad) by the gaze on the ground
+  // ahead; eased in and out over `settleSeconds`. Read at 12 m at the river
+  // bank: a bow of 0.35 hardly showed; the head and the shoulders carry it, the
+  // trunk stays near upright (at most 0.15).
   // The weight stands on the left leg: the pelvis `weightShift` (figure units
   // per unit of leg) over it and tilted `pelvisTilt` (rad) down to the other
   // side, whose knee softens by it; both feet stay where they stand.
-  caughtSlump: { trunk: 0.12, shoulderForward: 0.25, shoulderDrop: 0.1, headBow: 0.35, weightShift: 0.05, pelvisTilt: 0.12, settleSeconds: 0.25 },
+  caughtSlump: { trunk: 0.145, shoulderForward: 0.3, shoulderDrop: 0.12, headBow: 0.65, weightShift: 0.05, pelvisTilt: 0.12, settleSeconds: 0.3 },
   /** The step turn (natural-villager-motion step 12, render/stepTurn.ts):
    *  turning on the spot, one foot after the other is lifted, turned and set
    *  down at the heading the body will have by then, the other standing still.
@@ -4799,7 +4805,8 @@ export const VILLAGER_POSE = {
    *  (rad) past which a planted foot turns about its ball; `rateSmoothing`
    *  the turn rate's time constant (s). The lift is `liftShare` of the ground
    *  the foot's ball covers, `liftMin` … `liftMax` (figure units), the toes
-   *  hanging by up to `toeDown` (rad); over `setDown` of the step at either
+   *  hanging by up to `toeDown` (rad), both rising and falling as the step's
+   *  sine to `liftPower` (higher keeps the foot low longer); over `setDown` of the step at either
    *  end the foot only rises or sets down. A yaw set at once by more than
    *  `placedTurn` (rad) is a placement: the feet go with the body. Of a
    *  foot's turn off its leg the thigh takes `thighShare`, the shin the rest. */
@@ -4819,6 +4826,7 @@ export const VILLAGER_POSE = {
     liftMin: 0.012,
     liftMax: 0.03,
     toeDown: 0.25,
+    liftPower: 2.5,
     setDown: 0.1,
     placedTurn: Math.PI / 4,
     thighShare: 0.7,
@@ -4845,11 +4853,13 @@ export const VILLAGER_POSE = {
     leanMax: 0.12,
     prepareDistance: 3.2,
     prepareElevation: -0.55,
+    prepareOut: 0.1,
     prepareReach: 0.7,
     prepareProtraction: 0.1,
     prepareSeconds: 0.25,
     reachElevation: 0,
     reachProtraction: 0.22,
+    reachMin: 0.5,
     reachMax: 1.6,
   },
   /** The gaze (step 9): the head held on a target (by default the horizon
@@ -4937,7 +4947,43 @@ export const VILLAGER_POSE = {
    *  distributed where one joint needed 0.5 (measured 18.10.2026), so the
    *  one-joint CONTACT_LEAN_MAX (0.5) is too short here. Calibratable. */
   contactLeanMax: 1.2,
+  /** The knee's offset off the hip–ankle line (person units per unit of leg)
+   *  below which the corrective solve bends it toward straight ahead instead of
+   *  the clip's own knee (`legCorrectMin`). Calibratable. */
   kneePoleMin: 0.01,
+  /** Past the straight arm, the share of its length over which a hand reached
+   *  further passes from the arm's own reach onto its target. Calibratable. */
+  overReachEase: 0.15,
+  /** The largest shortfall (figure units) the lean may make up; a hand further
+   *  out than this was a gesture, not a contact, and keeps its direction. */
+  contactLeanReach: 0.18,
+  /** The least shortfall (figure units) a deeper crouch must make up, short of
+   *  reach, to be taken over a shallower one. Calibratable. */
+  crouchGainMin: 0.02,
+  /** How far above the ground a sole contact takes hold (person units).
+   *  Calibratable. */
+  plantTouch: 0.02,
+  /** The landing foot's step lengths while its pace is taken off, as shares of
+   *  its fastest step so far. `dropMax`: how much shorter one step may be than
+   *  the last. `brake`: how much shorter each step gets toward the landing,
+   *  `brakeOnset` (per `heelBrakeCycle`) how fast that sets in. `touchPace`:
+   *  the step left at the touch, for a landing held to a least duration and for
+   *  any other. `speedStep`: the change of the ground speed within one frame, as
+   *  a share of it, taken as a change of pace. Calibratable. */
+  landing: { dropMax: 0.3, brake: 0.25, brakeOnset: 8, touchPace: { timed: 0.24, free: 0.075 }, speedStep: 0.02 },
+  /** Where a reached left hand's elbow points by default (chest frame, a
+   *  direction; the right arm's mirrors x): out, down and back. Calibratable. */
+  elbowDefault: [0.5, -0.4, -1],
+  /** A palm's roll on a load: the roll (rad) a steadying hand on a head load
+   *  needs, and the share of a roll the forearm takes, the wrist the rest.
+   *  Calibratable. */
+  palmRoll: { center: 2.5, forearmShare: 0.5 },
+  /** An indication: the trunk's lean in (rad), and the share of the gesture's
+   *  own length its arm sweeps out to the aim over. Calibratable. */
+  indicate: { lean: 0.03, sweep: 0.6 },
+  /** The jar fill's course, as shares of its length: where the dip is all the
+   *  way down, and where he comes up again. Calibratable. */
+  fill: { down: 0.255, up: 0.76 },
 } as const
 
 // Dev hook for the headless verification (the village-walk tolerances).

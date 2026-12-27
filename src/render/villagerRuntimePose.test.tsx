@@ -98,6 +98,10 @@ interface Subject {
   /** Hand the caller's gesture to the figure's own `gesture` prop (no pose):
    *  the conversation pairs' path. Only for checks outside the export. */
   selfGesture?: boolean
+  /** When the caller writes the pose in the frame ending at `t`: before the
+   *  figure's own frame callback, after it (the default, as PlaceLife does), or
+   *  not at all. Only for checks outside the export. */
+  writes?: (t: number) => 'early' | 'late' | null
   /** What it carries (natural-villager-motion step 18). */
   load?: 'handJar' | 'headLoad' | 'shovel'
   drive: (c: Caller, dt: number) => void
@@ -262,7 +266,7 @@ const SUBJECTS: Subject[] = [
         const aim = grabAim(me, q, Math.max(lean, TOUCH_LEAN), CHILD_FIGURE_SCALE, TAG.gazeTurnMax, (c.mem.side as ArmSide | null) ?? null)
         c.mem.side = aim.side
         c.mem.turn = aim.turn
-        c.body.aim = grabAim(me, q, Math.min(lean, CH.leanMax), CHILD_FIGURE_SCALE, TAG.gazeTurnMax, w.side, { elevation: CH.reachElevation, reachMax: CH.reachMax })
+        c.body.aim = grabAim(me, q, Math.min(lean, CH.leanMax), CHILD_FIGURE_SCALE, TAG.gazeTurnMax, w.side, { elevation: CH.reachElevation, reachMin: CH.reachMin, reachMax: CH.reachMax })
         w.side = c.body.aim.side
         c.gesture = steerGrab(c.gesture, aim)
       } else c.gesture = steerGrab(c.gesture, null)
@@ -436,7 +440,7 @@ interface Recorded {
 }
 
 /** Mount one subject's figure through the game's reconciler and run it, recording its window. */
-async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void) {
+async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void, step = DT) {
   const id = figureIdentity(s.id, s.scale, s.sex, s.age)
   const look: FigureLook = {
     peopleId: s.peopleId,
@@ -465,6 +469,9 @@ async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void) {
     const limbs = useRef<FigureLimbs | null>(null)
     const work = useRef<FigureWork>(caller.work)
     const gesture = useRef<GestureState>(restGesture())
+    useFrame(() => {
+      if (s.writes?.(caller.t) === 'early') applyFigurePose(limbs.current, pose.current!)
+    }, -0.5)
     // the caller's frame runs after the figure's (a parent's useFrame subscribes
     // after its children's), as PlaceLife's does
     useFrame((_, dt) => {
@@ -478,7 +485,7 @@ async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void) {
         return
       }
       pose.current = { ...caller.pose }
-      applyFigurePose(limbs.current, pose.current)
+      if (!s.writes || s.writes(caller.t) === 'late') applyFigurePose(limbs.current, pose.current)
     })
     return (
       <primitive object={caller.root}>
@@ -497,12 +504,12 @@ async function play(s: Subject, everyStep?: (chain: THREE.Object3D[]) => void) {
   const bones = mesh.skeleton.bones
   const want = Array.from({ length: s.frames }, (_, k) => s.from + ((s.to - s.from) * k) / (s.frames - 1))
   const frames: Recorded[] = []
-  const steps = Math.round(s.seconds / DT)
+  const steps = Math.round(s.seconds / step)
   for (let k = 1; k <= steps; k++) {
-    caller.t = k * DT
-    act(() => advance(k * DT))
+    caller.t = k * step
+    act(() => advance(k * step))
     everyStep?.([caller.root, ...chainNodes])
-    const due = want.findIndex((w) => Math.abs(w - caller.t) < DT / 2 + 1e-9 && !frames.some((f) => f.t === w))
+    const due = want.findIndex((w) => Math.abs(w - caller.t) < step / 2 + 1e-9 && !frames.some((f) => f.t === w))
     if (due < 0 || frames.length > due) continue
     caller.root.updateMatrixWorld(true)
     frames.push({
@@ -813,6 +820,158 @@ describe('the runtime-pose exporter', () => {
     for (let k = 1; k < frames.length; k++) {
       const still = ['foot.L', 'foot.R'].map((foot) => drawnAt(frames[k], foot).distanceTo(drawnAt(frames[k - 1], foot)))
       expect(Math.min(...still), `t=${frames[k].t.toFixed(2)}`).toBeLessThan(Math.abs(spun[k] - spun[k - 1]) > 1e-3 ? 0.005 : 0.002)
+    }
+  }, 60_000)
+
+  // The same acts drawn at 30, 60 and 120 frames a second. An act on the spot is
+  // the same at the same instant, but for the frame its driver runs behind.
+  const joints = (f: Recorded) => f.world.map((m) => [m[12] - f.root.p[0], m[13], m[14] - f.root.p[2]])
+  // each bone's drawn turn beside its place: a terminal joint turned wrong moves no joint
+  const turns = (f: Recorded) => f.world.map((m) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(new THREE.Matrix4().fromArray(m))))
+  const widest = (a: THREE.Quaternion[], b: THREE.Quaternion[]) => Math.max(...a.map((q, i) => q.angleTo(b[i])))
+  const farthest = (a: number[][], b: number[][]) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1], p[2] - b[i][2])))
+
+  /** World turns at the middle sample of each act, 120 Hz (recorded 26.12.2026). */
+  const ENDS = ['hand.L', 'hand.R', 'foot.L', 'foot.R', 'head']
+  const END_TURNS: Record<string, Array<[number, number, number, number]>> = {
+    turn: [[-0.0485, 0.7353, 0.2527, 0.627], [-0.2342, 0.6594, 0.1373, 0.7011], [0.0866, 0.6217, -0.0694, 0.7753], [0, 0.7071, 0, 0.7071], [0.0304, 0.7655, 0.0255, 0.6422]],
+    dig: [[0.6261, 0.5706, 0.3538, -0.3965], [0.6193, -0.5661, -0.253, -0.4816], [0.0379, 0.0004, -0.0098, 0.9992], [0.0379, -0.0004, 0.0098, 0.9992], [0.3865, -0.0729, -0.0011, 0.9194]],
+    pickup: [[0.463, -0.0179, 0.0472, 0.8849], [0.2669, -0.0769, -0.1375, 0.9508], [0, 0, 0, 1], [0, 0, 0, 1], [0, 0, 0.2328, 0.9725]],
+    point: [[-0.6504, 0.0135, 0.4037, 0.6433], [-0.2376, 0.029, -0.0683, 0.9685], [0, 0, 0, 1], [0, 0, 0, 1], [-0.0539, 0.2978, 0.0783, 0.9499]],
+    caught: [[-0.1538, -0.0544, 0.0227, 0.9863], [-0.2053, 0.0496, 0.0431, 0.9765], [0, 0, 0, 1], [0, 0, 0, 1], [0.2727, -0.0073, 0.0258, 0.9617]],
+  }
+
+  it('draws an act on the spot the same at 30, 60 and 120 Hz', async () => {
+    for (const id of ['turn', 'dig', 'pickup', 'point', 'caught']) {
+      const s = SUBJECTS.find((x) => x.id === id)!
+      const from = Math.ceil(s.from * 30) / 30
+      const frames = Math.floor((s.to - from) * 10 + 1e-9) + 1
+      const at = async (hz: number) => (await play({ ...s, from, to: from + (frames - 1) / 10, frames }, undefined, 1 / hz)).frames.map((f) => ({ joints: joints(f), turns: turns(f) }))
+      const ref = await at(120)
+      expect(ref).toHaveLength(frames)
+      // the ends of the chains as they were judged by eye: a turn wrong at every rate shows only here
+      const drawn = ref[frames >> 1].turns
+      ENDS.forEach((b, i) => expect(drawn[asset.bones.indexOf(b)].angleTo(new THREE.Quaternion(...END_TURNS[id][i]).normalize()), `turn of ${b} in ${id}`).toBeLessThan(0.01))
+      // measured 26.12.2026: 0.019 (the turn) and 0.058 (the pick-up); in rad 0.102 and 0.314 (the pick-up)
+      for (const [hz, most, mostTurn] of [[60, 0.025, 0.11], [30, 0.065, 0.33]]) {
+        const got = await at(hz)
+        expect(got).toHaveLength(frames)
+        got.forEach((f, k) => {
+          expect(farthest(f.joints, ref[k].joints), `${id} at ${hz} Hz, sample ${k}`).toBeLessThan(most)
+          expect(widest(f.turns, ref[k].turns), `turn of ${id} at ${hz} Hz, sample ${k}`).toBeLessThan(mostTurn)
+        })
+      }
+    }
+  }, 120_000)
+
+  // A gait set off in one frame starts its cycle by up to 0.12 s apart, by the
+  // rate; from there on the cycle runs at the same pace (no drift over 4 s) and
+  // draws the same path.
+  it('draws a gait the same at 30, 60 and 120 Hz, but for where its cycle began', async () => {
+    const HZ = 120
+    for (const pace of [1, 2, 3]) {
+      const s = SUBJECTS.find((x) => x.id === 'walk')!
+      const at = async (hz: number, every: number) =>
+        (await play({ ...s, id: `pace-${pace}`, seconds: 5.5, from: every, to: 5.4, frames: Math.round(5.4 / every), drive: (c, dt) => { c.root.position.z += pace * dt; c.pose = REST_POSE } }, undefined, 1 / hz)).frames.map(joints)
+      const ref = await at(HZ, 1 / HZ)
+      expect(ref).toHaveLength(5.4 * HZ)
+      for (const hz of [60, 30]) {
+        const got = await at(hz, 0.1)
+        expect(got).toHaveLength(54)
+        // the shift (reference frames) at which half a second from `t0` fits best
+        const fit = (t0: number) => {
+          let best = { shift: 0, worst: Infinity }
+          for (let shift = -18; shift <= 18; shift++) {
+            let worst = 0
+            for (let k = 0; k < 6; k++) worst = Math.max(worst, farthest(got[Math.round(t0 * 10) + k - 1], ref[Math.round((t0 + k / 10) * HZ) - 1 - shift]))
+            if (worst < best.worst) best = { shift, worst }
+          }
+          return best
+        }
+        const [early, late] = [fit(0.8), fit(4.6)]
+        expect(Math.abs(late.shift - early.shift), `drift at ${pace} u/s, ${hz} Hz`).toBeLessThanOrEqual(1)
+        // measured 26.12.2026: at most 0.058 (a swinging toe at 1 u/s, 30 Hz)
+        for (const f of [early, late]) expect(f.worst, `path at ${pace} u/s, ${hz} Hz`).toBeLessThan(0.065)
+        // and every sample between the two windows, on the shift they agree on
+        for (let k = 8; k <= 51; k++) {
+          const near = [early.shift, late.shift].map((shift) => farthest(got[k - 1], ref[Math.round((k / 10) * HZ) - 1 - shift]))
+          expect(Math.min(...near), `path at ${pace} u/s, ${hz} Hz, ${k / 10} s`).toBeLessThan(0.065)
+        }
+      }
+    }
+  }, 240_000)
+
+  // The cost guard of the animation: the matrices a frame composes for one
+  // figure. Refreshing the skeleton for every try of the contact search took a
+  // digging villager to 69 007 a frame; posed twice a frame, to 380.
+  it('poses a figure its caller owns once a frame, without a matrix pass per try', async () => {
+    const proto = THREE.Object3D.prototype
+    const real = proto.updateMatrix
+    let composed = 0
+    proto.updateMatrix = function () {
+      composed++
+      real.call(this)
+    }
+    try {
+      const s = SUBJECTS.find((x) => x.id === 'dig')!
+      const each: number[] = []
+      let before = 0
+      await play({ ...s, id: 'dig-cost' }, () => {
+        if (each.length === 0) before = Math.min(before, composed)
+        each.push(composed - before)
+        before = composed
+      })
+      // every frame, the first included; measured 26.12.2026: 197 on average, 258 at most
+      expect(Math.max(...each)).toBeLessThan(300)
+      expect(each.reduce((a, b) => a + b) / each.length).toBeLessThan(260)
+    } finally {
+      proto.updateMatrix = real
+    }
+  })
+
+  it('poses a figure once in every frame, whenever its caller starts, stops or shifts its writing', async () => {
+    const proto = THREE.Object3D.prototype
+    const real = proto.updateMatrix
+    const s = SUBJECTS.find((x) => x.id === 'walk')!
+    const run = async (writes: Subject['writes']) => {
+      let composed = 0
+      let before = 0
+      const each: number[] = []
+      proto.updateMatrix = function () {
+        composed++
+        real.call(this)
+      }
+      try {
+        const { frames } = await play({ ...s, id: 'written', from: DT, to: 2.5, frames: 150, seconds: 2.5, writes }, () => {
+          each.push(composed - before)
+          before = composed
+        })
+        return { frames, each }
+      } finally {
+        proto.updateMatrix = real
+      }
+    }
+    const steady = await run(() => 'late')
+    // The reference itself evaluates in every frame, the first included.
+    // Measured 27.12.2026: at least 180 matrices; 61 to 71 with the evaluation skipped.
+    steady.each.forEach((n, k) => expect(n, `the reference's work in frame ${k + 1}`).toBeGreaterThan(120))
+    const patterns: Record<string, NonNullable<Subject['writes']>> = {
+      'starts late': (t) => (t < 1.5 ? null : 'late'),
+      'stops': (t) => (t < 1.5 ? 'late' : null),
+      'every other frame': (t) => (Math.round(t / DT) % 2 ? 'late' : null),
+      'late, then early': (t) => (t < 1.5 ? 'late' : 'early'),
+      'early, then late': (t) => (t < 1.5 ? 'early' : 'late'),
+    }
+    for (const [name, writes] of Object.entries(patterns)) {
+      const got = await run(writes)
+      got.frames.forEach((f, k) => {
+        const err = Math.max(...f.world.flatMap((m, i) => m.map((x, e) => Math.abs(x - steady.frames[k].world[i][e]))))
+        expect(err, `${name}: the pose drawn at ${f.t.toFixed(3)} s`).toBeLessThan(1e-6)
+        // the work of one evaluation: neither skipped nor done twice, the mount frame included
+        const work = got.each[k] / steady.each[k]
+        expect(work, `${name}: the work at ${f.t.toFixed(3)} s`).toBeLessThan(1.3)
+        expect(work, `${name}: the work at ${f.t.toFixed(3)} s`).toBeGreaterThan(0.7)
+      })
     }
   }, 60_000)
 

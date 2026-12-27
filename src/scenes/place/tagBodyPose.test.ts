@@ -34,6 +34,7 @@ import {
   newTagBodyWeights,
   prepareDue,
   quarryBearing,
+  reachBodyPose,
   readySeconds,
   stepTagGame,
   steerGrab,
@@ -111,7 +112,7 @@ function chase(quarryAt: (t: number) => { x: number; z: number }, seconds: numbe
     if (quarry) {
       const aim = grabAim({ x: c.x, z: c.z, facing: c.facing }, quarry, Math.max(lean, TOUCH_LEAN), SCALE, CFG.gazeTurnMax, side)
       side = aim.side
-      bodyAim = grabAim({ x: c.x, z: c.z, facing: c.facing }, quarry, Math.min(lean, CH.leanMax), SCALE, CFG.gazeTurnMax, w.side, { elevation: CH.reachElevation, reachMax: CH.reachMax })
+      bodyAim = grabAim({ x: c.x, z: c.z, facing: c.facing }, quarry, Math.min(lean, CH.leanMax), SCALE, CFG.gazeTurnMax, w.side, { elevation: CH.reachElevation, reachMin: CH.reachMin, reachMax: CH.reachMax })
       handOverArm(w, bodyAim.side, out.at(-1)?.body)
       gesture = steerGrab(gesture, aim)
     } else gesture = steerGrab(gesture, null)
@@ -132,6 +133,25 @@ function chase(quarryAt: (t: number) => { x: number; z: number }, seconds: numbe
   }
   return out
 }
+
+describe('the tag chaser takes its reach and its readied arm from the config', () => {
+  it('clamps a close grab to reachMin', () => {
+    const me = { x: 0, z: 0, facing: 0 }
+    const at = (reachMin: number) => grabAim(me, { x: 0.1, z: 0.2 }, 0, SCALE, CFG.gazeTurnMax, 'left', { elevation: 0, reachMin, reachMax: 1 }).reach
+    expect(at(0)).toBeLessThan(0.5) // the reach itself, below either clamp
+    expect(at(0.5)).toBe(0.5)
+    expect(at(0.75)).toBe(0.75)
+  })
+
+  it('holds the readied arm prepareOut to its own side of the body', () => {
+    for (const [side, sign] of [['left', 1], ['right', -1]] as const) {
+      for (const prepareOut of [0.1, 0.2]) {
+        const pose = reachBodyPose(REST_POSE, 0, null, side, 0, 0, 1, { ...CH, prepareOut })
+        expect(pose[side].yaw).toBeCloseTo(sign * prepareOut, 9)
+      }
+    }
+  })
+})
 
 describe('the port-city tag chaser on the glTF body (natural-villager-motion step 15)', () => {
   // The quarry runs ahead and a little to the left, slower than the chaser:

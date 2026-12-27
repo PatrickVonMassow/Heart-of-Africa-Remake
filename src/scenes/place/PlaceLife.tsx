@@ -1235,7 +1235,7 @@ function Kids({
             KID_SCALE,
             tagCfg.gazeTurnMax,
             weights.side,
-            { elevation: VILLAGER_POSE.tagChaser.reachElevation, reachMax: VILLAGER_POSE.tagChaser.reachMax },
+            { elevation: VILLAGER_POSE.tagChaser.reachElevation, reachMin: VILLAGER_POSE.tagChaser.reachMin, reachMax: VILLAGER_POSE.tagChaser.reachMax },
           )
           bodyAims.current[i] = level
           handOverArm(weights, level.side, pose.body)

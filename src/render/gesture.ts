@@ -209,9 +209,7 @@ export interface ShoulderPose {
   elevation: number
 }
 
-/** Where a reached LEFT hand's elbow points by default, in the chest's
- *  frame (glTF body; the right arm's mirrors x): out, down and back. */
-export const ELBOW_DEFAULT: readonly [number, number, number] = [0.5, -0.4, -1]
+export const ELBOW_DEFAULT: readonly [number, number, number] = VILLAGER_POSE.elbowDefault
 
 /** Carry the pose's optional parts (hand shape, shoulders, stance, gaze, reach, elbow, hands
  *  and body) from `from` onto
@@ -464,9 +462,8 @@ export function aimAt(
   }
 }
 
-/** How far an indication leans the trunk in (rad); an aim solved for it takes
- *  this lean back out. */
-export const INDICATE_LEAN = 0.03
+/** An aim solved for an indication takes this lean back out. */
+export const INDICATE_LEAN = VILLAGER_POSE.indicate.lean
 
 /** Blend an angle from rest toward a target by the envelope. */
 function toward(rest: number, target: number, e: number): number {
@@ -610,7 +607,7 @@ export function gesturePose(s: GestureState): FigurePose {
       // At the kind's own length the two readings are identical, so nothing
       // about an ordinary "that way" changes; a LONGER gesture now sweeps at
       // that same pace and then simply holds the aim for the rest.
-      sweep = smoothstep(s.t / (GESTURE_DURATIONS.indicate * 0.6))
+      sweep = smoothstep(s.t / (GESTURE_DURATIONS.indicate * VILLAGER_POSE.indicate.sweep))
       arm = armAim(s.bearing * sweep, s.elevation * sweep)
       lean = INDICATE_LEAN
       break
@@ -733,9 +730,8 @@ const FILL_REACH_ELEVATION = -1.28
 /** The side the jar is carried on, and therefore the arm that dips it. */
 export const FILL_CARRY_SIDE: ArmSide = 'left'
 
-/** Where in the fill the dip is all the way down, and where he comes up again. */
-export const FILL_DOWN = 0.255
-export const FILL_UP = 0.76
+export const FILL_DOWN = VILLAGER_POSE.fill.down
+export const FILL_UP = VILLAGER_POSE.fill.up
 
 /**
  * The dip's envelope: down over the first quarter, HELD through the middle, up

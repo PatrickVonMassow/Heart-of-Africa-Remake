@@ -24,6 +24,7 @@ export interface StepTurnConfig {
   liftMin: number
   liftMax: number
   toeDown: number
+  liftPower: number
   setDown: number
 }
 
@@ -114,8 +115,8 @@ export function stepPath(u: number, cfg: StepTurnConfig): number {
 /** The foot's lift (share of its peak) at `u`, and its toes hanging (share of
  *  `toeDown`) as the walk's swinging foot leaves the ground heel first and
  *  comes down level. */
-export function stepShape(u: number): { lift: number; toes: number } {
-  const arc = Math.sin(Math.PI * Math.min(1, Math.max(0, u))) ** 2.5
+export function stepShape(u: number, cfg: StepTurnConfig): { lift: number; toes: number } {
+  const arc = Math.sin(Math.PI * Math.min(1, Math.max(0, u))) ** cfg.liftPower
   return { lift: arc, toes: arc * Math.min(1, 2 * (1 - u)) }
 }
 

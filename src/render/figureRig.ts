@@ -18,6 +18,7 @@
 // direction, with the primitive's wide resting splay narrowed to a human one.
 
 import * as THREE from 'three/webgpu'
+import { VILLAGER_POSE } from '../config/balance'
 import type { ArmPose } from './gesture'
 
 /** How much of the primitive's resting outward roll a hanging arm keeps: the
@@ -54,13 +55,9 @@ export function contactCrouch(shortAt: (c: number) => number): number {
   return best
 }
 
-/** The least shortfall (figure units) a deeper crouch must make up, short of
- *  reach, to be taken over a shallower one. Calibratable. */
-export const CROUCH_GAIN_MIN = 0.02
+export const CROUCH_GAIN_MIN = VILLAGER_POSE.crouchGainMin
 
-/** The largest shortfall (figure units) the lean may make up; a hand further
- *  out than this was a gesture, not a contact, and keeps its direction. */
-export const CONTACT_LEAN_REACH = 0.18
+export const CONTACT_LEAN_REACH = VILLAGER_POSE.contactLeanReach
 
 /**
  * The FK local rotation of an upper-arm bone for a primitive arm pose: the same
@@ -364,22 +361,19 @@ export function palmRoll(parentWorld: THREE.Quaternion, palm: THREE.Vector3, tow
   return out.setFromAxisAngle(UP, palmRollAngle(parentWorld, palm, toward))
 }
 
-/** The roll (rad) a steadying hand on a head load needs, measured on the
- *  mounted figure (scenes/place/steadyingPalm.test.tsx): about 1.9 on the
+/** Measured on the mounted figure (scenes/place/steadyingPalm.test.tsx): about 1.9 on the
  *  code-built body and 2.3–3.5 on the glTF one, the left hand's negative and
- *  the right's mirrored. The split roll's cut lies half a turn from it. A
- *  pose constant, calibratable. */
-export const PALM_ROLL_CENTER = 2.5
+ *  the right's mirrored. The split roll's cut lies half a turn from it. */
+export const PALM_ROLL_CENTER = VILLAGER_POSE.palmRoll.center
 
 /** The steadying roll's centre for one hand (`side` +1 left, −1 right). */
 export const palmRollCenter = (side: 1 | -1): number => -side * PALM_ROLL_CENTER
 const UP = new THREE.Vector3(0, 1, 0)
 
-/** The share of a palm roll the forearm takes about its own axis, the wrist
- *  the rest: the turn spread along the forearm as a real one pronates, so
+/** The turn is spread along the forearm as a real one pronates, so
  *  neither the elbow's nor the wrist's skin wrings (the bodies have no twist
- *  bones). A pose constant, calibratable. */
-export const FOREARM_ROLL_SHARE = 0.5
+ *  bones). */
+export const FOREARM_ROLL_SHARE = VILLAGER_POSE.palmRoll.forearmShare
 
 // ---- the distributed lean and the gaze (natural-villager-motion step 9) ------
 
