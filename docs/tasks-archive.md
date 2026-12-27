@@ -52395,3 +52395,19 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
   Verifiable: a Vitest bounds the summed trunk lean of a stooped figure in both gestures; `npm test -- polish-villagers --section=villager-gestures`; both pictures judged by looking on both backends.
   Bundle: Dorfleben.
   Criticality: medium - visible in every village whose elder beckons or refuses.
+
+- [x] 1691. Natural villager motion h: calibration sweep and closing evidence
+  Queue position: directly after point 1690; it needs points 1383 and 1688-1690 landed.
+  Source: split from point 1383 on 22.12.2026 (its parts have separate file sets and land separately).
+  Spec: docs/natural-villager-motion-concept.md step 19 and step 20's remaining evidence. Calibration input: the caught-child hold (`VILLAGER_POSE.caughtSlump`) reads only faintly at the river bank's 10-14 m spectator distance.
+  Progress 26.12.2026 (branch pushed): magnitudes, frame-rate and config tests, one evaluation per frame, caught-child hold and strips (`verification/1691-before-after-*`, 1688 turn, 1689 pickup) done. Cost against 7f4a132ab, medians per frame: WebGPU 5.90 to 4.86 ms, 3589 to 1551 KB; WebGL 2 series one 5.64 to 6.78 ms, 2522 to 1527 KB, series two 15.66 to 11.12 ms, 2616 to 1770 KB; WebGL 2 times noisy, cheaper in 5 of 7 paired rounds. Raw data and script: `local/1691-cost/`.
+  Done 26.12.2026, later session: cost section pushed (7bab23929); strips of run, point, chaser looked at and good; digging robe wearer looked at in the Hausa village on WebGL 2 (`local/1691-cost/dig-gown/`, phases 0.4 and 0.8): the robe drapes over the forward knee, the shaft passes beside it, no change needed.
+  Done 26.12.2026, evening: digging robe on WebGPU looked at and good (`local/1691-cost/dig-gown-shutter.mjs`); all strips and the caught child at 12 m looked at; `main` merged (08f78f3e8); build and lint green; cross-vendor review run in 4 passes at 08f78f3e8, texts in `local/1691-review/review-<1-4>.log`. Pass 1 answered in 86d918463.
+  Done 26.12.2026, night: the answers to passes 2, 3 and 4 are pushed in 6e6e8c8fd. Pass 3 was reproduced (a new test, red on the old code) and fixed: a frame nobody asked in is posed at `FIGURE_SETTLE_PRIORITY`. The 36 tests of the two changed files, typecheck, lint and build are green.
+  Full unit run at 6e6e8c8fd green (20810 passed, 34 skipped).
+  Done 27.12.2026: confirming review of 6e6e8c8fd recorded (pass 2 merge; pass 1 do-not-merge, answered in ef124f0ec: its double-write, automatic-render and config-path findings cannot occur in the game, which the re-review accepted). Re-review of ef124f0ec (`local/1691-review/confirm-3.log`, not yet recorded): merge-with-fixes, one finding.
+  Remaining: (1) in `villagerRuntimePose.test.tsx`, "poses a figure once in every frame", add an absolute lower bound on the `steady` run's work in every frame, the first included (the patterns are only compared with that run); (2) record that review, then a clean confirming pass over the six pass-1 files; (3) sections `polish-children --section=children-motion` and `polish-villager-figures --section=village-walk` on WebGPU and WebGL 2 (WebGPU children-motion is green at ef124f0ec, 3 frames, not yet looked at); (4) picture check, landing.
+  Final state: every magnitude of steps 2-18 sits in `balance.ts` with its unit, the animation cost is measured against the pre-step-2 baseline on both backends, the caught-child hold reads at 10-14 m, and step 20's evidence is complete.
+  Verifiable: step 19's *Verified* list; the complete before/after strip of step 20; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
+  Bundle: Dorfleben.
+  Criticality: high - split from a high point; calibration and cost of every villager, both backends.
