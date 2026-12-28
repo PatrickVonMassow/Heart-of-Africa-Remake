@@ -330,16 +330,26 @@ describe('the prepare window is recorded to its end', () => {
   it('refuses a one-frame jump of two held hands as a swing', () => {
     const got = farRun((k, t) => (Math.abs(t - 0.5) < 0.01 ? 0.25 : 0.1))
     expect(got.complete).toBe(true)
-    expect(judgeChaserArms(got.all).detail).toMatch(/^left sweep 0\.150 /)
+    expect(judgeChaserArms(got.all).detail).toMatch(/^left sweep 0\.000 /)
     expect(judgeChaserArms(got.all).ok).toBe(false)
   })
 
   it('holds the 0.12 m bound for hands that travel both ways', () => {
-    // a whole-stride triangle whose turns fall on drawn frames
-    const triangle = (way) => (k, t) => 0.2 + way * Math.abs(((t / 0.5) % 1) * 2 - 1)
-    const read = (way) => judgeChaserArms(farRun(triangle(way), { step: 1 / 40 }).all)
-    expect(read(0.115).ok).toBe(false)
-    expect(read(0.125).ok).toBe(true)
+    // a swing that dwells at both turns, so its median keeps its whole way
+    const dwell = (way) => (k, t) => 0.2 + way * Math.min(1, Math.max(0, Math.abs(((t / 0.6) % 1) * 2 - 1) * 2 - 0.5))
+    const read = (way) => judgeChaserArms(farRun(dwell(way)).all)
+    expect(read(0.119).ok).toBe(false)
+    expect(read(0.121).ok).toBe(true)
+  })
+
+  it('refuses a one-frame jump on top of a small sway, and keeps a true swing at the coarsest step', () => {
+    const jump = (k, t) => (Math.abs(t - 0.5) < 0.01 ? 0.25 : t > 0.4 && t < 0.6 ? 0.14 : 0.1)
+    expect(judgeChaserArms(farRun(jump).all).ok).toBe(false)
+    for (let k = 0; k < 16; k++) {
+      const got = farRun(swing((k * Math.PI) / 8, [0.07, 0.07]), { step: 0.059 })
+      expect(got.complete).toBe(true)
+      expect(judgeChaserArms(got.all).ok).toBe(true)
+    }
   })
 
   it('takes neither a child that covers no ground nor a sparse window as a whole stride', () => {

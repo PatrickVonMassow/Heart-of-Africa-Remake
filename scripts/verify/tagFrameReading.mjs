@@ -224,7 +224,7 @@ export function judgeRunnerArms(series) {
 }
 const fmtArm = (series, side) => `${side} sweep ${armSweep(series, side).toFixed(3)} min z ${armMinZ(series, side).toFixed(3)}`
 /**
- * The largest advance and the largest return of a hand, each in frame order.
+ * The sweep, largest advance and largest return of a hand, in frame order.
  * Each place is the median of its three frames, so a one-frame jump of a held
  * hand is no travel.
  */
@@ -241,7 +241,7 @@ export const armTravel = (series, side) => {
     forward = Math.max(forward, z - lo)
     back = Math.max(back, hi - z)
   }
-  return { forward, back }
+  return { sweep: hi - lo, forward, back }
 }
 /**
  * The chaser's hands far from its quarry: each sweeps a full `freeSweep` and
@@ -250,12 +250,12 @@ export const armTravel = (series, side) => {
 export function judgeChaserArms(series) {
   if (!series?.length) return { ok: false, detail: 'no far chasing stride without a grab' }
   const swings = (side) => {
-    const { forward, back } = armTravel(series, side)
-    return armSweep(series, side) > PREPARE_ARMS.freeSweep && Math.min(forward, back) >= PREPARE_ARMS.freeMove
+    const { sweep, forward, back } = armTravel(series, side)
+    return sweep > PREPARE_ARMS.freeSweep && Math.min(forward, back) >= PREPARE_ARMS.freeMove
   }
   const fmt = (side) => {
-    const { forward, back } = armTravel(series, side)
-    return `${fmtArm(series, side)} fwd ${forward.toFixed(3)} back ${back.toFixed(3)}`
+    const { sweep, forward, back } = armTravel(series, side)
+    return `${side} sweep ${sweep.toFixed(3)} min z ${armMinZ(series, side).toFixed(3)} fwd ${forward.toFixed(3)} back ${back.toFixed(3)}`
   }
   return {
     ok: swings('left') && swings('right'),
@@ -301,12 +301,13 @@ export function judgePrepareArms(windows) {
  * to judge a swing never ends the observation, and a snap late in the window
  * is seen. `maxFrames` bounds a stalled loop: a window cut
  * off there was not observed to its end and is never complete. `maxStep` is the
- * longest gap between two frames that still shows a swing's turns (a quarter
- * stride), and `ground` the least way, in metres, the child must really cover:
- * its pace is a command, not a movement.
+ * longest gap between two frames: a quarter stride for the runner; for `far`
+ * short enough that its three-frame median keeps nine tenths of a swing. `ground`
+ * is the least way, in metres, the child must really cover: its pace is a
+ * command, not a movement.
  */
 export const ARM_ACQUISITION = {
-  far: { span: 0.8, untilEnd: false, maxFrames: 600, maxStep: 0.2, ground: 0.4 },
+  far: { span: 0.8, untilEnd: false, maxFrames: 600, maxStep: 0.06, ground: 0.4 },
   runner: { span: 0.8, untilEnd: false, maxFrames: 600, maxStep: 0.2 },
   near: { span: PREPARE_ARMS.longSpan, untilEnd: true, maxFrames: 600 },
 }
