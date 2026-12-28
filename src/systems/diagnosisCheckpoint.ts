@@ -112,8 +112,9 @@ export async function persistDiagnosis(
     report,
   }
   memory = snapshot
-  // The player ended this run in another tab. Its slot may hold a newer run.
-  if (checkpoint.status === 'running' && wasDiscarded(checkpoint)) return true
+  // The player ended this run in another tab. The store may hold a newer run,
+  // so this one stays in its own document, its final report included.
+  if (wasDiscarded(checkpoint)) return true
   const mark = (state: string) => {
     try {
       local().setItem(STATE_KEY, state)
@@ -159,7 +160,7 @@ export async function loadDiagnosis(
   local: () => Pick<Storage, 'getItem'> = () => window.localStorage,
   fallback: Fallback = idbSnapshot,
 ): Promise<Snapshot | undefined> {
-  let latest = memory
+  let latest = memory?.checkpoint.status === 'running' && wasDiscarded(memory.checkpoint) ? undefined : memory
   const consider = (candidate?: Snapshot) => {
     if (candidate && (!latest || candidate.checkpoint.savedAt > latest.checkpoint.savedAt)) latest = candidate
   }
@@ -181,7 +182,8 @@ let startup: ReturnType<typeof loadDiagnosis> | undefined
 /** Set in this tab, with the time and the run, for the one reload the diagnosis triggers itself. */
 export const DIAGNOSIS_RELOAD_KEY = 'hoa:diagnosis-reload'
 const RELOAD_INTENT_MS = 60_000
-/** A document still alive this long after its own reload was cancelled. */
+/** A document still alive this long after its own reload was cancelled. The
+ *  browser does not report the cancelling, so only the time can tell. */
 export const RELOAD_CANCELLED_MS = 10_000
 
 /** Start times of the runs the player discarded last. A tab still measuring such

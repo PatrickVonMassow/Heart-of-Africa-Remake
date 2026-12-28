@@ -247,14 +247,17 @@ it('drops the reload intent when the browser cancelled the reload', async () => 
   expect(startBenchmark).not.toHaveBeenCalled()
 })
 
-it('a tab still measuring a discarded run does not overwrite the run that replaced it', async () => {
+it.each(['running', 'aborted', 'completed'] as const)('a tab saving a discarded run as %s does not overwrite the run that replaced it', async (status) => {
   const checkpoint = await storeRunningCheckpoint('webgpu')
   const otherTab = await import('./systems/diagnosisCheckpoint')
   const page = await loadPage()
   await page.click('Discard')
   const env = { ...checkpoint.metrics.env, startedAt: '2026-12-10' }
   await page.checkpoints.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 1000, metrics: { ...checkpoint.metrics, env } })
-  expect(await otherTab.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 2000 })).toBe(true)
+  expect(await otherTab.persistDiagnosis({ ...checkpoint, status, savedAt: Date.now() + 2000 }, status === 'running' ? undefined : '{}')).toBe(true)
+  // The measuring tab finds the replacement too, and keeps its own final report.
+  if (status === 'running') expect((await otherTab.interruptedDiagnosis())?.metrics.env.startedAt).toBe('2026-12-10')
+  else expect((await otherTab.loadDiagnosis())?.report).toBe('{}')
 
   const next = await loadPage()
   expect(next.notice()).toBeInTheDocument()
