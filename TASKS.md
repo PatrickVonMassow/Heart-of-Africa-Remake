@@ -106,6 +106,15 @@ put it is the mistake this line exists to stop.
   Bundle: Steuerung & Performance.
   Criticality: medium - blocks the covering browser run of every change to the diagnosis; player impact not established.
 
+- [ ] 1704. The catcher that just tagged is still inside the catch ring late in the caught beat
+  Queue position: directly after point 1703.
+  Source: agent finding of 28.12.2026, covering run of point 1702.
+  Finding: `npm test -- polish-children --section=tag-catch` on WebGL 2 at ce610cee8 (log local/verify-logs/2026-12-28T09-06-26-240-polish-children.log): the check "through its beat the caught child stands (no pace, arms dropped) while the catcher-that-was is already away" is red, 0.4492 m apart against a catch distance of 0.45 m at a runner pace of 2.58. The same check was red on 02.12.2026 (log 2026-12-02T09-02-56-764): 0.341 m, runner pace 1.29. On 28.12.2026 it was green on WebGPU (section and full suite). The branch of 1702 changes no game code. The cause is not measured: a late start or the path of the leaving catcher, or the moment the beat frame is held (`beatShot`, `src/scenes/place/PlaceLife.tsx`).
+  Final state: the cause is measured; late in the caught beat the catcher that tagged has visibly left the caught child. A sampling fault is fixed in the check without lowering its bound.
+  Verifiable: a Vitest over seeded tag games bounds the distance at the held beat frame; `npm test -- polish-children --section=tag-catch` on both backends; pictures judged by looking.
+  Bundle: Dorfleben.
+  Criticality: low - intermittent, a narrow miss in the tag game; it can red the covering children suite.
+
 - [ ] 1696. Legs come out behind the hem of long gowns in the walk
   Queue position: directly after point 1694.
   Source: agent finding of 25.12.2026, picture check of point 1690.
