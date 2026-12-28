@@ -4,6 +4,8 @@ import type { DiagnosisRecovery } from './diagnosisRecovery'
 const RESUME_KEY = DIAGNOSIS_REPORT_KEY + ':resume'
 const STATE_KEY = RESUME_KEY + ':state'
 const FALLBACK_MARKER = 'hoa-diagnosis-state='
+/** The last discarded run, for a full local store that refused its record. */
+const DISCARDED_COOKIE = 'hoa-diagnosis-discarded='
 const DB_TIMEOUT_MS = 5000
 export const DIAGNOSIS_RESTART = 'hoa:diagnosis-restart'
 /** A run could not be resumed and is offered to the player again. */
@@ -94,17 +96,20 @@ function current(snapshot: Snapshot | undefined): Snapshot | undefined {
   return { ...snapshot, checkpoint: { ...snapshot.checkpoint, version: DIAGNOSIS_CHECKPOINT_VERSION } }
 }
 
-function readFallbackMarker(): string | undefined {
+const readFallbackMarker = (): string | undefined => readCookie(FALLBACK_MARKER)
+const writeFallbackMarker = (state: string): void => writeCookie(FALLBACK_MARKER, state)
+
+function readCookie(prefix: string): string | undefined {
   try {
-    return document.cookie.split('; ').find((cookie) => cookie.startsWith(FALLBACK_MARKER))?.slice(FALLBACK_MARKER.length)
+    return document.cookie.split('; ').find((cookie) => cookie.startsWith(prefix))?.slice(prefix.length)
   } catch {
     return undefined
   }
 }
 
-function writeFallbackMarker(state: string): void {
+function writeCookie(prefix: string, value: string): void {
   try {
-    document.cookie = `${FALLBACK_MARKER}${state}; Path=/; SameSite=Strict; Max-Age=${state ? 31_536_000 : 0}`
+    document.cookie = `${prefix}${value}; Path=/; SameSite=Strict; Max-Age=${value ? 31_536_000 : 0}`
   } catch {
     // A denied cookie store cannot supply the hint for an otherwise readable IDB.
   }
@@ -148,9 +153,6 @@ export async function persistDiagnosis(
       // The marker describes the run the store holds now.
       const { status } = kept ?? checkpoint
       mark(status === 'running' ? 'i' : 'f')
-      if (kept && checkpoint.status === 'running' && status !== 'running' && runId(kept) === runId(checkpoint)) {
-        endedElsewhere.add(runId(checkpoint))
-      }
       return true
     } catch (secondError) {
       const reason = `Page-death resume unavailable: ${String(error)}; ${String(secondError)}`
@@ -312,11 +314,8 @@ function discardedRuns(): string[] {
   }
 }
 
-/** Runs this document found ended in the store, for a full store that refused the discard record. */
-const endedElsewhere = new Set<string>()
-
 const wasDiscarded = (checkpoint: DiagnosisCheckpoint): boolean =>
-  endedElsewhere.has(runId(checkpoint)) || discardedRuns().includes(runId(checkpoint))
+  discardedRuns().includes(runId(checkpoint)) || readCookie(DISCARDED_COOKIE) === runId(checkpoint)
 
 /** Hand an interrupted run to this document, as if it had just been saved here. */
 export function adoptDiagnosis(checkpoint: DiagnosisCheckpoint): void {
@@ -349,7 +348,8 @@ export async function discardDiagnosis(checkpoint: DiagnosisCheckpoint): Promise
   try {
     window.localStorage.setItem(DISCARDED_KEY, [...discardedRuns(), runId(checkpoint)].join('|'))
   } catch {
-    // The aborted checkpoint is saved. Only a tab still measuring could undo it.
+    // A tab still measuring this run must learn of its end from somewhere.
+    writeCookie(DISCARDED_COOKIE, runId(checkpoint))
   }
   return true
 }

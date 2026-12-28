@@ -319,19 +319,25 @@ it.each([
     await vi.waitFor(() => expect(opened).toHaveLength(1))
     hold = false
     // No discard record: the full store refused it, or the discard itself is the waiting save.
-    const env = newer ? { ...checkpoint.metrics.env, startedAt: '2026-12-10' } : checkpoint.metrics.env
-    const replacement: DiagnosisCheckpoint = {
-      ...checkpoint, status: newer ? 'running' : 'aborted', savedAt: Date.now() + 1000, metrics: { ...checkpoint.metrics, env },
+    const env = { ...checkpoint.metrics.env, startedAt: '2026-12-10' }
+    const replacement = { ...checkpoint, savedAt: Date.now() + 1000, metrics: { ...checkpoint.metrics, env } }
+    if (newer) await other.persistDiagnosis(replacement, undefined, full)
+    else {
+      const refused = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError') })
+      expect(await other.discardDiagnosis(checkpoint)).toBe(true)
+      refused.mockRestore()
     }
-    await other.persistDiagnosis(replacement, undefined, full)
-    expect([...stored.values()]).toEqual([{ checkpoint: replacement, report: undefined }])
+    const held = structuredClone([...stored.values()])
+    expect(held).toMatchObject([{ checkpoint: newer ? replacement : { status: 'aborted' } }])
+    const mark = `hoa-diagnosis-state=${newer ? 'i' : 'f'}`
+    expect(document.cookie).toContain(mark)
     opened[0]()
     expect(await pending).toBe(true)
-    expect([...stored.values()]).toEqual([{ checkpoint: replacement, report: undefined }])
-    expect(document.cookie).toContain(`hoa-diagnosis-state=${newer ? 'i' : 'f'}`)
+    expect([...stored.values()]).toEqual(held)
+    expect(document.cookie).toContain(mark)
     localStorage.clear()
     if (!newer) {
-      // The measuring tab learned of the discard: it neither restarts the run
+      // The measuring tab knows of the discard: it neither restarts the run
       // from its own memory nor saves it again once the store has room.
       measuring.remountForDiagnosis()
       expect(await measuring.diagnosisAtStartup()).toBeUndefined()
@@ -343,7 +349,30 @@ it.each([
     expect((await import('./systems/diagnosisCheckpoint')).diagnosisMayResume()).toBe(newer)
   } finally {
     document.cookie = 'hoa-diagnosis-state=; Path=/; Max-Age=0'
+    document.cookie = 'hoa-diagnosis-discarded=; Path=/; Max-Age=0'
     vi.unstubAllGlobals()
+  }
+})
+
+it('a tab still measuring cannot bring back a run whose discard found the local store full', async () => {
+  const checkpoint = await storeRunningCheckpoint('webgpu')
+  const measuring = await import('./systems/diagnosisCheckpoint')
+  vi.resetModules()
+  const other = await import('./systems/diagnosisCheckpoint')
+  const setItem = Storage.prototype.setItem
+  // Room for the ended run, none for the record of the discard.
+  const nearlyFull = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+    if (key.endsWith(':discarded')) throw new Error('QuotaExceededError')
+    setItem.call(this, key, value)
+  })
+  try {
+    expect(await other.discardDiagnosis(checkpoint)).toBe(true)
+    nearlyFull.mockRestore()
+    expect(await measuring.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 3000 })).toBe(true)
+    expect((await loadPage()).notice()).toBeNull()
+  } finally {
+    nearlyFull.mockRestore()
+    document.cookie = 'hoa-diagnosis-discarded=; Path=/; Max-Age=0'
   }
 })
 
