@@ -407,6 +407,14 @@ it('does not return a run that another tab discards while the stores are being r
   expect(await load).toBeUndefined()
 })
 
+it('skips a damaged stored run and still finds the intact one in the other store', async () => {
+  const checkpoint = await storeRunningCheckpoint('webgpu')
+  vi.resetModules()
+  const { loadDiagnosis } = await import('./systems/diagnosisCheckpoint')
+  const damaged = { checkpoint: { ...checkpoint, savedAt: Date.now() + 3000, metrics: {} } } as never
+  expect((await loadDiagnosis(undefined, async () => damaged))?.checkpoint.savedAt).toBe(checkpoint.savedAt)
+})
+
 it('does not show a failed discard for the run that replaced it', async () => {
   const checkpoint = await storeRunningCheckpoint('webgpu')
   const otherTab = await import('./systems/diagnosisCheckpoint')

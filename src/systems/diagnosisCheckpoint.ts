@@ -89,6 +89,8 @@ function parseSnapshot(json: string | null): Snapshot | undefined {
 
 function current(snapshot: Snapshot | undefined): Snapshot | undefined {
   if (!snapshot?.checkpoint) return undefined
+  // A damaged running snapshot names no run and cannot be resumed.
+  if (snapshot.checkpoint.status === 'running' && !snapshot.checkpoint.metrics?.env?.startedAt) return undefined
   if (snapshot.checkpoint.version === DIAGNOSIS_CHECKPOINT_VERSION) return snapshot
   // Keep the downloadable report from older runs. Old measurements cannot
   // serve as reference rows for a resumed run with the new scene reset.
@@ -300,7 +302,7 @@ export async function interruptedDiagnosis(): Promise<DiagnosisCheckpoint | unde
   // The startup load may find another run than the one that reloaded the page.
   if (await diagnosisAtStartup() || !diagnosisMayResume()) return undefined
   const checkpoint = (await loadDiagnosis())?.checkpoint
-  return checkpoint?.status === 'running' ? checkpoint : undefined
+  return checkpoint?.status === 'running' && !wasDiscarded(checkpoint) ? checkpoint : undefined
 }
 
 /** The latest state of the run a notice shows, unless another run took its place. */
