@@ -6,6 +6,8 @@ const STATE_KEY = RESUME_KEY + ':state'
 const FALLBACK_MARKER = 'hoa-diagnosis-state='
 const DB_TIMEOUT_MS = 5000
 export const DIAGNOSIS_RESTART = 'hoa:diagnosis-restart'
+/** A run could not be resumed and is offered to the player again. */
+export const DIAGNOSIS_RELEASED = 'hoa:diagnosis-released'
 
 /** Version 4 starts each row from a fresh scene lifetime. */
 export const DIAGNOSIS_CHECKPOINT_VERSION = 4
@@ -202,7 +204,7 @@ function takeReloadIntent(): string | undefined {
 }
 
 // Consumed on page load, so no later start in this tab can inherit it.
-const reloadedRun = takeReloadIntent()
+let reloadedRun = takeReloadIntent()
 
 /** Whether a stored run may still be marked as running. This alone never
  *  starts it: see `diagnosisAtStartup`. */
@@ -230,11 +232,14 @@ export function diagnosisMayResume(
 export function diagnosisAtStartup(): ReturnType<typeof loadDiagnosis> | undefined {
   if (!diagnosisMayResume()) return undefined
   if (!startup && reloadedRun === undefined && memory?.checkpoint.status !== 'running') return undefined
-  return startup ??= loadDiagnosis().then((snapshot) => {
+  startup ??= loadDiagnosis().then((snapshot) => {
     const running = snapshot?.checkpoint.status === 'running' && snapshot !== memory
-    // Another tab may have replaced or discarded the run during the reload.
-    return running && (runId(snapshot.checkpoint) !== reloadedRun || wasDiscarded(snapshot.checkpoint)) ? undefined : snapshot
+    // Another tab may have replaced the run during the reload.
+    return running && runId(snapshot.checkpoint) !== reloadedRun ? undefined : snapshot
   })
+  // Another tab may have discarded the run, also one this document still holds.
+  return startup.then((snapshot) =>
+    snapshot?.checkpoint.status === 'running' && wasDiscarded(snapshot.checkpoint) ? undefined : snapshot)
 }
 
 export function reloadForDiagnosis(durable = true): void {
@@ -283,6 +288,15 @@ const wasDiscarded = (checkpoint: DiagnosisCheckpoint): boolean => discardedRuns
 export function adoptDiagnosis(checkpoint: DiagnosisCheckpoint): void {
   memory = { checkpoint }
   startup = Promise.resolve(memory)
+}
+
+/** Undo the hand-over of a run that could not start, so the notice offers it again. */
+export function releaseDiagnosis(checkpoint: DiagnosisCheckpoint): void {
+  // A later checkpoint of the run may exist only in this document.
+  if (memory?.checkpoint === checkpoint) memory = undefined
+  startup = undefined
+  reloadedRun = undefined
+  window.dispatchEvent(new Event(DIAGNOSIS_RELEASED))
 }
 
 /** End an interrupted run for good. Its rows go too, so the write also fits a

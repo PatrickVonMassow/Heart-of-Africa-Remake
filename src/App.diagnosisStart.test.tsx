@@ -199,17 +199,49 @@ it('does not offer a discarded run again when another tab still saves it', async
   expect((await loadPage()).notice()).toBeNull()
 })
 
-it.each(['Discard', 'Resume'])('%s leaves a run alone that replaced the one shown', async (name) => {
+it.each(['Discard', 'Resume'])('%s leaves a run alone that replaced the one shown, and offers that one', async (name) => {
   const checkpoint = await storeRunningCheckpoint('webgpu')
   const otherTab = await import('./systems/diagnosisCheckpoint')
   const page = await loadPage()
   const env = { ...checkpoint.metrics.env, startedAt: '2026-12-10' }
   await otherTab.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 1000, metrics: { ...checkpoint.metrics, env } })
   await page.click(name)
-  expect(page.notice()).toBeNull()
+  expect(page.notice()).toBeInTheDocument()
   expect(startBenchmark).not.toHaveBeenCalled()
   const stored = (await page.checkpoints.loadDiagnosis())?.checkpoint
   expect(stored).toMatchObject({ status: 'running', metrics: { env: { startedAt: '2026-12-10' } } })
+
+  // The next click acts on the replacement.
+  await page.click('Resume')
+  expect(startBenchmark).toHaveBeenCalledExactlyOnceWith({ diagnosis: true, resume: stored })
+})
+
+it.each(['webgpu', 'webgl2'] as const)('offers a %s run again when Resume could not start it', async (backend) => {
+  const checkpoint = await storeRunningCheckpoint(backend)
+  const page = await loadPage()
+  startBenchmark.mockRejectedValueOnce(new Error('chunk failed to load'))
+  await page.click('Resume')
+  expect(startBenchmark).toHaveBeenCalledOnce()
+  expect(page.notice()).toBeInTheDocument()
+
+  await page.click('Resume')
+  expect(startBenchmark).toHaveBeenCalledTimes(2)
+  expect(startBenchmark).toHaveBeenLastCalledWith({ diagnosis: true, resume: checkpoint })
+})
+
+it('does not resume a run that another tab discarded when only the canvas restarts', async () => {
+  const checkpoint = await storeRunningCheckpoint('webgpu')
+  const otherTab = await import('./systems/diagnosisCheckpoint')
+  const page = await loadPage()
+  const { act } = await import('@testing-library/react')
+  page.checkpoints.adoptDiagnosis(checkpoint)
+  await otherTab.discardDiagnosis(checkpoint)
+  await act(async () => {
+    page.checkpoints.remountForDiagnosis()
+    await new Promise((resolve) => setTimeout(resolve, 400))
+  })
+  expect(startBenchmark).not.toHaveBeenCalled()
+  expect(page.useUi.getState().benchProgress).toBeNull()
 })
 
 it('keeps the notice when the discard cannot be saved, and a retry ends the run', async () => {

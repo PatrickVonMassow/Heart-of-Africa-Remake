@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useStrings } from '../i18n'
 import { useUi } from '../state/ui'
-import { discardDiagnosis, interruptedDiagnosis, stillInterrupted, type DiagnosisCheckpoint } from '../systems/diagnosisCheckpoint'
+import { DIAGNOSIS_RELEASED, discardDiagnosis, interruptedDiagnosis, stillInterrupted, type DiagnosisCheckpoint } from '../systems/diagnosisCheckpoint'
 import { resumeInterruptedDiagnosis } from '../systems/startBenchmark'
 
 /** Reports a preset diagnosis that an earlier page load left unfinished. The
@@ -14,28 +14,34 @@ export function InterruptedDiagnosisNotice() {
   const unmounted = useRef(false)
   const busy = useUi((s) => s.benchProgress !== null || s.benchReport !== null || s.diagnosisPicker)
 
+  const look = useCallback(async () => {
+    const checkpoint = await interruptedDiagnosis()
+    if (checkpoint && !unmounted.current && !useUi.getState().benchProgress?.diagnosis) setShown(checkpoint)
+  }, [])
+
   useEffect(() => {
     unmounted.current = false
-    const look = () => void interruptedDiagnosis().then((checkpoint) => {
-      if (checkpoint && !unmounted.current && !useUi.getState().benchProgress?.diagnosis) setShown(checkpoint)
-    })
-    look()
+    const lookAgain = () => void look()
+    lookAgain()
+    window.addEventListener(DIAGNOSIS_RELEASED, lookAgain)
     // A new diagnosis replaces the stored run this notice is about, unless it
     // ends before it saved anything.
     const unsubscribe = useUi.subscribe((s, before) => {
       if (s.benchProgress?.diagnosis) setShown(null)
-      else if (before.benchProgress?.diagnosis) look()
+      else if (before.benchProgress?.diagnosis) lookAgain()
     })
     return () => {
       unmounted.current = true
+      window.removeEventListener(DIAGNOSIS_RELEASED, lookAgain)
       unsubscribe()
     }
-  }, [])
+  }, [look])
 
   if (!shown || busy) return null
   const resume = () => {
     setShown(null)
-    void resumeInterruptedDiagnosis(shown, () => unmounted.current)
+    // Another run may have taken the place of the one shown.
+    void resumeInterruptedDiagnosis(shown, () => unmounted.current).then(look)
   }
   // The notice stays until the end of the run is saved, so a failure can be retried.
   const discard = async () => {
@@ -45,7 +51,9 @@ export function InterruptedDiagnosisNotice() {
     if (unmounted.current) return
     setDiscarding(false)
     setFailed(!done)
-    if (done) setShown(null)
+    if (!done) return
+    setShown(null)
+    void look()
   }
   return (
     <div className="renderer-warning diagnosis-interrupted" role="status">

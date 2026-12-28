@@ -15,7 +15,7 @@
 import { useUi } from '../state/ui'
 import { useGame } from '../state/store'
 import { getStrings } from '../i18n'
-import { adoptDiagnosis, loadDiagnosis, remountForDiagnosis, stillInterrupted, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
+import { adoptDiagnosis, loadDiagnosis, releaseDiagnosis, remountForDiagnosis, stillInterrupted, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import { publishDiagnosisFile, resumeDiagnosis } from './diagnosisStartup'
 import { readDiagnosisCheckpoint, type DiagnosisPreset } from './presetDiagnosis'
 import { BENCH_APP, BENCH_DAY, BENCH_DT, BENCH_SEED, benchCaptureMode, benchFilename, benchFrameCounts,
@@ -36,6 +36,7 @@ export async function startBenchmarkSafely(options: {
   } catch (error) {
     if (options.diagnosis) {
       useGame.getState().setToast(getStrings().benchmark.unavailable)
+      if (options.resume) releaseDiagnosis(options.resume)
       return
     }
     const reason = error instanceof Error ? error.message : String(error)
