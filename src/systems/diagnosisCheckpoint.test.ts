@@ -64,7 +64,8 @@ describe('diagnosis checkpoints', () => {
   it('signals an IndexedDB resume even when a full local store cannot write its marker', async () => {
     const fresh = checkpoint(3)
     const full = () => ({ setItem: () => { throw new Error('QuotaExceededError') } })
-    const write = vi.fn(async () => ({ checkpoint: fresh }))
+    // Like the real store, it answers with the snapshot it holds after the write.
+    const write = async <T,>(written: T) => written
     try {
       expect(await persistDiagnosis(fresh, undefined, full, write)).toBe(true)
       vi.resetModules()

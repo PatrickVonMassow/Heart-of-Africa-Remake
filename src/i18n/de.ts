@@ -361,6 +361,12 @@ export const de: Strings = {
     diagnosisResult: 'Diagnosebericht zu den Grafikstufen',
     diagnosisCheckpoint: 'Gespeicherter Diagnosebericht zu den Grafikstufen',
     diagnosisNoCheckpoint: 'Es wurde kein gespeicherter Diagnosebericht zu den Grafikstufen gefunden.',
+    diagnosisInterrupted: {
+      text: 'Eine frühere Diagnose der Grafikstufen wurde unterbrochen.',
+      resume: 'Fortsetzen',
+      discard: 'Verwerfen',
+      discardFailed: 'Die unterbrochene Diagnose ließ sich nicht verwerfen. Bitte versuche es noch einmal.',
+    },
     diagnosisProbe: (name, index, count) => `Messung ${index}/${count}: ${name}`,
     diagnosisPreset: (preset) => `Grafikstufe: ${preset}`,
     diagnosisExpected: (time) => `Erwartete Laufzeit auf einem langsamen PC (Intel-Grafik der 8. Generation): etwa ${time}`,

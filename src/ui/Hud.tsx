@@ -26,6 +26,7 @@ import { DebugMenu } from './DebugMenu'
 import { MapOverlay } from './MapOverlay'
 import { StateDump } from './StateDump'
 import { BenchmarkOverlay } from './BenchmarkOverlay'
+import { InterruptedDiagnosisNotice } from './InterruptedDiagnosisNotice'
 import { TouchControls } from './TouchControls'
 import { dispatchSyntheticKey, keyPressSource, onKeyPress, onTouchEngage } from '../systems/input'
 import { benchmarkFromUrl, openDiagnosisCheckpoint, resumeBenchmarkDiagnosis, startBenchmarkSafely } from '../systems/startBenchmark'
@@ -843,6 +844,7 @@ export function Hud() {
         <RendererWarning />
         <RendererUnavailableNotice />
         <DeviceLostNotice />
+        <InterruptedDiagnosisNotice />
         <Toast />
       </div>
       <StartOverlay />

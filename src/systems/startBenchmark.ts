@@ -15,13 +15,13 @@
 import { useUi } from '../state/ui'
 import { useGame } from '../state/store'
 import { getStrings } from '../i18n'
-import { loadDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
+import { adoptDiagnosis, loadDiagnosis, releaseDiagnosis, remountForDiagnosis, stillInterrupted, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import { publishDiagnosisFile, resumeDiagnosis } from './diagnosisStartup'
 import { readDiagnosisCheckpoint, type DiagnosisPreset } from './presetDiagnosis'
 import { BENCH_APP, BENCH_DAY, BENCH_DT, BENCH_SEED, benchCaptureMode, benchFilename, benchFrameCounts,
   benchInvalidReason, benchReportJson, benchShortMode } from './benchmark'
 import { describeBackend } from '../render/backendInfo'
-import { gpuHealthSnapshot } from '../render/gpuHealth'
+import { gpuHealthSnapshot, isDeviceLost } from '../render/gpuHealth'
 import { getRenderContext } from '../render/renderContext'
 
 /** Start the benchmark, or explain why it could not start. Never throws. */
@@ -36,6 +36,7 @@ export async function startBenchmarkSafely(options: {
   } catch (error) {
     if (options.diagnosis) {
       useGame.getState().setToast(getStrings().benchmark.unavailable)
+      if (options.resume) releaseDiagnosis(options.resume)
       return
     }
     const reason = error instanceof Error ? error.message : String(error)
@@ -98,4 +99,16 @@ export async function openDiagnosisCheckpoint(search: string): Promise<boolean> 
 
 export function resumeBenchmarkDiagnosis(unmounted: () => boolean): Promise<boolean> {
   return resumeDiagnosis(unmounted, (resume) => startBenchmarkSafely({ diagnosis: true, resume }))
+}
+
+/** The player chose to resume a run that an ordinary start left alone. */
+export async function resumeInterruptedDiagnosis(shown: DiagnosisCheckpoint, unmounted: () => boolean): Promise<void> {
+  const checkpoint = await stillInterrupted(shown)
+  if (!checkpoint) return
+  adoptDiagnosis(checkpoint)
+  const ctx = getRenderContext()
+  if (ctx && !isDeviceLost() && describeBackend(ctx.gl).backend === checkpoint.metrics.env.backend) {
+    await resumeBenchmarkDiagnosis(unmounted)
+    // The run belongs to another backend, so the canvas restarts on that one.
+  } else remountForDiagnosis()
 }

@@ -119,6 +119,8 @@ async function resumeFromCheckpoint(
         const durable = await persistDiagnosis({ ...checkpoint, savedAt: Math.max(now, checkpoint.savedAt + 1),
           deviceRetry: { ...retry, attempts: retry.attempts + 1, waitedMs } })
         reloadForDiagnosis(durable)
+        // Without a page reload the restarted wait reports its own progress.
+        useUi.getState().setBenchProgress(null)
         return true
       }
       await new Promise((resolve) => window.setTimeout(resolve, 250))
