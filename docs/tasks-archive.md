@@ -52411,3 +52411,24 @@ Progress measured 19.12.2026 (main 6dd541a8c; branch feat/694 e8d1c80a7):
   Verifiable: step 19's *Verified* list; the complete before/after strip of step 20; penetration gate and full-ramp no-slide test green; picture check on both backends, judged by looking; cross-vendor code review record.
   Bundle: Dorfleben.
   Criticality: high - split from a high point; calibration and cost of every villager, both backends.
+
+- [x] 1700. After an aborted preset diagnosis the game goes on with a picture
+  Queue position: directly before point 1701, ahead of the village life points.
+  Observed problem: User report 27.12.2026 with screenshots of the deployed build: after aborting the unasked diagnosis the game stays black, HUD only ("Wenn ich diesen Benchmark dann abbreche, funktioniert das Spiel nicht.").
+
+  Read from the code, not yet reproduced: the first screenshot shows the waiting state (warm-up label, no expected-runtime line), so the diagnosis had not started measuring. The abort branch of that state never restarts the canvas.
+  Likely trigger, unconfirmed: the user started Chrome on Windows with `--use-angle=gl`, which probably makes WebGPU unavailable, while the stored run was presumably recorded on WebGPU. Whether a page reload after the abort restores the picture was not confirmed by the user.
+  Priority (user-approved 27.12.2026): ahead of the request "Unterbrochene Diagnose startet nicht mehr ungefragt beim Spielstart".
+
+  Final state: when the preset diagnosis (Shift+F8) ends, the game goes on with a picture.
+  1. If the diagnosis ends while it still waits for its original graphics backend (Esc, or giving up after ten minutes), the canvas is restarted at once as in an ordinary start, including the automatic WebGL 2 fallback.
+  2. After the abort of a diagnosis that was already running, the game checks that a frame is drawn again and otherwise restarts drawing. The ordinary benchmark already does this (`ctx.restartDrawing` block at the end of `runBenchmark`); the diagnosis branch returns before it.
+
+  Code: `resumeFromCheckpoint` in `src/systems/diagnosisStartup.ts` (abort/exhausted branch only publishes the report); `src/App.tsx` (renderer factory: `_getFallback: null`, `setRenderable(false)` and a never-resolving promise when WebGPU init fails on resume; DIAGNOSIS_RESTART handler remounts the canvas); `src/systems/benchmarkRun.ts`.
+  Pitfall: `diagnosisAtStartup()` caches the startup snapshot per document. A remount after the abort must not read the old `running` snapshot, or the factory demands the original backend again.
+
+  Tests: first reproduce the user's case in Vitest (`src/App.diagnosis.test.tsx`): running checkpoint recorded on WebGPU, WebGPU init fails on this start, Esc -> a new canvas is mounted with the fallback allowed. Same for the ten-minute give-up. Vitest for the redraw check after aborting a running diagnosis. Playwright: checkpoint from WebGPU, start without WebGPU, Esc -> the game scene is actually rendered.
+  Source: user request of 27.12.2026 21:39 UTC via the findings carrier (session unknown).
+  User approval (27.12.2026): "ja, einreichen"
+  Bundle: Steuerung & Performance.
+  Criticality: high - user order; the deployed game is unusable for the reporting player.
