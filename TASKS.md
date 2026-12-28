@@ -2731,6 +2731,7 @@ put it is the mistake this line exists to stop.
   scripts/render-verify-charges.mjs, point 1106, point 1089, point 1087.
   Bundle: Testinfrastruktur.
   Merged by point 1673 on 17.12.2026 (four-eyes triage, docs/triage-1673/union.json U38): Use the bank-round replay to verify stone contact and the announcer's pointing arm.
+  Measured again on 28.12.2026, WebGPU, branch of point 1702 (the change does not touch this section): the full `polish-children` run (log local/verify-logs/2026-12-28T12-34-44-869-polish-children.log) read the word-frame check of the tapping child red with a gap of 1884.7 cm; the section alone at 562c1df53 (log local/verify-logs/2026-12-28T13-22-00-622-polish-children.log) read -0.0 cm. The printed shoulder reading decides nothing: it was 0.00 rad drawn against -2.70 rad written in both runs. A gap of that size suggests the hand was compared with a stone it was not tapping; not measured. The same section run was red on four other checks charged to this point, the arrival hold with 2 readings.
   Merged from point 1268 (verbatim):
     - [ ] 1268. The bank game's announcing child is read without its pointing arm
       Source: first measured 02.10.2026 ~17:50 in the WebGPU theme run of point 1129 on 74b86cc18
