@@ -178,9 +178,10 @@ let startup: ReturnType<typeof loadDiagnosis> | undefined
 export const DIAGNOSIS_RELOAD_KEY = 'hoa:diagnosis-reload'
 const RELOAD_INTENT_MS = 60_000
 
-/** Start time of the run the player discarded last. A tab still measuring that
- *  run keeps saving it, and no later start may offer it again. */
+/** Start times of the runs the player discarded last. A tab still measuring such
+ *  a run keeps saving it, and no later start may offer it again. */
 const DISCARDED_KEY = RESUME_KEY + ':discarded'
+const DISCARDED_KEPT = 8
 
 /** The run this page load may resume without asking. */
 function takeReloadIntent(): string | undefined {
@@ -254,7 +255,8 @@ function markReloadIntent(checkpoint: DiagnosisCheckpoint): boolean {
 
 /** The stored run an ordinary start found interrupted, if there is one. */
 export async function interruptedDiagnosis(): Promise<DiagnosisCheckpoint | undefined> {
-  if (diagnosisAtStartup() || !diagnosisMayResume()) return undefined
+  // The startup load may find another run than the one that reloaded the page.
+  if (await diagnosisAtStartup() || !diagnosisMayResume()) return undefined
   const checkpoint = (await loadDiagnosis())?.checkpoint
   return checkpoint?.status === 'running' && !wasDiscarded(checkpoint) ? checkpoint : undefined
 }
@@ -267,13 +269,15 @@ export async function stillInterrupted(shown: DiagnosisCheckpoint): Promise<Diag
 
 const runId = (checkpoint: DiagnosisCheckpoint): string => checkpoint.metrics.env.startedAt
 
-function wasDiscarded(checkpoint: DiagnosisCheckpoint): boolean {
+function discardedRuns(): string[] {
   try {
-    return window.localStorage.getItem(DISCARDED_KEY) === runId(checkpoint)
+    return window.localStorage.getItem(DISCARDED_KEY)?.split('|') ?? []
   } catch {
-    return false
+    return []
   }
 }
+
+const wasDiscarded = (checkpoint: DiagnosisCheckpoint): boolean => discardedRuns().includes(runId(checkpoint))
 
 /** Hand an interrupted run to this document, as if it had just been saved here. */
 export function adoptDiagnosis(checkpoint: DiagnosisCheckpoint): void {
@@ -295,7 +299,7 @@ export async function discardDiagnosis(checkpoint: DiagnosisCheckpoint): Promise
     return false
   }
   try {
-    window.localStorage.setItem(DISCARDED_KEY, runId(checkpoint))
+    window.localStorage.setItem(DISCARDED_KEY, [...discardedRuns(), runId(checkpoint)].slice(-DISCARDED_KEPT).join('|'))
   } catch {
     // The aborted checkpoint is saved. Only a tab still measuring could undo it.
   }

@@ -16,11 +16,16 @@ export function InterruptedDiagnosisNotice() {
 
   useEffect(() => {
     unmounted.current = false
-    void interruptedDiagnosis().then((checkpoint) => {
+    const look = () => void interruptedDiagnosis().then((checkpoint) => {
       if (checkpoint && !unmounted.current && !useUi.getState().benchProgress?.diagnosis) setShown(checkpoint)
     })
-    // A new diagnosis replaces the stored run this notice is about.
-    const unsubscribe = useUi.subscribe((s) => { if (s.benchProgress?.diagnosis) setShown(null) })
+    look()
+    // A new diagnosis replaces the stored run this notice is about, unless it
+    // ends before it saved anything.
+    const unsubscribe = useUi.subscribe((s, before) => {
+      if (s.benchProgress?.diagnosis) setShown(null)
+      else if (before.benchProgress?.diagnosis) look()
+    })
     return () => {
       unmounted.current = true
       unsubscribe()

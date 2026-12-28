@@ -1095,6 +1095,8 @@ if (section('diagnosis-abort-restart')) {
   await frameShutter(page, OUT)(`1701-diagnosis-interrupted-notice-${backend}`, {
     element: '.diagnosis-interrupted', sceneReady: true, label: 'the interrupted diagnosis notice over the started game',
   })
+  check('the interrupted diagnosis stays idle and stored while the game runs', await page.evaluate((name) =>
+    window.__ui.getState().benchProgress === null && JSON.parse(localStorage.getItem(name)).checkpoint.status === 'running', key))
   await page.addInitScript((name) => {
     const snapshot = JSON.parse(localStorage.getItem(name) ?? 'null')
     if (snapshot?.checkpoint.status === 'running') {

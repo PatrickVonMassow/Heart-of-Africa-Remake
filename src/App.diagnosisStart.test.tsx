@@ -145,7 +145,7 @@ it('Discard ends the run for good, so a second start shows no notice', async () 
   expect(startBenchmark).not.toHaveBeenCalled()
 })
 
-it('never resumes unasked from a reload that was cancelled', async () => {
+it('ignores a reload intent on a navigation and an expired one on a reload', async () => {
   await storeRunningCheckpoint('webgpu')
   const { DIAGNOSIS_RELOAD_KEY } = await import('./systems/diagnosisCheckpoint')
   const entries = vi.spyOn(performance, 'getEntriesByType')
@@ -167,8 +167,10 @@ it('does not resume a run that was discarded or replaced while the page reloaded
   const checkpoint = await storeRunningCheckpoint('webgpu')
   const { DIAGNOSIS_RELOAD_KEY, discardDiagnosis, persistDiagnosis } = await import('./systems/diagnosisCheckpoint')
   sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, `${Date.now()}|2026-12-08`)
-  await loadPage()
+  const replaced = await loadPage()
   expect(startBenchmark).not.toHaveBeenCalled()
+  // The run that took its place is still reported.
+  expect(replaced.notice()).toBeInTheDocument()
 
   await discardDiagnosis(checkpoint)
   await persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 1000 })
@@ -188,7 +190,13 @@ it('does not offer a discarded run again when another tab still saves it', async
   // A different run is reported again.
   const env = { ...checkpoint.metrics.env, startedAt: '2026-12-10' }
   await otherTab.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 2000, metrics: { ...checkpoint.metrics, env } })
-  expect((await loadPage()).notice()).toBeInTheDocument()
+  const next = await loadPage()
+  expect(next.notice()).toBeInTheDocument()
+
+  // Discarding it too does not bring the first one back.
+  await next.click('Discard')
+  await otherTab.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 3000 })
+  expect((await loadPage()).notice()).toBeNull()
 })
 
 it.each(['Discard', 'Resume'])('%s leaves a run alone that replaced the one shown', async (name) => {
@@ -217,12 +225,21 @@ it('keeps the notice when the discard cannot be saved, and a retry ends the run'
   expect((await loadPage()).notice()).toBeNull()
 })
 
-it('drops the notice once a new diagnosis replaces the interrupted run', async () => {
-  await storeRunningCheckpoint('webgpu')
+it.each([true, false])('after a new diagnosis ends, reports the old run only if it was not replaced (replaced: %s)', async (replaced) => {
+  const checkpoint = await storeRunningCheckpoint('webgpu')
   const page = await loadPage()
   const { act } = await import('@testing-library/react')
   const progress = { diagnosis: true } as NonNullable<ReturnType<typeof page.useUi.getState>['benchProgress']>
   act(() => { page.useUi.setState({ benchProgress: progress }) })
-  act(() => { page.useUi.setState({ benchProgress: null }) })
   expect(page.notice()).toBeNull()
+  if (replaced) {
+    const env = { ...checkpoint.metrics.env, startedAt: '2026-12-10' }
+    await page.checkpoints.persistDiagnosis({ ...checkpoint, status: 'completed', savedAt: Date.now() + 1000, metrics: { ...checkpoint.metrics, env } })
+  }
+  await act(async () => {
+    page.useUi.setState({ benchProgress: null })
+    await new Promise((resolve) => setTimeout(resolve, 400))
+  })
+  if (replaced) expect(page.notice()).toBeNull()
+  else expect(page.notice()).toBeInTheDocument()
 })
