@@ -40,6 +40,8 @@ export interface DiagnosisRecovery {
   finishReason?: string
   /** The routes this run measures, in run order; fixed at the start (absent: the four F8 phases). */
   routes?: string[]
+  /** A short run without an explicit route list screens each lever once per kind of route. */
+  thinned?: boolean
   /** Frozen follow-up plans per preset, decided once its screening finished. */
   followUps?: Partial<Record<DiagnosisPreset, import('./diagnosisFollowUps').FollowUpPlan>>
   coldCosts?: import('./diagnosisReadiness').ColdCost[]

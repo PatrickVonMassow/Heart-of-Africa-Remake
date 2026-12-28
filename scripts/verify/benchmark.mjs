@@ -698,8 +698,8 @@ if (section('cairo-low')) {
 if (section('preset-diagnosis')) {
   const beforeLevel = await page.evaluate(() => window.__ui.getState().detailLevel)
   const selected = ['low', 'medium']
-  // The short plan for low and medium holds 1054 probes since the attribution
-  // rows joined it; WebGPU reached probe 789 after 60 min (28.12.2026).
+  // The unthinned short plan took over 60 min on WebGPU (28.12.2026); the thinned
+  // one screens each lever once per kind of route (`diagnosisRunRoutes`).
   const diagnosisBudget = 7200000
   const downloaded = page.waitForEvent('download', { timeout: diagnosisBudget })
   void downloaded.catch(() => {})

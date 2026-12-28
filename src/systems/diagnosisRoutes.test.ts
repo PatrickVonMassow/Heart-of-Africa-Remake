@@ -1,8 +1,8 @@
 import { BoxGeometry, Group, InstancedMesh, MeshBasicMaterial, Scene } from 'three/webgpu'
 import { readTriggers } from './diagnosisRouteSetup'
 import { describe, expect, it } from 'vitest'
-import { diagnosisPhasePlan } from './presetDiagnosis'
-import { DIAGNOSIS_ROUTE_NAMES, diagnosisRoute, diagnosisRoutePlan, missingTriggers, routeDay, secondRoute, walkSteering } from './diagnosisRoutes'
+import { diagnosisPhasePlan, isDiagnosisBaseline } from './presetDiagnosis'
+import { DIAGNOSIS_ROUTE_NAMES, diagnosisRoute, diagnosisRoutePlan, diagnosisRunRoutes, missingTriggers, routeDay, secondRoute, walkSteering } from './diagnosisRoutes'
 
 describe('diagnosis route plan', () => {
   it('runs the four phases and every trigger route, each with its own seed', () => {
@@ -65,4 +65,36 @@ it('reads visible grass fire from mesh metadata without changing its name', () =
   expect(missingTriggers(route.triggers, readTriggers(scene, route, false))).toEqual([])
   parent.visible = false
   expect(missingTriggers(route.triggers, readTriggers(scene, route, false))).toEqual(['grass fire not burning'])
+})
+
+describe('the thinned short run', () => {
+  const names = diagnosisRoutePlan(true).map(({ name }) => name)
+  const presets = ['low', 'medium'] as const
+  const thin = diagnosisRunRoutes({ routes: names, thinned: true, presets })
+  const full = diagnosisRunRoutes({ routes: names, presets })
+  const levers = (routes: typeof full, preset: 'low' | 'medium') =>
+    routes.map((route) => diagnosisPhasePlan(route, preset).filter(({ name }) => !isDiagnosisBaseline(name)))
+
+  it('screens every lever of the full plan on its kind of route, both passes', () => {
+    for (const place of [false, true]) {
+      const collect = (routes: typeof full) => new Set(presets.flatMap((preset) =>
+        levers(routes.filter((route) => !!route.placeId === place), preset).flat().map(({ name, pass }) => `${name}/${pass}`)))
+      expect(collect(thin)).toEqual(collect(full))
+    }
+  })
+
+  it('keeps the first route whole on every preset and the baselines everywhere', () => {
+    for (const preset of presets) {
+      expect(diagnosisPhasePlan(thin[0], preset)).toEqual(diagnosisPhasePlan(full[0], preset))
+      for (const route of thin) {
+        expect(diagnosisPhasePlan(route, preset).filter(({ name }) => isDiagnosisBaseline(name)).length).toBeGreaterThanOrEqual(2)
+      }
+    }
+  })
+
+  it('stays under half the full plan', () => {
+    const size = (routes: typeof full) => presets.reduce((sum, preset) =>
+      sum + routes.reduce((total, route) => total + diagnosisPhasePlan(route, preset).length, 0), 0)
+    expect(size(thin)).toBeLessThan(size(full) / 2)
+  })
 })

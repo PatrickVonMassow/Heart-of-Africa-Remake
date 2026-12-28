@@ -1,6 +1,6 @@
 import { DIAGNOSIS_ANALYSIS, DIAGNOSIS_FPS_LEVELS, DIAGNOSIS_FPS_TARGETS } from '../config/balance'
 import { hashSeed, interleave, seededShuffle } from './diagnosisDesign'
-import { diagnosisRoutePlan, diagnosisRunRoutes, isTriggerRoute } from './diagnosisRoutes'
+import { diagnosisRoutePlan, diagnosisRunRoutes, isTriggerRoute, type DiagnosisRoute } from './diagnosisRoutes'
 import { diagnosisAnalysisSection } from './diagnosisAnalysis'
 import { diagnosisAnalysisLines } from './diagnosisDigest'
 import { en } from '../i18n/en'
@@ -111,6 +111,18 @@ function catalogueProbes(phase: BenchPhase, preset: DiagnosisPreset): DiagnosisP
 
 /** The probes one preset measures in one phase, and the ones it omits as no-ops. */
 export function diagnosisProbeCoverage(phase: BenchPhase, preset: DiagnosisPreset) {
+  const full = fullProbeCoverage(phase, preset)
+  const { thinned } = phase as Partial<DiagnosisRoute>
+  if (!thinned) return full
+  const later = thinned.presets.slice(thinned.presets.indexOf(preset) + 1)
+  const elsewhere = new Set([
+    ...later.flatMap((other) => fullProbeCoverage(phase, other).probes),
+    ...thinned.earlier.flatMap((route) => fullProbeCoverage(route, preset).probes),
+  ].map(({ name }) => name))
+  return { ...full, probes: full.probes.filter((probe) => probe.kind === 'baseline' || !elsewhere.has(probe.name)) }
+}
+
+function fullProbeCoverage(phase: BenchPhase, preset: DiagnosisPreset) {
   const omitted: DiagnosisOmission[] = []
   if (phase.placeId === BENCH_SETTLEMENT_PLACE && phase.drive) {
     // The Cairo walk screens the Cairo levers and the settlement catalogue levers (item B3).
@@ -273,7 +285,7 @@ export function diagnosisFollowUpBudgetMs(short: boolean, presetIndex: number, a
  *  probe at the per-probe estimate plus the follow-ups the run budget leaves. */
 export function diagnosisExpectedMs(presets: readonly DiagnosisPreset[], short: boolean): number {
   const mode = short ? 'short' : 'full'
-  const routes = diagnosisRoutePlan(short)
+  const routes = diagnosisRunRoutes({ routes: diagnosisRoutePlan(short).map(({ name }) => name), thinned: short, presets })
   return presets.reduce((total, preset) => {
     const screening = screeningProbes(preset, routes) * DIAGNOSIS_ANALYSIS.followUp.probeEstimateMs[mode]
     const followUps = Math.max(0, Math.min(DIAGNOSIS_ANALYSIS.followUp.budgetMs[mode], DIAGNOSIS_ANALYSIS.runBudgetMs[mode] - screening))

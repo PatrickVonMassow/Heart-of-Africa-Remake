@@ -767,7 +767,10 @@ async function runBenchmark(
   }
   const selected = diagnosisPresetOrder(options.presets ?? ['low'])
   const recovery = options.resume?.recovery ?? newDiagnosisRecovery(selected.length ? selected : ['low'])
-  if (diagnosis && !options.resume) recovery.routes = diagnosisRoutePlan(short, options.routes).map(({ name }) => name)
+  if (diagnosis && !options.resume) {
+    recovery.routes = diagnosisRoutePlan(short, options.routes).map(({ name }) => name)
+    recovery.thinned = short && !options.routes?.length
+  }
   // The preset whose probes run now; every probe restores to its baseline.
   let diagnosisPreset: DiagnosisPreset = recovery.current?.preset ?? recovery.presets[0]
   let position: DiagnosisPosition = {

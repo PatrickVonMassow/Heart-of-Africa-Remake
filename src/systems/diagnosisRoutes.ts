@@ -1,5 +1,6 @@
 import { DIAGNOSIS_ANALYSIS } from '../config/balance'
 import { BENCH_PHASES, BENCH_SEED, type BenchPhase } from './benchmark'
+import type { DiagnosisPreset } from './presetDiagnosis'
 
 /** Routes the Shift+F8 diagnosis adds to the four F8 phases (Sol A5, A6). */
 export const DIAGNOSIS_ROUTE_NAMES = ['dense-herd', 'streaming-traversal', 'first-person-glare', 'heavy-rain',
@@ -27,6 +28,8 @@ export interface DiagnosisRoute extends BenchPhase {
   triggers: readonly DiagnosisTrigger[]
   /** 'all' screens every lever; 'scene' only the catalogue levers whose active scene this is. */
   screening: 'all' | 'scene'
+  /** Short run: the levers that stay out of this route because the run screens them elsewhere. */
+  thinned?: { earlier: readonly DiagnosisRoute[]; presets: readonly DiagnosisPreset[] }
 }
 
 const { routes } = DIAGNOSIS_ANALYSIS
@@ -165,7 +168,18 @@ export function secondRoute(route: string): string {
   return pairs[route] ?? 'savanna-standing'
 }
 
-/** The routes a run measures: those fixed in its recovery, else the four F8 phases. */
-export function diagnosisRunRoutes(recovery: { routes?: readonly string[] }): DiagnosisRoute[] {
-  return recovery.routes ? diagnosisRoutePlan(false, recovery.routes) : basePhases
+/**
+ * The routes a run measures: those fixed in its recovery, else the four F8
+ * phases. A thinned run screens every lever on its first route; a later route
+ * keeps its baselines and the levers no earlier route of its kind (travel or
+ * place) offers, at the last selected preset that offers them.
+ */
+export function diagnosisRunRoutes(
+  recovery: { routes?: readonly string[]; thinned?: boolean; presets?: readonly DiagnosisPreset[] },
+): DiagnosisRoute[] {
+  const routes = recovery.routes ? diagnosisRoutePlan(false, recovery.routes) : basePhases
+  if (!recovery.thinned) return routes
+  return routes.map((route, i) => i === 0 ? route : { ...route, thinned: {
+    earlier: routes.slice(0, i).filter((other) => !other.placeId === !route.placeId), presets: recovery.presets ?? [],
+  } })
 }
