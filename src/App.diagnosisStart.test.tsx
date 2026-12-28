@@ -384,6 +384,17 @@ it('a tab still measuring cannot bring back a run whose discard found the local 
   }
 })
 
+it('a save that passed the discard check just before the discard does not bring the run back', async () => {
+  const checkpoint = await storeRunningCheckpoint('webgpu')
+  const { DIAGNOSIS_REPORT_KEY } = await import('./systems/presetDiagnosis')
+  const page = await loadPage()
+  await page.click('Discard')
+  localStorage.setItem(DIAGNOSIS_REPORT_KEY + ':resume', JSON.stringify({ checkpoint: { ...checkpoint, savedAt: Date.now() + 3000 } }))
+  const next = await loadPage()
+  expect(next.notice()).toBeNull()
+  expect(await next.checkpoints.loadDiagnosis()).toBeUndefined()
+})
+
 it('does not show a failed discard for the run that replaced it', async () => {
   const checkpoint = await storeRunningCheckpoint('webgpu')
   const otherTab = await import('./systems/diagnosisCheckpoint')

@@ -176,14 +176,18 @@ export async function persistDiagnosis(
   return true
 }
 
+/** The newest stored run. A discarded run is never returned as running, whatever
+ *  a tab still measuring it wrote after the discard. */
 export async function loadDiagnosis(
   local: () => Pick<Storage, 'getItem'> = () => window.localStorage,
   fallback: Fallback = idbSnapshot,
 ): Promise<Snapshot | undefined> {
-  let latest = memory?.checkpoint.status === 'running' && wasDiscarded(memory.checkpoint) ? undefined : memory
+  let latest: Snapshot | undefined
   const consider = (candidate?: Snapshot) => {
+    if (candidate?.checkpoint.status === 'running' && wasDiscarded(candidate.checkpoint)) return
     if (candidate && (!latest || candidate.checkpoint.savedAt > latest.checkpoint.savedAt)) latest = candidate
   }
+  consider(memory)
   try {
     consider(parseSnapshot(local().getItem(RESUME_KEY)))
   } catch {
@@ -295,7 +299,7 @@ export async function interruptedDiagnosis(): Promise<DiagnosisCheckpoint | unde
   // The startup load may find another run than the one that reloaded the page.
   if (await diagnosisAtStartup() || !diagnosisMayResume()) return undefined
   const checkpoint = (await loadDiagnosis())?.checkpoint
-  return checkpoint?.status === 'running' && !wasDiscarded(checkpoint) ? checkpoint : undefined
+  return checkpoint?.status === 'running' ? checkpoint : undefined
 }
 
 /** The latest state of the run a notice shows, unless another run took its place. */
