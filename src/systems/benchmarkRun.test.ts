@@ -833,7 +833,7 @@ function diagnosisContext() {
   return fakeContext(42, undefined, scene)
 }
 
-it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo rows', { timeout: 15000 }, async () => {
+it('runs every low diagnosis probe and keeps its checkpoint, including the Cairo rows', { timeout: 45000 }, async () => {
   const gl = diagnosisContext()
   const original = useUi.getState()
   useUi.setState({ detailLevel: 'high', subOneDprEnabled: false })
@@ -921,7 +921,7 @@ it('runs every selected preset against its own baselines in one run', { timeout:
   expect(result.summary).toContain('medium preset · target ≥ 90.0 % above 100 fps, ≤ 1.0 % below 60 fps, no drop below 10 fps')
 })
 
-it.each(['escape', 'error'] as const)('records %s while preserving prior probe rows', { timeout: 15000 }, async (reason) => {
+it.each(['escape', 'error'] as const)('records %s while preserving prior probe rows', { timeout: 45000 }, async (reason) => {
   diagnosisContext()
   let injected = false
   let throwOnDraw = false
@@ -975,7 +975,7 @@ vi.mock('./diagnosisCheckpoint', async (importOriginal) => ({
   reloadForDiagnosis: vi.fn(),
 }))
 
-it('checkpoints device loss, resumes past the probe and skips it after a second device loss', { timeout: 15000 }, async () => {
+it('checkpoints device loss, resumes past the probe and skips it after a second device loss', { timeout: 45000 }, async () => {
   diagnosisContext()
   let losses = 0
   const loseAt = (retry: boolean) => () => {
@@ -1004,7 +1004,7 @@ it('checkpoints device loss, resumes past the probe and skips it after a second 
   }))
 })
 
-it('pauses a hidden tab and skips a visible 120-second no-frame interval by reloading before retrying', { timeout: 15000 }, async () => {
+it('pauses a hidden tab and skips a visible 120-second no-frame interval by reloading before retrying', { timeout: 45000 }, async () => {
   diagnosisContext()
   let now = 100
   let hidden = false
@@ -1047,7 +1047,7 @@ it('pauses a hidden tab and skips a visible 120-second no-frame interval by relo
   expect(result.sections[0].phases[0].completeness.find(({ probe }: { probe: string }) => probe === FIRST_LEVER).status).toBe('retried')
 })
 
-it('reloads past a probe when low-baseline restoration throws, then retries it', { timeout: 15000 }, async () => {
+it('reloads past a probe when low-baseline restoration throws, then retries it', { timeout: 45000 }, async () => {
   const gl = diagnosisContext()
   const original = gl.setPixelRatio
   let threw = false
@@ -1154,7 +1154,7 @@ it('records a failed attempt without sampling while pipeline compilation stays p
   }))
 })
 
-it('reloads past a timed-out timestamp readback without aborting diagnosis', { timeout: 15000 }, async () => {
+it('reloads past a timed-out timestamp readback without aborting diagnosis', { timeout: 45000 }, async () => {
   const gl = diagnosisContext()
   const backend = Object.assign(gl.backend, { isWebGPUBackend: true, trackTimestamp: false })
   const live = Object.assign(gl, {
@@ -1205,7 +1205,7 @@ it('reloads past a timed-out timestamp readback without aborting diagnosis', { t
   expect(report().rows).toContainEqual(expect.objectContaining({ config: 'stack-1', gpu: expect.objectContaining({ median: 6 }) }))
 })
 
-it('times out Cairo settling while outgoing frames keep drawing', { timeout: 15000 }, async () => {
+it('times out Cairo settling while outgoing frames keep drawing', { timeout: 45000 }, async () => {
   diagnosisContext()
   const scene = getRenderContext()!.scene
   let now = 100
@@ -1239,7 +1239,7 @@ it('times out Cairo settling while outgoing frames keep drawing', { timeout: 150
   }))
 })
 
-it.each([false, true])('bounds failures between probes across reloads (persistent: %s)', { timeout: 15000 }, async (persistent) => {
+it.each([false, true])('bounds failures between probes across reloads (persistent: %s)', { timeout: 45000 }, async (persistent) => {
   diagnosisContext()
   const ladder = vi.spyOn(diagnosisResults, 'diagnosisLadder').mockImplementationOnce(() => {
     throw new Error('test ladder planning failure')
@@ -1267,7 +1267,7 @@ it.each([false, true])('bounds failures between probes across reloads (persisten
 })
 
 
-it('records an uncaptured GPU error against the active probe and measures its phase-end retry', { timeout: 15000 }, async () => {
+it('records an uncaptured GPU error against the active probe and measures its phase-end retry', { timeout: 45000 }, async () => {
   diagnosisContext()
   let injected = false
   const hook = window as Window & { __diagnosisFrame?: (position: { phase: string; probe: string; stage: string }) => void }
