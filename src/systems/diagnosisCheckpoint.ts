@@ -49,7 +49,12 @@ function idbSnapshot(value?: Snapshot): Promise<Snapshot | undefined> {
       try {
         const tx = db.transaction('checkpoint', value ? 'readwrite' : 'readonly')
         const store = tx.objectStore('checkpoint')
-        const request = value ? store.put(value, RESUME_KEY) : store.get(RESUME_KEY)
+        const request = store.get(RESUME_KEY)
+        // Decided inside the transaction: a run discarded while this write was
+        // waiting must not replace the newer one.
+        if (value) request.onsuccess = () => {
+          if (!wasDiscarded(value.checkpoint)) store.put(value, RESUME_KEY)
+        }
         tx.oncomplete = () => {
           db.close()
           finish(null, value ?? request.result)
@@ -188,10 +193,9 @@ const RELOAD_INTENT_MS = 60_000
  *  browser does not report the cancelling, so only the time can tell. */
 export const RELOAD_CANCELLED_MS = 10_000
 
-/** Start times of the runs the player discarded last. A tab still measuring such
+/** Start times of the runs the player discarded. A tab still measuring such
  *  a run keeps saving it, and no later start may offer it again. */
 const DISCARDED_KEY = RESUME_KEY + ':discarded'
-const DISCARDED_KEPT = 100
 
 /** The run this page load may resume without asking. */
 function takeReloadIntent(): string | undefined {
@@ -328,7 +332,7 @@ export async function discardDiagnosis(checkpoint: DiagnosisCheckpoint): Promise
     return false
   }
   try {
-    window.localStorage.setItem(DISCARDED_KEY, [...discardedRuns(), runId(checkpoint)].slice(-DISCARDED_KEPT).join('|'))
+    window.localStorage.setItem(DISCARDED_KEY, [...discardedRuns(), runId(checkpoint)].join('|'))
   } catch {
     // The aborted checkpoint is saved. Only a tab still measuring could undo it.
   }

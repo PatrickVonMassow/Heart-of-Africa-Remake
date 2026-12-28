@@ -283,6 +283,51 @@ it('a run discarded while its final save was still pending does not hide the run
   expect((await loadPage()).notice()).toBeInTheDocument()
 })
 
+it('a save still waiting for IndexedDB does not overwrite the run that replaced the discarded one', async () => {
+  const stored = new Map<string, unknown>()
+  const opened: (() => void)[] = []
+  let hold = true
+  const objectStore = () => ({
+    get: (key: string) => {
+      const request = { result: stored.get(key), onsuccess: null as (() => void) | null }
+      queueMicrotask(() => request.onsuccess?.())
+      return request
+    },
+    put: (value: unknown, key: string) => { stored.set(key, value) },
+  })
+  const db = { close: () => {}, transaction: () => {
+    const tx = { objectStore, oncomplete: null as (() => void) | null }
+    setTimeout(() => tx.oncomplete?.())
+    return tx
+  } }
+  vi.stubGlobal('indexedDB', { open: () => {
+    const request = { result: db, onsuccess: null as (() => void) | null }
+    if (hold) opened.push(() => request.onsuccess?.())
+    else queueMicrotask(() => request.onsuccess?.())
+    return request
+  } })
+  try {
+    const checkpoint = await storeRunningCheckpoint('webgpu')
+    const measuring = await import('./systems/diagnosisCheckpoint')
+    vi.resetModules()
+    const other = await import('./systems/diagnosisCheckpoint')
+    const full = () => ({ setItem: () => { throw new Error('QuotaExceededError') } })
+    const pending = measuring.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 2000 }, undefined, full)
+    await vi.waitFor(() => expect(opened).toHaveLength(1))
+    hold = false
+    await other.discardDiagnosis(checkpoint)
+    const env = { ...checkpoint.metrics.env, startedAt: '2026-12-10' }
+    const replacement = { ...checkpoint, savedAt: Date.now() + 1000, metrics: { ...checkpoint.metrics, env } }
+    await other.persistDiagnosis(replacement, undefined, full)
+    expect([...stored.values()]).toEqual([{ checkpoint: replacement, report: undefined }])
+    opened[0]()
+    expect(await pending).toBe(true)
+    expect([...stored.values()]).toEqual([{ checkpoint: replacement, report: undefined }])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('does not show a failed discard for the run that replaced it', async () => {
   const checkpoint = await storeRunningCheckpoint('webgpu')
   const otherTab = await import('./systems/diagnosisCheckpoint')
