@@ -1053,6 +1053,20 @@ export const RED_CHARGES = [
     backend: 'webgpu',
     featureLevel: 'compatibility',
     kind: 'check',
+    match: /^and the hand is on the stone in the very frame the word falls/i,
+    detailMatch: /^child \d+: gap 1\d{3}\.\d cm at the utterance/i,
+    why:
+      'Full WebGPU run on feat/1702-catcher-arm-sampling, 28.12.2026 (log 12-34-44-869): gap 1884.7 cm; '
+      + 'the section alone read -0.0 cm at 562c1df53 (log 13-22-00-622). Point 1119 carries this check '
+      + 'since it took in 1428. Only a gap of ten to twenty metres is charged, which no hand beside its '
+      + 'stone can read; a hand standing off by centimetres stays red. The charge dies with 1119.',
+  },
+  {
+    point: 1119,
+    suite: 'polish-children',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    kind: 'check',
     match: /^the arriving runner was photographed naming ROCK with its hand on the far stone/i,
     detailMatch: /^no arrival contact frame was captured/i,
     why:
