@@ -367,8 +367,16 @@ it('a tab still measuring cannot bring back a run whose discard found the local 
   })
   try {
     expect(await other.discardDiagnosis(checkpoint)).toBe(true)
+    // A second refused record must not push the first one out.
+    const env = { ...checkpoint.metrics.env, startedAt: '2026-12-10' }
+    const later = { ...checkpoint, savedAt: Date.now() + 1000, metrics: { ...checkpoint.metrics, env } }
+    await other.persistDiagnosis(later)
+    expect(await other.discardDiagnosis(later)).toBe(true)
     nearlyFull.mockRestore()
     expect(await measuring.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 3000 })).toBe(true)
+    vi.resetModules()
+    const stored = (await (await import('./systems/diagnosisCheckpoint')).loadDiagnosis())?.checkpoint
+    expect(stored).toMatchObject({ status: 'aborted', metrics: { env: { startedAt: '2026-12-10' } } })
     expect((await loadPage()).notice()).toBeNull()
   } finally {
     nearlyFull.mockRestore()

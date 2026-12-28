@@ -4,7 +4,7 @@ import type { DiagnosisRecovery } from './diagnosisRecovery'
 const RESUME_KEY = DIAGNOSIS_REPORT_KEY + ':resume'
 const STATE_KEY = RESUME_KEY + ':state'
 const FALLBACK_MARKER = 'hoa-diagnosis-state='
-/** The last discarded run, for a full local store that refused its record. */
+/** The discarded runs, for a full local store that refused their record. */
 const DISCARDED_COOKIE = 'hoa-diagnosis-discarded='
 const DB_TIMEOUT_MS = 5000
 export const DIAGNOSIS_RESTART = 'hoa:diagnosis-restart'
@@ -307,15 +307,15 @@ export async function stillInterrupted(shown: DiagnosisCheckpoint): Promise<Diag
 const runId = (checkpoint: DiagnosisCheckpoint): string => checkpoint.metrics.env.startedAt
 
 function discardedRuns(): string[] {
+  const inCookie = readCookie(DISCARDED_COOKIE)?.split('|') ?? []
   try {
-    return window.localStorage.getItem(DISCARDED_KEY)?.split('|') ?? []
+    return [...new Set([...window.localStorage.getItem(DISCARDED_KEY)?.split('|') ?? [], ...inCookie])]
   } catch {
-    return []
+    return inCookie
   }
 }
 
-const wasDiscarded = (checkpoint: DiagnosisCheckpoint): boolean =>
-  discardedRuns().includes(runId(checkpoint)) || readCookie(DISCARDED_COOKIE) === runId(checkpoint)
+const wasDiscarded = (checkpoint: DiagnosisCheckpoint): boolean => discardedRuns().includes(runId(checkpoint))
 
 /** Hand an interrupted run to this document, as if it had just been saved here. */
 export function adoptDiagnosis(checkpoint: DiagnosisCheckpoint): void {
@@ -345,11 +345,13 @@ export async function discardDiagnosis(checkpoint: DiagnosisCheckpoint): Promise
     memory = before
     return false
   }
+  const discarded = [...discardedRuns(), runId(checkpoint)]
   try {
-    window.localStorage.setItem(DISCARDED_KEY, [...discardedRuns(), runId(checkpoint)].join('|'))
+    window.localStorage.setItem(DISCARDED_KEY, discarded.join('|'))
   } catch {
     // A tab still measuring this run must learn of its end from somewhere.
-    writeCookie(DISCARDED_COOKIE, runId(checkpoint))
+    // A browser drops a cookie over 4 KB whole; 100 start times fit.
+    writeCookie(DISCARDED_COOKIE, discarded.slice(-100).join('|'))
   }
   return true
 }
