@@ -98,6 +98,7 @@ it('resumes without asking after the diagnosis reloaded the page itself, and onl
   // jsdom reports the navigation it does not implement instead of reloading.
   const navigation = vi.spyOn(console, 'error').mockImplementation(() => {})
   reloadForDiagnosis()
+  expect(navigation.mock.calls.flat().map(String).join()).toMatch(/navigation/i)
   navigation.mockRestore()
 
   const page = await loadPage()
@@ -142,6 +143,63 @@ it('Discard ends the run for good, so a second start shows no notice', async () 
   const next = await loadPage()
   expect(next.notice()).toBeNull()
   expect(startBenchmark).not.toHaveBeenCalled()
+})
+
+it('never resumes unasked from a reload that was cancelled', async () => {
+  await storeRunningCheckpoint('webgpu')
+  const { DIAGNOSIS_RELOAD_KEY } = await import('./systems/diagnosisCheckpoint')
+  const entries = vi.spyOn(performance, 'getEntriesByType')
+    .mockReturnValue([{ type: 'navigate' }] as unknown as PerformanceEntryList)
+  sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, String(Date.now()))
+  const reopened = await loadPage()
+  expect(reopened.notice()).toBeInTheDocument()
+
+  entries.mockReturnValue([{ type: 'reload' }] as unknown as PerformanceEntryList)
+  sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, String(Date.now() - 3_600_000))
+  const reloadedLater = await loadPage()
+  entries.mockRestore()
+  expect(reloadedLater.notice()).toBeInTheDocument()
+  expect(startBenchmark).not.toHaveBeenCalled()
+})
+
+it('does not offer a discarded run again when another tab still saves it', async () => {
+  const checkpoint = await storeRunningCheckpoint('webgpu')
+  const otherTab = await import('./systems/diagnosisCheckpoint')
+  const page = await loadPage()
+  await page.click('Discard')
+  await otherTab.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 1000 })
+  expect((await loadPage()).notice()).toBeNull()
+
+  // A different run is reported again.
+  const env = { ...checkpoint.metrics.env, startedAt: '2026-12-10' }
+  await otherTab.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 2000, metrics: { ...checkpoint.metrics, env } })
+  expect((await loadPage()).notice()).toBeInTheDocument()
+})
+
+it.each(['Discard', 'Resume'])('%s leaves a run alone that replaced the one shown', async (name) => {
+  const checkpoint = await storeRunningCheckpoint('webgpu')
+  const otherTab = await import('./systems/diagnosisCheckpoint')
+  const page = await loadPage()
+  const env = { ...checkpoint.metrics.env, startedAt: '2026-12-10' }
+  await otherTab.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 1000, metrics: { ...checkpoint.metrics, env } })
+  await page.click(name)
+  expect(page.notice()).toBeNull()
+  expect(startBenchmark).not.toHaveBeenCalled()
+  const stored = (await page.checkpoints.loadDiagnosis())?.checkpoint
+  expect(stored).toMatchObject({ status: 'running', metrics: { env: { startedAt: '2026-12-10' } } })
+})
+
+it('keeps the notice when the discard cannot be saved, and a retry ends the run', async () => {
+  await storeRunningCheckpoint('webgpu')
+  const page = await loadPage()
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError') })
+  await page.click('Discard')
+  full.mockRestore()
+  const { screen } = await import('@testing-library/react')
+  expect(screen.getByText('The interrupted diagnosis could not be discarded. Please try again.')).toBeInTheDocument()
+  await page.click('Discard')
+  expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull()
+  expect((await loadPage()).notice()).toBeNull()
 })
 
 it('drops the notice once a new diagnosis replaces the interrupted run', async () => {

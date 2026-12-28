@@ -1103,14 +1103,20 @@ if (section('diagnosis-abort-restart')) {
     }
     if (navigator.gpu) Object.defineProperty(navigator.gpu, 'requestAdapter', { value: async () => null })
   }, key)
-  // The next load counts as the diagnosis's own reload, as after a device loss.
-  await page.evaluate(async () => {
-    const { DIAGNOSIS_RELOAD_KEY } = await import('/src/systems/diagnosisCheckpoint.ts')
-    sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, '1')
-  })
-  await page.reload()
+  // The diagnosis reloads the page itself, as after a device loss.
+  await Promise.all([
+    page.waitForEvent('load', { timeout: 120000 }),
+    page.evaluate(async () => {
+      const { reloadForDiagnosis } = await import('/src/systems/diagnosisCheckpoint.ts')
+      setTimeout(reloadForDiagnosis)
+    }),
+  ])
   await page.waitForFunction(() => window.__ui?.getState().benchProgress?.diagnosis === true, null, { timeout: 60000 })
   check('the diagnosis waits for WebGPU without a renderer', await page.evaluate(() => !window.__renderer))
+  check('the start consumed the diagnosis reload intent', await page.evaluate(async () => {
+    const { DIAGNOSIS_RELOAD_KEY } = await import('/src/systems/diagnosisCheckpoint.ts')
+    return sessionStorage.getItem(DIAGNOSIS_RELOAD_KEY) === null
+  }))
   await page.keyboard.press('Escape')
   await page.waitForFunction(() => window.__ui.getState().benchReport?.aborted === true, null, { timeout: 60000 })
   await page.locator('.bench-report button', { hasText: /^Close$/ }).click()

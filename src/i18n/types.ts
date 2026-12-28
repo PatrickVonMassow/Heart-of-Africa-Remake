@@ -328,7 +328,7 @@ export interface Strings {
     diagnosisResult: string
     diagnosisCheckpoint: string
     diagnosisNoCheckpoint: string
-    diagnosisInterrupted: { text: string; resume: string; discard: string }
+    diagnosisInterrupted: { text: string; resume: string; discard: string; discardFailed: string }
     diagnosisProbe: (name: string, index: number, count: number) => string
     /** Line naming the preset the running diagnosis probe measures. */
     diagnosisPreset: (preset: string) => string

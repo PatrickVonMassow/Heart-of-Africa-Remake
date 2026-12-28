@@ -1,44 +1,52 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStrings } from '../i18n'
 import { useUi } from '../state/ui'
-import { discardDiagnosis, interruptedDiagnosis } from '../systems/diagnosisCheckpoint'
+import { discardDiagnosis, interruptedDiagnosis, stillInterrupted, type DiagnosisCheckpoint } from '../systems/diagnosisCheckpoint'
 import { resumeInterruptedDiagnosis } from '../systems/startBenchmark'
 
 /** Reports a preset diagnosis that an earlier page load left unfinished. The
  *  game starts normally; only the player's click resumes or ends the run. */
 export function InterruptedDiagnosisNotice() {
   const t = useStrings()
-  const [open, setOpen] = useState(false)
+  const [shown, setShown] = useState<DiagnosisCheckpoint | null>(null)
+  const [discarding, setDiscarding] = useState(false)
+  const [failed, setFailed] = useState(false)
   const unmounted = useRef(false)
   const busy = useUi((s) => s.benchProgress !== null || s.benchReport !== null || s.diagnosisPicker)
 
   useEffect(() => {
     unmounted.current = false
     void interruptedDiagnosis().then((checkpoint) => {
-      if (checkpoint && !unmounted.current && !useUi.getState().benchProgress?.diagnosis) setOpen(true)
+      if (checkpoint && !unmounted.current && !useUi.getState().benchProgress?.diagnosis) setShown(checkpoint)
     })
     // A new diagnosis replaces the stored run this notice is about.
-    const unsubscribe = useUi.subscribe((s) => { if (s.benchProgress?.diagnosis) setOpen(false) })
+    const unsubscribe = useUi.subscribe((s) => { if (s.benchProgress?.diagnosis) setShown(null) })
     return () => {
       unmounted.current = true
       unsubscribe()
     }
   }, [])
 
-  if (!open || busy) return null
+  if (!shown || busy) return null
   const resume = () => {
-    setOpen(false)
-    void resumeInterruptedDiagnosis(() => unmounted.current)
+    setShown(null)
+    void resumeInterruptedDiagnosis(shown, () => unmounted.current)
   }
-  const discard = () => {
-    setOpen(false)
-    void interruptedDiagnosis().then((checkpoint) => checkpoint && discardDiagnosis(checkpoint))
+  // The notice stays until the end of the run is saved, so a failure can be retried.
+  const discard = async () => {
+    setDiscarding(true)
+    const checkpoint = await stillInterrupted(shown)
+    const done = !checkpoint || await discardDiagnosis(checkpoint)
+    if (unmounted.current) return
+    setDiscarding(false)
+    setFailed(!done)
+    if (done) setShown(null)
   }
   return (
     <div className="renderer-warning diagnosis-interrupted" role="status">
-      <span>{t.benchmark.diagnosisInterrupted.text}</span>
-      <button onClick={resume}>{t.benchmark.diagnosisInterrupted.resume}</button>
-      <button onClick={discard}>{t.benchmark.diagnosisInterrupted.discard}</button>
+      <span>{failed ? t.benchmark.diagnosisInterrupted.discardFailed : t.benchmark.diagnosisInterrupted.text}</span>
+      <button onClick={resume} disabled={discarding}>{t.benchmark.diagnosisInterrupted.resume}</button>
+      <button onClick={() => void discard()} disabled={discarding}>{t.benchmark.diagnosisInterrupted.discard}</button>
     </div>
   )
 }

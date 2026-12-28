@@ -174,14 +174,24 @@ export async function loadDiagnosis(
 
 let startup: ReturnType<typeof loadDiagnosis> | undefined
 
-/** Set in this tab for the one reload the diagnosis triggers itself. */
+/** Set in this tab, with the time, for the one reload the diagnosis triggers itself. */
 export const DIAGNOSIS_RELOAD_KEY = 'hoa:diagnosis-reload'
+const RELOAD_INTENT_MS = 60_000
+
+/** Start time of the run the player discarded last. A tab still measuring that
+ *  run keeps saving it, and no later start may offer it again. */
+const DISCARDED_KEY = RESUME_KEY + ':discarded'
 
 function takeReloadIntent(): boolean {
   try {
-    const intended = window.sessionStorage.getItem(DIAGNOSIS_RELOAD_KEY) !== null
+    const intent = window.sessionStorage.getItem(DIAGNOSIS_RELOAD_KEY)
     window.sessionStorage.removeItem(DIAGNOSIS_RELOAD_KEY)
-    return intended
+    if (intent === null) return false
+    // A reload the browser cancelled leaves its intent behind. The next load
+    // then is a navigation, or a reload long after the intent.
+    const navigation = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined
+    const age = Date.now() - Number(intent)
+    return (navigation?.type ?? 'reload') === 'reload' && age >= 0 && age < RELOAD_INTENT_MS
   } catch {
     return false
   }
@@ -228,7 +238,7 @@ export function reloadForDiagnosis(durable = true): void {
 
 function markReloadIntent(): boolean {
   try {
-    window.sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, '1')
+    window.sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, String(Date.now()))
     return true
   } catch {
     return false
@@ -239,7 +249,23 @@ function markReloadIntent(): boolean {
 export async function interruptedDiagnosis(): Promise<DiagnosisCheckpoint | undefined> {
   if (diagnosisAtStartup() || !diagnosisMayResume()) return undefined
   const checkpoint = (await loadDiagnosis())?.checkpoint
-  return checkpoint?.status === 'running' ? checkpoint : undefined
+  return checkpoint?.status === 'running' && !wasDiscarded(checkpoint) ? checkpoint : undefined
+}
+
+/** The latest state of the run a notice shows, unless another run took its place. */
+export async function stillInterrupted(shown: DiagnosisCheckpoint): Promise<DiagnosisCheckpoint | undefined> {
+  const checkpoint = await interruptedDiagnosis()
+  return checkpoint && runId(checkpoint) === runId(shown) ? checkpoint : undefined
+}
+
+const runId = (checkpoint: DiagnosisCheckpoint): string => checkpoint.metrics.env.startedAt
+
+function wasDiscarded(checkpoint: DiagnosisCheckpoint): boolean {
+  try {
+    return window.localStorage.getItem(DISCARDED_KEY) === runId(checkpoint)
+  } catch {
+    return false
+  }
 }
 
 /** Hand an interrupted run to this document, as if it had just been saved here. */
@@ -249,12 +275,24 @@ export function adoptDiagnosis(checkpoint: DiagnosisCheckpoint): void {
 }
 
 /** End an interrupted run for good. Its rows go too, so the write also fits a
- *  store that the running checkpoint had filled. */
-export function discardDiagnosis(checkpoint: DiagnosisCheckpoint): Promise<boolean> {
-  return persistDiagnosis({
+ *  store that the running checkpoint had filled. False if nothing was saved. */
+export async function discardDiagnosis(checkpoint: DiagnosisCheckpoint): Promise<boolean> {
+  const before = memory
+  const saved = await persistDiagnosis({
     ...checkpoint, status: 'aborted', savedAt: Math.max(Date.now(), checkpoint.savedAt + 1),
     recovery: { ...checkpoint.recovery, gaps: [] }, metrics: { ...checkpoint.metrics, rows: [] },
   })
+  if (!saved) {
+    // The stored run is unchanged, so a retry must still find it.
+    memory = before
+    return false
+  }
+  try {
+    window.localStorage.setItem(DISCARDED_KEY, runId(checkpoint))
+  } catch {
+    // The aborted checkpoint is saved. Only a tab still measuring could undo it.
+  }
+  return true
 }
 
 /** Remount the canvas in this document. The startup snapshot is replaced by the

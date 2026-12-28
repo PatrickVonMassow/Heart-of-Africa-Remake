@@ -365,6 +365,7 @@ export const de: Strings = {
       text: 'Eine frühere Diagnose der Grafikstufen wurde unterbrochen.',
       resume: 'Fortsetzen',
       discard: 'Verwerfen',
+      discardFailed: 'Die unterbrochene Diagnose ließ sich nicht verwerfen. Bitte versuche es noch einmal.',
     },
     diagnosisProbe: (name, index, count) => `Messung ${index}/${count}: ${name}`,
     diagnosisPreset: (preset) => `Grafikstufe: ${preset}`,

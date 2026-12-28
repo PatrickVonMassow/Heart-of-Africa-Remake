@@ -366,6 +366,7 @@ export const en: Strings = {
       text: 'An earlier preset diagnosis was interrupted.',
       resume: 'Resume',
       discard: 'Discard',
+      discardFailed: 'The interrupted diagnosis could not be discarded. Please try again.',
     },
     diagnosisProbe: (name, index, count) => `Probe ${index}/${count}: ${name}`,
     diagnosisPreset: (preset) => `Preset: ${preset}`,

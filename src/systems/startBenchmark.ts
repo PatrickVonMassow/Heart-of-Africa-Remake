@@ -15,7 +15,7 @@
 import { useUi } from '../state/ui'
 import { useGame } from '../state/store'
 import { getStrings } from '../i18n'
-import { adoptDiagnosis, interruptedDiagnosis, loadDiagnosis, remountForDiagnosis, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
+import { adoptDiagnosis, loadDiagnosis, remountForDiagnosis, stillInterrupted, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import { publishDiagnosisFile, resumeDiagnosis } from './diagnosisStartup'
 import { readDiagnosisCheckpoint, type DiagnosisPreset } from './presetDiagnosis'
 import { BENCH_APP, BENCH_DAY, BENCH_DT, BENCH_SEED, benchCaptureMode, benchFilename, benchFrameCounts,
@@ -101,8 +101,8 @@ export function resumeBenchmarkDiagnosis(unmounted: () => boolean): Promise<bool
 }
 
 /** The player chose to resume a run that an ordinary start left alone. */
-export async function resumeInterruptedDiagnosis(unmounted: () => boolean): Promise<void> {
-  const checkpoint = await interruptedDiagnosis()
+export async function resumeInterruptedDiagnosis(shown: DiagnosisCheckpoint, unmounted: () => boolean): Promise<void> {
+  const checkpoint = await stillInterrupted(shown)
   if (!checkpoint) return
   adoptDiagnosis(checkpoint)
   const ctx = getRenderContext()
