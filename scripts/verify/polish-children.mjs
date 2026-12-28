@@ -577,19 +577,21 @@ if (section('tag-catch')) {
     // Inside the prepare window the readied hand is HELD out in front while
     // the free hand keeps swinging. Every window read until the first long one
     // is judged (judgePrepareArms), so a short defective window is never
-    // retried away.
+    // retried away; a window the budget cut short counts against the hand, but
+    // only one followed to its own end can carry the green.
     const nearWindows = []
-    for (let tries = 0; tries < 16; tries++) {
+    let followed = false
+    for (let tries = 0; tries < 16 && !followed; tries++) {
       const got = await readSeries('near')
       if (!got) continue
       nearWindows.push(got.all)
-      if (got.complete) break
+      followed = got.complete
     }
     const prepared = judgePrepareArms(nearWindows)
     check(
       "inside the prepare window one of the catcher's hands is held readied in front while the other keeps swinging",
-      prepared.ok,
-      prepared.detail,
+      prepared.ok && followed,
+      prepared.detail + (followed ? '' : '; no long window was followed to its end'),
     )
 
     // Side-on to the pair, a few metres off, on a line the rendered scene
