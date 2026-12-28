@@ -1,0 +1,155 @@
+import { useEffect } from 'react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { DiagnosisCheckpoint } from './systems/diagnosisCheckpoint'
+
+const { constructors, startBenchmark } = vi.hoisted(() => ({ constructors: vi.fn(), startBenchmark: vi.fn(async () => {}) }))
+
+vi.mock('@react-three/fiber', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@react-three/fiber')>(),
+  extend: vi.fn(),
+  Canvas: ({ gl }: { gl: () => Promise<unknown> }) => {
+    useEffect(() => {
+      let live = true
+      void Promise.all([gl(), import('./render/renderContext')]).then(([renderer, context]) => {
+        if (live) context.setRenderContext({ gl: renderer } as never)
+      })
+      return () => { live = false }
+    }, [gl])
+    return <canvas aria-label="game scene" />
+  },
+}))
+vi.mock('three/webgpu', async (importOriginal) => ({
+  ...await importOriginal<typeof import('three/webgpu')>(),
+  WebGPURenderer: class {
+    backend: { isWebGPUBackend: boolean }
+    shadowMap = {}
+    constructor(options: { forceWebGL: boolean }) {
+      constructors(options.forceWebGL)
+      this.backend = { isWebGPUBackend: !options.forceWebGL }
+    }
+    async init() {}
+    dispose() {}
+  },
+}))
+vi.mock('./render/renderSupport', () => ({ renderSupportNow: () => true }))
+vi.mock('./render/Effects', () => ({ Effects: () => null }))
+vi.mock('./scenes/SceneSwitch', () => ({ SceneSwitch: () => null }))
+vi.mock('./ui/AmbienceController', () => ({ AmbienceController: () => null }))
+vi.mock('./journal/speech', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./journal/speech')>(),
+  speechAvailable: () => false,
+}))
+vi.mock('./systems/benchmarkRun', () => ({ startBenchmark }))
+
+let leave = () => {}
+
+/** A page load: every module is evaluated anew, only the browser stores stay. */
+async function loadPage() {
+  leave()
+  vi.resetModules()
+  const { act, fireEvent, render, screen } = await import('@testing-library/react')
+  await (await import('./test/geodata')).setupGeodata()
+  const { default: App } = await import('./App')
+  const checkpoints = await import('./systems/diagnosisCheckpoint')
+  const { useUi } = await import('./state/ui')
+  // Not freshGame: it clears the store that holds the interrupted run.
+  const { useGame } = await import('./state/store')
+  useGame.getState().newGame()
+  const view = render(<App />)
+  leave = () => { view.unmount(); leave = () => {} }
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)) })
+  return {
+    checkpoints, useUi,
+    notice: () => screen.queryByText('An earlier preset diagnosis was interrupted.'),
+    click: async (name: string) => {
+      fireEvent.click(screen.getByRole('button', { name }))
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)) })
+    },
+  }
+}
+
+async function storeRunningCheckpoint(backend: 'webgpu' | 'webgl2'): Promise<DiagnosisCheckpoint> {
+  const { DIAGNOSIS_CHECKPOINT_VERSION, persistDiagnosis } = await import('./systems/diagnosisCheckpoint')
+  const { newDiagnosisRecovery } = await import('./systems/diagnosisRecovery')
+  const checkpoint: DiagnosisCheckpoint = {
+    version: DIAGNOSIS_CHECKPOINT_VERSION, savedAt: Date.now(), status: 'running', recovery: newDiagnosisRecovery(),
+    metrics: {
+      app: 'HOA', short: true, seed: 1, day: 1, dt: 1 / 60, frames: { settle: 2, sample: 4 },
+      env: { backend, adapter: '', startedAt: '2026-12-09', build: '', commit: '', userAgent: '',
+        viewport: { width: 800, height: 600 }, devicePixelRatio: 1 },
+      durationMs: 100, gpuTiming: { available: false, reason: 'No timestamps sampled yet' }, rows: [],
+    },
+  }
+  expect(await persistDiagnosis(checkpoint)).toBe(true)
+  return checkpoint
+}
+
+beforeEach(() => { vi.resetModules() })
+afterEach(() => {
+  leave()
+  localStorage.clear()
+  sessionStorage.clear()
+  vi.clearAllMocks()
+})
+
+it('resumes without asking after the diagnosis reloaded the page itself, and only that once', async () => {
+  const checkpoint = await storeRunningCheckpoint('webgl2')
+  const { reloadForDiagnosis } = await import('./systems/diagnosisCheckpoint')
+  // jsdom reports the navigation it does not implement instead of reloading.
+  const navigation = vi.spyOn(console, 'error').mockImplementation(() => {})
+  reloadForDiagnosis()
+  navigation.mockRestore()
+
+  const page = await loadPage()
+  expect(startBenchmark).toHaveBeenCalledExactlyOnceWith({ diagnosis: true, resume: checkpoint })
+  expect(constructors.mock.calls).toEqual([[true]])
+  expect(page.notice()).toBeNull()
+
+  const next = await loadPage()
+  expect(startBenchmark).toHaveBeenCalledOnce()
+  expect(next.notice()).toBeInTheDocument()
+})
+
+it('starts the game normally on an ordinary start and only reports the interrupted run', async () => {
+  await storeRunningCheckpoint('webgl2')
+  const page = await loadPage()
+  expect(startBenchmark).not.toHaveBeenCalled()
+  expect(page.useUi.getState().benchProgress).toBeNull()
+  // The interrupted run's backend does not decide this start's renderer.
+  expect(constructors.mock.calls).toEqual([[false]])
+  expect(page.notice()).toBeInTheDocument()
+})
+
+it.each([
+  { backend: 'webgpu' as const, renderers: [[false]] },
+  { backend: 'webgl2' as const, renderers: [[false], [true]] },
+])('Resume continues a $backend run on its own backend', async ({ backend, renderers }) => {
+  const checkpoint = await storeRunningCheckpoint(backend)
+  const page = await loadPage()
+  await page.click('Resume')
+  expect(startBenchmark).toHaveBeenCalledExactlyOnceWith({ diagnosis: true, resume: checkpoint })
+  expect(constructors.mock.calls).toEqual(renderers)
+  expect(page.notice()).toBeNull()
+})
+
+it('Discard ends the run for good, so a second start shows no notice', async () => {
+  await storeRunningCheckpoint('webgpu')
+  const page = await loadPage()
+  await page.click('Discard')
+  expect(page.notice()).toBeNull()
+  expect((await page.checkpoints.loadDiagnosis())?.checkpoint.status).toBe('aborted')
+
+  const next = await loadPage()
+  expect(next.notice()).toBeNull()
+  expect(startBenchmark).not.toHaveBeenCalled()
+})
+
+it('drops the notice once a new diagnosis replaces the interrupted run', async () => {
+  await storeRunningCheckpoint('webgpu')
+  const page = await loadPage()
+  const { act } = await import('@testing-library/react')
+  const progress = { diagnosis: true } as NonNullable<ReturnType<typeof page.useUi.getState>['benchProgress']>
+  act(() => { page.useUi.setState({ benchProgress: progress }) })
+  act(() => { page.useUi.setState({ benchProgress: null }) })
+  expect(page.notice()).toBeNull()
+})

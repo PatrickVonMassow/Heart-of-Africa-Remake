@@ -1085,6 +1085,16 @@ if (section('diagnosis-abort-restart')) {
   const key = await page.waitForFunction(() => Object.keys(localStorage).find((name) => {
     try { return JSON.parse(localStorage.getItem(name))?.checkpoint?.status === 'running' } catch { return false }
   }), null, { timeout: 120000 }).then((handle) => handle.jsonValue())
+  // An ordinary start leaves the interrupted run alone and only reports it.
+  await page.reload()
+  const notice = page.locator('.diagnosis-interrupted')
+  await notice.waitFor({ timeout: 120000 })
+  await page.waitForFunction(() => window.__renderer?.info.frame > 5 && window.__renderer.info.render.triangles > 1000, null, { timeout: 120000 })
+  check('an ordinary start draws the game and only reports the interrupted diagnosis',
+    await page.evaluate(() => window.__ui.getState().benchProgress === null))
+  await frameShutter(page, OUT)(`1701-diagnosis-interrupted-notice-${backend}`, {
+    element: '.diagnosis-interrupted', sceneReady: true, label: 'the interrupted diagnosis notice over the started game',
+  })
   await page.addInitScript((name) => {
     const snapshot = JSON.parse(localStorage.getItem(name) ?? 'null')
     if (snapshot?.checkpoint.status === 'running') {
@@ -1093,6 +1103,11 @@ if (section('diagnosis-abort-restart')) {
     }
     if (navigator.gpu) Object.defineProperty(navigator.gpu, 'requestAdapter', { value: async () => null })
   }, key)
+  // The next load counts as the diagnosis's own reload, as after a device loss.
+  await page.evaluate(async () => {
+    const { DIAGNOSIS_RELOAD_KEY } = await import('/src/systems/diagnosisCheckpoint.ts')
+    sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, '1')
+  })
   await page.reload()
   await page.waitForFunction(() => window.__ui?.getState().benchProgress?.diagnosis === true, null, { timeout: 60000 })
   check('the diagnosis waits for WebGPU without a renderer', await page.evaluate(() => !window.__renderer))

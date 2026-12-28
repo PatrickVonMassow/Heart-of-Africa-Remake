@@ -174,6 +174,24 @@ export async function loadDiagnosis(
 
 let startup: ReturnType<typeof loadDiagnosis> | undefined
 
+/** Set in this tab for the one reload the diagnosis triggers itself. */
+export const DIAGNOSIS_RELOAD_KEY = 'hoa:diagnosis-reload'
+
+function takeReloadIntent(): boolean {
+  try {
+    const intended = window.sessionStorage.getItem(DIAGNOSIS_RELOAD_KEY) !== null
+    window.sessionStorage.removeItem(DIAGNOSIS_RELOAD_KEY)
+    return intended
+  } catch {
+    return false
+  }
+}
+
+// Consumed on page load, so no later start in this tab can inherit it.
+const reloadedByDiagnosis = takeReloadIntent()
+
+/** Whether a stored run may still be marked as running. This alone never
+ *  starts it: see `diagnosisAtStartup`. */
 export function diagnosisMayResume(
   local: () => Pick<Storage, 'getItem' | 'setItem'> = () => window.localStorage,
 ): boolean {
@@ -193,16 +211,50 @@ export function diagnosisMayResume(
   }
 }
 
+/** The run to resume without asking: only after the diagnosis reloaded the page
+ *  itself, or while its checkpoint belongs to this document. */
 export function diagnosisAtStartup(): ReturnType<typeof loadDiagnosis> | undefined {
   if (!diagnosisMayResume()) return undefined
+  if (!startup && !reloadedByDiagnosis && memory?.checkpoint.status !== 'running') return undefined
   return startup ??= loadDiagnosis()
 }
 
 export function reloadForDiagnosis(durable = true): void {
-  if (durable) window.location.reload()
-  // When both stores are blocked, remount the renderer without losing the
+  if (durable && markReloadIntent()) window.location.reload()
+  // When the stores are blocked, remount the renderer without losing the
   // checkpoint held by the current document.
   else remountForDiagnosis()
+}
+
+function markReloadIntent(): boolean {
+  try {
+    window.sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, '1')
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The stored run an ordinary start found interrupted, if there is one. */
+export async function interruptedDiagnosis(): Promise<DiagnosisCheckpoint | undefined> {
+  if (diagnosisAtStartup() || !diagnosisMayResume()) return undefined
+  const checkpoint = (await loadDiagnosis())?.checkpoint
+  return checkpoint?.status === 'running' ? checkpoint : undefined
+}
+
+/** Hand an interrupted run to this document, as if it had just been saved here. */
+export function adoptDiagnosis(checkpoint: DiagnosisCheckpoint): void {
+  memory = { checkpoint }
+  startup = Promise.resolve(memory)
+}
+
+/** End an interrupted run for good. Its rows go too, so the write also fits a
+ *  store that the running checkpoint had filled. */
+export function discardDiagnosis(checkpoint: DiagnosisCheckpoint): Promise<boolean> {
+  return persistDiagnosis({
+    ...checkpoint, status: 'aborted', savedAt: Math.max(Date.now(), checkpoint.savedAt + 1),
+    recovery: { ...checkpoint.recovery, gaps: [] }, metrics: { ...checkpoint.metrics, rows: [] },
+  })
 }
 
 /** Remount the canvas in this document. The startup snapshot is replaced by the

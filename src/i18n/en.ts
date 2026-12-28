@@ -362,6 +362,11 @@ export const en: Strings = {
     diagnosisResult: 'Preset diagnosis report',
     diagnosisCheckpoint: 'Saved preset diagnosis report',
     diagnosisNoCheckpoint: 'No saved preset diagnosis report was found.',
+    diagnosisInterrupted: {
+      text: 'An earlier preset diagnosis was interrupted.',
+      resume: 'Resume',
+      discard: 'Discard',
+    },
     diagnosisProbe: (name, index, count) => `Probe ${index}/${count}: ${name}`,
     diagnosisPreset: (preset) => `Preset: ${preset}`,
     diagnosisExpected: (time) => `Expected run time on a slow PC (Intel Gen 8 graphics): about ${time}`,
