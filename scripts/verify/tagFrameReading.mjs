@@ -226,7 +226,7 @@ const fmtArm = (series, side) => `${side} sweep ${armSweep(series, side).toFixed
 /**
  * The sweep, largest advance and largest return of a hand, in frame order.
  * Each place is the median of its three frames, so a one-frame jump of a held
- * hand is no travel, at the ends of the window either. The up to a tenth of a
+ * hand is no travel, at the ends of the window either. The up to a fifth of a
  * true swing this costs is accepted: the least one measured clears the bound.
  */
 export const armTravel = (series, side) => {
@@ -296,19 +296,21 @@ export function judgePrepareArms(windows) {
 
 /**
  * How each window of the chaser's arms is acquired. `far` is read over its
- * span, one 0.8 s stride: measured 28.12.2026 on both backends, 0.5 s of a run
- * swinging 0.2 m read as little as 0.09 m, 0.8 s never under 0.14 m. A PREPARE
+ * span, about a stride and a half: measured 28.12.2026 on WebGPU at 15 frames a
+ * second, one stride's median sweep read down to 0.11 m by where its frames
+ * fell, 1.2 s never under 0.15 m, and every whole chase lasted 1.5 s. A PREPARE
  * window (`near`) is recorded to its actual end, so reaching the span it needs
  * to judge a swing never ends the observation, and a snap late in the window
  * is seen. `maxFrames` bounds a stalled loop: a window cut
  * off there was not observed to its end and is never complete. `maxStep` is the
  * longest gap between two frames: a quarter stride for the runner; for `far`
- * short enough that its three-frame median keeps nine tenths of a swing. `ground`
+ * just above the 0.063 s the loaded page draws at (0.079 s the longest), so its
+ * three-frame median keeps four fifths of a swing even on its turn. `ground`
  * is the least way, in metres, the child must really cover: its pace is a
  * command, not a movement.
  */
 export const ARM_ACQUISITION = {
-  far: { span: 0.8, untilEnd: false, maxFrames: 600, maxStep: 0.06, ground: 0.4 },
+  far: { span: 1.2, untilEnd: false, maxFrames: 600, maxStep: 0.08, ground: 0.6 },
   runner: { span: 0.8, untilEnd: false, maxFrames: 600, maxStep: 0.2 },
   near: { span: PREPARE_ARMS.longSpan, untilEnd: true, maxFrames: 600 },
 }

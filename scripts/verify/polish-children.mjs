@@ -565,7 +565,7 @@ if (section('tag-catch')) {
           .catch(() => null),
         new Promise((done) => setTimeout(() => done(null), budget + 5000).unref()),
       ])
-    // About one far chase in five runs a whole stride (measured 28.12.2026).
+    // About one far chase in four lasts the span (13 of 53, measured 28.12.2026).
     const chaserArms = judgeChaserArms((await readSeries('far', { budget: 300000, whole: true }))?.all)
     check(
       "far from its quarry the catcher swings both hands with its run (neither is held out), read off the drawn pivots",
@@ -709,7 +709,8 @@ if (section('tag-catch')) {
         // catcher-that-was with a spent reserve leaves at its recovery pace, which
         // is the landed stamina model, not a runner that stays.
         beat.body === 'caught' && beat.caughtPace === 0 && beat.apart != null && beat.apart > catchRing && (beat.runnerPace ?? 0) > 0,
-        JSON.stringify(beat),
+        // the reading first: a stored detail is cut at 200 characters
+        `apart ${beat.apart?.toFixed(3)} m, pace caught ${beat.caughtPace?.toFixed(2)} runner ${beat.runnerPace?.toFixed(2)}, body ${beat.body}; ${JSON.stringify(beat)}`,
       )
       await nextFrames(2)
       const stood = await standBeside(beat.caughtAt, beat.runnerAt ?? beat.caughtAt, beat.caughtAt)

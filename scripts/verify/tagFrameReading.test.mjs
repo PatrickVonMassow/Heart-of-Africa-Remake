@@ -283,7 +283,7 @@ describe('the prepare window is recorded to its end', () => {
   })
 
   it('reads the far swing over its span alone', () => {
-    const got = acquire(ARM_ACQUISITION.far)
+    const got = farRun(swing(0, [0.1, 0.1]), { step: 1 / 60 })
     expect(got.complete).toBe(true)
     expect(got.all.at(-1).clock - got.all[0].clock).toBeLessThan(ARM_ACQUISITION.far.span + 0.02)
   })
@@ -306,10 +306,10 @@ describe('the prepare window is recorded to its end', () => {
   }
   const swing = (phase, amplitudes) => (k, t) => 0.25 + amplitudes[k] * Math.sin(phase + k * Math.PI + (2 * Math.PI * t) / 0.83)
 
-  it('reads a far window over a whole 0.8 s stride', () => {
+  it('reads a far window over more than a whole stride', () => {
     const got = farRun(swing(0, [0.1, 0.1]))
     expect(got.complete).toBe(true)
-    expect(got.all.at(-1).clock - got.all[0].clock).toBeGreaterThanOrEqual(0.8)
+    expect(got.all.at(-1).clock - got.all[0].clock).toBeGreaterThanOrEqual(1.2)
   })
 
   it('passes two swinging hands from any phase of the stride, and refuses either hand held still', () => {
@@ -348,10 +348,14 @@ describe('the prepare window is recorded to its end', () => {
     const early = (k, t) => (t === 0 ? 0.25 : t > 0.4 && t < 0.6 ? 0.14 : 0.1)
     expect(judgeChaserArms(farRun(early).all).ok).toBe(false)
     for (let k = 0; k < 16; k++) {
-      const got = farRun(swing((k * Math.PI) / 8, [0.07, 0.07]), { step: 0.059 })
+      const got = farRun(swing((k * Math.PI) / 8, [0.1, 0.1]), { step: 0.079 })
       expect(got.complete).toBe(true)
       expect(judgeChaserArms(got.all).ok).toBe(true)
     }
+  })
+
+  it('completes a window at the 15 frames a second the loaded page draws', () => {
+    expect(farRun(swing(0, [0.1, 0.1]), { step: 1 / 15 }).complete).toBe(true)
   })
 
   it('takes neither a child that covers no ground nor a sparse window as a whole stride', () => {

@@ -1095,6 +1095,19 @@ export const RED_CHARGES = [
       + 'itself runs its full length by code reading. Not measured on main. Dies with 1119.',
   },
   {
+    point: 1704,
+    suite: 'polish-children',
+    kind: 'check',
+    match: /^through its beat the caught child stands \(no pace, arms dropped\) while the catcher-that-was is already away/i,
+    detailMatch: /^apart 0\.(?:[23]\d\d|4[0-4]\d) m, pace caught 0\.00 runner (?!0\.00)\d+\.\d\d, body caught;/,
+    why:
+      'Read on 28.12.2026 on both backends: 0.449 m and 0.396 m on WebGL 2 (logs 09-06-26-240, '
+      + '10-50-43-245), 0.288 m on WebGPU (the run of 11:55 local time), against a ring of 0.45 m; '
+      + '0.341 m on 02.12.2026 (log 09-02-56-764), before the arm sampling change, which touches no '
+      + 'game code. Only the distance is charged: a caught child that moves, a runner that stands '
+      + 'or a wrong body stays an uncharged red. The charge dies with 1704.',
+  },
+  {
     point: 200,
     suite: 'polish-speech',
     kind: 'check',
