@@ -223,14 +223,19 @@ export function judgeRunnerArms(series) {
   return { ok: sides.every((h) => h.ok), detail: `${detail} over ${frames.length} frames` }
 }
 const fmtArm = (series, side) => `${side} sweep ${armSweep(series, side).toFixed(3)} min z ${armMinZ(series, side).toFixed(3)}`
-/** The largest advance and the largest return of a hand, each in frame order. */
+/**
+ * The largest advance and the largest return of a hand, each in frame order.
+ * Each place is the median of its three frames, so a one-frame jump of a held
+ * hand is no travel.
+ */
 export const armTravel = (series, side) => {
   let lo = Infinity
   let hi = -Infinity
   let forward = 0
   let back = 0
-  for (const r of series) {
-    const z = handZ(r, side)
+  const raw = series.map((r) => handZ(r, side))
+  for (let i = 0; i < raw.length; i++) {
+    const z = [raw[Math.max(0, i - 1)], raw[i], raw[Math.min(raw.length - 1, i + 1)]].sort((a, b) => a - b)[1]
     lo = Math.min(lo, z)
     hi = Math.max(hi, z)
     forward = Math.max(forward, z - lo)

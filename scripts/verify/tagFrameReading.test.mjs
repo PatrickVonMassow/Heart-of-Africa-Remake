@@ -327,6 +327,21 @@ describe('the prepare window is recorded to its end', () => {
     expect(judgeChaserArms(got.all).ok).toBe(false)
   })
 
+  it('refuses a one-frame jump of two held hands as a swing', () => {
+    const got = farRun((k, t) => (Math.abs(t - 0.5) < 0.01 ? 0.25 : 0.1))
+    expect(got.complete).toBe(true)
+    expect(judgeChaserArms(got.all).detail).toMatch(/^left sweep 0\.150 /)
+    expect(judgeChaserArms(got.all).ok).toBe(false)
+  })
+
+  it('holds the 0.12 m bound for hands that travel both ways', () => {
+    // a whole-stride triangle whose turns fall on drawn frames
+    const triangle = (way) => (k, t) => 0.2 + way * Math.abs(((t / 0.5) % 1) * 2 - 1)
+    const read = (way) => judgeChaserArms(farRun(triangle(way), { step: 1 / 40 }).all)
+    expect(read(0.115).ok).toBe(false)
+    expect(read(0.125).ok).toBe(true)
+  })
+
   it('takes neither a child that covers no ground nor a sparse window as a whole stride', () => {
     expect(farRun(swing(0, [0.1, 0.1]), { speed: 0 }).complete).toBe(false)
     expect(farRun(swing(0, [0.1, 0.1]), { step: 0.41 }).complete).toBe(false)

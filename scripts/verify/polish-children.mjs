@@ -533,60 +533,46 @@ if (section('tag-catch')) {
     // reaching the span never ends the observation, so a late snap is seen.
     // ONE page-side RAF loop waits for the first frame in the window and then
     // records every following frame, so no frame falls into a handoff between
-    // separate page calls. The acquisition keeps its own bound outside the page
-    // too: a page whose frames stall never reaches the in-page deadline.
-    const readSeries = (want, budget = 75000) =>
+    // separate page calls. The loop ends itself at its budget, recording or
+    // not; the bound outside only covers a page whose frames stall.
+    // `whole`: the first COMPLETE window is the one judged, the loop watching on
+    // through every incomplete one. What makes a window complete
+    // (ARM_ACQUISITION) never looks at the hands, so no still arm is retried away.
+    const readSeries = (want, { budget = 75000, whole = false } = {}) =>
       Promise.race([
-        readSeriesInPage(want),
-        new Promise((done) => setTimeout(() => done(null), Math.min(budget, 75000)).unref()),
-      ])
-    // The first COMPLETE window is the one judged. What makes a window complete
-    // (ARM_ACQUISITION) never looks at the hands, so no still arm is retried
-    // away. Every try, the last one included, ends within the shared budget.
-    const firstWhole = async (want, budget) => {
-      const deadline = Date.now() + budget
-      for (let tries = 0; tries < 24; tries++) {
-        const left = deadline - Date.now()
-        if (left <= 0) break
-        const got = await readSeries(want, left)
-        if (got?.complete) return got.all
-      }
-      return null
-    }
-    const readSeriesInPage = (want) =>
-      page
-        .evaluate(
-          ({ want, cfg, src, stepSrc }) =>
-            new Promise((done) => {
-              const probe = new Function(`return (${src})`)()
-              const step = new Function(`return (${stepSrc})`)()
-              const deadline = performance.now() + 60000
-              let acq = null
-              const tick = () => {
-                if (!acq) {
-                  const first = probe({ want, lock: null })
-                  if (first) acq = { first, all: [first], frames: 0 }
-                  else if (performance.now() > deadline) return done({})
-                  return requestAnimationFrame(tick)
+        page
+          .evaluate(
+            ({ want, budget, whole, cfg, src, stepSrc }) =>
+              new Promise((done) => {
+                const probe = new Function(`return (${src})`)()
+                const step = new Function(`return (${stepSrc})`)()
+                const deadline = performance.now() + budget
+                let acq = null
+                const tick = () => {
+                  if (performance.now() > deadline) return done(acq && !whole ? { all: acq.all, complete: false } : null)
+                  const r = probe({ want, lock: acq && acq.first })
+                  if (acq) {
+                    const got = step(acq, r, cfg)
+                    if (got && (got.complete || !whole)) return done(got)
+                    if (got) acq = null
+                  } else if (r) acq = { first: r, all: [r], frames: 0 }
+                  requestAnimationFrame(tick)
                 }
-                const got = step(acq, probe({ want, lock: acq.first }), cfg)
-                if (got) return done(got)
                 requestAnimationFrame(tick)
-              }
-              requestAnimationFrame(tick)
-            }),
-          { want, cfg: ARM_ACQUISITION[want], src: probeArms.toString(), stepSrc: recordArmFrame.toString() },
-        )
-        .then((got) => (got.all ? got : null))
-        .catch(() => null)
+              }),
+            { want, budget, whole, cfg: ARM_ACQUISITION[want], src: probeArms.toString(), stepSrc: recordArmFrame.toString() },
+          )
+          .catch(() => null),
+        new Promise((done) => setTimeout(() => done(null), budget + 5000).unref()),
+      ])
     // About one far chase in five runs a whole stride (measured 28.12.2026).
-    const chaserArms = judgeChaserArms(await firstWhole('far', 300000))
+    const chaserArms = judgeChaserArms((await readSeries('far', { budget: 300000, whole: true }))?.all)
     check(
       "far from its quarry the catcher swings both hands with its run (neither is held out), read off the drawn pivots",
       chaserArms.ok,
       chaserArms.detail,
     )
-    const runnerArms = judgeRunnerArms(await firstWhole('runner', 120000))
+    const runnerArms = judgeRunnerArms((await readSeries('runner', { budget: 120000, whole: true }))?.all)
     check("while a runner's hands hang at its sides or swing with its run (neither is held out)", runnerArms.ok, runnerArms.detail)
     // Inside the prepare window the readied hand is HELD out in front while
     // the free hand keeps swinging. Every window read until the first long one
