@@ -13,6 +13,7 @@ import { launchVerifyBrowser, assertBackend } from './_browser.mjs'
 import { frameShutter, waitForSceneReady } from './frameSubject.mjs'
 import { fileURLToPath } from 'node:url'
 import { mkdir, writeFile } from 'node:fs/promises'
+import { readdirSync, readFileSync } from 'node:fs'
 import { isWallCap, unmeasuredLine } from './load-proof-core.mjs'
 import { FIXED_ROUTE_BUDGET_MS, formatBenchmarkTimings, judgeBenchmarkRoute } from './benchmark-route.mjs'
 import { verifiedBase } from './server-stamp.mjs'
@@ -27,6 +28,19 @@ let failures = 0
 const check = (name, ok, detail) => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${sections.tag()}${detail ? ' — ' + detail : ''}`)
   if (!ok) failures++
+}
+
+/** Resident memory of the running Chrome GPU processes in MiB; null where /proc has none. */
+const gpuProcessMiB = () => {
+  try {
+    const sizes = readdirSync('/proc').filter((pid) => /^\d+$/.test(pid)).flatMap((pid) => {
+      try {
+        if (!readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('--type=gpu-process')) return []
+        return [Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))?.[1] ?? 0) / 1024]
+      } catch { return [] }
+    })
+    return sizes.length ? Math.round(sizes.reduce((sum, size) => sum + size, 0)) : null
+  } catch { return null }
 }
 
 const browser = await launchVerifyBrowser()
@@ -733,6 +747,16 @@ if (section('preset-diagnosis')) {
   await page.locator('.bench-picker-start').click()
   await page.waitForFunction(() => window.__ui.getState().benchProgress?.diagnosis === true, null, { timeout: 60000 })
   check('starting the selection shows diagnosis progress', (await page.locator('.bench-progress').count()) === 1)
+  // A lost device ends the suite at once: these lines say how far the run came.
+  const runStarted = Date.now()
+  const progressLog = setInterval(async () => {
+    const state = await page.evaluate(() => {
+      const p = window.__ui.getState().benchProgress
+      return p && { preset: p.preset, phase: p.phase, probe: p.config, index: p.configIndex, count: p.configCount,
+        heapMiB: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576) }
+    }).catch(() => null)
+    console.log(`diagnosis progress ${Math.round((Date.now() - runStarted) / 1000)} s, GPU process ${gpuProcessMiB()} MiB: ${JSON.stringify(state)}`)
+  }, 20000)
   await page.waitForFunction(() => window.__ui.getState().benchProgress?.preset === 'medium', null, { timeout: diagnosisBudget })
   await frameShutter(page, OUT)(`1653-preset-progress-${isWebGPU ? 'webgpu' : 'webgl'}`, {
     // A running diagnosis resets the scene for every probe, usually every 2-5 s
@@ -743,6 +767,7 @@ if (section('preset-diagnosis')) {
   const presetLine = await page.evaluate(() => document.querySelector('.bench-progress .bench-preset')?.textContent ?? null)
   check('the diagnosis progress names the medium preset', presetLine === 'Preset: Medium', String(presetLine))
   await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null, { timeout: diagnosisBudget })
+  clearInterval(progressLog)
   const { diagnosis, saved, detailLevel, gpuTimestamps } = await page.evaluate(async () => {
     const state = window.__ui.getState()
     const { loadDiagnosis } = await import('/src/systems/diagnosisCheckpoint.ts')
