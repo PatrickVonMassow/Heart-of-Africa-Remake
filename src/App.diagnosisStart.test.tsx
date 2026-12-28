@@ -256,12 +256,31 @@ it.each(['running', 'aborted', 'completed'] as const)('a tab saving a discarded 
   await page.checkpoints.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 1000, metrics: { ...checkpoint.metrics, env } })
   expect(await otherTab.persistDiagnosis({ ...checkpoint, status, savedAt: Date.now() + 2000 }, status === 'running' ? undefined : '{}')).toBe(true)
   // The measuring tab finds the replacement too, and keeps its own final report.
-  if (status === 'running') expect((await otherTab.interruptedDiagnosis())?.metrics.env.startedAt).toBe('2026-12-10')
-  else expect((await otherTab.loadDiagnosis())?.report).toBe('{}')
+  if (status !== 'running') expect((await otherTab.loadDiagnosis())?.report).toBe('{}')
+  expect((await otherTab.interruptedDiagnosis())?.metrics.env.startedAt).toBe('2026-12-10')
 
   const next = await loadPage()
   expect(next.notice()).toBeInTheDocument()
   expect((await next.checkpoints.loadDiagnosis())?.checkpoint.metrics.env.startedAt).toBe('2026-12-10')
+})
+
+it('a run discarded while its final save was still pending does not hide the run that replaced it', async () => {
+  const checkpoint = await storeRunningCheckpoint('webgpu')
+  const otherTab = await import('./systems/diagnosisCheckpoint')
+  const page = await loadPage()
+  let finishWrite = () => {}
+  const full = { setItem: (key: string, value: string) => {
+    if (value.length > 100) throw new Error('QuotaExceededError')
+    localStorage.setItem(key, value)
+  } }
+  const pending = otherTab.persistDiagnosis({ ...checkpoint, status: 'aborted' }, undefined, () => full,
+    () => new Promise((resolve) => { finishWrite = () => resolve(undefined) }))
+  await page.click('Discard')
+  const env = { ...checkpoint.metrics.env, startedAt: '2026-12-10' }
+  await page.checkpoints.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 1000, metrics: { ...checkpoint.metrics, env } })
+  finishWrite()
+  expect(await pending).toBe(true)
+  expect((await loadPage()).notice()).toBeInTheDocument()
 })
 
 it('does not show a failed discard for the run that replaced it', async () => {

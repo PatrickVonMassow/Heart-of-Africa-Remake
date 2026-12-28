@@ -132,6 +132,8 @@ export async function persistDiagnosis(
   } catch (error) {
     try {
       await fallback(snapshot)
+      // Discarded during the write: the marker may describe a newer run now.
+      if (wasDiscarded(checkpoint)) return true
       mark(checkpoint.status === 'running' ? 'i' : 'f')
       return true
     } catch (secondError) {
@@ -189,7 +191,7 @@ export const RELOAD_CANCELLED_MS = 10_000
 /** Start times of the runs the player discarded last. A tab still measuring such
  *  a run keeps saving it, and no later start may offer it again. */
 const DISCARDED_KEY = RESUME_KEY + ':discarded'
-const DISCARDED_KEPT = 8
+const DISCARDED_KEPT = 100
 
 /** The run this page load may resume without asking. */
 function takeReloadIntent(): string | undefined {
@@ -271,6 +273,8 @@ function markReloadIntent(checkpoint: DiagnosisCheckpoint): boolean {
 
 /** The stored run an ordinary start found interrupted, if there is one. */
 export async function interruptedDiagnosis(): Promise<DiagnosisCheckpoint | undefined> {
+  // A discarded run this document still holds must not hide a newer one.
+  if (memory && wasDiscarded(memory.checkpoint)) memory = undefined
   // The startup load may find another run than the one that reloaded the page.
   if (await diagnosisAtStartup() || !diagnosisMayResume()) return undefined
   const checkpoint = (await loadDiagnosis())?.checkpoint
