@@ -3083,6 +3083,7 @@ describe('the shipped charge ledger', () => {
       expect(pointOf(over), JSON.stringify(over)).toBeNull()
     }
     expect(pointOf({}, `${title} from the round`)).toBeNull()
+    expect(pointOf({}, title.toUpperCase())).toBeNull()
   })
 
   // SETTLEMENT-SCOPED 1576 CHARGES (cross-vendor review of 1169, 23.11.2026).

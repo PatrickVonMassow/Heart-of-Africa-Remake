@@ -1089,7 +1089,7 @@ export const RED_CHARGES = [
     point: 1704,
     suite: 'polish-children',
     kind: 'check',
-    match: /^through its beat the caught child stands \(no pace, arms dropped\) while the catcher-that-was is already away$/i,
+    match: /^through its beat the caught child stands \(no pace, arms dropped\) while the catcher-that-was is already away$/,
     detailMatch: /^\{"apart":0\.(?:[23]\d*|4(?:[0-4]\d*)?),"caughtPace":0,"runnerPace":(?!0,)\d+(?:\.\d+)?,"body":"caught",/,
     detailReadsPrefix: true,
     why:
