@@ -223,6 +223,46 @@ export function judgeRunnerArms(series) {
   return { ok: sides.every((h) => h.ok), detail: `${detail} over ${frames.length} frames` }
 }
 const fmtArm = (series, side) => `${side} sweep ${armSweep(series, side).toFixed(3)} min z ${armMinZ(series, side).toFixed(3)}`
+/**
+ * The sweep, largest advance and largest return of a hand, in frame order.
+ * Each place is the median of its three frames, so a one-frame jump of a held
+ * hand is no travel, at the ends of the window either. The up to a fifth of a
+ * true swing this costs is accepted: the least one measured clears the bound.
+ */
+export const armTravel = (series, side) => {
+  let lo = Infinity
+  let hi = -Infinity
+  let forward = 0
+  let back = 0
+  const raw = series.map((r) => handZ(r, side))
+  for (let i = 1; i < raw.length - 1; i++) {
+    const z = raw.slice(i - 1, i + 2).sort((a, b) => a - b)[1]
+    lo = Math.min(lo, z)
+    hi = Math.max(hi, z)
+    forward = Math.max(forward, z - lo)
+    back = Math.max(back, hi - z)
+  }
+  return { sweep: hi - lo, forward, back }
+}
+/**
+ * The chaser's hands far from its quarry: each sweeps a full `freeSweep` and
+ * travels BOTH ways, so one change of pose is no swing. `{ ok, detail }`.
+ */
+export function judgeChaserArms(series) {
+  if (!series?.length) return { ok: false, detail: 'no far chasing stride without a grab' }
+  const swings = (side) => {
+    const { sweep, forward, back } = armTravel(series, side)
+    return sweep > PREPARE_ARMS.freeSweep && Math.min(forward, back) >= PREPARE_ARMS.freeMove
+  }
+  const fmt = (side) => {
+    const { sweep, forward, back } = armTravel(series, side)
+    return `${side} sweep ${sweep.toFixed(3)} min z ${armMinZ(series, side).toFixed(3)} fwd ${forward.toFixed(3)} back ${back.toFixed(3)}`
+  }
+  return {
+    ok: swings('left') && swings('right'),
+    detail: `${fmt('left')}; ${fmt('right')} at ${series[0].gap.toFixed(2)} m over ${series.length} frames`,
+  }
+}
 const otherSide = (side) => (side === 'left' ? 'right' : 'left')
 
 /** The verdict over every prepare window observed, in order: `{ ok, detail }`. */
@@ -256,13 +296,22 @@ export function judgePrepareArms(windows) {
 
 /**
  * How each window of the chaser's arms is acquired. `far` is read over its
- * span; a PREPARE window (`near`) is recorded to its actual end, so reaching
- * the span it needs to judge a swing never ends the observation, and a snap
- * late in the window is seen. `maxFrames` bounds a stalled loop: a window cut
- * off there was not observed to its end and is never complete.
+ * span, about a stride and a half: measured 28.12.2026 on WebGPU at 15 frames a
+ * second, one stride's median sweep read down to 0.11 m by where its frames
+ * fell, 1.2 s never under 0.15 m, and every whole chase lasted 1.5 s. A PREPARE
+ * window (`near`) is recorded to its actual end, so reaching the span it needs
+ * to judge a swing never ends the observation, and a snap late in the window
+ * is seen. `maxFrames` bounds a stalled loop: a window cut
+ * off there was not observed to its end and is never complete. `maxStep` is the
+ * longest gap between two frames: a quarter stride for the runner; for `far`
+ * just above the 0.063 s the loaded page draws at (0.079 s the longest), so its
+ * three-frame median keeps four fifths of a swing even on its turn. `ground`
+ * is the least way, in metres, the child must really cover: its pace is a
+ * command, not a movement.
  */
 export const ARM_ACQUISITION = {
-  far: { span: 0.5, untilEnd: false, maxFrames: 600 },
+  far: { span: 1.2, untilEnd: false, maxFrames: 600, maxStep: 0.08, ground: 0.6 },
+  runner: { span: 0.8, untilEnd: false, maxFrames: 600, maxStep: 0.2 },
   near: { span: PREPARE_ARMS.longSpan, untilEnd: true, maxFrames: 600 },
 }
 
@@ -270,14 +319,19 @@ export const ARM_ACQUISITION = {
  * One frame of a window's acquisition: `acq` is `{ first, all, frames }`, `r`
  * this frame's probe (null once out of the window). Returns null to keep
  * recording, else the finished `{ all, complete }` — complete when the window
- * ran its `span` and, `untilEnd`, was followed to its end. Self-contained: the
- * page runs it by its source.
+ * ran its `span` over its `ground` and, `untilEnd`, was followed to its end; a
+ * gap over `maxStep` ends it incomplete. Self-contained: the page runs it by
+ * its source.
  */
-export function recordArmFrame(acq, r, { span, untilEnd, maxFrames }) {
+export function recordArmFrame(acq, r, { span, untilEnd, maxFrames, maxStep = Infinity, ground = 0 }) {
   const ran = () => acq.all.at(-1).clock - acq.first.clock >= span
-  if (!r || r.side !== acq.first.side) return { all: acq.all, complete: ran() }
+  const covered = () =>
+    ground <= 0 ||
+    acq.all.reduce((way, f, i, all) => (i ? way + Math.hypot(f.at.x - all[i - 1].at.x, f.at.z - all[i - 1].at.z) : 0), 0) >= ground
+  if (!r || r.side !== acq.first.side) return { all: acq.all, complete: ran() && covered() }
+  if (r.clock - acq.all.at(-1).clock > maxStep) return { all: acq.all, complete: false }
   if (r.clock !== acq.all.at(-1).clock) acq.all.push(r)
-  if (!untilEnd && ran()) return { all: acq.all, complete: true }
+  if (!untilEnd && ran()) return { all: acq.all, complete: covered() }
   if (++acq.frames > maxFrames) return { all: acq.all, complete: false }
   return null
 }

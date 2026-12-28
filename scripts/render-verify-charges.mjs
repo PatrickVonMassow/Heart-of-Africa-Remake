@@ -217,15 +217,6 @@ export const RED_CHARGES = [
     why: 'WebGPU polish-children --section=tag-catch on feat/680-place-life-dump a17e2f8e1, 09.11.2026 06:38, a run that then died (crash signed off); same catcher-hand family and section as 1493, unfixed since. The charge dies with it.',
   },
   {
-    point: 1470,
-    suite: 'polish-children',
-    kind: 'check',
-    backend: 'webgpu',
-    featureLevel: 'compatibility',
-    match: /through its beat the caught child stands \(no pace, arms dropped\) while the catcher-that-was is already away/i,
-    why: 'Same crashed WebGPU polish-children --section=tag-catch run on feat/680-place-life-dump a17e2f8e1, 09.11.2026 06:38; the catch beat of the same tag-catch section 1493 owns, unfixed since. The charge dies with it.',
-  },
-  {
     point: 1236,
     suite: 'enrichments',
     kind: 'check',
@@ -1093,6 +1084,22 @@ export const RED_CHARGES = [
       'Measured at a05cc2ce6, 22.12.2026 (log 02-16-07-650): 2 readings, 8.9 s of the hold left at '
       + 'the last one, over at the shutter. The wait before the shutter outlasts the hold; the hold '
       + 'itself runs its full length by code reading. Not measured on main. Dies with 1119.',
+  },
+  {
+    point: 1704,
+    suite: 'polish-children',
+    kind: 'check',
+    match: /^through its beat the caught child stands \(no pace, arms dropped\) while the catcher-that-was is already away$/,
+    detailMatch: /^\{"apart":0\.(?:[23]\d*|4(?:[0-4]\d*)?),"caughtPace":0,"runnerPace":(?!0,)\d+(?:\.\d+)?,"body":"caught",/,
+    detailReadsPrefix: true,
+    why:
+      'Read on 28.12.2026 on both backends: 0.449 m and 0.396 m on WebGL 2 (logs 09-06-26-240, '
+      + '10-50-43-245), 0.288 m on WebGPU (the run of 11:55 local time), against a ring of 0.45 m; '
+      + '0.341 m on 02.12.2026 (log 09-02-56-764), before the arm sampling change, which touches no '
+      + 'game code. Only the distance is charged: a caught child that moves, a runner that stands '
+      + 'or a wrong body stays an uncharged red. detailReadsPrefix: the stored reading is cut at the '
+      + '200-character bound; the four judged readings stand first and end clear of it, and what the '
+      + 'bound removes is where the two children stood. The charge dies with 1704.',
   },
   {
     point: 200,

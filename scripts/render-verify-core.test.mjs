@@ -3021,6 +3021,11 @@ describe('the shipped charge ledger', () => {
         'k:walk×4287, water-out:wait×1080, water-out:take×724, dig-second:dig×2314, water-out:fetch' +
         '×3052, dig-first:invite×6166; returning carrier got to 0.95 m of the stand, arrived-sample' +
         's 766, his goal sits 0.95 m from it',
+      // The real WebGPU text, from local/verify-logs/2026-12-28T11-39-53-772-polish-children.log.
+      '1704/polish-children/undefined':
+        '{"apart":0.30070222039756805,"caughtPace":0,"runnerPace":1.292,"body":"caught","clock":137.1976999999728,' +
+        '"caught":1,"runner":3,"caughtAt":{"x":33.77658633543921,"z":20.775817988726764},' +
+        '"runnerAt":{"x":33.51000288318893,"z":20.63669542284204}}',
     }
     expect([...new Set(declaring.map((c) => `${c.point}/${c.suite}/${c.backend}`))].sort()).toEqual(
       Object.keys(measuredFor).sort(),
@@ -3056,6 +3061,29 @@ describe('the shipped charge ledger', () => {
       expect(why, id).toMatch(/what the bound removes|only the trailing epilogue removed/i)
       expect(why, id).toMatch(/clear of (?:that|it|the bound)/i)
     }
+  })
+
+  it('charges the narrow catch-beat departure to 1704 and no other fault of that beat', () => {
+    const lane = { suite: 'polish-children', backend: 'webgl', featureLevel: null }
+    const title =
+      'through its beat the caught child stands (no pace, arms dropped) while the catcher-that-was is already away'
+    const pointOf = (over = {}, name = title) => {
+      const beat = {
+        apart: 0.30070222039756805, caughtPace: 0, runnerPace: 1.292, body: 'caught', clock: 137.1976999999728,
+        caught: 1, runner: 3, caughtAt: { x: 33.77658633543921, z: 20.775817988726764 },
+        runnerAt: { x: 33.51000288318893, z: 20.63669542284204 }, ...over,
+      }
+      const [r] = chargeReds([{ name, key: name, kind: 'check', detail: JSON.stringify(beat) }], lane)
+      expect(r.detailCut).toBe(true)
+      return r.point
+    }
+    expect(pointOf()).toBe(1704)
+    expect(pointOf({ apart: 0.4492 })).toBe(1704)
+    for (const over of [{ apart: 0.19 }, { apart: 0.45 }, { caughtPace: 0.4 }, { runnerPace: 0 }, { body: 'runner' }]) {
+      expect(pointOf(over), JSON.stringify(over)).toBeNull()
+    }
+    expect(pointOf({}, `${title} from the round`)).toBeNull()
+    expect(pointOf({}, title.toUpperCase())).toBeNull()
   })
 
   // SETTLEMENT-SCOPED 1576 CHARGES (cross-vendor review of 1169, 23.11.2026).
