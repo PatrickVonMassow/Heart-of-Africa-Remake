@@ -698,7 +698,9 @@ if (section('cairo-low')) {
 if (section('preset-diagnosis')) {
   const beforeLevel = await page.evaluate(() => window.__ui.getState().detailLevel)
   const selected = ['low', 'medium']
-  const diagnosisBudget = 1800000
+  // The short plan for low and medium holds 1054 probes since the attribution
+  // rows joined it; WebGPU reached probe 789 after 60 min (28.12.2026).
+  const diagnosisBudget = 7200000
   const downloaded = page.waitForEvent('download', { timeout: diagnosisBudget })
   void downloaded.catch(() => {})
   await page.evaluate((injectLongFrame) => {
@@ -733,8 +735,13 @@ if (section('preset-diagnosis')) {
   check('starting the selection shows diagnosis progress', (await page.locator('.bench-progress').count()) === 1)
   await page.waitForFunction(() => window.__ui.getState().benchProgress?.preset === 'medium', null, { timeout: diagnosisBudget })
   await frameShutter(page, OUT)(`1653-preset-progress-${isWebGPU ? 'webgpu' : 'webgl'}`, {
-    element: '.bench-progress', label: 'the diagnosis progress overlay naming the medium preset',
+    // A running diagnosis resets the scene for every probe, usually every 2-5 s
+    // (measured on WebGPU), so its counts never hold still for a quiet window.
+    // The frame still demands drawn geometry and no compiling pipeline.
+    element: '.bench-progress', settle: false, label: 'the diagnosis progress overlay naming the medium preset',
   })
+  const presetLine = await page.evaluate(() => document.querySelector('.bench-progress .bench-preset')?.textContent ?? null)
+  check('the diagnosis progress names the medium preset', presetLine === 'Preset: Medium', String(presetLine))
   await page.waitForFunction(() => window.__ui.getState().benchReport?.diagnosis === true, null, { timeout: diagnosisBudget })
   const { diagnosis, saved, detailLevel, gpuTimestamps } = await page.evaluate(async () => {
     const state = window.__ui.getState()
