@@ -50,14 +50,17 @@ function idbSnapshot(value?: Snapshot): Promise<Snapshot | undefined> {
         const tx = db.transaction('checkpoint', value ? 'readwrite' : 'readonly')
         const store = tx.objectStore('checkpoint')
         const request = store.get(RESUME_KEY)
-        // Decided inside the transaction: a run discarded while this write was
-        // waiting must not replace the newer one.
+        let kept = value
+        // Decided inside the transaction, from the stored run alone: a write
+        // that waited here must not replace a run started later.
         if (value) request.onsuccess = () => {
-          if (!wasDiscarded(value.checkpoint)) store.put(value, RESUME_KEY)
+          const stored = request.result as Snapshot | undefined
+          if (stored?.checkpoint && runId(stored.checkpoint) > runId(value.checkpoint)) kept = stored
+          else store.put(value, RESUME_KEY)
         }
         tx.oncomplete = () => {
           db.close()
-          finish(null, value ?? request.result)
+          finish(null, kept ?? request.result)
         }
         tx.onabort = () => {
           db.close()
@@ -136,10 +139,12 @@ export async function persistDiagnosis(
     local().setItem(RESUME_KEY, JSON.stringify(snapshot))
   } catch (error) {
     try {
-      await fallback(snapshot)
+      const kept = (await fallback(snapshot))?.checkpoint
       // Discarded during the write: the marker may describe a newer run now.
       if (wasDiscarded(checkpoint)) return true
-      mark(checkpoint.status === 'running' ? 'i' : 'f')
+      // The marker describes the run the store holds now.
+      const { status } = kept && runId(kept) !== runId(checkpoint) ? kept : checkpoint
+      mark(status === 'running' ? 'i' : 'f')
       return true
     } catch (secondError) {
       const reason = `Page-death resume unavailable: ${String(error)}; ${String(secondError)}`

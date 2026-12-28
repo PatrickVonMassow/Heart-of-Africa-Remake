@@ -283,7 +283,7 @@ it('a run discarded while its final save was still pending does not hide the run
   expect((await loadPage()).notice()).toBeInTheDocument()
 })
 
-it('a save still waiting for IndexedDB does not overwrite the run that replaced the discarded one', async () => {
+it.each(['running', 'aborted'] as const)('a save (%s) still waiting for IndexedDB does not overwrite the run that replaced it', async (status) => {
   const stored = new Map<string, unknown>()
   const opened: (() => void)[] = []
   let hold = true
@@ -312,10 +312,10 @@ it('a save still waiting for IndexedDB does not overwrite the run that replaced 
     vi.resetModules()
     const other = await import('./systems/diagnosisCheckpoint')
     const full = () => ({ setItem: () => { throw new Error('QuotaExceededError') } })
-    const pending = measuring.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 2000 }, undefined, full)
+    const pending = measuring.persistDiagnosis({ ...checkpoint, status, savedAt: Date.now() + 2000 }, undefined, full)
     await vi.waitFor(() => expect(opened).toHaveLength(1))
     hold = false
-    await other.discardDiagnosis(checkpoint)
+    // No discard record: the full store refused it, or the discard itself is the waiting save.
     const env = { ...checkpoint.metrics.env, startedAt: '2026-12-10' }
     const replacement = { ...checkpoint, savedAt: Date.now() + 1000, metrics: { ...checkpoint.metrics, env } }
     await other.persistDiagnosis(replacement, undefined, full)
@@ -323,7 +323,10 @@ it('a save still waiting for IndexedDB does not overwrite the run that replaced 
     opened[0]()
     expect(await pending).toBe(true)
     expect([...stored.values()]).toEqual([{ checkpoint: replacement, report: undefined }])
+    expect(other.diagnosisMayResume()).toBe(true)
+    expect(document.cookie).toContain('hoa-diagnosis-state=i')
   } finally {
+    document.cookie = 'hoa-diagnosis-state=; Path=/; Max-Age=0'
     vi.unstubAllGlobals()
   }
 })
