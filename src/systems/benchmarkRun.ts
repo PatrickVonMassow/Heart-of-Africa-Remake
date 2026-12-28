@@ -1692,11 +1692,11 @@ async function runBenchmark(
   const redrawError = async (): Promise<unknown> => {
     if (!ctx.restartDrawing || isDeviceLost() || getRenderContext() !== ctx) return null
     const deadline = performance.now() + FRAME_STALL_MS
+    const frame = ctx.gl.info.frame
+    const drawn = () => ctx.gl.info.frame !== frame && (renderInfo().triangles ?? 0) > 0
     for (;;) {
       try {
-        const frame = ctx.gl.info.frame
-        await runFrames(1, null, () => {}, undefined, () =>
-          ctx.gl.info.frame !== frame && (renderInfo().triangles ?? 0) > 0, undefined, undefined, deadline - performance.now())
+        await runFrames(1, null, () => {}, undefined, drawn, undefined, undefined, deadline - performance.now())
         return null
       } catch (caught) {
         const error = await classifyBenchmarkError(caught)
@@ -1704,6 +1704,7 @@ async function runBenchmark(
         // The run is over: another Esc has nothing left to abort, so the check
         // goes on, within the one deadline.
         useUi.getState().clearBenchAbort()
+        if (drawn()) return null
         if (performance.now() >= deadline) return error
       }
     }

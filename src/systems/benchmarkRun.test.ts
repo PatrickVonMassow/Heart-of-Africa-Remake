@@ -1428,6 +1428,21 @@ it.each(['a second Esc', 'a held Esc'])('restarts the canvas when %s falls into 
   expect(restartDrawing).toHaveBeenCalledOnce()
 })
 
+it('keeps a drawing canvas while Esc is held through the redraw check of an aborted diagnosis', async () => {
+  const gl = diagnosisContext()
+  const restartDrawing = vi.fn()
+  Object.assign(getRenderContext()!, { restartDrawing })
+  let now = 100
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  await pump(startBenchmark({ diagnosis: true, short: true }), () => {
+    const ended = useUi.getState().benchReport !== null
+    if (ended) now += 1000
+    if (ended || useUi.getState().benchProgress?.config === FIRST_LEVER) useUi.getState().requestBenchAbort()
+  }, () => { gl.info.frame++ })
+  expect(useUi.getState().benchReport).toMatchObject({ aborted: true })
+  expect(restartDrawing).not.toHaveBeenCalled()
+})
+
 it('restarts the canvas when restoring the pixel ratio after an aborted diagnosis fails', async () => {
   const gl = diagnosisContext()
   const restartDrawing = vi.fn()
