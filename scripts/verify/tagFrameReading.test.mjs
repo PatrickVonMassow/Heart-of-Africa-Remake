@@ -6,9 +6,9 @@ import {
   VILLAGE_BEHIND,
   PREPARE_ARMS,
   describeReading,
+  judgeChaserArms,
   judgePrepareArms,
   judgeRunnerArms,
-  armSweep,
   recordArmFrame,
   ARM_ACQUISITION,
   judgeTagStandpoint,
@@ -251,6 +251,7 @@ describe('the prepare window is recorded to its end', () => {
       clock: 10 + t,
       gap: 2.5,
       side: 'left',
+      at: { x: 2 * t, z: 0 },
       chaser: [
         { hand: 'hand-left', local: { x: 0.2, y: 0.7, z: t >= 0.7 ? 0.1 : 0.3 } },
         { hand: 'hand-right', local: { x: -0.2, y: 0.6, z: 0.1 + 0.1 * phase } },
@@ -287,30 +288,52 @@ describe('the prepare window is recorded to its end', () => {
     expect(got.all.at(-1).clock - got.all[0].clock).toBeLessThan(ARM_ACQUISITION.far.span + 0.02)
   })
 
-  it("reads each hand's full far swing from any phase of the stride, and a still hand as still", () => {
-    const read = (phase, amplitudes) => {
-      const at = (i) => ({
-        clock: i / 24,
-        side: null,
-        chaser: ['hand-left', 'hand-right'].map((hand, k) => ({
-          hand,
-          local: { z: 0.25 + amplitudes[k] * Math.sin(phase + k * Math.PI + (2 * Math.PI * i) / 24 / 0.83) },
-        })),
-      })
-      const acq = { first: at(0), all: [at(0)], frames: 0 }
-      for (let i = 1; ; i++) {
-        const got = recordArmFrame(acq, at(i), ARM_ACQUISITION.far)
-        if (got) return ['left', 'right'].map((side) => armSweep(got.all, side))
-      }
+  // A run at 24 frames a second: `z(hand, t)` places each hand, `speed` moves the child.
+  const farRun = (z, { speed = 2, step = 1 / 24 } = {}) => {
+    const at = (i) => ({
+      clock: i * step,
+      gap: 4,
+      side: null,
+      at: { x: speed * i * step, z: 0 },
+      chaser: ['hand-left', 'hand-right'].map((hand, k) => ({ hand, local: { z: z(k, i * step) } })),
+    })
+    const acq = { first: at(0), all: [at(0)], frames: 0 }
+    for (let i = 1; i < 100; i++) {
+      const got = recordArmFrame(acq, at(i), ARM_ACQUISITION.far)
+      if (got) return got
     }
+    throw new Error('the recorder never ended the window')
+  }
+  const swing = (phase, amplitudes) => (k, t) => 0.25 + amplitudes[k] * Math.sin(phase + k * Math.PI + (2 * Math.PI * t) / 0.83)
+
+  it('reads a far window over a whole 0.8 s stride', () => {
+    const got = farRun(swing(0, [0.1, 0.1]))
+    expect(got.complete).toBe(true)
+    expect(got.all.at(-1).clock - got.all[0].clock).toBeGreaterThanOrEqual(0.8)
+  })
+
+  it('passes two swinging hands from any phase of the stride, and refuses either hand held still', () => {
     for (let k = 0; k < 16; k++) {
       const phase = (k * Math.PI) / 8
-      for (const still of [0, 1]) {
-        const sweeps = read(phase, still === 0 ? [0, 0.1] : [0.1, 0])
-        expect(sweeps[still]).toBeCloseTo(0)
-        expect(sweeps[1 - still]).toBeGreaterThan(0.16)
-      }
+      expect(judgeChaserArms(farRun(swing(phase, [0.1, 0.1])).all).ok).toBe(true)
+      expect(judgeChaserArms(farRun(swing(phase, [0, 0.1])).all).ok).toBe(false)
+      expect(judgeChaserArms(farRun(swing(phase, [0.1, 0])).all).ok).toBe(false)
     }
+  })
+
+  it('refuses one change of pose between two held places as a swing', () => {
+    const got = farRun((k, t) => (t < 0.4 ? 0.1 : 0.25))
+    expect(got.complete).toBe(true)
+    expect(judgeChaserArms(got.all).ok).toBe(false)
+  })
+
+  it('takes neither a child that covers no ground nor a sparse window as a whole stride', () => {
+    expect(farRun(swing(0, [0.1, 0.1]), { speed: 0 }).complete).toBe(false)
+    expect(farRun(swing(0, [0.1, 0.1]), { step: 0.41 }).complete).toBe(false)
+  })
+
+  it('refuses to judge without a window', () => {
+    expect(judgeChaserArms(null).ok).toBe(false)
   })
 
   it('a window cut off by the frame bound is not complete', () => {

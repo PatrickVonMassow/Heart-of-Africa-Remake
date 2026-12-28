@@ -223,6 +223,40 @@ export function judgeRunnerArms(series) {
   return { ok: sides.every((h) => h.ok), detail: `${detail} over ${frames.length} frames` }
 }
 const fmtArm = (series, side) => `${side} sweep ${armSweep(series, side).toFixed(3)} min z ${armMinZ(series, side).toFixed(3)}`
+/** The largest advance and the largest return of a hand, each in frame order. */
+export const armTravel = (series, side) => {
+  let lo = Infinity
+  let hi = -Infinity
+  let forward = 0
+  let back = 0
+  for (const r of series) {
+    const z = handZ(r, side)
+    lo = Math.min(lo, z)
+    hi = Math.max(hi, z)
+    forward = Math.max(forward, z - lo)
+    back = Math.max(back, hi - z)
+  }
+  return { forward, back }
+}
+/**
+ * The chaser's hands far from its quarry: each sweeps a full `freeSweep` and
+ * travels BOTH ways, so one change of pose is no swing. `{ ok, detail }`.
+ */
+export function judgeChaserArms(series) {
+  if (!series?.length) return { ok: false, detail: 'no far chasing stride without a grab' }
+  const swings = (side) => {
+    const { forward, back } = armTravel(series, side)
+    return armSweep(series, side) > PREPARE_ARMS.freeSweep && Math.min(forward, back) >= PREPARE_ARMS.freeMove
+  }
+  const fmt = (side) => {
+    const { forward, back } = armTravel(series, side)
+    return `${fmtArm(series, side)} fwd ${forward.toFixed(3)} back ${back.toFixed(3)}`
+  }
+  return {
+    ok: swings('left') && swings('right'),
+    detail: `${fmt('left')}; ${fmt('right')} at ${series[0].gap.toFixed(2)} m over ${series.length} frames`,
+  }
+}
 const otherSide = (side) => (side === 'left' ? 'right' : 'left')
 
 /** The verdict over every prepare window observed, in order: `{ ok, detail }`. */
@@ -261,10 +295,14 @@ export function judgePrepareArms(windows) {
  * window (`near`) is recorded to its actual end, so reaching the span it needs
  * to judge a swing never ends the observation, and a snap late in the window
  * is seen. `maxFrames` bounds a stalled loop: a window cut
- * off there was not observed to its end and is never complete.
+ * off there was not observed to its end and is never complete. `maxStep` is the
+ * longest gap between two frames that still shows a swing's turns (a quarter
+ * stride), and `ground` the least way, in metres, the child must really cover:
+ * its pace is a command, not a movement.
  */
 export const ARM_ACQUISITION = {
-  far: { span: 0.8, untilEnd: false, maxFrames: 600 },
+  far: { span: 0.8, untilEnd: false, maxFrames: 600, maxStep: 0.2, ground: 0.4 },
+  runner: { span: 0.8, untilEnd: false, maxFrames: 600, maxStep: 0.2 },
   near: { span: PREPARE_ARMS.longSpan, untilEnd: true, maxFrames: 600 },
 }
 
@@ -272,14 +310,19 @@ export const ARM_ACQUISITION = {
  * One frame of a window's acquisition: `acq` is `{ first, all, frames }`, `r`
  * this frame's probe (null once out of the window). Returns null to keep
  * recording, else the finished `{ all, complete }` — complete when the window
- * ran its `span` and, `untilEnd`, was followed to its end. Self-contained: the
- * page runs it by its source.
+ * ran its `span` over its `ground` and, `untilEnd`, was followed to its end; a
+ * gap over `maxStep` ends it incomplete. Self-contained: the page runs it by
+ * its source.
  */
-export function recordArmFrame(acq, r, { span, untilEnd, maxFrames }) {
+export function recordArmFrame(acq, r, { span, untilEnd, maxFrames, maxStep = Infinity, ground = 0 }) {
   const ran = () => acq.all.at(-1).clock - acq.first.clock >= span
-  if (!r || r.side !== acq.first.side) return { all: acq.all, complete: ran() }
+  const covered = () =>
+    ground <= 0 ||
+    acq.all.reduce((way, f, i, all) => (i ? way + Math.hypot(f.at.x - all[i - 1].at.x, f.at.z - all[i - 1].at.z) : 0), 0) >= ground
+  if (!r || r.side !== acq.first.side) return { all: acq.all, complete: ran() && covered() }
+  if (r.clock - acq.all.at(-1).clock > maxStep) return { all: acq.all, complete: false }
   if (r.clock !== acq.all.at(-1).clock) acq.all.push(r)
-  if (!untilEnd && ran()) return { all: acq.all, complete: true }
+  if (!untilEnd && ran()) return { all: acq.all, complete: covered() }
   if (++acq.frames > maxFrames) return { all: acq.all, complete: false }
   return null
 }

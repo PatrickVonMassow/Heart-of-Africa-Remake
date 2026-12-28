@@ -6,7 +6,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { assertBackend } from './_browser.mjs'
 import { waitForSceneReady } from './frameSubject.mjs'
-import { AXIS_SAMPLES, CONFIRMED_RATIO, KID_HEIGHT, MIN_CHILD_PIXELS, OCCLUDED_RATIO, armMinZ, armSweep, describeReading, judgeChildFigure, judgePrepareArms, judgeRunnerArms, judgeTagStandpoint, ARM_ACQUISITION, recordArmFrame } from './tagFrameReading.mjs'
+import { AXIS_SAMPLES, CONFIRMED_RATIO, KID_HEIGHT, MIN_CHILD_PIXELS, OCCLUDED_RATIO, describeReading, judgeChaserArms, judgeChildFigure, judgePrepareArms, judgeRunnerArms, judgeTagStandpoint, ARM_ACQUISITION, recordArmFrame } from './tagFrameReading.mjs'
 import { CHILD_MOTION, holdsAGame, judgedEnough, rescueRate, shuffleWindows, traceLiveness } from './childMotionMetric.mjs'
 import { section, check, page, frame, nextFrames, stepUntil, goToPlace, finishPolishSuite, OUT } from './_polish.mjs'
 
@@ -487,6 +487,15 @@ if (section('tag-catch')) {
     const probeArms = ({ want, lock }) => {
       const t = window.__placeTag()
       if (!t.playing || t.chaser < 0 || t.target < 0) return null
+      if (want === 'runner') {
+        // the SAME runner throughout: two children's still hands at different
+        // places would otherwise read as one swinging pair. Read on its own, so
+        // a runner that stops never ends the chaser's window.
+        const isRunner = (k, i) => i !== t.chaser && k.body === 'runner' && !(k.gesture && k.gesture.kind)
+        const runner = lock ? lock.runnerIndex : t.children.findIndex(isRunner)
+        if (runner < 0 || !isRunner(t.children[runner], runner)) return null
+        return { clock: t.clock, side: null, runnerIndex: runner, runner: window.__placeTagHands(runner) }
+      }
       if (lock && (t.chaser !== lock.index || t.target !== lock.target || t.tags !== lock.tags)) return null
       const c = t.children[t.chaser]
       const q = t.children[t.target]
@@ -500,12 +509,6 @@ if (section('tag-catch')) {
           : // readied and still: no grab out or easing back after a miss, no arm handover
             gap < t.prepareDistance && gap > t.commitDistance + 0.2 && !!w && w.prepare >= 0.99 && !!w.side && w.reach <= 0 && !(w.handover > 0)
       if (!inWindow) return null
-      // the SAME runner through a far series: two children's still hands at
-      // different places would otherwise read as one swinging pair. The near
-      // series judges only the catcher, so a runner never ends it.
-      const isRunner = (k, i) => i !== t.chaser && k.body === 'runner' && !(k.gesture && k.gesture.kind)
-      const runner = want !== 'far' ? -1 : lock ? lock.runnerIndex : t.children.findIndex(isRunner)
-      if (want === 'far' && (runner < 0 || !isRunner(t.children[runner], runner))) return null
       return {
         gap,
         clock: t.clock,
@@ -513,9 +516,8 @@ if (section('tag-catch')) {
         target: t.target,
         tags: t.tags,
         side: w ? w.side : null,
+        at: { x: c.x, z: c.z },
         chaser: window.__placeTagHands(t.chaser),
-        runnerIndex: runner,
-        runner: runner < 0 ? null : window.__placeTagHands(runner),
       }
     }
     // Body heights, in the child's own frame: +z forward, +y up. Each window is
@@ -533,11 +535,24 @@ if (section('tag-catch')) {
     // records every following frame, so no frame falls into a handoff between
     // separate page calls. The acquisition keeps its own bound outside the page
     // too: a page whose frames stall never reaches the in-page deadline.
-    const readSeries = (want) =>
+    const readSeries = (want, budget = 75000) =>
       Promise.race([
         readSeriesInPage(want),
-        new Promise((done) => setTimeout(() => done(null), 75000).unref()),
+        new Promise((done) => setTimeout(() => done(null), Math.min(budget, 75000)).unref()),
       ])
+    // The first COMPLETE window is the one judged. What makes a window complete
+    // (ARM_ACQUISITION) never looks at the hands, so no still arm is retried
+    // away. Every try, the last one included, ends within the shared budget.
+    const firstWhole = async (want, budget) => {
+      const deadline = Date.now() + budget
+      for (let tries = 0; tries < 24; tries++) {
+        const left = deadline - Date.now()
+        if (left <= 0) break
+        const got = await readSeries(want, left)
+        if (got?.complete) return got.all
+      }
+      return null
+    }
     const readSeriesInPage = (want) =>
       page
         .evaluate(
@@ -564,24 +579,14 @@ if (section('tag-catch')) {
         )
         .then((got) => (got.all ? got : null))
         .catch(() => null)
-    const sweep = armSweep
-    const minZ = armMinZ
-    const fmt = (series, side) => `${side} sweep ${sweep(series, side).toFixed(3)} min z ${minZ(series, side).toFixed(3)}`
-    let far = null
     // About one far chase in five runs a whole stride (measured 28.12.2026).
-    // The first window of a whole stride is judged; a shorter one is discarded
-    // unjudged. The shared deadline keeps a stalled page from using every try.
-    const farDeadline = Date.now() + 300000
-    for (let tries = 0; tries < 24 && !far && Date.now() < farDeadline; tries++) {
-      const got = await readSeries('far')
-      far = got?.complete ? got.all : null
-    }
+    const chaserArms = judgeChaserArms(await firstWhole('far', 300000))
     check(
       "far from its quarry the catcher swings both hands with its run (neither is held out), read off the drawn pivots",
-      !!far && ['left', 'right'].every((side) => sweep(far, side) > 0.12),
-      far ? `${fmt(far, 'left')}; ${fmt(far, 'right')} at ${far[0].gap.toFixed(2)} m` : 'no far chasing stride without a grab',
+      chaserArms.ok,
+      chaserArms.detail,
     )
-    const runnerArms = judgeRunnerArms(far)
+    const runnerArms = judgeRunnerArms(await firstWhole('runner', 120000))
     check("while a runner's hands hang at its sides or swing with its run (neither is held out)", runnerArms.ok, runnerArms.detail)
     // Inside the prepare window the readied hand is HELD out in front while
     // the free hand keeps swinging. Every window read until the first long one
