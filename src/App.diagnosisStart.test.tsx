@@ -283,7 +283,10 @@ it('a run discarded while its final save was still pending does not hide the run
   expect((await loadPage()).notice()).toBeInTheDocument()
 })
 
-it.each(['running', 'aborted'] as const)('a save (%s) still waiting for IndexedDB does not overwrite the run that replaced it', async (status) => {
+it.each([
+  ['running', 'a newer run'], ['aborted', 'a newer run'], ['running', 'the discard of the same run'],
+] as const)('a save (%s) still waiting for IndexedDB does not overwrite %s', async (status, successor) => {
+  const newer = successor === 'a newer run'
   const stored = new Map<string, unknown>()
   const opened: (() => void)[] = []
   let hold = true
@@ -316,15 +319,20 @@ it.each(['running', 'aborted'] as const)('a save (%s) still waiting for IndexedD
     await vi.waitFor(() => expect(opened).toHaveLength(1))
     hold = false
     // No discard record: the full store refused it, or the discard itself is the waiting save.
-    const env = { ...checkpoint.metrics.env, startedAt: '2026-12-10' }
-    const replacement = { ...checkpoint, savedAt: Date.now() + 1000, metrics: { ...checkpoint.metrics, env } }
+    const env = newer ? { ...checkpoint.metrics.env, startedAt: '2026-12-10' } : checkpoint.metrics.env
+    const replacement: DiagnosisCheckpoint = {
+      ...checkpoint, status: newer ? 'running' : 'aborted', savedAt: Date.now() + 1000, metrics: { ...checkpoint.metrics, env },
+    }
     await other.persistDiagnosis(replacement, undefined, full)
     expect([...stored.values()]).toEqual([{ checkpoint: replacement, report: undefined }])
     opened[0]()
     expect(await pending).toBe(true)
     expect([...stored.values()]).toEqual([{ checkpoint: replacement, report: undefined }])
-    expect(other.diagnosisMayResume()).toBe(true)
-    expect(document.cookie).toContain('hoa-diagnosis-state=i')
+    expect(document.cookie).toContain(`hoa-diagnosis-state=${newer ? 'i' : 'f'}`)
+    // A fresh page holds no run of its own and depends on the shared marker.
+    vi.resetModules()
+    localStorage.clear()
+    expect((await import('./systems/diagnosisCheckpoint')).diagnosisMayResume()).toBe(newer)
   } finally {
     document.cookie = 'hoa-diagnosis-state=; Path=/; Max-Age=0'
     vi.unstubAllGlobals()

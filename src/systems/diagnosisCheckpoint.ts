@@ -52,10 +52,13 @@ function idbSnapshot(value?: Snapshot): Promise<Snapshot | undefined> {
         const request = store.get(RESUME_KEY)
         let kept = value
         // Decided inside the transaction, from the stored run alone: a write
-        // that waited here must not replace a run started later.
+        // that waited here must not replace a run started later, nor bring
+        // back a run that was ended meanwhile.
         if (value) request.onsuccess = () => {
           const stored = request.result as Snapshot | undefined
-          if (stored?.checkpoint && runId(stored.checkpoint) > runId(value.checkpoint)) kept = stored
+          const ended = value.checkpoint.status === 'running' && stored?.checkpoint && stored.checkpoint.status !== 'running'
+            && runId(stored.checkpoint) === runId(value.checkpoint)
+          if (stored?.checkpoint && (ended || runId(stored.checkpoint) > runId(value.checkpoint))) kept = stored
           else store.put(value, RESUME_KEY)
         }
         tx.oncomplete = () => {
@@ -143,7 +146,7 @@ export async function persistDiagnosis(
       // Discarded during the write: the marker may describe a newer run now.
       if (wasDiscarded(checkpoint)) return true
       // The marker describes the run the store holds now.
-      const { status } = kept && runId(kept) !== runId(checkpoint) ? kept : checkpoint
+      const { status } = kept ?? checkpoint
       mark(status === 'running' ? 'i' : 'f')
       return true
     } catch (secondError) {
