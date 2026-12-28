@@ -355,12 +355,19 @@ describe('the prepare window is recorded to its end', () => {
   })
 
   it('completes a window at the 15 frames a second the loaded page draws', () => {
-    expect(farRun(swing(0, [0.1, 0.1]), { step: 1 / 15 }).complete).toBe(true)
+    for (let k = 0; k < 16; k++) {
+      const got = farRun(swing((k * Math.PI) / 8, [0.1, 0.1]), { step: 1 / 15 })
+      expect(got.complete).toBe(true)
+      expect(judgeChaserArms(got.all).ok).toBe(true)
+    }
   })
 
   it('takes neither a child that covers no ground nor a sparse window as a whole stride', () => {
     expect(farRun(swing(0, [0.1, 0.1]), { speed: 0 }).complete).toBe(false)
-    expect(farRun(swing(0, [0.1, 0.1]), { step: 0.41 }).complete).toBe(false)
+    // the nearest refusals: 0.081 s between frames, 0.58 m covered over the span
+    expect(farRun(swing(0, [0.1, 0.1]), { step: 0.081 }).complete).toBe(false)
+    expect(farRun(swing(0, [0.1, 0.1]), { speed: 0.45 }).complete).toBe(false)
+    expect(farRun(swing(0, [0.1, 0.1]), { speed: 0.55 }).complete).toBe(true)
   })
 
   it('refuses to judge without a window', () => {

@@ -709,8 +709,8 @@ if (section('tag-catch')) {
         // catcher-that-was with a spent reserve leaves at its recovery pace, which
         // is the landed stamina model, not a runner that stays.
         beat.body === 'caught' && beat.caughtPace === 0 && beat.apart != null && beat.apart > catchRing && (beat.runnerPace ?? 0) > 0,
-        // the reading first: a stored detail is cut at 200 characters
-        `apart ${beat.apart?.toFixed(3)} m, pace caught ${beat.caughtPace?.toFixed(2)} runner ${beat.runnerPace?.toFixed(2)}, body ${beat.body}; ${JSON.stringify(beat)}`,
+        // the judged readings first, unrounded: a stored detail is cut at 200 characters
+        JSON.stringify({ apart: beat.apart, caughtPace: beat.caughtPace, runnerPace: beat.runnerPace, body: beat.body, ...beat }),
       )
       await nextFrames(2)
       const stood = await standBeside(beat.caughtAt, beat.runnerAt ?? beat.caughtAt, beat.caughtAt)
