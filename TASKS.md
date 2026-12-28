@@ -114,6 +114,15 @@ put it is the mistake this line exists to stop.
   Bundle: Dorfleben.
   Criticality: medium - a possible visible regression of the tag game on main.
 
+- [ ] 1703. The diagnosis progress frame never finishes and the benchmark suite cannot turn green
+  Queue position: directly after point 1702.
+  Source: agent finding of 28.12.2026, covering run of point 1701.
+  Finding: `npm test -- benchmark --section=preset-diagnosis` is red on main 43d4a04fa, WebGPU (log local/verify-logs/2026-12-28T05-28-04-464-benchmark.log): frame 1653-preset-progress stays unsettled for 120 s, 118 draw calls / 1793188 triangles, triangle count still moving; the suite then hits its 45 min limit. The whole suite on the branch of 1701 (70b00e981) stops at the same frame on both backends, there with shader pipelines still compiling (WebGPU 111 pending, WebGL 2 1 pending); on WebGL 2 the GPU device is lost afterwards. Whether WebGL 2 is red on main too was not measured.
+  Final state: the cause is measured, whether the check asks a running diagnosis for a settled scene or the game really never finishes drawing; the fault is fixed where it lies, without lowering what the check proves.
+  Verifiable: `npm test -- benchmark --section=preset-diagnosis` on both backends, then the whole `benchmark` suite on both backends; pictures judged by looking.
+  Bundle: Steuerung & Performance.
+  Criticality: medium - blocks the covering browser run of every change to the diagnosis; player impact not established.
+
 - [ ] 1696. Legs come out behind the hem of long gowns in the walk
   Queue position: directly after point 1694.
   Source: agent finding of 25.12.2026, picture check of point 1690.
