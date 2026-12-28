@@ -1688,9 +1688,36 @@ async function runBenchmark(
     }
   }
 
+  /** Wait for one drawn frame after the restore; the error when none came in time. */
+  const redrawError = async (): Promise<unknown> => {
+    if (!ctx.restartDrawing || isDeviceLost() || getRenderContext() !== ctx) return null
+    const deadline = performance.now() + FRAME_STALL_MS
+    const frame = ctx.gl.info.frame
+    const drawn = () => ctx.gl.info.frame !== frame && (renderInfo().triangles ?? 0) > 0
+    for (;;) {
+      try {
+        await runFrames(1, null, () => {}, undefined, drawn, undefined, undefined, deadline - performance.now())
+        return null
+      } catch (caught) {
+        const error = await classifyBenchmarkError(caught)
+        if (!(error instanceof BenchAborted)) return error
+        // The run is over: another Esc has nothing left to abort, so the check
+        // goes on, within the one deadline.
+        useUi.getState().clearBenchAbort()
+        if (drawn()) return null
+        if (performance.now() >= deadline) return error
+      }
+    }
+  }
+  const restartIfAlive = () => {
+    if (!isDeviceLost() && getRenderContext() === ctx) ctx.restartDrawing?.()
+  }
+
   if (diagnosis) {
-    if (dprRestoreError !== null) throw dprRestoreError
-    if (reloading) return
+    if (reloading) {
+      if (dprRestoreError !== null) throw dprRestoreError
+      return
+    }
     const status = aborted ? 'aborted' : 'completed'
     if (aborted) finishDiagnosisJob(recovery, 'skipped', 'Esc pressed before the probe completed')
     const report = () => diagnosisReportJson(reportMetrics(), status, aborted ? position : null, recovery.gaps, diagnosisAbort, recovery)
@@ -1706,6 +1733,12 @@ async function runBenchmark(
       diagnosis: true,
       aborted,
     })
+    // Thrown only now: the ended run is stored, so no later start resumes it.
+    if (dprRestoreError !== null) {
+      restartIfAlive()
+      throw dprRestoreError
+    }
+    if (await redrawError() !== null) restartIfAlive()
     return
   }
 
@@ -1713,18 +1746,10 @@ async function runBenchmark(
   if (dprRestoreError !== null) {
     recordIssue('failed', dprRestoreError instanceof Error ? dprRestoreError.message : String(dprRestoreError))
   }
-  if (ctx.restartDrawing && !isDeviceLost() && getRenderContext() === ctx) {
-    try {
-      const frame = ctx.gl.info.frame
-      await runFrames(1, null, () => {}, undefined, () =>
-        ctx.gl.info.frame !== frame && (renderInfo().triangles ?? 0) > 0, undefined, undefined, FRAME_STALL_MS)
-    } catch (caught) {
-      const error = await classifyBenchmarkError(caught)
-      if (!(error instanceof BenchAborted)) {
-        recordIssue(isDeviceLost() ? 'aborted' : 'failed', error instanceof Error ? error.message : String(error))
-        if (!isDeviceLost() && getRenderContext() === ctx) ctx.restartDrawing()
-      }
-    }
+  const undrawn = await redrawError()
+  if (undrawn !== null) {
+    recordIssue(isDeviceLost() ? 'aborted' : 'failed', undrawn instanceof Error ? undrawn.message : String(undrawn))
+    restartIfAlive()
   }
   const lossAtRestore = deviceLostReason()
   if (lossAtRestore !== null) {

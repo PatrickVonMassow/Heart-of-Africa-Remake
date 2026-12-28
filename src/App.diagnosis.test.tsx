@@ -8,7 +8,7 @@ import { useUi } from './state/ui'
 import { DIAGNOSIS_CHECKPOINT_VERSION, persistDiagnosis, reloadForDiagnosis, type DiagnosisCheckpoint } from './systems/diagnosisCheckpoint'
 import { startBenchmark } from './systems/benchmarkRun'
 import { newDiagnosisRecovery } from './systems/diagnosisRecovery'
-import { diagnosisDeviceDelay } from './systems/diagnosisStartup'
+import { DEVICE_RETRY_MS, diagnosisDeviceDelay } from './systems/diagnosisStartup'
 import { freshGame, withWorld } from './test/store'
 
 const { init, constructors } = vi.hoisted(() => ({ init: vi.fn(), constructors: vi.fn() }))
@@ -37,6 +37,7 @@ vi.mock('three/webgpu', async (importOriginal) => ({
     _getFallback: unknown = () => {}
     constructor(options: { forceWebGL: boolean }) { constructors(options) }
     init() { return init(this._getFallback) }
+    dispose() {}
   },
 }))
 vi.mock('./render/renderSupport', () => ({ renderSupportNow: () => true }))
@@ -125,4 +126,65 @@ it('unmounts the failed WebGPU canvas and lets HUD backoff remount and resume it
     failWrite.mockRestore()
     vi.unstubAllGlobals()
   }
+})
+
+it.each(['Esc', 'the ten-minute limit'])('draws the game on any backend after %s ends a run waiting for WebGPU', async (end) => {
+  freshGame()
+  vi.useFakeTimers()
+  const resume = runningCheckpoint()
+  if (end !== 'Esc') resume.deviceRetry = { startedAt: Date.now(), attempts: 9, waitedMs: DEVICE_RETRY_MS }
+  await persistDiagnosis(resume)
+  // The startup snapshot of this document names the running checkpoint.
+  reloadForDiagnosis(false)
+  // This start has no WebGPU: only a renderer that may fall back comes up.
+  init.mockImplementation(async (fallback: unknown) => { if (fallback === null) throw new Error('No WebGPU device') })
+  const { unmount } = render(<App />)
+  if (end === 'Esc') {
+    await act(async () => {})
+    expect(screen.queryByLabelText('game scene')).toBeNull()
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' })) })
+  }
+  await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+  expect(screen.getByLabelText('game scene')).toBeInTheDocument()
+  expect(init.mock.calls).toEqual([[null], [expect.any(Function)]])
+  expect(constructors).toHaveBeenLastCalledWith(expect.objectContaining({ forceWebGL: false }))
+  expect(useUi.getState()).toMatchObject({ benchProgress: null, benchAbort: false, benchReport: { diagnosis: true, aborted: end === 'Esc' } })
+  expect(startBenchmark).not.toHaveBeenCalled()
+  unmount()
+})
+
+it('keeps the restarted canvas when the replaced one loses its device late', async () => {
+  freshGame()
+  vi.useFakeTimers()
+  await persistDiagnosis(runningCheckpoint())
+  reloadForDiagnosis(false)
+  let failFirst = (_: Error) => {}
+  init.mockImplementationOnce(() => new Promise((_, reject) => { failFirst = reject })).mockResolvedValue(undefined)
+  const { unmount } = render(<App />)
+  await act(async () => {})
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' })) })
+  await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+  await act(async () => { failFirst(new Error('No WebGPU device')) })
+  expect(init).toHaveBeenCalledTimes(2)
+  expect(screen.getByLabelText('game scene')).toBeInTheDocument()
+  unmount()
+})
+
+it('leaves the restarted canvas in charge when the replaced one gets its device late', async () => {
+  freshGame()
+  vi.useFakeTimers()
+  await persistDiagnosis(runningCheckpoint())
+  reloadForDiagnosis(false)
+  let finishFirst = () => {}
+  init.mockImplementationOnce(() => new Promise<void>((resolve) => { finishFirst = resolve })).mockResolvedValue(undefined)
+  const { unmount } = render(<App />)
+  await act(async () => {})
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' })) })
+  await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+  const live = (window as unknown as { __renderer: unknown }).__renderer
+  expect(live).toBeDefined()
+  await act(async () => { finishFirst() })
+  expect(init).toHaveBeenCalledTimes(2)
+  expect((window as unknown as { __renderer: unknown }).__renderer).toBe(live)
+  unmount()
 })

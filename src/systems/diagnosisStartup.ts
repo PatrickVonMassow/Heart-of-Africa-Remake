@@ -2,7 +2,7 @@ import { describeBackend } from '../render/backendInfo'
 import { isDeviceLost } from '../render/gpuHealth'
 import { getRenderContext } from '../render/renderContext'
 import { useUi } from '../state/ui'
-import { diagnosisAtStartup, persistDiagnosis, reloadForDiagnosis, replaceInMemoryDiagnosisReport, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
+import { diagnosisAtStartup, persistDiagnosis, reloadForDiagnosis, remountForDiagnosis, replaceInMemoryDiagnosisReport, type DiagnosisCheckpoint } from './diagnosisCheckpoint'
 import { diagnosisVisibility, recoverDiagnosisJob } from './diagnosisRecovery'
 import { diagnosisBaseline, diagnosisFilename, diagnosisProgress, diagnosisReportJson } from './presetDiagnosis'
 
@@ -111,6 +111,8 @@ async function resumeFromCheckpoint(
         useUi.getState().clearBenchAbort()
         useUi.getState().setBenchProgress(null)
         publishDiagnosisFile(final, durable ? json : report())
+        // The canvas was held to the run's own backend and may never have started.
+        remountForDiagnosis()
         return true
       }
       if (!visibility.hidden() && visibility.activeNow() >= attemptDeadline) {

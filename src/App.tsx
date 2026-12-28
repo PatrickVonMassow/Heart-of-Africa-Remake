@@ -83,7 +83,8 @@ export default function App() {
     }
   }, [renderable])
   const [canvasGeneration, setCanvasGeneration] = useState(0)
-  const restartDrawing = useCallback(() => setCanvasGeneration((value) => value + 1), [])
+  const liveGeneration = useRef(0)
+  const restartDrawing = useCallback(() => setCanvasGeneration(++liveGeneration.current), [])
   useEffect(() => {
     const restart = () => {
       setRenderContext(null)
@@ -141,10 +142,16 @@ export default function App() {
               try {
                 await renderer.init()
               } catch {
-                setRenderable(false)
+                // A canvas replaced while its device was pending must not hide its successor.
+                if (liveGeneration.current === canvasGeneration) setRenderable(false)
                 return new Promise<THREE.WebGPURenderer>(() => {})
               }
             } else await renderer.init()
+            if (liveGeneration.current !== canvasGeneration) {
+              // Replaced while its device was pending: its successor owns the picture.
+              renderer.dispose()
+              return new Promise<THREE.WebGPURenderer>(() => {})
+            }
             // Surface the automatic WebGL 2 fallback to the player (CLAUDE.md §3).
             const backend = (renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend
             useUi.getState().setWebglFallback(backend?.isWebGPUBackend !== true)

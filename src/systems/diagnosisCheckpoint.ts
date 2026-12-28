@@ -200,12 +200,16 @@ export function diagnosisAtStartup(): ReturnType<typeof loadDiagnosis> | undefin
 
 export function reloadForDiagnosis(durable = true): void {
   if (durable) window.location.reload()
-  else {
-    // When both stores are blocked, remount the renderer without losing the
-    // checkpoint held by the current document.
-    startup = Promise.resolve(memory)
-    window.dispatchEvent(new Event(DIAGNOSIS_RESTART))
-  }
+  // When both stores are blocked, remount the renderer without losing the
+  // checkpoint held by the current document.
+  else remountForDiagnosis()
+}
+
+/** Remount the canvas in this document. The startup snapshot is replaced by the
+ *  latest checkpoint, so after an ended run the canvas starts on any backend. */
+export function remountForDiagnosis(): void {
+  startup = Promise.resolve(memory)
+  window.dispatchEvent(new Event(DIAGNOSIS_RESTART))
 }
 
 export function replaceInMemoryDiagnosisReport(report: string): void {
