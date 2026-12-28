@@ -112,6 +112,8 @@ export async function persistDiagnosis(
     report,
   }
   memory = snapshot
+  // The player ended this run in another tab. Its slot may hold a newer run.
+  if (checkpoint.status === 'running' && wasDiscarded(checkpoint)) return true
   const mark = (state: string) => {
     try {
       local().setItem(STATE_KEY, state)
@@ -179,6 +181,8 @@ let startup: ReturnType<typeof loadDiagnosis> | undefined
 /** Set in this tab, with the time and the run, for the one reload the diagnosis triggers itself. */
 export const DIAGNOSIS_RELOAD_KEY = 'hoa:diagnosis-reload'
 const RELOAD_INTENT_MS = 60_000
+/** A document still alive this long after its own reload was cancelled. */
+export const RELOAD_CANCELLED_MS = 10_000
 
 /** Start times of the runs the player discarded last. A tab still measuring such
  *  a run keeps saving it, and no later start may offer it again. */
@@ -250,8 +254,13 @@ export function reloadForDiagnosis(durable = true): void {
 }
 
 function markReloadIntent(checkpoint: DiagnosisCheckpoint): boolean {
+  const intent = `${Date.now()}|${runId(checkpoint)}`
   try {
-    window.sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, `${Date.now()}|${runId(checkpoint)}`)
+    window.sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, intent)
+    // A later manual reload of this document must not inherit the intent.
+    window.setTimeout(() => {
+      if (window.sessionStorage.getItem(DIAGNOSIS_RELOAD_KEY) === intent) window.sessionStorage.removeItem(DIAGNOSIS_RELOAD_KEY)
+    }, RELOAD_CANCELLED_MS)
     return true
   } catch {
     return false

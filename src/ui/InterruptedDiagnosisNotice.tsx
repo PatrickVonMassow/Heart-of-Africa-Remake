@@ -16,7 +16,9 @@ export function InterruptedDiagnosisNotice() {
 
   const look = useCallback(async () => {
     const checkpoint = await interruptedDiagnosis()
-    if (checkpoint && !unmounted.current && !useUi.getState().benchProgress?.diagnosis) setShown(checkpoint)
+    if (!checkpoint || unmounted.current || useUi.getState().benchProgress?.diagnosis) return
+    setShown(checkpoint)
+    setFailed(false)
   }, [])
 
   useEffect(() => {

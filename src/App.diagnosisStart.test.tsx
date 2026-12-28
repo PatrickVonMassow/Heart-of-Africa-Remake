@@ -229,6 +229,52 @@ it.each(['webgpu', 'webgl2'] as const)('offers a %s run again when Resume could 
   expect(startBenchmark).toHaveBeenLastCalledWith({ diagnosis: true, resume: checkpoint })
 })
 
+it('drops the reload intent when the browser cancelled the reload', async () => {
+  await storeRunningCheckpoint('webgpu')
+  const { DIAGNOSIS_RELOAD_KEY, RELOAD_CANCELLED_MS, reloadForDiagnosis } = await import('./systems/diagnosisCheckpoint')
+  const navigation = vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.useFakeTimers({ toFake: ['setTimeout'] })
+  try {
+    reloadForDiagnosis()
+    expect(sessionStorage.getItem(DIAGNOSIS_RELOAD_KEY)).not.toBeNull()
+    vi.advanceTimersByTime(RELOAD_CANCELLED_MS)
+  } finally {
+    vi.useRealTimers()
+    navigation.mockRestore()
+  }
+  expect(sessionStorage.getItem(DIAGNOSIS_RELOAD_KEY)).toBeNull()
+  expect((await loadPage()).notice()).toBeInTheDocument()
+  expect(startBenchmark).not.toHaveBeenCalled()
+})
+
+it('a tab still measuring a discarded run does not overwrite the run that replaced it', async () => {
+  const checkpoint = await storeRunningCheckpoint('webgpu')
+  const otherTab = await import('./systems/diagnosisCheckpoint')
+  const page = await loadPage()
+  await page.click('Discard')
+  const env = { ...checkpoint.metrics.env, startedAt: '2026-12-10' }
+  await page.checkpoints.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 1000, metrics: { ...checkpoint.metrics, env } })
+  expect(await otherTab.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 2000 })).toBe(true)
+
+  const next = await loadPage()
+  expect(next.notice()).toBeInTheDocument()
+  expect((await next.checkpoints.loadDiagnosis())?.checkpoint.metrics.env.startedAt).toBe('2026-12-10')
+})
+
+it('does not show a failed discard for the run that replaced it', async () => {
+  const checkpoint = await storeRunningCheckpoint('webgpu')
+  const otherTab = await import('./systems/diagnosisCheckpoint')
+  const page = await loadPage()
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError') })
+  await page.click('Discard')
+  full.mockRestore()
+  expect(page.notice()).toBeNull()
+  const env = { ...checkpoint.metrics.env, startedAt: '2026-12-10' }
+  await otherTab.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 1000, metrics: { ...checkpoint.metrics, env } })
+  await page.click('Resume')
+  expect(page.notice()).toBeInTheDocument()
+})
+
 it('does not resume a run that another tab discarded when only the canvas restarts', async () => {
   const checkpoint = await storeRunningCheckpoint('webgpu')
   const otherTab = await import('./systems/diagnosisCheckpoint')
