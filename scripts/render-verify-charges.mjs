@@ -159,6 +159,20 @@ export const RED_CHARGES = [
     point: 1687,
     suite: 'polish-children',
     kind: 'check',
+    backend: 'webgpu',
+    featureLevel: 'compatibility',
+    match: /^no child that is walking is held motionless by the settlement/i,
+    detailMatch: /^longest stall while commanded to move 0\.39s — at maasai-village/i,
+    why:
+      'Full WebGPU run on main 78c52df05, 28.12.2026 (log 15-28-02-615): 0.39 s against a bound of 0.25 s. '
+      + 'The full WebGPU run before it (log 14-41-17-237, same game code) passed this check. Seen once before, '
+      + '23.12.2026, 0.38 s at cairo. Point 1687 owns the children who are told to move and do not; only '
+      + 'this measured reading. The charge dies with 1687.',
+  },
+  {
+    point: 1687,
+    suite: 'polish-children',
+    kind: 'check',
     match: /the children are photographed from a standpoint in the open/i,
     why: 'Full WebGL 2 run on main ac714e5cf, 23.10.2026 (log 10-51-21-476), owned by no point until filed as 1434. The charge dies with it.',
   },

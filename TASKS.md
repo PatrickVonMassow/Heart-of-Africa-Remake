@@ -96,7 +96,8 @@ put it is the mistake this line exists to stop.
   Verifiable: `npm test -- polish-children --section=tag-catch` on both backends, then the full `polish-children` run on both backends as the covering run still owed for point 1691; pictures judged by looking.
   Progress 28.12.2026 (branch feat/1702-catcher-arm-sampling, e807bf34f): the check is rebuilt and every cross-vendor finding is answered or accepted as a named sampling limit; lint, build and the full unit layer were green at fc91a841b, the affected tests after the last edits. The far arm check is green in `tag-catch` on both backends and in the full WebGPU suite; WebGL 2 `tag-catch` is all green, on WebGPU only the red charged to 1704. Pictures of all runs: local/1702-review.
   Progress 28.12.2026, 15:35: `children-bank-game` re-run on WebGPU at 562c1df53: the word-frame red did not repeat, four reds remain, all charged to 1119. Full WebGL 2 `polish-children` GREEN at 562c1df53, 15 of 15 frames (log local/verify-logs/2026-12-28T13-45-29-209-polish-children.log), far sweep 0.212 and 0.209; catch, beat and village frames looked at on WebGL 2, catch and village on WebGPU, all sound. Branch CI green at 562c1df53. The branch is merged into LOCAL main (16a956dbe) and NOT pushed: the landing gate stopped on the vitest worker timeout `onTaskUpdate`, no failing test named; the point is not ticked.
-  Still owed: (1) the full WebGPU `polish-children` as covering run: the last one had the then uncharged word-frame red, which is now charged to 1119; the ladder needs `--no-ladder` with that reason. (2) then `node scripts/land-point.mjs 1702` again, which gates and pushes main.
+  Progress 28.12.2026, 17:00: full WebGPU `polish-children` twice on main. At b46a0234f (log 2026-12-28T14-41-17-237) all 91 checks reached were green, then the 45 min wall limit stopped it before `children-boulder-climb`. At 78c52df05 with a 90 min limit (log 2026-12-28T15-28-02-615) it finished in 30 min: far sweep 0.292 and 0.281, 97 pass, 4 red: three charged to 1119, one stall of a walking child at maasai-village (0.39 s) charged to 1687. Catch, beat and village frames looked at, sound; frame 1106 was not taken (1119).
+  Still owed: `node scripts/land-point.mjs 1702`, which gates and pushes main.
   Bundle: Dorfleben.
   Criticality: medium - a possible visible regression of the tag game on main.
 
@@ -3636,5 +3637,7 @@ put it is the mistake this line exists to stop.
   its own frame steps in the harness. That tells game state from measure.
   Measured 22.12.2026: one WebGL 2 section run at 6fde51159 is green (log 2026-12-22T04-22-17-285); a WebGPU run was
   stopped unfinished, because the browser load kept the pre-push gate from judging its unit tests.
+  Measured 28.12.2026: full WebGPU run on main 78c52df05 (log 2026-12-28T15-28-02-615), "no child that is walking is held
+  motionless" red at maasai-village, 0.39 s against 0.25 s; `local/child-traces/` holds no trace of it, why is not measured.
   Verifiable: as (a) or (b) of point 694 demands, and the charges naming 1687 are struck.
   Bundle: Dorfleben.
