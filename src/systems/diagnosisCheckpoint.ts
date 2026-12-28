@@ -148,6 +148,9 @@ export async function persistDiagnosis(
       // The marker describes the run the store holds now.
       const { status } = kept ?? checkpoint
       mark(status === 'running' ? 'i' : 'f')
+      if (kept && checkpoint.status === 'running' && status !== 'running' && runId(kept) === runId(checkpoint)) {
+        endedElsewhere.add(runId(checkpoint))
+      }
       return true
     } catch (secondError) {
       const reason = `Page-death resume unavailable: ${String(error)}; ${String(secondError)}`
@@ -309,7 +312,11 @@ function discardedRuns(): string[] {
   }
 }
 
-const wasDiscarded = (checkpoint: DiagnosisCheckpoint): boolean => discardedRuns().includes(runId(checkpoint))
+/** Runs this document found ended in the store, for a full store that refused the discard record. */
+const endedElsewhere = new Set<string>()
+
+const wasDiscarded = (checkpoint: DiagnosisCheckpoint): boolean =>
+  endedElsewhere.has(runId(checkpoint)) || discardedRuns().includes(runId(checkpoint))
 
 /** Hand an interrupted run to this document, as if it had just been saved here. */
 export function adoptDiagnosis(checkpoint: DiagnosisCheckpoint): void {

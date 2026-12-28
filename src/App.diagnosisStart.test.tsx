@@ -329,9 +329,17 @@ it.each([
     expect(await pending).toBe(true)
     expect([...stored.values()]).toEqual([{ checkpoint: replacement, report: undefined }])
     expect(document.cookie).toContain(`hoa-diagnosis-state=${newer ? 'i' : 'f'}`)
+    localStorage.clear()
+    if (!newer) {
+      // The measuring tab learned of the discard: it neither restarts the run
+      // from its own memory nor saves it again once the store has room.
+      measuring.remountForDiagnosis()
+      expect(await measuring.diagnosisAtStartup()).toBeUndefined()
+      expect(await measuring.persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 3000 })).toBe(true)
+      expect(localStorage).toHaveLength(0)
+    }
     // A fresh page holds no run of its own and depends on the shared marker.
     vi.resetModules()
-    localStorage.clear()
     expect((await import('./systems/diagnosisCheckpoint')).diagnosisMayResume()).toBe(newer)
   } finally {
     document.cookie = 'hoa-diagnosis-state=; Path=/; Max-Age=0'
