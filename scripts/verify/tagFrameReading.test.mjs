@@ -345,6 +345,8 @@ describe('the prepare window is recorded to its end', () => {
   it('refuses a one-frame jump on top of a small sway, and keeps a true swing at the coarsest step', () => {
     const jump = (k, t) => (Math.abs(t - 0.5) < 0.01 ? 0.25 : t > 0.4 && t < 0.6 ? 0.14 : 0.1)
     expect(judgeChaserArms(farRun(jump).all).ok).toBe(false)
+    const early = (k, t) => (t === 0 ? 0.25 : t > 0.4 && t < 0.6 ? 0.14 : 0.1)
+    expect(judgeChaserArms(farRun(early).all).ok).toBe(false)
     for (let k = 0; k < 16; k++) {
       const got = farRun(swing((k * Math.PI) / 8, [0.07, 0.07]), { step: 0.059 })
       expect(got.complete).toBe(true)

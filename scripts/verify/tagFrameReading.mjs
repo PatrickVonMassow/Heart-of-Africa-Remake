@@ -226,7 +226,8 @@ const fmtArm = (series, side) => `${side} sweep ${armSweep(series, side).toFixed
 /**
  * The sweep, largest advance and largest return of a hand, in frame order.
  * Each place is the median of its three frames, so a one-frame jump of a held
- * hand is no travel.
+ * hand is no travel, at the ends of the window either. The up to a tenth of a
+ * true swing this costs is accepted: the least one measured clears the bound.
  */
 export const armTravel = (series, side) => {
   let lo = Infinity
@@ -234,8 +235,8 @@ export const armTravel = (series, side) => {
   let forward = 0
   let back = 0
   const raw = series.map((r) => handZ(r, side))
-  for (let i = 0; i < raw.length; i++) {
-    const z = [raw[Math.max(0, i - 1)], raw[i], raw[Math.min(raw.length - 1, i + 1)]].sort((a, b) => a - b)[1]
+  for (let i = 1; i < raw.length - 1; i++) {
+    const z = raw.slice(i - 1, i + 2).sort((a, b) => a - b)[1]
     lo = Math.min(lo, z)
     hi = Math.max(hi, z)
     forward = Math.max(forward, z - lo)
