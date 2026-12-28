@@ -96,6 +96,7 @@ put it is the mistake this line exists to stop.
   Verifiable: `npm test -- benchmark --section=preset-diagnosis` on both backends, then the whole `benchmark` suite on both backends; pictures judged by looking.
   Bundle: Steuerung & Performance.
   Criticality: medium - blocks the covering browser run of every change to the diagnosis; player impact not established.
+  Progress 28.12.2026, 18:35: two causes measured on WebGPU (log .claude/worktrees/point-1703/local/verify-logs/2026-12-28T16-30-58Z/benchmark-webgpu.log, 1 s timeline). (1) The running diagnosis resets the scene for every probe, usually every 2-5 s, so the quiet window of 8 s never comes; the game does draw. (2) The short plan for low and medium holds 1054 probes, it stood at 789 after 60 min, while the check waited 30 min for the report and the suite wall is 45 min. On feat/1703-diagnosis-progress-frame (acc5620b2): the frame is taken in motion with drawn geometry and no compiling pipeline, a check reads the preset named, the budget is 2 h. Not yet run in a browser. Next: run the section on both backends with VERIFY_SUITE_TIMEOUT_MS=9000000, then decide how the whole suite fits its wall (cut the short plan without losing coverage, or a longer wall); the WebGL 2 device loss is unexamined.
 
 - [ ] 1704. The catcher that just tagged is still inside the catch ring late in the caught beat
   Queue position: directly after point 1703.
