@@ -1107,7 +1107,8 @@ if (section('diagnosis-abort-restart')) {
   await Promise.all([
     page.waitForEvent('load', { timeout: 120000 }),
     page.evaluate(async () => {
-      const { reloadForDiagnosis } = await import('/src/systems/diagnosisCheckpoint.ts')
+      const { adoptDiagnosis, loadDiagnosis, reloadForDiagnosis } = await import('/src/systems/diagnosisCheckpoint.ts')
+      adoptDiagnosis((await loadDiagnosis()).checkpoint)
       setTimeout(reloadForDiagnosis)
     }),
   ])

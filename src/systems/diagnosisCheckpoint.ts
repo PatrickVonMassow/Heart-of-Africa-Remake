@@ -174,7 +174,7 @@ export async function loadDiagnosis(
 
 let startup: ReturnType<typeof loadDiagnosis> | undefined
 
-/** Set in this tab, with the time, for the one reload the diagnosis triggers itself. */
+/** Set in this tab, with the time and the run, for the one reload the diagnosis triggers itself. */
 export const DIAGNOSIS_RELOAD_KEY = 'hoa:diagnosis-reload'
 const RELOAD_INTENT_MS = 60_000
 
@@ -182,23 +182,26 @@ const RELOAD_INTENT_MS = 60_000
  *  run keeps saving it, and no later start may offer it again. */
 const DISCARDED_KEY = RESUME_KEY + ':discarded'
 
-function takeReloadIntent(): boolean {
+/** The run this page load may resume without asking. */
+function takeReloadIntent(): string | undefined {
   try {
     const intent = window.sessionStorage.getItem(DIAGNOSIS_RELOAD_KEY)
     window.sessionStorage.removeItem(DIAGNOSIS_RELOAD_KEY)
-    if (intent === null) return false
+    if (intent === null) return undefined
     // A reload the browser cancelled leaves its intent behind. The next load
     // then is a navigation, or a reload long after the intent.
     const navigation = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined
-    const age = Date.now() - Number(intent)
-    return (navigation?.type ?? 'reload') === 'reload' && age >= 0 && age < RELOAD_INTENT_MS
+    const split = intent.indexOf('|')
+    const age = Date.now() - Number(intent.slice(0, split))
+    const fresh = (navigation?.type ?? 'reload') === 'reload' && age >= 0 && age < RELOAD_INTENT_MS
+    return fresh ? intent.slice(split + 1) : undefined
   } catch {
-    return false
+    return undefined
   }
 }
 
 // Consumed on page load, so no later start in this tab can inherit it.
-const reloadedByDiagnosis = takeReloadIntent()
+const reloadedRun = takeReloadIntent()
 
 /** Whether a stored run may still be marked as running. This alone never
  *  starts it: see `diagnosisAtStartup`. */
@@ -225,20 +228,24 @@ export function diagnosisMayResume(
  *  itself, or while its checkpoint belongs to this document. */
 export function diagnosisAtStartup(): ReturnType<typeof loadDiagnosis> | undefined {
   if (!diagnosisMayResume()) return undefined
-  if (!startup && !reloadedByDiagnosis && memory?.checkpoint.status !== 'running') return undefined
-  return startup ??= loadDiagnosis()
+  if (!startup && reloadedRun === undefined && memory?.checkpoint.status !== 'running') return undefined
+  return startup ??= loadDiagnosis().then((snapshot) => {
+    const running = snapshot?.checkpoint.status === 'running' && snapshot !== memory
+    // Another tab may have replaced or discarded the run during the reload.
+    return running && (runId(snapshot.checkpoint) !== reloadedRun || wasDiscarded(snapshot.checkpoint)) ? undefined : snapshot
+  })
 }
 
 export function reloadForDiagnosis(durable = true): void {
-  if (durable && markReloadIntent()) window.location.reload()
+  if (durable && memory && markReloadIntent(memory.checkpoint)) window.location.reload()
   // When the stores are blocked, remount the renderer without losing the
   // checkpoint held by the current document.
   else remountForDiagnosis()
 }
 
-function markReloadIntent(): boolean {
+function markReloadIntent(checkpoint: DiagnosisCheckpoint): boolean {
   try {
-    window.sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, String(Date.now()))
+    window.sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, `${Date.now()}|${runId(checkpoint)}`)
     return true
   } catch {
     return false

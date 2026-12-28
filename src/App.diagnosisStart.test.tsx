@@ -150,15 +150,30 @@ it('never resumes unasked from a reload that was cancelled', async () => {
   const { DIAGNOSIS_RELOAD_KEY } = await import('./systems/diagnosisCheckpoint')
   const entries = vi.spyOn(performance, 'getEntriesByType')
     .mockReturnValue([{ type: 'navigate' }] as unknown as PerformanceEntryList)
-  sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, String(Date.now()))
+  sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, `${Date.now()}|2026-12-09`)
   const reopened = await loadPage()
   expect(reopened.notice()).toBeInTheDocument()
+  expect(sessionStorage.getItem(DIAGNOSIS_RELOAD_KEY)).toBeNull()
 
   entries.mockReturnValue([{ type: 'reload' }] as unknown as PerformanceEntryList)
-  sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, String(Date.now() - 3_600_000))
+  sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, `${Date.now() - 3_600_000}|2026-12-09`)
   const reloadedLater = await loadPage()
   entries.mockRestore()
   expect(reloadedLater.notice()).toBeInTheDocument()
+  expect(startBenchmark).not.toHaveBeenCalled()
+})
+
+it('does not resume a run that was discarded or replaced while the page reloaded', async () => {
+  const checkpoint = await storeRunningCheckpoint('webgpu')
+  const { DIAGNOSIS_RELOAD_KEY, discardDiagnosis, persistDiagnosis } = await import('./systems/diagnosisCheckpoint')
+  sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, `${Date.now()}|2026-12-08`)
+  await loadPage()
+  expect(startBenchmark).not.toHaveBeenCalled()
+
+  await discardDiagnosis(checkpoint)
+  await persistDiagnosis({ ...checkpoint, savedAt: Date.now() + 1000 })
+  sessionStorage.setItem(DIAGNOSIS_RELOAD_KEY, `${Date.now()}|2026-12-09`)
+  await loadPage()
   expect(startBenchmark).not.toHaveBeenCalled()
 })
 
