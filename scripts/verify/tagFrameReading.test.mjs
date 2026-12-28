@@ -8,6 +8,7 @@ import {
   describeReading,
   judgePrepareArms,
   judgeRunnerArms,
+  armSweep,
   recordArmFrame,
   ARM_ACQUISITION,
   judgeTagStandpoint,
@@ -284,6 +285,28 @@ describe('the prepare window is recorded to its end', () => {
     const got = acquire(ARM_ACQUISITION.far)
     expect(got.complete).toBe(true)
     expect(got.all.at(-1).clock - got.all[0].clock).toBeLessThan(ARM_ACQUISITION.far.span + 0.02)
+  })
+
+  it('reads a full far swing from any phase of the stride, and a still arm as still', () => {
+    const read = (phase, amplitude) => {
+      const at = (i) => ({
+        clock: i / 24,
+        side: null,
+        chaser: ['hand-left', 'hand-right'].map((hand, k) => ({
+          hand,
+          local: { z: 0.25 + amplitude * Math.sin(phase + k * Math.PI + (2 * Math.PI * i) / 24 / 0.83) },
+        })),
+      })
+      const acq = { first: at(0), all: [at(0)], frames: 0 }
+      for (let i = 1; ; i++) {
+        const got = recordArmFrame(acq, at(i), ARM_ACQUISITION.far)
+        if (got) return Math.min(armSweep(got.all, 'left'), armSweep(got.all, 'right'))
+      }
+    }
+    for (let k = 0; k < 16; k++) {
+      expect(read((k * Math.PI) / 8, 0.1)).toBeGreaterThan(0.16)
+      expect(read((k * Math.PI) / 8, 0.03)).toBeLessThan(0.12)
+    }
   })
 
   it('a window cut off by the frame bound is not complete', () => {

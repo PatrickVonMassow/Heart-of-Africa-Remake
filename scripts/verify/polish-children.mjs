@@ -495,7 +495,8 @@ if (section('tag-catch')) {
       const w = c.bodyWeights
       const inWindow =
         want === 'far'
-          ? gap > t.prepareDistance + 0.5
+          ? // running: after its caught beat the new chaser stands and turns on the spot, its arms at rest
+            gap > t.prepareDistance + 0.5 && c.pace > 0.2
           : // readied and still: no grab out or easing back after a miss, no arm handover
             gap < t.prepareDistance && gap > t.commitDistance + 0.2 && !!w && w.prepare >= 0.99 && !!w.side && w.reach <= 0 && !(w.handover > 0)
       if (!inWindow) return null
@@ -567,7 +568,9 @@ if (section('tag-catch')) {
     const minZ = armMinZ
     const fmt = (series, side) => `${side} sweep ${sweep(series, side).toFixed(3)} min z ${minZ(series, side).toFixed(3)}`
     let far = null
-    for (let tries = 0; tries < 4 && !far; tries++) {
+    // About one far chase in five runs a whole stride (measured 28.12.2026).
+    // Only a window too short to judge is read again, never a still-armed one.
+    for (let tries = 0; tries < 24 && !far; tries++) {
       const got = await readSeries('far')
       far = got?.complete ? got.all : null
     }
