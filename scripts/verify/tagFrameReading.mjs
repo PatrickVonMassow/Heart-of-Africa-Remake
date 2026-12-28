@@ -257,9 +257,10 @@ export function judgePrepareArms(windows) {
 /**
  * How each window of the chaser's arms is acquired. `far` is read over its
  * span, one 0.8 s stride: measured 28.12.2026 on both backends, 0.5 s of a run
- * swinging 0.2 m read as little as 0.09 m, 0.8 s never under 0.14 m; a PREPARE window (`near`) is recorded to its actual end, so reaching
- * the span it needs to judge a swing never ends the observation, and a snap
- * late in the window is seen. `maxFrames` bounds a stalled loop: a window cut
+ * swinging 0.2 m read as little as 0.09 m, 0.8 s never under 0.14 m. A PREPARE
+ * window (`near`) is recorded to its actual end, so reaching the span it needs
+ * to judge a swing never ends the observation, and a snap late in the window
+ * is seen. `maxFrames` bounds a stalled loop: a window cut
  * off there was not observed to its end and is never complete.
  */
 export const ARM_ACQUISITION = {

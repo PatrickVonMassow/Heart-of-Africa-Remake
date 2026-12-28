@@ -287,25 +287,29 @@ describe('the prepare window is recorded to its end', () => {
     expect(got.all.at(-1).clock - got.all[0].clock).toBeLessThan(ARM_ACQUISITION.far.span + 0.02)
   })
 
-  it('reads a full far swing from any phase of the stride, and a still arm as still', () => {
-    const read = (phase, amplitude) => {
+  it("reads each hand's full far swing from any phase of the stride, and a still hand as still", () => {
+    const read = (phase, amplitudes) => {
       const at = (i) => ({
         clock: i / 24,
         side: null,
         chaser: ['hand-left', 'hand-right'].map((hand, k) => ({
           hand,
-          local: { z: 0.25 + amplitude * Math.sin(phase + k * Math.PI + (2 * Math.PI * i) / 24 / 0.83) },
+          local: { z: 0.25 + amplitudes[k] * Math.sin(phase + k * Math.PI + (2 * Math.PI * i) / 24 / 0.83) },
         })),
       })
       const acq = { first: at(0), all: [at(0)], frames: 0 }
       for (let i = 1; ; i++) {
         const got = recordArmFrame(acq, at(i), ARM_ACQUISITION.far)
-        if (got) return Math.min(armSweep(got.all, 'left'), armSweep(got.all, 'right'))
+        if (got) return ['left', 'right'].map((side) => armSweep(got.all, side))
       }
     }
     for (let k = 0; k < 16; k++) {
-      expect(read((k * Math.PI) / 8, 0.1)).toBeGreaterThan(0.16)
-      expect(read((k * Math.PI) / 8, 0.03)).toBeLessThan(0.12)
+      const phase = (k * Math.PI) / 8
+      for (const still of [0, 1]) {
+        const sweeps = read(phase, still === 0 ? [0, 0.1] : [0.1, 0])
+        expect(sweeps[still]).toBeCloseTo(0)
+        expect(sweeps[1 - still]).toBeGreaterThan(0.16)
+      }
     }
   })
 

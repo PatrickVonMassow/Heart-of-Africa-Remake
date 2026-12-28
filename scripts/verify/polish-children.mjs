@@ -569,8 +569,10 @@ if (section('tag-catch')) {
     const fmt = (series, side) => `${side} sweep ${sweep(series, side).toFixed(3)} min z ${minZ(series, side).toFixed(3)}`
     let far = null
     // About one far chase in five runs a whole stride (measured 28.12.2026).
-    // Only a window too short to judge is read again, never a still-armed one.
-    for (let tries = 0; tries < 24 && !far; tries++) {
+    // The first window of a whole stride is judged; a shorter one is discarded
+    // unjudged. The shared deadline keeps a stalled page from using every try.
+    const farDeadline = Date.now() + 300000
+    for (let tries = 0; tries < 24 && !far && Date.now() < farDeadline; tries++) {
       const got = await readSeries('far')
       far = got?.complete ? got.all : null
     }
