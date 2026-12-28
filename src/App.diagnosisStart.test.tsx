@@ -395,6 +395,18 @@ it('a save that passed the discard check just before the discard does not bring 
   expect(await next.checkpoints.loadDiagnosis()).toBeUndefined()
 })
 
+it('does not return a run that another tab discards while the stores are being read', async () => {
+  const checkpoint = await storeRunningCheckpoint('webgpu')
+  const otherTab = await import('./systems/diagnosisCheckpoint')
+  vi.resetModules()
+  const reading = await import('./systems/diagnosisCheckpoint')
+  let finishRead = () => {}
+  const load = reading.loadDiagnosis(undefined, () => new Promise((resolve) => { finishRead = () => resolve(undefined) }))
+  expect(await otherTab.discardDiagnosis(checkpoint)).toBe(true)
+  finishRead()
+  expect(await load).toBeUndefined()
+})
+
 it('does not show a failed discard for the run that replaced it', async () => {
   const checkpoint = await storeRunningCheckpoint('webgpu')
   const otherTab = await import('./systems/diagnosisCheckpoint')

@@ -182,21 +182,22 @@ export async function loadDiagnosis(
   local: () => Pick<Storage, 'getItem'> = () => window.localStorage,
   fallback: Fallback = idbSnapshot,
 ): Promise<Snapshot | undefined> {
-  let latest: Snapshot | undefined
-  const consider = (candidate?: Snapshot) => {
-    if (candidate?.checkpoint.status === 'running' && wasDiscarded(candidate.checkpoint)) return
-    if (candidate && (!latest || candidate.checkpoint.savedAt > latest.checkpoint.savedAt)) latest = candidate
-  }
-  consider(memory)
+  const found = [memory]
   try {
-    consider(parseSnapshot(local().getItem(RESUME_KEY)))
+    found.push(parseSnapshot(local().getItem(RESUME_KEY)))
   } catch {
     // IndexedDB can still be readable when localStorage is denied.
   }
   try {
-    consider(current(await fallback()))
+    found.push(current(await fallback()))
   } catch {
     // The local checkpoint can still be current.
+  }
+  // Chosen after the last read, since another tab may discard the run meanwhile.
+  let latest: Snapshot | undefined
+  for (const candidate of found) {
+    if (!candidate || (candidate.checkpoint.status === 'running' && wasDiscarded(candidate.checkpoint))) continue
+    if (!latest || candidate.checkpoint.savedAt > latest.checkpoint.savedAt) latest = candidate
   }
   return latest
 }
