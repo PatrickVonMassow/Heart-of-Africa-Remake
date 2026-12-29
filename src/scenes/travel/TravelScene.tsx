@@ -2,6 +2,8 @@
 // top-down oriented movement, camera following from above. Visuals: TSL sky
 // dome, sun with soft shadows, animated ocean, instanced biome vegetation.
 
+import { detachedDrawTracker } from '../../render/detachedDraws'
+import { pruneDeadBindGroups } from '../place/placeRelease'
 import { registerRangedCaster, updateRangedCasters } from '../../render/shadowCasterRange'
 import { CASCADE_SELECT_PRIORITY, updateCascadeSkip } from '../../render/cascadeSkip'
 import { monumentGlyph, villageGlyph, type GlyphPart } from '../../render/placeMarkerGlyphs'
@@ -2916,6 +2918,11 @@ function Player() {
 export function TravelScene() {
   const sun = useSceneSun()
   const camera = useThree((s) => s.camera)
+  const gl = useThree((s) => s.gl)
+  const rootScene = useThree((s) => s.scene)
+  const detachedDraws = detachedDrawTracker(rootScene)
+  useLayoutEffect(() => detachedDraws.attach(gl), [detachedDraws, gl])
+  useFrame(() => { if (detachedDraws.frame() > 0) pruneDeadBindGroups(gl) })
   const setPrompt = useUi((s) => s.setPrompt)
   /** Stall watch (work-order 604): a held input that gets nowhere raises the
    *  hint naming the escape key — it never frees the traveller by itself. */
